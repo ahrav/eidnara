@@ -1,0 +1,198 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/tmp/h425.NqDb/tip/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/tmp/h425.NqDb/tip/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 24s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 29 tests
+test tools::an_option_the_tool_mode_does_not_take_is_a_usage_error ... ok
+test tools::a_launch_beside_the_reserved_path_does_not_bind ... ok
+test tools::a_call_of_any_other_name_reaches_no_decoder ... ok
+test tools::the_listing_is_the_readmes_and_states_the_contracts_bounds ... ok
+test tools::a_failed_read_or_write_ends_the_serving_with_its_error ... ok
+test tools::a_tool_server_has_a_serving_gateways_huge_page_flag ... ok
+test tools::a_launch_of_version_2_logs_the_retention_classes ... ok
+test tools::each_message_gets_the_reply_of_its_arm ... FAILED
+test tools::a_launch_that_maps_an_existing_project_says_so_in_its_log ... ok
+test tools::a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3 ... ok
+test tools::a_path_written_by_the_readmes_rule_maps_its_own_project ... FAILED
+test tools::the_readmes_mapped_launch_reads_the_projects_memory ... FAILED
+test tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word ... FAILED
+test tools::a_refused_call_names_the_rule_and_the_argument ... FAILED
+test tools::an_answer_that_carries_a_label_carries_the_labels_row ... FAILED
+test tools::a_line_handed_over_is_held_to_the_line_bound ... ok
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it has been running for over 60 seconds
+test tools::a_call_that_the_launch_withheld_is_denied has been running for over 60 seconds
+test tools::a_finds_sentence_goes_by_its_report_and_its_results has been running for over 60 seconds
+test tools::a_launch_that_allows_host_records_lets_no_call_send_one has been running for over 60 seconds
+test tools::a_server_keeps_the_memory_switch_its_launch_found has been running for over 60 seconds
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 has been running for over 60 seconds
+test tools::an_answer_without_a_label_is_as_today has been running for over 60 seconds
+test tools::an_empty_find_reads_the_same_for_every_cause has been running for over 60 seconds
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence has been running for over 60 seconds
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it has been running for over 60 seconds
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name has been running for over 60 seconds
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer has been running for over 60 seconds
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids has been running for over 60 seconds
+test tools::a_server_keeps_the_memory_switch_its_launch_found ... FAILED
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it ... FAILED
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids ... FAILED
+test tools::a_launch_that_allows_host_records_lets_no_call_send_one ... FAILED
+test tools::a_call_that_the_launch_withheld_is_denied ... FAILED
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 ... FAILED
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it ... FAILED
+test tools::an_answer_without_a_label_is_as_today ... FAILED
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer ... ok
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name ... FAILED
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence ... FAILED
+test tools::an_empty_find_reads_the_same_for_every_cause ... FAILED
+test tools::a_finds_sentence_goes_by_its_report_and_its_results ... FAILED
+
+failures:
+
+---- tools::each_message_gets_the_reply_of_its_arm stdout ----
+
+thread 'tools::each_message_gets_the_reply_of_its_arm' (77909) panicked at crates/daemon/tests/portable_gateway/tools.rs:749:5:
+assertion `left == right` failed
+  left: [Object {"id": String("p-1"), "jsonrpc": String("2.0"), "result": Object {}}, Object {"id": Number(2), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(3), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(4), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(21), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(19), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(5), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(-6), "jsonrpc": String("2.0"), "result": Object {}}, Object {"error": Object {"code": Number(-32601), "message": String("Method not found")}, "id": Number(7), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(8), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(9), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(22), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(23), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(24), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(13), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(14), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(15), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(16), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(17), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(25), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(26), "jsonrpc": String("2.0")}, Object {"id": Number(20), "jsonrpc": String("2.0"), "result": Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}"), "type": String("text")}, Object {"text": String("The argument `query` is missing. Fix the call; the same call is refused again."), "type": String("text")}], "isError": Bool(true)}}, Object {"id": Number(18), "jsonrpc": String("2.0"), "result": Object {}}]
+ right: [Object {"id": String("p-1"), "jsonrpc": String("2.0"), "result": Object {}}, Object {"id": Number(2), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(3), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(4), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(21), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(19), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(5), "jsonrpc": String("2.0"), "result": Object {"capabilities": Object {"tools": Object {}}, "protocolVersion": String("2025-11-25"), "serverInfo": Object {"name": String("eidnara"), "version": String("0.1.0")}}}, Object {"id": Number(-6), "jsonrpc": String("2.0"), "result": Object {}}, Object {"error": Object {"code": Number(-32601), "message": String("Method not found")}, "id": Number(7), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32700), "message": String("Parse error")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(8), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(9), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(22), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(23), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "id": Number(24), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32600), "message": String("Invalid request")}, "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(13), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(14), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(15), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(16), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(17), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(25), "jsonrpc": String("2.0")}, Object {"error": Object {"code": Number(-32602), "message": String("Invalid params")}, "id": Number(26), "jsonrpc": String("2.0")}, Object {"id": Number(20), "jsonrpc": String("2.0"), "result": Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}"), "type": String("text")}, Object {"text": String("The argument `query` is missing. Fix the call; the same call is refused again."), "type": String("text")}], "isError": Bool(true), "structuredContent": Object {"refusal": String("malformed_request"), "request_id": String("call-1")}}}, Object {"id": Number(18), "jsonrpc": String("2.0"), "result": Object {}}]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tools::a_path_written_by_the_readmes_rule_maps_its_own_project stdout ----
+
+thread 'tools::a_path_written_by_the_readmes_rule_maps_its_own_project' (77898) panicked at crates/daemon/tests/portable_gateway/tools.rs:1998:5:
+assertion `left == right` failed: {"content":[{"text":"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.","type":"text"},{"text":"{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem-quoted\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","type":"text"}]}
+  left: Null
+ right: "complete"
+
+---- tools::the_readmes_mapped_launch_reads_the_projects_memory stdout ----
+
+thread 'tools::the_readmes_mapped_launch_reads_the_projects_memory' (77913) panicked at crates/daemon/tests/portable_gateway/tools.rs:1998:5:
+assertion `left == right` failed: {"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.","type":"text"}]}
+  left: Null
+ right: "complete"
+
+---- tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word stdout ----
+
+thread 'tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word' (77900) panicked at crates/daemon/tests/portable_gateway/tools.rs:1153:9:
+assertion `left == right` failed: null
+  left: Null
+ right: "complete"
+
+---- tools::a_refused_call_names_the_rule_and_the_argument stdout ----
+
+thread 'tools::a_refused_call_names_the_rule_and_the_argument' (77899) panicked at crates/daemon/tests/portable_gateway/tools.rs:1779:9:
+assertion `left == right` failed: memory_find
+  left: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}"), "type": String("text")}, Object {"text": String("The argument `limit` is out of its range. Fix the call; the same call is refused again."), "type": String("text")}], "isError": Bool(true)}
+ right: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}"), "type": String("text")}, Object {"text": String("The argument `limit` is out of its range. Fix the call; the same call is refused again."), "type": String("text")}], "isError": Bool(true), "structuredContent": Object {"refusal": String("malformed_request"), "request_id": String("call-1")}}
+
+---- tools::an_answer_that_carries_a_label_carries_the_labels_row stdout ----
+
+thread 'tools::an_answer_that_carries_a_label_carries_the_labels_row' (77904) panicked at crates/daemon/tests/portable_gateway/tools.rs:1417:5:
+assertion `left == right` failed: {"read":{"deadline_ms":5000,"handle":"dcc9e413b077a14555801387f0697b831d25983caa84f52aa09fe8c6c799b117","key":"mem_d3d0bab36cdde69c24dc28c4f8daf307","request_id":"call-1","revision":1,"source":"memory"}}
+  left: Object {"content": Array [Object {"text": String("outdated: The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it."), "type": String("text")}, Object {"text": String("{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"DECISION\",\"summary\":\"a cedar lantern\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"outdated\",\"scope\":\"workspace\"}}"), "type": String("text")}, Object {"text": String("Use the content as the label's line below says; it is the record at the revision asked for."), "type": String("text")}]}
+ right: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"DECISION\",\"summary\":\"a cedar lantern\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"outdated\",\"scope\":\"workspace\"}}"), "type": String("text")}, Object {"text": String("Use the content as the label's line below says; it is the record at the revision asked for."), "type": String("text")}, Object {"text": String("outdated: The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it."), "type": String("text")}], "structuredContent": Object {"content": Object {"category": String("DECISION"), "rationale": String(""), "summary": String("a cedar lantern")}, "outcome": String("content"), "provenance": Object {"label": String("outdated"), "lineage": String("eidnara_memory"), "scope": String("workspace"), "source_kind": String("assistant")}, "request_id": String("call-1"), "revision": Number(1)}}
+
+---- tools::a_server_keeps_the_memory_switch_its_launch_found stdout ----
+
+thread 'tools::a_server_keeps_the_memory_switch_its_launch_found' (77901) panicked at crates/daemon/tests/portable_gateway/tools.rs:1976:5:
+assertion `left == right` failed
+  left: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"), "type": String("text")}, Object {"text": String("Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."), "type": String("text")}]}
+ right: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"), "type": String("text")}, Object {"text": String("Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."), "type": String("text")}], "structuredContent": Object {"request_id": String("call-1"), "results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}]}}
+
+---- tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it stdout ----
+
+thread 'tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it' (77910) panicked at crates/daemon/tests/portable_gateway/tools.rs:976:5:
+assertion `left == right` failed: null
+  left: None
+ right: Some(1)
+
+---- tools::two_calls_sent_together_are_answered_in_order_under_their_ids stdout ----
+
+thread 'tools::two_calls_sent_together_are_answered_in_order_under_their_ids' (77915) panicked at crates/daemon/tests/portable_gateway/tools.rs:1877:9:
+assertion `left == right` failed: {"id":7,"jsonrpc":"2.0","result":{"content":[{"text":"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.","type":"text"},{"text":"{\"request_id\":\"tool-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_7abb6fd76b348151dba4aa20c5c79685\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","type":"text"}]}}
+  left: Null
+ right: String("mem_7abb6fd76b348151dba4aa20c5c79685")
+
+---- tools::a_launch_that_allows_host_records_lets_no_call_send_one stdout ----
+
+thread 'tools::a_launch_that_allows_host_records_lets_no_call_send_one' (77893) panicked at crates/daemon/tests/portable_gateway/tools.rs:1417:5:
+assertion `left == right` failed: {"find":{"deadline_ms":5000,"handle":"1a0e60dec95d6de94012cfa739a7d6cc1c4c071ab27ec340d50191bf13685381","limit":8,"query":"lantern","request_id":"call-1","sources":["memory"]}}
+  left: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"denied\"}]}"), "type": String("text")}, Object {"text": String("Do not resend; the binding does not allow the request."), "type": String("text")}]}
+ right: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"denied\"}]}"), "type": String("text")}, Object {"text": String("Do not resend; the binding does not allow the request."), "type": String("text")}], "structuredContent": Object {"request_id": String("call-1"), "results": Array [], "sources": Array [Object {"outcome": String("denied"), "source": String("memory")}]}}
+
+---- tools::a_call_that_the_launch_withheld_is_denied stdout ----
+
+thread 'tools::a_call_that_the_launch_withheld_is_denied' (77888) panicked at crates/daemon/tests/portable_gateway/tools.rs:1933:13:
+assertion `left == right` failed: ["find", "read"] of ["memory"]: {"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.","type":"text"},{"text":"{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_d43c46035ba313e53e2d53fe2c07a0e4\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","type":"text"}]}}
+  left: Null
+ right: "complete"
+
+---- tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 stdout ----
+
+thread 'tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2' (77902) panicked at crates/daemon/tests/portable_gateway/tools.rs:1061:51:
+results
+
+---- tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it stdout ----
+
+thread 'tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it' (77887) panicked at crates/daemon/tests/portable_gateway/tools.rs:314:9:
+assertion `left == right` failed: {"query":"lantern","sources":["memory"],"limit":8,"handle":"h"}: {"id":0,"jsonrpc":"2.0","result":{"content":[{"text":"{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an argument that `memory_find` does not take; it takes `query`, `sources` and `limit` alone. Fix the call; the same call is refused again.","type":"text"}],"isError":true}}
+  left: Null
+ right: "malformed_request"
+
+---- tools::an_answer_without_a_label_is_as_today stdout ----
+
+thread 'tools::an_answer_without_a_label_is_as_today' (77905) panicked at crates/daemon/tests/portable_gateway/tools.rs:1417:5:
+assertion `left == right` failed: {"read":{"deadline_ms":5000,"handle":"b420dcc22fc64cb51225633e2e7929c5c9c19448f14bb5062edfbe2136148cac","key":"mem_4979274ca0d59866c9f6ea383182e18c","request_id":"call-1","revision":1,"source":"memory"}}
+  left: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"outcome\":\"changed\",\"key\":\"mem_4979274ca0d59866c9f6ea383182e18c\",\"revision\":2}"), "type": String("text")}, Object {"text": String("Read again with the key and revision it names, at most three times for one Read."), "type": String("text")}]}
+ right: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"outcome\":\"changed\",\"key\":\"mem_4979274ca0d59866c9f6ea383182e18c\",\"revision\":2}"), "type": String("text")}, Object {"text": String("Read again with the key and revision it names, at most three times for one Read."), "type": String("text")}], "structuredContent": Object {"key": String("mem_4979274ca0d59866c9f6ea383182e18c"), "outcome": String("changed"), "request_id": String("call-1"), "revision": Number(2)}}
+
+---- tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name stdout ----
+
+thread 'tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name' (77911) panicked at crates/daemon/tests/portable_gateway/tools.rs:836:14:
+results
+
+---- tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence stdout ----
+
+thread 'tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence' (77908) panicked at crates/daemon/tests/portable_gateway/tools.rs:1357:13:
+assertion `left == right` failed: complete
+  left: String("Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.")
+ right: "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+
+---- tools::an_empty_find_reads_the_same_for_every_cause stdout ----
+
+thread 'tools::an_empty_find_reads_the_same_for_every_cause' (77906) panicked at crates/daemon/tests/portable_gateway/tools.rs:1654:9:
+assertion `left == right` failed: {"content":[{"text":"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.","type":"text"},{"text":"{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_38a4f85e2d4a35bc61fb9f4bc1da0a97\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","type":"text"}]}
+  left: None
+ right: Some("mem_38a4f85e2d4a35bc61fb9f4bc1da0a97")
+
+---- tools::a_finds_sentence_goes_by_its_report_and_its_results stdout ----
+
+thread 'tools::a_finds_sentence_goes_by_its_report_and_its_results' (77890) panicked at crates/daemon/tests/portable_gateway/tools.rs:1417:5:
+assertion `left == right` failed: {"find":{"deadline_ms":5000,"handle":"592fcfea5de31db36a2b5ea312769cad6fec99bad950ce2d8f8ee6604514c780","limit":8,"query":"harbor","request_id":"call-1","sources":["memory"]}}
+  left: Object {"content": Array [Object {"text": String("inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."), "type": String("text")}, Object {"text": String("{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_4b5c5b1dfdaff9ac22207f11a356bf73\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"), "type": String("text")}, Object {"text": String("Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."), "type": String("text")}]}
+ right: Object {"content": Array [Object {"text": String("{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_4b5c5b1dfdaff9ac22207f11a356bf73\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"), "type": String("text")}, Object {"text": String("Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."), "type": String("text")}, Object {"text": String("inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."), "type": String("text")}], "structuredContent": Object {"request_id": String("call-1"), "results": Array [Object {"key": String("mem_4b5c5b1dfdaff9ac22207f11a356bf73"), "label": String("inferred"), "revision": Number(1), "source": String("memory")}], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}]}}
+
+
+failures:
+    tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
+    tools::a_call_that_the_launch_withheld_is_denied
+    tools::a_finds_sentence_goes_by_its_report_and_its_results
+    tools::a_launch_that_allows_host_records_lets_no_call_send_one
+    tools::a_path_written_by_the_readmes_rule_maps_its_own_project
+    tools::a_refused_call_names_the_rule_and_the_argument
+    tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word
+    tools::a_server_keeps_the_memory_switch_its_launch_found
+    tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+    tools::an_answer_that_carries_a_label_carries_the_labels_row
+    tools::an_answer_without_a_label_is_as_today
+    tools::an_empty_find_reads_the_same_for_every_cause
+    tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence
+    tools::each_message_gets_the_reply_of_its_arm
+    tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it
+    tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+    tools::the_readmes_mapped_launch_reads_the_projects_memory
+    tools::two_calls_sent_together_are_answered_in_order_under_their_ids
+
+test result: FAILED. 11 passed; 18 failed; 0 ignored; 0 measured; 348 filtered out; finished in 76.70s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`

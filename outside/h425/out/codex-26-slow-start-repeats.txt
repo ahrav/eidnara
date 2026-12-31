@@ -1,0 +1,9 @@
+codex exec, launch up after 1 s, run 1: FINAL outputs=2 bytes=338+320; wall 1.288 s
+codex exec, launch up after 1 s, run 2: FINAL outputs=2 bytes=338+320; wall 1.274 s
+codex exec, launch up after 1 s, run 3: FINAL outputs=2 bytes=338+320; wall 1.279 s
+codex exec, launch up after 2 s, run 1: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.652 s
+codex exec, launch up after 2 s, run 2: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.606 s
+codex exec, launch up after 2 s, run 3: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.513 s
+codex exec, launch up after 3 s, run 1: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.497 s
+codex exec, launch up after 3 s, run 2: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.601 s
+codex exec, launch up after 3 s, run 3: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.597 s

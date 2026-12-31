@@ -1,0 +1,3 @@
+$ (in alpha) claude -p "Look up what the project memory holds. ASK:longrec" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+FINAL outputs=2 bytes=596+2263
+the Read as the model got it: 2263 bytes; HEADMARK true; TAILMARK false; label word false; label sentence true; numbered words 221

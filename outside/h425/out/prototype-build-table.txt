@@ -1,0 +1,10 @@
+the prototype build's gateway; claude, record of about 16 thousand bytes: the Read as the model got it: 16499 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+the prototype build's gateway; codex, record of about 16 thousand bytes: the Read as the model got it: 12049 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1642
+the prototype build's gateway; gemini, record of about 16 thousand bytes: the Read as the model got it: 16685 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+the prototype build's gateway; opencode, record of about 16 thousand bytes: the Read as the model got it: 16501 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+the prototype build's gateway; qwen, record of about 16 thousand bytes: the Read as the model got it: 16499 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+the prototype build's gateway; claude, record of about 60 thousand bytes: the Read as the model got it: 2263 bytes; HEADMARK true; TAILMARK false; label word false; label sentence true; numbered words 221
+the prototype build's gateway; codex, record of about 60 thousand bytes: the Read as the model got it: 12049 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1642
+the prototype build's gateway; gemini, record of about 60 thousand bytes: the Read as the model got it: 60686 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 8568
+the prototype build's gateway; opencode, record of about 60 thousand bytes: the Read as the model got it: 525 bytes; HEADMARK false; TAILMARK false; label word false; label sentence true; numbered words 0
+the prototype build's gateway; qwen, record of about 60 thousand bytes: the Read as the model got it: 713 bytes; HEADMARK false; TAILMARK false; label word false; label sentence true; numbered words 0

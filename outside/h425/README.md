@@ -2,8 +2,10 @@
 
 This directory stands on the seat's own branch and is no part of any tree that lands. It holds what the seat's
 requests (`OUTSIDE-use-*.md`, copied under `requests/`) cite, so that a reader can check a cell or run it again.
-The branch opens no pull request. One commit of it changes the product, as a prototype for the lead:
-"Prototype: answer an offer of an earlier revision with the offer" (`crates/portable-gateway/src/tools.rs`).
+The branch opens no pull request. Two commits of it change the product, as prototypes for the lead:
+"Prototype: answer an offer of an earlier revision with the offer" and "Prototype: the labels' lines first and
+no structuredContent in the tool mode's results" (both in `crates/portable-gateway/src/tools.rs`; 18 of the 29 tests
+of the mode fail on the second as they stand).
 
 The bet (the seat's own, for the source's statement O5.2, "a harness with tool access alone still gets retrieval
 and explicit memory"): the README's section "The gateway's tool mode", with nothing else in hand, walked in
@@ -26,7 +28,8 @@ without Eidnara's plugin, Qwen Code 0.35.1, GitHub Copilot CLI 1.0.129 (registra
 - `rig/probe.ts`, `rig/call.ts`: a client of the seat's own for the tool mode's lines; `rig/sdk-client.mjs`: the
   protocol's own client library, by release.
 - `rig/launch-cwd.sh`: the README's launch with the directory it is started in as the project's directory
-  (a prototype for a harness whose registration is one for the home); `launch-tee.sh`, `launch-slow.sh`,
+  (a prototype for a harness whose registration is one for the home); `launch-proto.sh`: the same with the gateway
+  of the branch's prototype build; `launch-tee.sh`, `launch-slow.sh`,
   `refuse-in-handshake.sh`: the same launch with its input kept, with a delay, and a refusal inside the handshake.
 - `rig/strip-structured.ts`, `rig/shim.ts`: changes at the tool mode's lines, outside the product (`strip`,
   `label-first`, `instructions`, `instructions-long`, `write-tool`, `write-tool-hinted`).

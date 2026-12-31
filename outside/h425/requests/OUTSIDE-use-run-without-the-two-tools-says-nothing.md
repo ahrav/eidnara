@@ -1,4 +1,4 @@
-OUTSIDE use: a launch that cannot bind, or that comes up after 3 seconds, leaves a Codex CLI run without the two tools and without a word; Gemini CLI says that something failed and not what
+OUTSIDE use: a launch that cannot bind, or that comes up after 2 seconds, leaves a Codex CLI run without the two tools and without a word; Gemini CLI says that something failed and not what
 
 ## What I need
 
@@ -37,8 +37,9 @@ The model's request held 16 tools and neither of Eidnara's (`NO_FIND_TOOL` is th
 | the launch is up after | the first request's tools | wall time of `codex exec` |
 |---|---|---|
 | about 10 ms (the launch as it is) | the two tools; Find and Read answered | 0.4 s (0.38 to 0.43 over three runs) |
-| 1 s | the two tools; Find and Read answered | 1.3 s |
-| 3 s | 16 tools, neither of Eidnara's; no word | 1.6 s |
+| 1 s | the two tools; Find and Read answered, 3 of 3 runs | 1.3 s |
+| 2 s | 16 tools, neither of Eidnara's; no word, 3 of 3 runs | 1.5 to 1.7 s |
+| 3 s | 16 tools, neither of Eidnara's; no word, 3 of 3 runs | 1.5 to 1.6 s |
 | 6 s | 16 tools, neither of Eidnara's; no word | 1.5 s |
 
 **What does help in Codex**, found in its configuration and in no line of the README: `required = true` under `[mcp_servers.eidnara]` in `~/.codex/config.toml`.
@@ -95,4 +96,4 @@ $ (the daemon stopped)
 
 **What I would change.** In the README, under "Start": that a harness may show nothing of a launch that cannot bind and may begin without the two tools while a launch is still coming up, and that the check in every harness is the launch by hand with its input closed, with the two lines above. Beside "In Claude Code", one line each for what was seen: Codex CLI, `required = true` in the server's table makes the run wait and end with the server's name; Gemini CLI, the server needs `--trust` at `gemini mcp add` or `--allowed-mcp-server-names eidnara` at a headless run, and its names are `mcp_eidnara_memory_find` and `mcp_eidnara_memory_read`.
 
-**Limits.** Headless runs alone (`codex exec`, `gemini -p`); one scripted model; each cell once, the slow-start row at four delays once each (the threshold lies between 1 s and 3 s on this host and I did not narrow it). I did not look at either harness's interactive screen, where Codex may show a failed server. Records: branch `eid-outside/eid-1/outside-h425-usability` (a cell's screen under `outside/h425/out/`, what its request log shows under `outside/h425/digest/` by the same name), `outside/h425/out/codex-8-*` to `codex-10-*`, `codex-18-*` to `codex-20-*`, `gemini-7-*` to `gemini-12-*`, `gemini-17-*`, `gemini-18-*`, `gemini-23-*` to `gemini-25-*`, `launch-by-hand.txt`; rig `outside/h425/rig/launch-slow.sh`, `refuse-in-handshake.sh`.
+**Limits.** Headless runs alone (`codex exec`, `gemini -p`); one scripted model; each cell once, but for Codex's slow start at 1, 2 and 3 s, three runs each (the threshold lies between 1 s and 2 s on this host). I did not look at either harness's interactive screen, where Codex may show a failed server. Records: branch `eid-outside/eid-1/outside-h425-usability` (a cell's screen under `outside/h425/out/`, what its request log shows under `outside/h425/digest/` by the same name), `outside/h425/out/codex-8-*` to `codex-10-*`, `codex-18-*` to `codex-20-*`, `codex-26-slow-start-repeats.txt`, `gemini-7-*` to `gemini-12-*`, `gemini-17-*`, `gemini-18-*`, `gemini-23-*` to `gemini-25-*`, `launch-by-hand.txt`; rig `outside/h425/rig/launch-slow.sh`, `refuse-in-handshake.sh`.
