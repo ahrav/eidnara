@@ -955,8 +955,8 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
         }
     });
 
-    // Rejects a word that Pi's validation or the wrapper loses on its way to the check, for some of the three changes or for all, and a refusal that Pi reads as a result.
-    it("refuses a change of the project's memory without the word on a route that names a person", async () => {
+    // Rejects a word that Pi's validation or the wrapper loses on its way to the check, for some of the three changes or for all, where the schema shows the argument or hides it, and a refusal that Pi reads as a result.
+    it("refuses a change of the project's memory without the word on a route that names a person, whatever the install shows", async () => {
         const refusal = (which: string) =>
             `Error: ${which} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`;
         const note = { category: "NAMING", content: "Made up: use tabs." };
@@ -968,20 +968,24 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                 "mem_a and mem_b are memories",
             ],
         ] as const) {
-            for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
-                const { tool, execute, transport, kernel } = install(true, "alice");
-                for (const object_id of ["mem_a", "mem_b"])
-                    kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "A." });
-                const send = (args: Record<string, unknown>) => {
-                    const prepared = tool.prepareArguments?.(shape(args));
-                    const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
-                    return execute(validateToolArguments(tool, { ...call, arguments: prepared }));
-                };
-                const refused = await send(change);
-                expect([refused.isError, textOf(refused)]).toEqual([true, refusal(which)]);
-                expect(transport.methods()).toEqual(["kernel.read"]);
-                const said = await send({ ...change, forProject: true });
-                expect(parseResult<CommitJson>(said).outcome).toBe("applied");
+            for (const namesPerson of [true, false]) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { tool, execute, transport, kernel } = install(namesPerson, "alice");
+                    for (const object_id of ["mem_a", "mem_b"])
+                        kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "A." });
+                    const send = (args: Record<string, unknown>) => {
+                        const prepared = tool.prepareArguments?.(shape(args));
+                        const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
+                        return execute(
+                            validateToolArguments(tool, { ...call, arguments: prepared }),
+                        );
+                    };
+                    const refused = await send(change);
+                    expect([refused.isError, textOf(refused)]).toEqual([true, refusal(which)]);
+                    expect(transport.methods()).toEqual(["kernel.read"]);
+                    const said = await send({ ...change, forProject: true });
+                    expect(parseResult<CommitJson>(said).outcome).toBe("applied");
+                }
             }
         }
     });

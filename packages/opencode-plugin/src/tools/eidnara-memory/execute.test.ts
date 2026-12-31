@@ -2057,9 +2057,11 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         action: EidnaraMemoryAction,
         args: EidnaraMemoryArgs,
         which: string,
+        seed: (kernel: FakeKernel) => void = () => {},
     ) => {
         for (const forProject of [undefined, false, null, "true", 1]) {
             const { client, kernel, transport } = route({});
+            seed(kernel);
             const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
             const before = store();
             const said = forProject === undefined ? {} : { forProject };
@@ -2074,25 +2076,44 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     )("a %s of the project's memory without the word is refused and sends no commit", (action, args, which) =>
         refusedUnasked(action, args, which));
 
-    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone: every set of the fields that a change can state is refused alike.
-    test("a change of the project's memory is refused without the word whatever else it states", async () => {
-        const sets = (fields: Record<string, string>) => {
-            let all: [string, string][][] = [[]];
-            for (const field of Object.entries(fields))
-                all = all.flatMap((set) => [set, [...set, field]]);
-            return all.map((set) => Object.fromEntries(set) as EidnaraMemoryArgs);
-        };
-        const merge = { ...NOTE, objectIds: ["mem_b", "mem_a"], category: "NAMING" };
-        for (const also of sets({ reason: "Made up: old.", evidence: "Made up: seen." })) {
-            await refusedUnasked("archive", { objectId: "mem_a", ...also }, "mem_a is a memory");
-            await refusedUnasked("merge", { ...merge, ...also }, "mem_b and mem_a are memories");
-            for (const text of sets(NOTE))
-                await refusedUnasked(
-                    "revise",
-                    { objectId: "mem_a", ...text, ...also },
-                    "mem_a is a memory",
-                );
-        }
+    /** Two rejected approaches of the tool's that the project keeps, `mem_c` and `mem_d`: such a memory alone takes an `antiMemory`. */
+    const seedRejected = (kernel: FakeKernel) => {
+        const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 4_102_444_800_000 });
+        for (const object_id of ["mem_c", "mem_d"])
+            kernel.seedDecision({ object_id, decision_kind: "REJECTED_APPROACH", summary });
+    };
+    const REJECTED = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+    const BOTH = { objectIds: ["mem_b", "mem_a"] };
+    const BOTH_REJECTED = { objectIds: ["mem_d", "mem_c"] };
+    /** Each thing that a change can state of the memory that it leaves, by its action. A revise and a merge that state no category take the target's. */
+    const STATED: [EidnaraMemoryAction, string, EidnaraMemoryArgs][] = [
+        ["archive", "nothing more", { objectId: "mem_a" }],
+        ["revise", "nothing more", { objectId: "mem_a" }],
+        ["revise", "a category", { objectId: "mem_a", category: NOTE.category }],
+        ["revise", "a content", { objectId: "mem_a", content: NOTE.content }],
+        ["revise", "a category and a content", { objectId: "mem_a", ...NOTE }],
+        ["revise", "an antiMemory", { objectId: "mem_c", antiMemory: ANTI_MEMORY }],
+        ["revise", "a category and an antiMemory", { objectId: "mem_c", ...REJECTED }],
+        ["merge", "a content", { ...BOTH, content: NOTE.content }],
+        ["merge", "a category and a content", { ...BOTH, ...NOTE, category: "NAMING" }],
+        ["merge", "an antiMemory", { ...BOTH_REJECTED, antiMemory: ANTI_MEMORY }],
+        ["merge", "a category and an antiMemory", { ...BOTH_REJECTED, ...REJECTED }],
+    ];
+
+    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone, and a guard that the word does not open. Each test sends its row with a reason, with an evidence, with both and with neither, under each word that is not `true`, and then once with the word. Left out on purpose are the calls that make no change with the word either (a merge that states neither `content` nor `antiMemory`, a `content` beside an `antiMemory`, an `antiMemory` for a memory that is no rejected approach, a `content` for one that is) and the fields that these three actions do not read.
+    test.each(
+        STATED,
+    )("a %s of the project's memory that states %s is refused without the word, whatever reason or evidence it gives", async (action, _, args) => {
+        const which = args.objectIds
+            ? `${args.objectIds.join(" and ")} are memories`
+            : `${args.objectId} is a memory`;
+        const [reason, evidence] = ["Made up: old.", "Made up: seen."];
+        for (const also of [{}, { reason }, { evidence }, { reason, evidence }])
+            await refusedUnasked(action, { ...args, ...also }, which, seedRejected);
+        const { answer, kernel } = route({});
+        seedRejected(kernel);
+        const asked = { ...args, reason, evidence, forProject: true };
+        expect((await answer(action, asked)).outcome).toBe("applied");
     });
 
     // Rejects a refusal that names an id as it is stored or drops one of three, and one that names a row whose reader is not known.
