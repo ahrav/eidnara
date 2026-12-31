@@ -1370,7 +1370,10 @@ place" and
 `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "says
 behind a failed pass that the store could not be written by the engine's words
 alone, and sends no rule of before" (#2346) in
-`packages/opencode-plugin/src/hooks/context/hook.test.ts`.
+`packages/opencode-plugin/src/hooks/context/hook.test.ts`; the daemon's code
+and words by
+`a_pass_whose_store_write_fails_answers_with_the_engines_sentence` (#2346) in
+`crates/daemon/tests/stage1_routes.rs`.
 Impact: High. A wrong basis duplicates or omits context.
 Open questions: None.
 
