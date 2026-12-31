@@ -124,8 +124,17 @@ const daemon: [string, string, string][] = [
   ["transient.rs", "    pub(crate) fn hold(&self, mid: &str, index: usize) -> bool {", "h382-gate TransientAnswers::hold()"],
   ["transient.rs", "    pub(crate) fn include(&self, mid: &str) -> bool {", "h382-gate TransientAnswers::include()"],
 ];
+let doors = 0;
 for (const [file, line, mark] of daemon) {
   const path = join(root, "crates/daemon/src", file);
-  writeFileSync(path, ahead(readFileSync(path, "utf8"), line, mark));
+  const isDoor = mark.startsWith("h382-gate");
+  try {
+    writeFileSync(path, ahead(readFileSync(path, "utf8"), line, mark));
+    doors += Number(isDoor);
+  } catch (error) {
+    // A commit ahead of a door has none to count; a content field that is gone ends the run.
+    if (!isDoor) throw error;
+    console.error(`no such door at this commit: ${mark.slice("h382-gate ".length)}`);
+  }
 }
-console.error(`marked 25 stored fields, 5 of the flat block and ${daemon.length - 5} doors of the mark`);
+console.error(`marked 25 stored fields, 5 of the flat block and ${doors} doors of the mark`);
