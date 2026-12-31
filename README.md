@@ -57,7 +57,8 @@ sessions, and a long session keeps working inside its context window where the h
   and so does one in a message of more than 16 KiB: type it as a message of its own. Behind a compaction by the harness
   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
-  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.
+  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. If it
+  was a correction, the rule that it replaced does not come back with that: state that rule again.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
@@ -101,7 +102,7 @@ sessions, and a long session keeps working inside its context window where the h
   rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
   it is kept for search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
-  back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
+  back ahead of that message in Pi's tree: mark it stale, and state the earlier rule again if it was a correction. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
   kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
   are normally kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory
@@ -127,9 +128,11 @@ sessions, and a long session keeps working inside its context window where the h
   not in a subagent's, and not where Eidnara's compaction is off. When you change a convention
   that a document of the project states, change the document too: Eidnara does not compare the two, and a session can be
   given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
-  request. A rule that you correct, mark stale or reject later leaves that block as well, once a read that reached every
+  request. A rule that you correct, mark stale, reject or erase later leaves that block as well, once a read that reached every
   memory shows it. In a project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the
-  block's rules was too large to store, a subagent that is open can keep it. A rule that you add does not change the
+  block's rules was too large to store, a subagent's session can keep it for as long as you use that session, also
+  behind a restart of OpenCode or of the daemon.
+  A rule that you add does not change the
   block. It comes in only where the block is built again. The project's documents come with it only where Eidnara does
   not manage the context window and `compaction.edits` is not set. A rule that you state in the same message that
   sets the agent to work can still be missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
@@ -312,7 +315,16 @@ sessions, and a long session keeps working inside its context window where the h
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
-  `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
+  `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy that you put back holds its own day. What you
+  erased, deleted, dropped, archived, corrected or marked since stands in it as before. What you stated since is not in
+  it. Where you go on in the session in which you stated it, capture can read the last 48 hours anew, and a memory
+  review, where you turned one on, what is older. Where ranked search is set up, its files beside the store can still
+  hold what you stated since, also behind a delete that says `done`. Erase, delete, drop and archive again behind it,
+  with `memory.auto_capture` set to `false` in your user file before you open a harness and until you are done. The
+  stored rows of a session that you deleted since are back too. For a Pi session run `/eidnara-forget` again, which
+  lists it where the copy holds the note of its file; no command deletes those of an OpenCode session a second time. So
+  delete a copy that is older than an erase or a deletion which has to last.
+  A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
   or serves what is in it, which can lack what was stored or hold what was deleted. Keep `eidnara` in the data home,
   which is `~/.local/share` where `XDG_DATA_HOME` is not set, and `search-families` and `search-lifecycle` beside it
@@ -424,14 +436,19 @@ To take the memory to another machine:
 2. On both machines close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that
    the harness has.
 3. On both run `eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`. A harness
-   that you open now starts the daemon again, so leave them all closed until the copy is in its place.
+   that you open now starts the daemon again, and so does the next message in a session that is still open, of any
+   project of this data root, so leave them all closed until the copy is in its place.
 4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
    be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
    its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
 
-Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. These steps are for the
+Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. The copy holds the memory
+of every project of the data root, and the stored history and the notes of their sessions. A project's memory can be
+deleted on the new machine, as [Deleting one project's memory](#deleting-one-projects-memory) says; the stored history
+stays until you delete all that Eidnara stored, but for a Pi session that `/eidnara-forget` lists there.
+These steps are for the
 daemon that your harness starts. One that `host.connection_file` names has its store where it was started: stop it, look
 at it and copy it there.
 
@@ -1204,7 +1221,7 @@ A seeding statement is one JSON object:
   them, is refused here with `not_found`, or with `admission_policy` where an `author` is refused as above. A successful seeding `retire` prints only the `object_id` and `revision` it
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
-  same project in the same store prints what its first send printed, unless the memory it wrote was erased since, and
+  same project in the same store prints what its first send printed, unless an erase has replaced the text it wrote since, and
   names no newer head: any other `retire` or `correct` that names such an older print is refused, with `not_found` or
   `operation_key_reused`, or with `admission_policy` where an `author` is refused as above. That holds where one build makes both sends: a `put` that another build sent first can write a
   second memory, under another `object_id`, and the first then stays as it is. With
@@ -1469,10 +1486,20 @@ type is not read into memory later, and
 `eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
 and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
 be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
-workspace of the data root. An id under which nothing is stored is archived as well, so read the workspace first with
+workspace of the data root. An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with
 `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
-`--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose memory is
-meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+`--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
+meant.
+An id without `--directory` names a host's workspace and never a project that a harness works in.
+Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
+`archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for one that has a
+memory of its own, and `show` prints the root's state for such a folder.
+While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
+has read the archive. An open OpenCode session can send its last block until the daemon has answered it once, or you
+close OpenCode or leave that session. An archive takes nothing else: the session's stored history keeps the text, and
+its summaries and its own `eidnara_search` can still state it, until that session is deleted as
+[Erasing one memory](#erasing-one-memory) says. Its notes stay.
 
 A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
 yes again.
@@ -1554,7 +1581,13 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 ### Deleting what is stored of one Pi session
 
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
-session stays: its summaries, its messages and the text that the model was shown. To delete that too, close each other
+session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
+messages that still wait read for memory before you type. If nothing of them is to be kept, set `memory.auto_capture`
+to `false` in your user file before you close that session, and before you open another where it is closed already, and
+set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
+`/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
+no model has read by then, from every session of this project in Pi under the same `principal`, or none, and not what
+Pi adds as it closes. A memory review has a switch of its own. To delete what is stored too, close each other
 Pi that still has the session open, and open another session of the same project. Type `/resume` there, choose the
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
 installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.
@@ -1564,8 +1597,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
   before you delete it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
-  session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
-  for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
+  session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. A message of yours that still waits to be read
+  for memory goes as well, and no memory comes of it. One that was read already, as when you opened Pi, can be a memory by
+  then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
   disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
   passes behind the next rebuild of the search index. It stays for longer where another record has or cites the same text,
@@ -1595,7 +1629,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back; an older copy of the store does, if you put it back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -1643,7 +1677,7 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the store's log was written back behind this run, that the log's file is empty, and that no search file
+says that the log of the store that holds your memories was written back behind this run, that this log's file is empty, and that no search file
 stands that may have been built before the erase, and that no copy made for search stands, unless something else in
 the store holds the same words. With `"state":"pending"` it exits 1:
 
@@ -1678,20 +1712,30 @@ is a refusal of this run, and settles nothing of an earlier run whose outcome wa
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
 that the command does not take.
 
-An erase does not reach the stored history and prompt text of the sessions that were shown the memory, or a page that
-an earlier build freed in the store's file. A source message that the memory cites, which is stored only where source
+An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
+an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
+that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
+those of a project. The log of the store that holds your sessions can keep the words until the daemon has ended by a
+stop or Eidnara has deleted a session.
+A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
 start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
-words in it, until you close OpenCode or leave that session. A session that typed the text or was shown it keeps it in
+words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
+open OpenCode session can do the same until the daemon has answered it once. That holds as well for a rule that you
+corrected or marked, and for the memory of a project that you deleted.
+A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session
-removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. Deleting all, as
+removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. No command names the
+sessions that were shown a memory: begin with the sessions of the project that ran between its capture and its erase,
+and with their forks, also later ones, and in OpenCode with sessions started in a folder below its root.
+Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
-memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
+memory or a correction of it, sent again behind an erase that replaced the text it stored, is refused with `operation_key_reused`, whatever it holds, so
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
@@ -1702,7 +1746,7 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. There is no way back. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
@@ -1727,6 +1771,9 @@ until it prints `done`, and do not leave it in a script that runs on a timer. Wh
 an earlier release erased holds for a delete too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
+stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
+principal in a session that names that principal: in one that names none it is kept for the whole project.
 
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
