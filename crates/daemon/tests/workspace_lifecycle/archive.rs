@@ -16,7 +16,7 @@ use super::files::{commit, send, start};
 use super::scene::*;
 use super::support::data_files::rows_holding;
 use super::support::gateway_process::{
-    GatewayProcess, bind, ended, erase_command, find, gateway_command, handle_of, put, read,
+    GatewayProcess, bind, ended, erase_command, find, handle_of, put, read, seeding_command,
     show_command, workspace_command,
 };
 use super::support::kernel_daemon::{
@@ -272,7 +272,7 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
-    let seed_of = |statement: &str| ended(gateway_command(&root, &["--seed", statement]));
+    let seed_of = |statement: &str| ended(seeding_command(&root, statement));
     let early = put(SUBJECT, "early", "the early words");
     assert_eq!(seed_of(&early).0, 0);
     archive(&root, SUBJECT);

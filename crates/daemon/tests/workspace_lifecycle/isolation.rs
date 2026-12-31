@@ -21,8 +21,8 @@ use super::files::{send, start};
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, private_dir,
-    read, show_command, text, workspace_command,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, private_dir, read,
+    seeding_command, show_command, text, workspace_command,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -151,7 +151,7 @@ struct Scene {
     _state: tempfile::TempDir,
 }
 
-/// The fixture daemon on `root` with an open store and the seeding mode's marker.
+/// The fixture daemon on `root` with an open store and the seeding marker.
 async fn start_for_seeding(root: &Path) -> FixtureProcess {
     let daemon = start(root);
     let project = unmapped_root(SUBJECT);
@@ -163,7 +163,7 @@ async fn start_for_seeding(root: &Path) -> FixtureProcess {
 }
 
 fn seed(root: &Path, statement: &Value) -> (i32, String, String) {
-    ended(gateway_command(root, &["--seed", &statement.to_string()]))
+    ended(seeding_command(root, &statement.to_string()))
 }
 
 fn put(name: &str, words: &str) -> Value {

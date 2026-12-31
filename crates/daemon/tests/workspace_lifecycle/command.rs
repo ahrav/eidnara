@@ -24,8 +24,8 @@ use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, erase_command, find, gateway_command, handle_of,
-    put, read,
+    GatewayProcess, bind, delete_command, ended, erase_command, find, handle_of, put, read,
+    seeding_command,
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
@@ -665,7 +665,7 @@ async fn a_seeding_statement_is_refused_behind_the_erase_of_the_memory_it_wrote(
     send(&daemon, &project, request).await;
     let seed = |name: &str| {
         let statement = put("workspace-a", name, &format!("the words of {name}"));
-        ended(gateway_command(&root, &["--seed", &statement]))
+        ended(seeding_command(&root, &statement))
     };
     let (first, stands) = (seed("first"), seed("stands"));
     assert_eq!((first.0, stands.0), (0, 0), "{first:?} {stands:?}");
