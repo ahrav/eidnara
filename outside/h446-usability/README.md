@@ -27,7 +27,8 @@ The stage, the supplier, the door and the helpers are seat h403's (`outside/h403
 - `pi-chain.sh <kind> <state> <base-port> [suffix]`, `oc-chain.sh` the same: one cell. Kinds: `X` two typed rules;
   `L` eight typed rules six seconds apart; `N` one rule, then a second process (Pi) or a new session (OpenCode) with
   nothing typed; `S` typed rules until the sorting; `F` a fold; `A` `/eidnara-aug`; `AC` `/eidnara-aug` and the
-  harness's cancel while the researcher's request stands (`ABORT=person|own` for OpenCode). States of the list's
+  harness's cancel while the researcher's request stands (`ABORT=person|own` for OpenCode); `FD` (OpenCode alone) a
+  fold and the session's deletion while the fold's request stands; `FOLDS=2` of `F` folds twice. States of the list's
   first model: `ok`, `noaccess` (403), `throttle` (429), `fault` (500), `stall` (no answer), `unknown` (a name no
   harness lists). `CONFIG` and `CONTROL` replace the list and the supplier's rule; the files `config-*.json` and
   `control-*.json` hold those of the named cells. `WAIT`, `FOLDWAIT`, `TURNS`, `PAUSE`, `OPENWAIT`, `AFTER` are waits.
@@ -69,6 +70,7 @@ OpenCode 1.19.6 does not list) and `void-pi-F-stall-cell-ended-at-38s` (the scri
 - Cells named `-projectlist`, `-projectmodel` and `-string` (from 16:34 UTC): the same build. `PROJECT_FILE` of the
   cell scripts writes the project's own `.eidnara/eidnara.jsonc` before the harness starts (`project-file-*.json`);
   `config-fallback-as-string.json` writes the list as one string.
+- `oc-FD-stall` (16:40 UTC): the same build, with `control-fold-held.json`.
 
 ## The product commits on this branch
 
