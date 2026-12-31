@@ -1,0 +1,27 @@
+tion changes before it settles answers unknown and is not cached [0.14ms]
+(pass) wakePlaneStatus > probes and caches per connection file [0.15ms]
+
+src/features/context/context-researcher/agent.test.ts:
+(pass) runContextResearcher > creates a child session, prompts the context_researcher agent, and deletes the child session [2.49ms]
+(pass) runContextResearcher > strips closed and trailing unterminated thinking blocks and rejects reasoning-only output [0.82ms]
+(pass) runContextResearcher > says for the no-result sentinel that it found nothing, and not that it failed [0.21ms]
+(pass) runContextResearcher > fails when the child session cannot be created [0.12ms]
+(pass) runContextResearcher > fails when prompting fails and still deletes the child session [0.25ms]
+(pass) runContextResearcher > logs a child session that stays with the session that asked for it [0.24ms]
+(pass) runContextResearcher > uses config system_prompt when provided [0.21ms]
+
+src/shared/host-client/test-support/frame-channel-contract.test.ts:
+(pass) contract scenario: coalesced frames deliver in order without recursive re-entry > accepts a channel that delivers each coalesced frame from one loop [0.49ms]
+(pass) contract scenario: coalesced frames deliver in order without recursive re-entry > rejects a channel that delivers the next frame from inside the previous delivery [1.04ms]
+(pass) contract scenario: coalesced frames deliver in order without recursive re-entry > the recursive fake really nests deliveries [0.15ms]
+
+2 tests skipped:
+(skip) TypeScript client against a real host process > activates the sole profile, echoes the maximum body both ways, refuses one byte over before publication, and recovers across close and restart
+(skip) TypeScript client against a real host process > a host that stops after a request was published reports outcome_unknown, and a fresh client recovers on a restarted host
+
+ 7619 pass
+ 2 skip
+ 0 fail
+ 310438 expect() calls
+Ran 7621 tests across 238 files. [219.34s]
+exit=0

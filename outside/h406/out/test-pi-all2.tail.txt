@@ -1,0 +1,17 @@
+k where the stored text begins with it: an empty offer [0.04ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > sends the offer beside the mark where the stored text begins with it: no offer [0.04ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > names the typed line from a record a new adapter reads on the branch [0.60ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > names the time at which the user typed what /eidnara-aug sent later, beside a line and alone [1.16ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > counts no typed line at the limit of the model: a kept row of a request that fits [2.24ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > counts no typed line at the limit of the model: a row the daemon renders again over the limit [1.82ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > counts no typed line at the limit of the model: a row ahead of the window over the limit [0.75ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > reads the pairing this process kept ahead of a record, as the checkpoint does [2.36ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > puts the member into the client's whole-row history digest and page digest, as it does type and parentId [1.87ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > leaves the pass's lease free when the session's pairing lookup throws [2.64ms]
+(pass) Pi user rows carry the plugin's record that it does not offer them as the user's > keeps an entry a record took out of the user's words, and drops a record a switch leaves behind [3.65ms]
+
+ 1779 pass
+ 0 fail
+ 224040 expect() calls
+Ran 1779 tests across 59 files. [91.81s]
+exit=0
