@@ -499,7 +499,7 @@ pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
 /// What a memory or note write names of the request that its step answers: how far its host has shown the daemon that
 /// request's array, and which tools' results stand behind that. A host knows both also where its pass did not come back
 /// or its window ended at the cap.
-#[derive(Debug, Default, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Shown {
     /// The id of the last message of the newest window that the host was served, and the count of that message's parts,
@@ -521,7 +521,7 @@ impl Shown {
     }
 }
 
-/// More results than a window holds blocks stand behind no end.
+/// A host names at most this many results, and behind more it names one that it cannot tell.
 const MAX_RESULTS_BEHIND: usize = 1024;
 
 /// Whether a memory or note write of the step under way is refused on a route that lists `tools`. A write that names
