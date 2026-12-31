@@ -1,0 +1,44 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rejected-words-written-again-opencode.test.ts:
+106 |             expect(await mark()).toContain("has no memory to list");
+107 | 
+108 |             const second = await written("Record this setting once more.");
+109 |             const list = await mark();
+110 |             // The README: "the same words are normally kept out when the agent reports them again".
+111 |             expect({ second, list }).toEqual({
+                                           ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "list": StringContaining "has no memory to list",
+-   "second": StringNotContaining ""outcome":"applied"",
++   "list": 
++ "Error: Eidnara Memory
++ 
++ 1 memory of /data/tsw/tmp/opencode-e2e-myasumyal52c/work, page 1 of 1.
++ 
++ - mem_008a6ec661c44df28a0da6f71995b4ed
++   not in block (written with the memory tool; a search finds it): The kowari cache is flushed every night at two.
++ 
++ "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
++ A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
++ Find one by words of its text or by its id:
++ /eidnara-memory-mark list WORDS
++ Take one out of the block. You confirm it first, and it stays listed here:
++ /eidnara-memory-mark mark_stale ID
++ "
++ ,
++   "second": "§2§ {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_008a6ec661c44df28a0da6f71995b4ed","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_008a6ec661c44df28a0da6f71995b4ed"]}",
+  }
+
+- Expected  - 2
++ Received  + 17
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rejected-words-written-again-opencode.test.ts:111:38)
+(fail) the words of a rejected note of the memory tool's, in OpenCode > are kept out when the agent writes them again [7863.05ms]
+
+ 0 pass
+ 1 fail
+ 9 expect() calls
+Ran 1 test across 1 file. [11.80s]

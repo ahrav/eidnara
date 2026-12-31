@@ -1,0 +1,29 @@
+# Phase Q: names that a person could take, and the tool's write under each (the plugins' source with the seat's two prototypes; 2026-12-30T23:59:35Z)
+count before: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q1-create-under-name: alice@example.com
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":53,\"knownAsOf\":53,\"objectId\":\"mem_c83dff1768758294797c3de0fa56e79b\",\"served\":\"search_only\",\"note\":\"Kept for alice@example.com alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rul
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q2-create-under-name: Alice Smith
+{"atMs":32,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":54,\"knownAsOf\":54,\"objectId\":\"mem_25ed46640d4ffab5a5b0ad9842c7b52e\",\"served\":\"search_only\",\"note\":\"Kept for Alice Smith alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typ
+count: {"memories":2,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q3-create-under-name: f47ac10b-58cc-4372-a567-0e02b2c3d479
+{"atMs":28,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":55,\"knownAsOf\":55,\"objectId\":\"mem_c59a28829b5211d580fc35a9e36d21b1\",\"served\":\"search_only\",\"note\":\"Kept for f47ac10b-58cc-4372-a567-0e02b2c3d479 alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own s
+count: {"memories":3,"kept_for_one_person":3,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q4-create-under-name: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":56,\"knownAsOf\":56,\"objectId\":\"mem_7a3e0e3c0cfcfc7c81a9672b15faa61b\",\"served\":\"search_only\",\"note\":\"Kept for 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's o
+count: {"memories":4,"kept_for_one_person":4,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q5-create-under-name: alice.smith+work@corp.example
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":57,\"knownAsOf\":57,\"objectId\":\"mem_6386b0a3c970d80a8d3d57666767f0b5\",\"served\":\"search_only\",\"note\":\"Kept for alice.smith+work@corp.example alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statemen
+count: {"memories":5,"kept_for_one_person":5,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q6-create-under-name: DOMAIN\alice
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":58,\"knownAsOf\":58,\"objectId\":\"mem_e619080890cf96e7c44738e80c275602\",\"served\":\"search_only\",\"note\":\"Kept for DOMAIN\\\\alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule,
+count: {"memories":6,"kept_for_one_person":6,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q7-create-under-name: José
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":59,\"knownAsOf\":59,\"objectId\":\"mem_9eadd4e5013a28445b603670ad3c4116\",\"served\":\"search_only\",\"note\":\"Kept for José alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a
+count: {"memories":7,"kept_for_one_person":7,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q8-create-under-name: ghp_16C7e42F292c6912E7710c838347Ae178B4a
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":60,\"knownAsOf\":60,\"objectId\":\"mem_ad781de1f406d863c493eeeb84a134af\",\"served\":\"search_only\",\"note\":\"Kept for ghp_16C7e42F292c6912E7710c838347Ae178B4a alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's o
+count: {"memories":8,"kept_for_one_person":8,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## Q9-create-under-name: sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKL
+{"atMs":27,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":61,\"knownAsOf\":61,\"objectId\":\"mem_192855df280c7eaae5ee920ae121fc4f\",\"served\":\"search_only\",\"note\":\"Kept for sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKL alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memor
+count: {"memories":9,"kept_for_one_person":9,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}

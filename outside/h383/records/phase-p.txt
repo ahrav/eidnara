@@ -1,0 +1,36 @@
+# Phase P: the operator archives the project's memory; a write and a mark under the archive, and the same write again behind the restore (the plugins' source with the seat's two prototypes, which touch none of these calls; 2026-12-30T23:58:50Z)
+count before: {"memories":3,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## P1-archive
+command: eidnara-host workspace archive --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p3 --operator op-h383
+stdout: {"state":"archived","at":"2026-12-30T23:58:50Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it
+status: 0
+count: {"memories":3,"kept_for_one_person":2,"state":"archived","operator":"op-h383","at":"2026-12-30T23:58:50Z","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## P2-alice-own-create-under-archive
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-p1 toolCallId=toolu_P2 action=create args={"content":"Alice walks the quoll build on Tuesdays","category":"PROJECT_RULES"}
+{"atMs":22,"answer":"Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore."}
+count: {"memories":3,"kept_for_one_person":2,"state":"archived","operator":"op-h383","at":"2026-12-30T23:58:50Z","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## P3-alice-list-under-archive
+command: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=ses_p1 /eidnara-memory-mark list 1
+{"atMs":20,"list":"/data/tsw/tmp/h383.p3Cubs/proj/p3 has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.\nThis session reads as \"alice\"."}
+## P4-alice-search-under-archive
+search: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=ses_p1 query=bandicoot report
+{"atMs":31,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\n\nNo results found for \"bandicoot report\" in the memories of /data/tsw/tmp/h383.p3Cubs/proj/p3."}
+## P5-alice-mark-under-archive
+command: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-p1 /eidnara-memory-mark mark_stale mem_741655af5998d1ba523c2c25d876746d --yes
+{"atMs":20,"outcome":{"kind":"refused","step":"preview","state":{"kind":"invalid","reason":"admission_policy"}},"answer":"## Eidnara Memory: Preview Refused\n\nAdmission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore. (invalid:admission_policy)"}
+count: {"memories":3,"kept_for_one_person":2,"state":"archived","operator":"op-h383","at":"2026-12-30T23:58:50Z","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## P6-restore
+command: eidnara-host workspace restore --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p3 --operator op-h383
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+status: 0
+count: {"memories":3,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## P7-alice-own-create-again-same-call
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-p1 toolCallId=toolu_P2 action=create args={"content":"Alice walks the quoll build on Tuesdays","category":"PROJECT_RULES"}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":52,\"knownAsOf\":52,\"objectId\":\"mem_23986e559dde31dfd6d88f756ea3caa3\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_23986e559dde31dfd6d88f756ea3caa3\"]}"}
+count: {"memories":4,"kept_for_one_person":3,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## P8-alice-own-create-third-time
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-p1 toolCallId=toolu_P2 action=create args={"content":"Alice walks the quoll build on Tuesdays","category":"PROJECT_RULES"}
+{"atMs":22,"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":52,\"knownAsOf\":52,\"objectId\":\"mem_23986e559dde31dfd6d88f756ea3caa3\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_23986e559dde31dfd6d88f756ea3caa3\"]}"}
+count: {"memories":4,"kept_for_one_person":3,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
