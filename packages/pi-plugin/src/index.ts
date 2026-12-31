@@ -1304,8 +1304,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     const awaitingRequest = new Map<
         string,
-        { revision: string; wanted: boolean; projectRoot: string }
+        { revision: string; wanted: boolean; projectRoot: string; first?: string }
     >();
+    /** The JSON text of a message, or `undefined` for one that is no plain data. */
+    const textOfMessage = (message: unknown): string | undefined => {
+        try {
+            return JSON.stringify(message ?? null);
+        } catch {
+            return undefined;
+        }
+    };
     /** Says once in a session, over all its openings, that turns are missing; the session's file holds what was said. */
     function tellMissingTurns(ctx: ExtensionContext, missing: MissingTurns): void {
         try {
@@ -1450,6 +1458,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     })),
             });
             const { outcome } = result;
+            // Prototype (outside seat h406): the first message of what this pass published, for the look at Pi's request.
+            const waiting = awaitingRequest.get(sessionId);
+            if (waiting) {
+                const first = result.messages ? textOfMessage(result.messages[0]) : undefined;
+                if (first === undefined) awaitingRequest.delete(sessionId);
+                else waiting.first = first;
+            }
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             const refused = outcome && refusedNotice(outcome, "pi");
@@ -1539,7 +1554,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (sessionId === undefined || waiting === undefined) return undefined;
         awaitingRequest.delete(sessionId);
         const first = event.messages.find((message) => message.role !== "system");
-        if (!JSON.stringify(first ?? null).includes("<session-history>")) {
+        if (textOfMessage(first) !== waiting.first) {
             piTransform.notSent(sessionId, waiting.revision);
             return undefined;
         }

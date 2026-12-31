@@ -3,7 +3,7 @@
  "sessions": [
   {
    "name": "applied",
-   "session": "01a2cae3-3f22-7143-984e-a4ec620f861d",
+   "session": "01a2caeb-dee9-70f7-a76e-d653de423b92",
    "prompts": 2,
    "requests": [
     {
@@ -26,7 +26,7 @@
     "boundary_moves": 0,
     "confirmed": 1,
     "followed": 1,
-    "last_issued": "184ea-18f64451c8b0856e-4",
+    "last_issued": "1b1c8-18f644d5606b6b4d-4",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -38,7 +38,7 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=184ea-18f64451c8b0856e-3 previous_named=184ea-18f64451c8b0856e-3 confirmed"
+    "2 SOFT+ applied_named=1b1c8-18f644d5606b6b4d-3 previous_named=1b1c8-18f644d5606b6b4d-3 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -49,7 +49,7 @@
   },
   {
    "name": "applied-three",
-   "session": "01a2cae3-4399-7143-984e-a4ee966a84d5",
+   "session": "01a2caeb-e351-70f7-a76e-d655230706cb",
    "prompts": 3,
    "requests": [
     {
@@ -60,13 +60,13 @@
     },
     {
      "messages": 5,
-     "bytes": 12958,
+     "bytes": 12957,
      "has_block": true,
      "has_memory": true
     },
     {
      "messages": 7,
-     "bytes": 13901,
+     "bytes": 13899,
      "has_block": true,
      "has_memory": true
     }
@@ -78,7 +78,7 @@
     "boundary_moves": 0,
     "confirmed": 2,
     "followed": 2,
-    "last_issued": "184ea-18f64451c8b0856e-7",
+    "last_issued": "1b1c8-18f644d5606b6b4d-7",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -90,8 +90,8 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=184ea-18f64451c8b0856e-5 previous_named=184ea-18f64451c8b0856e-5 confirmed",
-    "3 SOFT+ applied_named=184ea-18f64451c8b0856e-6 previous_named=184ea-18f64451c8b0856e-6 confirmed"
+    "2 SOFT+ applied_named=1b1c8-18f644d5606b6b4d-5 previous_named=1b1c8-18f644d5606b6b4d-5 confirmed",
+    "3 SOFT+ applied_named=1b1c8-18f644d5606b6b4d-6 previous_named=1b1c8-18f644d5606b6b4d-6 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -102,7 +102,7 @@
   },
   {
    "name": "single",
-   "session": "01a2cae3-481f-7143-984e-a4f067684912",
+   "session": "01a2caeb-e7d8-70f7-a76e-d65644e6b132",
    "prompts": 1,
    "requests": [
     {
@@ -119,7 +119,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 0,
-    "last_issued": "184ea-18f64451c8b0856e-8",
+    "last_issued": "1b1c8-18f644d5606b6b4d-8",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -141,7 +141,7 @@
   },
   {
    "name": "undone",
-   "session": "01a2cae3-4c5c-7143-984e-a4f3dcc04f7a",
+   "session": "01a2caeb-ec17-70f7-a76e-d65991909e3b",
    "prompts": 2,
    "requests": [
     {
@@ -164,7 +164,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "184ea-18f64451c8b0856e-10",
+    "last_issued": "1b1c8-18f644d5606b6b4d-10",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -187,7 +187,7 @@
   },
   {
    "name": "scan-20000-30000",
-   "session": "01a2cae3-50bd-7143-984e-a4f526c8d0af",
+   "session": "01a2caeb-f07b-70f7-a76e-d65a3abcf490",
    "prompts": 2,
    "requests": [
     {
@@ -210,7 +210,7 @@
     "boundary_moves": 0,
     "confirmed": 1,
     "followed": 1,
-    "last_issued": "184ea-18f64451c8b0856e-12",
+    "last_issued": "1b1c8-18f644d5606b6b4d-12",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -222,7 +222,7 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=184ea-18f64451c8b0856e-11 previous_named=184ea-18f64451c8b0856e-11 confirmed"
+    "2 SOFT+ applied_named=1b1c8-18f644d5606b6b4d-11 previous_named=1b1c8-18f644d5606b6b4d-11 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -233,7 +233,7 @@
   },
   {
    "name": "scan-20000-40000",
-   "session": "01a2cae3-559c-7143-984e-a4f66474665a",
+   "session": "01a2caeb-f55a-70f7-a76e-d65c89ec2752",
    "prompts": 2,
    "requests": [
     {
@@ -244,7 +244,7 @@
     },
     {
      "messages": 5,
-     "bytes": 52010,
+     "bytes": 52009,
      "has_block": true,
      "has_memory": true
     }
@@ -258,7 +258,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "184ea-18f64451c8b0856e-14",
+    "last_issued": "1b1c8-18f644d5606b6b4d-14",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -281,7 +281,7 @@
   },
   {
    "name": "scan-20000-50000",
-   "session": "01a2cae3-5aad-7143-984e-a4f875d0dd03",
+   "session": "01a2caeb-fa6c-70f7-a76e-d65f54a86862",
    "prompts": 2,
    "requests": [
     {
@@ -292,7 +292,7 @@
     },
     {
      "messages": 3,
-     "bytes": 50542,
+     "bytes": 50541,
      "has_block": false,
      "has_memory": false
     }
@@ -306,7 +306,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "184ea-18f64451c8b0856e-16",
+    "last_issued": "1b1c8-18f644d5606b6b4d-16",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -329,7 +329,7 @@
   },
   {
    "name": "scan-20000-60000",
-   "session": "01a2cae3-5fdb-7143-984e-a4fbe4cd7e8d",
+   "session": "01a2caeb-ff9e-70f7-a76e-d66072a81c53",
    "prompts": 2,
    "requests": [
     {
@@ -354,7 +354,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "184ea-18f64451c8b0856e-18",
+    "last_issued": "1b1c8-18f644d5606b6b4d-18",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -379,7 +379,7 @@
  "serve_at_confirmation": "next",
  "memory": {
   "id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
-  "anchor": "mem_c29a057cbd221afc822fadb352165d87",
+  "anchor": "mem_067bad5fed7fe034e5009522e72f6b34",
   "admitted": {
    "effectiveMaturity": "verified",
    "disposition": "active",

@@ -3,54 +3,8 @@
  "sessions": [
   {
    "name": "applied",
-   "session": "01a2cae2-8032-776b-a9ee-5a9bebdb8259",
+   "session": "01a2caeb-1e25-7591-b7cf-b35b20a4cf77",
    "prompts": 2,
-   "requests": [
-    {
-     "messages": 3,
-     "bytes": 12019,
-     "has_block": true,
-     "has_memory": true
-    },
-    {
-     "messages": 5,
-     "bytes": 12957,
-     "has_block": true,
-     "has_memory": true
-    }
-   ],
-   "notices": [],
-   "edit_confirmation": {
-    "acked": 1,
-    "answers": 2,
-    "boundary_moves": 0,
-    "confirmed": 1,
-    "followed": 1,
-    "last_issued": "181c4-18f644466710bc64-4",
-    "last_issued_moved": false,
-    "moves_acked": 0,
-    "moves_confirmed": 0,
-    "moves_named_by_previous": 0,
-    "moves_unconfirmed": 0,
-    "named_another": 0,
-    "named_by_previous": 1,
-    "named_none": 0
-   },
-   "ledger": [
-    "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=181c4-18f644466710bc64-3 previous_named=181c4-18f644466710bc64-3 confirmed"
-   ],
-   "use_outcome": {
-    "disputed_after_serve": 0,
-    "kind": "counts",
-    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
-    "served_sessions": 1
-   }
-  },
-  {
-   "name": "applied-three",
-   "session": "01a2cae2-84a1-776b-a9ee-5a9d9ddd644c",
-   "prompts": 3,
    "requests": [
     {
      "messages": 3,
@@ -63,10 +17,56 @@
      "bytes": 12958,
      "has_block": true,
      "has_memory": true
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": {
+    "acked": 1,
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "1adc7-18f644c9e3419461-4",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=1adc7-18f644c9e3419461-3 previous_named=1adc7-18f644c9e3419461-3 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 1
+   }
+  },
+  {
+   "name": "applied-three",
+   "session": "01a2caeb-2295-7591-b7cf-b35d67afdf27",
+   "prompts": 3,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 12019,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 12959,
+     "has_block": true,
+     "has_memory": true
     },
     {
      "messages": 7,
-     "bytes": 13901,
+     "bytes": 13903,
      "has_block": true,
      "has_memory": true
     }
@@ -78,7 +78,7 @@
     "boundary_moves": 0,
     "confirmed": 2,
     "followed": 2,
-    "last_issued": "181c4-18f644466710bc64-7",
+    "last_issued": "1adc7-18f644c9e3419461-7",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -90,8 +90,8 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=181c4-18f644466710bc64-5 previous_named=181c4-18f644466710bc64-5 confirmed",
-    "3 SOFT+ applied_named=181c4-18f644466710bc64-6 previous_named=181c4-18f644466710bc64-6 confirmed"
+    "2 SOFT+ applied_named=1adc7-18f644c9e3419461-5 previous_named=1adc7-18f644c9e3419461-5 confirmed",
+    "3 SOFT+ applied_named=1adc7-18f644c9e3419461-6 previous_named=1adc7-18f644c9e3419461-6 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -102,7 +102,7 @@
   },
   {
    "name": "single",
-   "session": "01a2cae2-892a-776b-a9ee-5a9e4b867842",
+   "session": "01a2caeb-271d-7591-b7cf-b35e8e0435fe",
    "prompts": 1,
    "requests": [
     {
@@ -119,7 +119,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 0,
-    "last_issued": "181c4-18f644466710bc64-8",
+    "last_issued": "1adc7-18f644c9e3419461-8",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -141,7 +141,7 @@
   },
   {
    "name": "undone",
-   "session": "01a2cae2-8d71-776b-a9ee-5aa1faae2ae6",
+   "session": "01a2caeb-2b62-7591-b7cf-b36043bb8e8e",
    "prompts": 2,
    "requests": [
     {
@@ -164,7 +164,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "181c4-18f644466710bc64-10",
+    "last_issued": "1adc7-18f644c9e3419461-10",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -187,7 +187,7 @@
   },
   {
    "name": "scan-20000-30000",
-   "session": "01a2cae2-91d3-776b-a9ee-5aa3e1b62ec2",
+   "session": "01a2caeb-2fc5-7591-b7cf-b362f8e93726",
    "prompts": 2,
    "requests": [
     {
@@ -198,7 +198,7 @@
     },
     {
      "messages": 5,
-     "bytes": 42010,
+     "bytes": 42009,
      "has_block": true,
      "has_memory": true
     }
@@ -210,7 +210,7 @@
     "boundary_moves": 0,
     "confirmed": 1,
     "followed": 1,
-    "last_issued": "181c4-18f644466710bc64-12",
+    "last_issued": "1adc7-18f644c9e3419461-12",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -222,7 +222,7 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=181c4-18f644466710bc64-11 previous_named=181c4-18f644466710bc64-11 confirmed"
+    "2 SOFT+ applied_named=1adc7-18f644c9e3419461-11 previous_named=1adc7-18f644c9e3419461-11 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -233,7 +233,7 @@
   },
   {
    "name": "scan-20000-40000",
-   "session": "01a2cae2-96b9-776b-a9ee-5aa54adea0f7",
+   "session": "01a2caeb-34ac-7591-b7cf-b3654f634291",
    "prompts": 2,
    "requests": [
     {
@@ -258,7 +258,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "181c4-18f644466710bc64-14",
+    "last_issued": "1adc7-18f644c9e3419461-14",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -281,7 +281,7 @@
   },
   {
    "name": "scan-20000-50000",
-   "session": "01a2cae2-9bce-776b-a9ee-5aa61b1511c4",
+   "session": "01a2caeb-39bd-7591-b7cf-b36665b7e536",
    "prompts": 2,
    "requests": [
     {
@@ -306,7 +306,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "181c4-18f644466710bc64-16",
+    "last_issued": "1adc7-18f644c9e3419461-16",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -329,7 +329,7 @@
   },
   {
    "name": "scan-20000-60000",
-   "session": "01a2cae2-a0fc-776b-a9ee-5aa8bb1d25db",
+   "session": "01a2caeb-3eed-7591-b7cf-b3684cb53817",
    "prompts": 2,
    "requests": [
     {
@@ -340,7 +340,7 @@
     },
     {
      "messages": 3,
-     "bytes": 60542,
+     "bytes": 60541,
      "has_block": false,
      "has_memory": false
     }
@@ -354,7 +354,7 @@
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "181c4-18f644466710bc64-18",
+    "last_issued": "1adc7-18f644c9e3419461-18",
     "last_issued_moved": false,
     "moves_acked": 0,
     "moves_confirmed": 0,
@@ -379,7 +379,7 @@
  "serve_at_confirmation": "ack",
  "memory": {
   "id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
-  "anchor": "mem_6b7a3ab490b36da38d53fbb85a3ba319",
+  "anchor": "mem_165d19ab2bb00742e0b3a0ac7bec182d",
   "admitted": {
    "effectiveMaturity": "verified",
    "disposition": "active",

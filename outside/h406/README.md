@@ -104,7 +104,7 @@ in the records are those of the seat's scratch directory, which is gone.
 - `packages/pi-plugin/src/index.ts`, `packages/pi-plugin/src/transform/pi-transform.ts` and the pass client
   (`confirmLater`, `notSent`, `acknowledgeAnswer`): Pi's plugin keeps an applied answer's revision until
   `context_with_system`, which Pi fires behind every `context` handler, and acknowledges only where the first message
-  still holds what the answer put there; else the client forgets the answer. The serve count of the eight Pi
+  is the one that the pass published (compared as JSON text); else the client forgets the answer. The serve count of the eight Pi
   sessions is then 5 where 5 is right (tip 8; an acknowledgement behind the publication 6). Records: `out/hook/`.
 - `serve-count.test.ts` holds the session in which a second extension undoes the plugin's array as its fourth: as
   the daemon stands, "Expected: 2, Received: 4".

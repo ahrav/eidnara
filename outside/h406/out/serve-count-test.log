@@ -14,11 +14,11 @@ Expected: 2
 Received: 4
 
       at <anonymous> (/data/tsw/checkout/packages/e2e-tests/outside-h406/serve-count.test.ts:123:24)
-(fail) a serve is of a session whose requests held the memory > counts no serve for a session whose requests went out without the memory, as the daemon stands [3028.86ms]
-(pass) a serve is of a session whose requests held the memory > counts no serve for a session whose requests went out without the memory, where a serve waits for the acknowledgement [2129.86ms]
+(fail) a serve is of a session whose requests held the memory > counts no serve for a session whose requests went out without the memory, as the daemon stands [2962.53ms]
+(pass) a serve is of a session whose requests held the memory > counts no serve for a session whose requests went out without the memory, where a serve waits for the acknowledgement [2143.62ms]
 
  1 pass
  1 fail
  4 expect() calls
-Ran 2 tests across 1 file. [5.81s]
+Ran 2 tests across 1 file. [5.72s]
 exit=1
