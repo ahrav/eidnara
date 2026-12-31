@@ -2398,3 +2398,129 @@ async fn outside_h424_the_readmes_road_from_a_persons_typed_rule_to_the_projects
     assert_eq!(lines(&rig, "2", BOB_LATER).await, [stated(RULE)]);
     assert_eq!(lines(&rig, "2", NOBODY_LATER).await, [stated(RULE)]);
 }
+
+/// Seat h424's prototype (outside seat, explore, statement O2.5), on its own branch and in no tree that a ticket lands:
+/// `share_decision`, the one act by which a named person's typed rule becomes the project's with her name kept. Bob's
+/// word, a word from a route that names nobody and her own agent's commit move nothing. Her own word writes the memory
+/// and its statement record under the project's scope with `author` alice and no `applies_to`, retires her own two
+/// rows, and every reader's next block holds the rule once. A second word under another key finds no row of hers.
+/// Each line that begins `H424` is a cell of the seat's table.
+#[tokio::test]
+async fn outside_h424_a_persons_own_word_shares_her_typed_rule_and_keeps_her_name() {
+    let rig = Rig::new().await;
+    rig.state(ALICE, ("m1", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    // Her memory's id: the one live row of the memory domain that holds the rule.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let tip = kernel.tip().unwrap();
+    let mut ids = Vec::new();
+    for object in kernel.known_as_of(tip).unwrap().objects {
+        let id = [object.object_id];
+        let held = kernel.decisions_for_objects_as_of(&id, tip).unwrap();
+        let holds = |row: &kernel::DecisionRow| row.payload.summary.contains(RULE);
+        if object.domain_id == "memory" && held.first().is_some_and(holds) {
+            ids.extend(id);
+        }
+    }
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let share = async |(channel, session, _): Route, key: &str, kind: &str| {
+        let operations = vec![json!({"op": "share_decision", "object_id": ids[0]})];
+        let commit = kernel_route_fixtures::commit_request;
+        let mut request = commit(&rig.project, session, key, operations, Vec::new());
+        request["source_kind"] = json!(kind);
+        let route = test_route(channel);
+        let answer = body(rig.handler.dispatch_value_for_test(route, request).await);
+        let state = &answer["state"];
+        let word = match state["reason"].as_str() {
+            Some(reason) => format!("{}:{reason}", state["kind"].as_str().unwrap_or("?")),
+            None => state["kind"].as_str().unwrap_or("?").to_owned(),
+        };
+        println!("H424 share | {key} | {word}");
+        word
+    };
+    let stored = |rig: &Rig, step: &str| {
+        let mut rows = rig.rows_of(RULE);
+        rows.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        let own = rig.reader(ALICE).reader_id();
+        for (domain, scope, said) in &rows {
+            let scope = if *scope == own {
+                "alice's"
+            } else {
+                "the project's"
+            };
+            println!(
+                "H424 share | {step} | stored | {domain} under {scope} scope, author={:?} applies_to={:?}",
+                said.author, said.applies_to
+            );
+        }
+        rows
+    };
+    let lines = async |rig: &Rig, step: &str, route: Route| {
+        let block = rig.block(route).await.unwrap_or_default();
+        let shown: Vec<String> = block
+            .lines()
+            .filter(|line| line.contains(RULE))
+            .map(|line| {
+                line.split_once(": ")
+                    .map_or(line, |(_, text)| text)
+                    .to_owned()
+            })
+            .collect();
+        println!(
+            "H424 share | {step} | block of {} ({}) | {} line(s): {shown:?}",
+            route.1,
+            route.2.unwrap_or("no name"),
+            shown.len()
+        );
+        shown
+    };
+
+    // Nobody but the person moves her statement, and her agent does not.
+    let before = kernel.tip().unwrap();
+    assert_eq!(share(BOB, "bob's word", "user").await, "invalid:not_found");
+    assert_eq!(
+        share(NOBODY, "a word that names nobody", "user").await,
+        "invalid:not_found"
+    );
+    assert_eq!(
+        share(ALICE_LATER, "her agent's commit", "assistant").await,
+        "invalid:admission_policy"
+    );
+    assert_eq!(
+        kernel.tip().unwrap(),
+        before,
+        "a refused share writes nothing"
+    );
+
+    assert_eq!(
+        share(ALICE_LATER, "her own word", "user").await,
+        "available"
+    );
+    let rows = stored(&rig, "behind her own word");
+    let named = DecisionAttribution {
+        author: Some("alice".to_owned()),
+        applies_to: None,
+    };
+    let scope = rig.reader(NOBODY).scope_id();
+    let expected = ["memory", "user-statements"]
+        .map(|domain| (domain.to_owned(), scope.clone(), named.clone()));
+    assert_eq!(rows, expected);
+    for route in [ALICE_LAST, BOB_LATER, NOBODY_LATER] {
+        assert_eq!(
+            lines(&rig, "behind her own word", route).await,
+            [stated(RULE)],
+            "{route:?}"
+        );
+    }
+    // Her row has ended, so a second word under another key finds nothing to move; the first key answers again.
+    let tip = kernel.tip().unwrap();
+    assert_eq!(
+        share(ALICE_LATER, "her own word, again", "user").await,
+        "invalid:not_found"
+    );
+    assert_eq!(
+        share(ALICE_LATER, "her own word", "user").await,
+        "available"
+    );
+    assert_eq!(kernel.tip().unwrap(), tip, "a repeat writes nothing");
+}

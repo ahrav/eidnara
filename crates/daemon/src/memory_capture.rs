@@ -4511,6 +4511,109 @@ fn record_statement(
     Ok(id)
 }
 
+/// Seat h424's prototype. Moves the statement `memory_id`, which the route's person alone reads, to the project in the
+/// commit of `envelope`: the memory and the statement record that approves it are written again under the project's
+/// scope, each with the author that the person's own row names and nobody whom it applies to, the new memory is
+/// admitted on the new record as a publication admits one, and the person's own two rows are retired. It answers the
+/// new memory's id. Only a live statement of the route's own scope that the Kernel serves as approved is moved, so no
+/// route moves another reader's row, a route that names nobody moves none, and a labeled or contested row stays where
+/// it is. The new row names its message's anchor and cites no evidence again.
+pub(crate) fn share_statement(
+    envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    memory_id: &str,
+    domains: &mut HashSet<String>,
+) -> Result<String, kernel::KernelError> {
+    use sha2::{Digest, Sha256};
+    let refused = kernel::KernelError::AdmissionPolicy;
+    if project.principal().is_none() {
+        return Err(kernel::KernelError::InvalidInput);
+    }
+    let own = Some(project.reader_id());
+    let ids = [memory_id.to_owned()];
+    let memory = envelope.decisions_for_objects(&ids)?.into_iter().next();
+    let (Some(memory), Some(state)) = (memory, envelope.object_state(memory_id)?) else {
+        return Err(kernel::KernelError::NotFound);
+    };
+    let Some(statement) = approving_statement(envelope, memory_id)? else {
+        return Err(refused);
+    };
+    let live = |object: &kernel::ObjectRow| object.invalidated_commit_seq.is_none();
+    if memory.scope_id != own
+        || statement.scope_id != own
+        || !live(&state.object)
+        || !live(&statement.object)
+        || !approved(envelope, memory_id)?
+    {
+        return Err(refused);
+    }
+    let record = [statement.object.object_id.clone()];
+    let Some(record) = envelope.decisions_for_objects(&record)?.into_iter().next() else {
+        return Err(kernel::KernelError::NotFound);
+    };
+    let Ok(Value::Object(mut told)) = serde_json::from_str::<Value>(&record.payload.rationale)
+    else {
+        return Err(refused);
+    };
+    let suffix = format!(
+        "{:x}",
+        Sha256::digest(format!("{memory_id}:shared").as_bytes())
+    );
+    let suffix = &suffix[..32];
+    let id = format!("mem_{suffix}");
+    let said = kernel::DecisionAttribution {
+        author: memory.attribution.author.clone(),
+        applies_to: None,
+    };
+    let scope = Some(project.scope_id());
+    let spec = kernel::DecisionSpec {
+        decision_id: format!("dec_{suffix}"),
+        object_id: id.clone(),
+        domain_id: state.object.domain_id.clone(),
+        proposition_id: None,
+        scope_id: scope.clone(),
+        anchor_id: memory.anchor_id.clone(),
+        evidence_id: None,
+        decision_kind: memory.decision_kind.clone(),
+        payload: memory.payload.clone(),
+        source_kind: state.object.source_kind.clone(),
+        source_id: state.object.source_id.clone(),
+        source_revision: 1,
+        sensitivity: state.object.sensitivity,
+    };
+    envelope.insert_attributed_decision(spec, said.clone())?;
+    kernel_routes::commit::ensure_domain(envelope, STATEMENT_DOMAIN_ID, domains)?;
+    told.insert("memory".to_owned(), json!(id));
+    let record_id = format!("stm_{suffix}");
+    let spec = kernel::DecisionSpec {
+        decision_id: format!("dst_{suffix}"),
+        object_id: record_id.clone(),
+        domain_id: STATEMENT_DOMAIN_ID.into(),
+        proposition_id: None,
+        scope_id: scope,
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: ACCEPTED_DECISION_KIND.into(),
+        payload: kernel::DecisionPayload {
+            summary: record.payload.summary.clone(),
+            rationale: Value::Object(told).to_string(),
+        },
+        source_kind: statement.object.source_kind.clone(),
+        source_id: statement.object.source_id.clone(),
+        source_revision: 1,
+        sensitivity: kernel::Sensitivity::Normal,
+    };
+    envelope.insert_attributed_decision(spec, said)?;
+    kernel_routes::commit::accept_statement(envelope, &record_id)?;
+    let admitted = kernel_routes::commit::admit_capture(envelope, &id, Some(&record_id))?;
+    if admitted == kernel::Outcome::Deny {
+        return Err(refused);
+    }
+    envelope.retire_decision(memory_id)?;
+    retire_statement(envelope, project, memory_id)?;
+    Ok(id)
+}
+
 /// Retires the statement record that approves `memory_id` where it stands
 /// under the route's own scope, as each record that the route writes does.
 /// A record of any other scope is left as it is.

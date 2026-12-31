@@ -185,6 +185,11 @@ enum Operation {
         replaced_object_id: String,
         spec: DecisionRequest,
     },
+    /// Seat h424's prototype. Moves a statement that the route's person alone reads to the project, with the person
+    /// kept as its author: the user's own word, as her marks are, and never an agent's.
+    ShareDecision {
+        object_id: String,
+    },
     RetireDecision {
         object_id: String,
     },
@@ -263,6 +268,7 @@ impl Operation {
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
+            | Self::ShareDecision { .. }
             | Self::InsertObservation { .. }
             | Self::Disposition { .. } => None,
         }
@@ -1424,6 +1430,28 @@ fn apply(
                 envelope.retire_decision(object_id)?;
                 result.touched.push(object_id.clone());
             }
+            Operation::ShareDecision { object_id } => {
+                // Her own word alone: an agent's commit moves no statement of the user's.
+                if plan.classes.1 != TaintClass::UserInferred {
+                    return Err(KernelError::AdmissionPolicy);
+                }
+                caller_target(envelope, filter, object_id)?;
+                ensure_scope(
+                    envelope,
+                    &plan.project,
+                    &mut scopes_ready[0],
+                    &mut domains_ready,
+                    refused,
+                )?;
+                let shared = crate::memory_capture::share_statement(
+                    envelope,
+                    &plan.project,
+                    object_id,
+                    &mut domains_ready,
+                )?;
+                result.touched.push(object_id.clone());
+                result.touched.push(shared);
+            }
             Operation::EraseDecision {
                 object_id,
                 operator_id,
@@ -2037,6 +2065,7 @@ impl Operation {
                 reserved(&spec.object_id) || reserved(&spec.observation_id)
             }
             Self::RetireDecision { .. }
+            | Self::ShareDecision { .. }
             | Self::EraseDecision { .. }
             | Self::EraseProject { .. }
             | Self::ArchiveProject { .. }
