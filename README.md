@@ -2286,7 +2286,7 @@ Memory reminds the agent and does not stop it. For a rule that must never be bro
 tool call: a `permission` rule in OpenCode's configuration, or an extension that blocks the call in Pi.
 In OpenCode 1.19.6 a `permission` rule for `eidnara_memory` holds for the agent's writes: `"ask"` puts OpenCode's
 question before each create, revise, archive, merge and dispute, and a rule by action, written behind the star, holds
-for that action alone. With no terminal to ask in, OpenCode rejects the write. Reads are never asked for. Earlier
+for that action alone. `opencode run` rejects the question and writes nothing. Reads are never asked for. Earlier
 releases of OpenCode were not checked.
 
 ## Repository layout
