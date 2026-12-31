@@ -1040,7 +1040,9 @@ async fn an_answer_without_a_text_is_shown_by_its_calls_alone() {
         ] {
             assert!(prompts.contains(text), "{text}: {prompts}");
         }
-        assert!(!prompts.contains("[answer withheld"), "{prompts}");
+        // A listed tool's own line ends in these words, and nothing else in the prompts says that an answer was withheld.
+        let beside_tool_lines = prompts.replace("; output withheld", "");
+        assert!(!beside_tool_lines.contains("withheld"), "{prompts}");
         assert!(!prompts.contains(REASONING), "{prompts}");
         for text in ["[media:", COMMAND] {
             assert_eq!(prompts.contains(text), !is_listed, "{text}: {prompts}");
