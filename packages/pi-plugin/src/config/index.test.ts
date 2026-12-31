@@ -15,6 +15,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import {
     isCompactionEnabled,
     isContextResearcherRunnable,
+    isEditsAlone,
 } from "@eidnara/opencode/config/agent-disable";
 import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
@@ -469,6 +470,26 @@ describe("loadPiConfig", () => {
         expect(result.loadedFromPaths).toEqual([projectPath, userPath]);
     });
 
+    it("takes compaction.edits from the user's file alone and names a project's", () => {
+        for (const [user, project] of [
+            [true, false],
+            [false, true],
+        ]) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(home, JSON.stringify({ compaction: { edits: user } }));
+            writeProjectConfig(cwd, JSON.stringify({ compaction: { edits: project } }));
+
+            const result = loadPiConfig({ cwd });
+
+            expect(result.config.compaction.edits).toBe(user);
+            expect(result.warnings.join("\n")).toContain(
+                "Ignoring compaction.edits from project config",
+            );
+        }
+    });
+
     it("warns and falls back to defaults for invalid JSONC", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
@@ -484,7 +505,7 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
-            compaction: { enabled: false },
+            compaction: { enabled: false, edits: false },
             memoryOffSources: unread,
             captureOffSources: unread,
         });
@@ -1613,7 +1634,7 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
-            compaction: { enabled: false },
+            compaction: { enabled: false, edits: false },
             memoryOffSources: unread,
             captureOffSources: unread,
             isOffByUser: true,
@@ -1727,6 +1748,7 @@ describe("fold-authority parity fixture", () => {
         expected_chain: string[] | null;
         expected_admission: "admitted" | "unresolved";
         expected_eidnara_folds: boolean;
+        expected_edits_alone?: boolean;
     }
     const fixture = JSON.parse(
         readFileSync(
@@ -1753,18 +1775,20 @@ describe("fold-authority parity fixture", () => {
         try {
             const result = loadPiConfigDetailed({ cwd });
             const folds = isCompactionEnabled(result.config);
+            const editsAlone = isEditsAlone(result.config);
             if (result.admission.status === "unresolved") {
-                return { chain: null, admission: "unresolved", folds };
+                return { chain: null, admission: "unresolved", folds, editsAlone };
             }
             return {
                 chain: normalizeSummarizerChain(result.config.history_summarizer),
                 admission: "admitted",
                 folds,
+                editsAlone,
             };
         } catch (error) {
             // The throw is the plugin's startup refusal, so no Eidnara fold runs.
             expect(String(error)).toContain("Unknown Eidnara configuration key");
-            return { chain: null, admission: "unresolved", folds: false };
+            return { chain: null, admission: "unresolved", folds: false, editsAlone: false };
         } finally {
             for (const [key, value] of saved) {
                 if (value === undefined) delete process.env[key];
@@ -1781,6 +1805,7 @@ describe("fold-authority parity fixture", () => {
                 chain: row.expected_chain,
                 admission: row.expected_admission,
                 folds: row.expected_eidnara_folds,
+                editsAlone: row.expected_edits_alone === true,
             });
         }
     });
@@ -2932,6 +2957,7 @@ describe("transient-tools fixture", () => {
     interface TransientToolsRow {
         name: string;
         user: string;
+        transient?: string[];
         cause?: string;
         plugins_refuse?: true;
     }
@@ -2963,7 +2989,10 @@ describe("transient-tools fixture", () => {
                 expect(() => loadPiConfigDetailed({ cwd }), row.name).toThrow(/transient_tool/);
                 continue;
             }
-            const { config, warnings } = loadPiConfigDetailed({ cwd });
+            const { config, warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
+            // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            expect(withholdsResults, row.name).toBe(isWithheld);
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
             expect(warnings.join(), row.name).not.toContain("tool.txt");
@@ -2981,9 +3010,17 @@ describe("transient-tools fixture", () => {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             withHome(makeTempRoot("eidnara-pi-home-"));
             writeProjectConfig(cwd, `{ "retention": { "transient_tools": ${list} } }`);
-            expect(loadPiConfigDetailed({ cwd }).warnings, list).toEqual([
+            const { warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
+            expect(withholdsResults, list).toBe(false);
+            expect(warnings, list).toEqual([
                 "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
             ]);
         }
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, '{ "retention": { "transient_tools": ["vault"] } }');
+        writeProjectConfig(cwd, '{ "retention": { "transient_tools": [] } }');
+        expect(loadPiConfigDetailed({ cwd }).withholdsResults).toBe(true);
     });
 });

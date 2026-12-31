@@ -69,6 +69,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 person,
                 unreadUserFile: unreadAtStart,
                 registrationPromptSurface,
+                withholdsResults,
             } = loadPiConfig({ cwd: startRoot });
             configurePrincipal(person);
 
@@ -89,6 +90,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 todowriteEnabled: cfg.todowrite.enabled !== false,
                 todowriteCommandEnabled: false,
                 promptSurface: registrationPromptSurface,
+                withholdsResults: () => withholdsResults,
             });
 
             log(

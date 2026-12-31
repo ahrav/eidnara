@@ -23,8 +23,9 @@ type Dialog = (props: { api: unknown } & Record<string, unknown>) => never;
 installRuntimeRegistryStandIn();
 const solid = await import("@opentui/solid");
 const compiled = join(pluginRoot, "src/tui-compiled");
-const { ResultDialog } = (await import(join(compiled, "result-dialog.tsx"))) as {
+const { ResultDialog, WaitDialog } = (await import(join(compiled, "result-dialog.tsx"))) as {
     ResultDialog: Dialog;
+    WaitDialog: Dialog;
 };
 const { StatusDialog } = (await import(join(compiled, "index.tsx"))) as { StatusDialog: Dialog };
 
@@ -123,9 +124,19 @@ async function draw(dialog: Dialog, title: string, own: Record<string, unknown>,
         await settled();
     };
     const close = () => screen.renderer.destroy();
-    return { frames, text, press, copyAll, releaseOnClosingLine, closed: () => closed, close };
+    return {
+        frames,
+        settled,
+        text,
+        press,
+        copyAll,
+        releaseOnClosingLine,
+        closed: () => closed,
+        close,
+    };
 }
 
+const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const open = (title: string, message: string) => draw(ResultDialog, title, { title, message });
 
 /** All of the text, joined from the screens that each press of the down arrow shows. */
@@ -198,6 +209,18 @@ await click.releaseOnClosingLine("line");
 check("a click on the closing line closes the dialog once", click.closed() === 1);
 click.close();
 
+const WAITS = "Preparing augmentation… Press Escape to cancel. Your prompt is then not sent.";
+const wait = await draw(WaitDialog, "/eidnara-aug", { title: "/eidnara-aug", message: WAITS }, 40);
+await wait.press("RETURN");
+const waiting = squeezed(await wait.settled());
+check(
+    "40 columns show the wait whole",
+    waiting.includes(squeezed(`/eidnara-aug${WAITS}`)),
+    waiting,
+);
+check("enter ends no wait", wait.closed() === 0);
+wait.close();
+
 const TRANSFORM_ERROR = "the last pass failed";
 const NO_SUMMARY =
     "The last try to summarize this session failed. The call to `openai/gpt-6` was refused.";
@@ -265,7 +288,6 @@ async function scrollStatus(columns: number, own = {}): Promise<string[][]> {
 const shows = (screens: string[][], row: RegExp) => screens.flat().some((shown) => row.test(shown));
 const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).join("\n=====\n");
 
-const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
 // At 80 by 24 with every warning on, no capture row and no message that waits, the opening screen ends inside the last

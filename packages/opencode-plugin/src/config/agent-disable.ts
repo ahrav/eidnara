@@ -22,7 +22,7 @@ export function contextResearcherOffText(config: {
 }
 
 interface FoldingConfig {
-    compaction?: { enabled?: boolean } | null;
+    compaction?: { enabled?: boolean; edits?: boolean } | null;
     history_summarizer?: unknown;
 }
 
@@ -36,4 +36,18 @@ export function compactionOffCause(config: FoldingConfig): string | undefined {
 
 export function isCompactionEnabled(config: FoldingConfig): boolean {
     return compactionOffCause(config) === undefined;
+}
+
+/**
+ * Whether the agent has `eidnara_reduce` in a session that Eidnara does not summarize. It equals `edits_alone` of
+ * `crates/daemon/src/config.rs` for an admitted configuration: `withdrawUnresolvedFoldAuthority` takes the key out of a
+ * refused one.
+ */
+export function isEditsAlone(config: FoldingConfig): boolean {
+    return config.compaction?.edits === true && !isCompactionEnabled(config);
+}
+
+/** Whether `eidnara_reduce` is registered; `serves_edits` of `crates/daemon/src/config.rs`. */
+export function isReduceOffered(config: FoldingConfig): boolean {
+    return config.compaction?.edits === true || isCompactionEnabled(config);
 }

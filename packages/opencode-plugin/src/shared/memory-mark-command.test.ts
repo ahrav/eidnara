@@ -316,7 +316,7 @@ describe("parseMemoryMarkArgs evidence", () => {
             "mark_disputed and contradict cite evidence",
             "invalid_input",
             "not_found",
-            "admission_policy (also where the daemon has memory off for this project)",
+            "admission_policy",
             "class_over_declared",
             "operation_key_reused",
             "visibility only",
@@ -2254,6 +2254,8 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             "unavailable:store_starting",
             "unavailable:store_unavailable",
             "unavailable:daemon_absent",
+            "unavailable:daemon_silent",
+            "unavailable:deadline_passed",
             "unavailable:lane_full",
             "unavailable:outcome_unknown",
             "invalid:internal",
@@ -2434,4 +2436,17 @@ test("the answer to a mark that brought a memory back to the list says that, and
         expect(line).toStartWith(`${event}: `);
         expect(usage).toContain(line);
     }
+});
+
+test("a preview that a silent start refused says that a daemon holds the data root", async () => {
+    const h = harness();
+    h.transport.failWith = Object.assign(new Error("refused"), {
+        code: "startup_timeout",
+        state: "running",
+    });
+    const refused = await run(h, args("mark_stale", "mem_labeled"));
+    expect(formatMemoryMarkOutcome(refused, args("mark_stale", "mem_labeled"))).toBe(
+        "## Eidnara Memory: Preview Refused\n\nMemory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more. (unavailable:daemon_silent)",
+    );
+    expect(h.transport.methods()).toEqual(["kernel.commit"]);
 });

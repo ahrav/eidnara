@@ -1,4 +1,5 @@
-//! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them.
+//! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them,
+//! and whether the project is archived.
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
@@ -35,14 +36,18 @@ impl HandlerCore {
         }
         read_unit(entry.runner, move |budget| {
             let counted = scope.store.preview_within_budget(budget, |preview| {
-                preview.count_project_decisions(scope.project.scope(), MEMORY_DOMAIN_ID)
+                let project = scope.project.scope();
+                let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
+                let archive = super::archive::state_in(preview, scope.project.digest())?;
+                Ok((count, archive))
             });
             match counted {
-                Ok((_, count)) => kernel_response(
+                Ok((_, (count, archive))) => kernel_response(
                     &KernelOutcome::Available,
                     json!({
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
+                        "archive": archive,
                     }),
                 ),
                 Err(error) => state_only(KernelOutcome::from(error)),

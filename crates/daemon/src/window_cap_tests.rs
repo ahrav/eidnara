@@ -726,6 +726,44 @@ async fn an_idle_summarizer_in_backoff_archives_the_capped_window() {
     );
 }
 
+/// The window of the case above, where the harness alone summarizes the session: with `compaction.edits`, and under its
+/// own fold authority.
+#[tokio::test(flavor = "current_thread")]
+async fn a_capped_window_is_neither_summarized_nor_archived_where_the_harness_alone_summarizes() {
+    for compaction_edits in [true, false] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            compaction_edits,
+            ..default_test_config()
+        };
+        super::fold_authority_handler_tests::bind_with(&handler, &project, 7, config);
+        pass(&handler, &window(10)).await;
+        let loaded = store.load("ses").unwrap();
+        assert_eq!(loaded.meta.eidnara_folds, Some(compaction_edits));
+        let mut meta = loaded.meta;
+        meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 3_600_000);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+
+        let messages = window(WINDOW_CAP_BLOCKS as u64 + 100);
+        for _ in 0..2 {
+            let capped = pass(&handler, &messages).await;
+            assert_eq!(capped["boundary"], Value::Null, "{capped}");
+            assert_eq!(
+                served_ordinals(&capped),
+                (1..=messages.len() as u64).collect::<Vec<_>>()
+            );
+        }
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+    }
+}
+
 /// The archive judges the cooldown by a clock read after the load: by the pass's own, an hour that a run stored while the pass waited for it reads as over, and the window stays.
 #[tokio::test(flavor = "current_thread")]
 async fn a_capped_window_is_archived_behind_a_run_that_failed_in_the_pass_s_wait_for_an_hour() {
@@ -1350,8 +1388,11 @@ mod request_loop {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let mut long = user_row();
+        // Some 21,000 tokens: over the 13,000 up to which the answers keep a message beside its summary in this window, and
+        // within the 32,000 that a run is given.
+        let rule = "Keep the pears dry. ".repeat(3);
         long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
-            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user. {rule}") }))
             .collect();
         let rows = [
             long,
@@ -1365,14 +1406,20 @@ mod request_loop {
                 .filter(|id| rows.iter().any(|row| row["id"] == *id))
                 .collect()
         };
-        let first = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let small_window = async |rows: &[Value], boundary: &Value, more_behind: bool| {
+            let mut sent = request(rows, boundary);
+            sent["usage"]["context_limit_tokens"] = json!(50_000);
+            sent["suffix_follows"] = json!(more_behind);
+            send(&handler, &store, sent).await
+        };
+        let first = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
         assert_eq!(ids_in(&first), ["user-row"]);
-        let folded = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let folded = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(folded["boundary"]["mid"], "user-row", "{folded}");
         assert!(ids_in(&folded).is_empty(), "{folded}");
 
-        let next = pass(&handler, &store, &rows, &folded["boundary"]).await;
+        let next = small_window(&rows, &folded["boundary"], false).await;
         assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
     }
 
@@ -1450,12 +1497,20 @@ mod request_loop {
             sent["usage"]["current_total_input_tokens"] = json!(tokens);
 
             let first = send(&handler, &store, sent.clone()).await;
-            let second = send(&handler, &store, sent).await;
+            let second = send(&handler, &store, sent.clone()).await;
             let prompts = producer.prompts.lock().unwrap().clone();
             let read = prompts.first().map(|prompt| prompt.contains(LAST_RULE));
             assert_eq!(read, reads_last_rule, "{case}: {first}");
             if reads_last_rule.is_some() {
                 assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
+                // The answers keep a message of up to 52,000 tokens beside its summary in this window.
+                sent["boundary"] = second["boundary"].clone();
+                let third = send(&handler, &store, sent).await;
+                for answer in [second, third] {
+                    let served = answer["native_messages"].to_string();
+                    assert_eq!(served.matches(LAST_RULE).count(), 1, "{case}: {served}");
+                    assert_eq!(served.matches("Rule 1:").count(), 1, "{case}");
+                }
                 continue;
             }
             let expected = if overruns == 4 {
