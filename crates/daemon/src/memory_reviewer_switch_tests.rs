@@ -8673,7 +8673,7 @@ async fn an_answer_that_is_malformed_or_cut_short_writes_nothing_and_is_asked_ag
     }
 }
 
-/// Three failures behind the send spend a frontier's attempts, a provider that could not be reached among them: the third records the messages covered with no answer, and no further request is sent until the session holds a newer message. A failure that the host proves unsent, as its own connection that fails, waits without counting. A start that the host refuses on its open command route is not proven unsent, so three of them cover the session with no run started.
+/// Three failures behind the send spend a frontier's attempts, a provider that could not be reached among them: the third records the messages covered with no answer, and no further request is sent until the session holds a newer message. A failure that the host proves unsent, as its own connection that fails, waits without counting. A start that the host refuses with `queue_full` on its open command route is not proven unsent, so three of them cover the session. A refusal for a missing credential or a missing harness is proven unsent and counts as none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_as_none() {
     use crate::history_summarizer_producer::{
