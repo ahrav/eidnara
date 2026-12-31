@@ -132,3 +132,27 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         }
     });
 });
+
+// Seat h429's finding, at Pi's doors: an id that was copied with the marks of the line that showed it.
+describe("an_id_copied_with_the_marks_of_its_line", () => {
+    /** The newest version's row as the list prints it, as the table's answers for a typed correction hold it. */
+    const ROW = `- ${NEWEST}\n  block: User stated: Run clippy with --locked.`;
+
+    // Rejects a door that answers such a word as an id of no memory, and one that writes under an id nobody typed.
+    it.each([
+        ["the quotes of a JSON line", `"${NEWEST}"`],
+        ["the period of the sentence that names it", `${NEWEST}.`],
+        ["capitals", NEWEST.toUpperCase()],
+    ])("Pi: with %s, each door answers for the memory and writes nothing", async (_marks, word) => {
+        const transport = revisedOnce(TYPED);
+        const { command } = doorsOf(transport);
+        for (const door of ["list", "show", "mark_stale"]) {
+            const answer = await command(`${door} ${word}`);
+            expect(answer).toContain(ROW);
+            expect(answer).not.toContain("A rejected memory is not listed");
+            expect(answer).not.toContain("invalid:not_found");
+        }
+        expect(commitsSent(transport).every((isPreview) => isPreview)).toBe(true);
+        expect(transport.kernel.receipts.size).toBe(0);
+    });
+});
