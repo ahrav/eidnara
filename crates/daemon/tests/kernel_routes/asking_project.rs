@@ -310,3 +310,79 @@ async fn a_record_cites_a_reference_of_its_own_holder_alone() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// A `finish` under an evidence id that the store holds is refused in the same words whichever project holds it, live or
+/// retired, for the holder's bytes and for others, and leaves the tip and every evidence row as they stood and no object.
+/// Purged bytes are refused ahead of the id, and other bytes under the purged row's id by the id. It rejects an insert that
+/// replaces a row, one that takes a retired id again, and a refusal that names the holder.
+#[tokio::test]
+async fn an_ingest_under_a_held_evidence_id_leaves_no_row() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let (their_route, their_root) = daemon.bind_project("project-b").await;
+    let ours = (daemon.route, daemon.project.as_path(), SESSION);
+    let theirs = (their_route, their_root.as_path(), "session-b");
+    let finish = async |project: (RouteHandle, &Path, &str), upload: &str, id: &str, text: &str| {
+        let (route, root, session) = project;
+        let bytes = text.as_bytes();
+        let mut begin = ingest_begin_request(root, session, upload, bytes, 1);
+        begin["request"]["evidence_id"] = json!(id);
+        let page = ingest_page_request(root, session, upload, 0, bytes);
+        for request in [begin, page] {
+            assert_state(&daemon.call(route, request).await, "available", None);
+        }
+        let finish = ingest_finish_request(root, session, upload);
+        daemon.call(route, finish).await
+    };
+    let held = [
+        ("own-live", ours),
+        ("own-ended", ours),
+        ("live", theirs),
+        ("ended", theirs),
+    ];
+    for (id, project) in held {
+        let taken = finish(project, id, id, &format!("made-up bytes of {id}")).await;
+        assert_state(&taken, "available", None);
+        if id.ends_with("ended") {
+            let retired = store.commit(intent(id), |envelope| {
+                envelope.retire_evidence(&format!("evidence-object-{id}"))?;
+                Ok(String::new())
+            });
+            retired.unwrap();
+        }
+    }
+    let stands = || {
+        let db = core_connection(&daemon);
+        let objects = "SELECT COUNT(*) FROM object_registry";
+        let objects: i64 = db.query_row(objects, [], |row| row.get(0)).unwrap();
+        let rows = "SELECT json_group_array(json_array(evidence_id,object_id,artifact_digest,sensitivity_class,
+                    created_commit_seq,invalidated_commit_seq)) FROM evidence_meta";
+        let rows: String = db.query_row(rows, [], |row| row.get(0)).unwrap();
+        (store.tip().unwrap(), objects, rows)
+    };
+    let refused = async |upload: &str, id: &str, text: &str, reason: &str| {
+        let before = stands();
+        let answer = finish(ours, upload, id, text).await;
+        let refusal = json!({"state": {"kind": "invalid", "reason": reason}});
+        assert_eq!(answer, refusal, "{upload}");
+        assert_eq!(stands(), before, "{upload}");
+    };
+    for (id, _) in held {
+        let theirs = format!("made-up bytes of {id}");
+        for (which, text) in [("same", &*theirs), ("other", "made-up bytes of nobody")] {
+            refused(&format!("{which}-{id}"), id, text, "already_exists").await;
+        }
+    }
+    let purged = "made-up bytes of live";
+    purge(&daemon, &sha256_hex(purged.as_bytes()));
+    refused("purged", "live", purged, "artifact_unusable").await;
+    refused(
+        "beside",
+        "live",
+        "made-up bytes of nobody",
+        "already_exists",
+    )
+    .await;
+    daemon.handler.shutdown().await.unwrap();
+}
