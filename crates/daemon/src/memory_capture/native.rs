@@ -264,8 +264,8 @@ impl NativeCaptureState {
         }
     }
 
-    /// Takes back the issue of a reading that `lease` holds, which is over, where its route is gone. Returns the source,
-    /// which waits from the end of the lease, and until when.
+    /// Takes back the issue of a reading that `lease` holds, which is over, where its route is gone. Returns the source
+    /// without its text, which waits from the end of the lease, and until when.
     fn take_back(&mut self, lease: NativeLease) -> Option<(CaptureJob, i64)> {
         let plan = lease.plan.filter(|_| lease.route.is_none())?;
         let (rowid, kind) = plan.reading()?;
@@ -273,7 +273,9 @@ impl NativeCaptureState {
         let delay = capture_retry_delay_ms(self.readings.ends(rowid));
         self.readings.take_back(rowid, kind);
         let until_ms = now_ms().saturating_sub(since_end).saturating_add(delay);
-        Some((plan.jobs.into_iter().next()?, until_ms))
+        let mut job = plan.jobs.into_iter().next()?;
+        job.text = String::new();
+        Some((job, until_ms))
     }
 
     /// The rows of the sources under a lease that holds issued work and has not run out, for the health report. A lease

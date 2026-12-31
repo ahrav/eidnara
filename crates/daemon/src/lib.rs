@@ -31223,30 +31223,39 @@ mod tests {
             let case = format!("{left}, {gets}, {then}");
             let changes = left == "changes";
             let rig = ReadingRig::start(changes).await;
+            for _ in 0..5 {
+                let work = rig.next(7).await;
+                assert_eq!(rig.cancel(7, &work).await, "pending");
+                end_waits(&rig.store);
+            }
             let left = rig.next(7).await;
             rig.offer("u3", "we keep quokka notes in the ledger").await;
-            let holds_ms = now_ms() + 60_000;
-            let mut sql = format!(
-                "UPDATE memory_capture_jobs SET retry_at_ms={holds_ms} WHERE message_id='u2';"
+            let holds = format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms={} WHERE message_id='u2'",
+                now_ms() + 60_000
             );
-            if !is_stored {
-                sql += "CREATE TRIGGER fails BEFORE UPDATE ON memory_capture_jobs WHEN NEW.last_error='cancelled' BEGIN SELECT RAISE(ABORT,'planted'); END;";
-            }
-            rig.store.execute_tag_sql_for_test(&sql).unwrap();
+            rig.store.execute_tag_sql_for_test(&holds).unwrap();
             rig.handler.unbind_route(test_route(7));
             rig.dial(8, gets == "reading", changes);
             let since_ms = now_ms();
             let work = rig.next(8).await;
             assert_eq!(ReadingRig::kind(&work), gets, "{case}");
             assert!(work["prompt"].as_str().unwrap().contains("ledger"));
+            // The source is due but for the wait, which the next claim has to store ahead of its look. A slow host does
+            // not outlast it behind five ends.
+            end_waits(&rig.store);
+            if !is_stored {
+                let fails = "CREATE TRIGGER fails BEFORE UPDATE ON memory_capture_jobs WHEN NEW.last_error='cancelled' BEGIN SELECT RAISE(ABORT,'planted'); END";
+                rig.store.execute_tag_sql_for_test(fails).unwrap();
+            }
             assert_eq!(rig.answer(8, &left).await, "stale", "{case}");
             assert_eq!(rig.answer(8, &work).await, "processed", "{case}");
             let next = rig.next(8).await;
             assert_eq!(ReadingRig::kind(&next), then, "{case}");
             if is_stored {
-                rig.waited(since_ms, 1_000);
+                rig.waited(since_ms, 32_000);
             } else {
-                assert_eq!(rig.row().0, holds_ms, "{case}");
+                assert_eq!(rig.row().0, 0, "{case}");
             }
         }
     }
