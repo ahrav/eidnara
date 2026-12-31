@@ -1369,6 +1369,18 @@ mod tests {
             told.message,
             "opencode provider reported an error (status 400) before it exited with status 1"
         );
+        for (said, unreached) in [("Unable to connect", true), ("Connection reset", false)] {
+            let line = serde_json::json!({
+                "type": "error",
+                "error": {"name": "UnknownError", "data": {"message": said}},
+            });
+            let ended = ended(Exited(1), &[line]).expect("the error is told");
+            assert_eq!(
+                backend::is_provider_unreached(&ended.message),
+                unreached,
+                "{ended:?}"
+            );
+        }
         assert!(backend::is_provider_answer(&told.message));
         assert!(
             !backend::is_provider_reported_failure(&told.message),

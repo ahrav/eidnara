@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
@@ -19,6 +20,9 @@ import {
 import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -470,6 +474,39 @@ describe("Pi status dialog", () => {
         }
     });
 
+    // Rejects both sentences, and neither.
+    it("says that the plugin reads memory as off unless it says the project's no in its place, which goes by the last answer", async () => {
+        const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        const projectCaptureOff = "Memory is off for this project.";
+        const { ctx, text, reset, refresh, dispose } = renderingContext("ses-no", 120, true);
+        const answers: (() => typeof DAEMON_STATUS)[] = [
+            () => {
+                throw new Error("the daemon is gone");
+            },
+            // An answer without `capture`, as for a session whose keys the daemon does not have.
+            () => DAEMON_STATUS,
+        ];
+        const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
+            const next = answers.shift();
+            if (next === undefined) throw new Error("no further read");
+            return next();
+        });
+        const opened = { ...deps(), memoryOff, projectCaptureOff };
+        await showStatusDialog(fakePi, ctx as never, opened, daemon);
+        const said = () => [text().includes(projectCaptureOff), text().includes(memoryOff)];
+        try {
+            expect(said()).toEqual([true, false]);
+            reset();
+            await refresh();
+            expect(said()).toEqual([true, false]);
+            reset();
+            await refresh();
+            expect(said()).toEqual([false, true]);
+        } finally {
+            dispose();
+        }
+    });
+
     it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
         for (const width of [60, 80, 120]) {
@@ -545,6 +582,15 @@ describe("Pi status dialog", () => {
         );
     });
 
+    it("tells a session with a name what waits under none", async () => {
+        const { ctx, rows } = renderingContext("ses-status-under-no-name", 120);
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const source = daemonSource({ ...DAEMON_STATUS, waiting_under_no_name });
+        await showStatusDialog(fakePi, ctx as never, deps(), source);
+        const text = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+        expect(text.join(" ")).toContain("2 messages from sessions here with no name set (");
+    });
+
     it("says what the calls of Eidnara's daemon took, and nothing where the daemon counts none", async () => {
         const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
         const row = { kind: "summary", calls: 3, refused: 1, ...tokens };
@@ -561,7 +607,9 @@ describe("Pi status dialog", () => {
             await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
             const text = rows().join("\n");
             const isCounted = model_usage !== undefined;
-            expect(text.includes("Model calls of Eidnara's daemon since ")).toBe(isCounted);
+            expect(text.includes("Model calls of Eidnara since its daemon started, ")).toBe(
+                isCounted,
+            );
             expect(text.includes(" Summaries of this session: 3 calls, 5,000 tokens ")).toBe(
                 isCounted,
             );
@@ -576,6 +624,10 @@ describe("Pi status dialog", () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const name = `ses-status-capture-${offersCapture}-${capture}`;
@@ -589,7 +641,7 @@ describe("Pi status dialog", () => {
                 const text = rows().join(" ");
                 // A status that failed says nothing of capture either.
                 expect(text).toContain(`${DAEMON_STATUS.history_segment_count} history_segments`);
-                expect(text.includes(says)).toBe(offersCapture);
+                expect(text.replace(/[\s│]+/g, " ").includes(says)).toBe(offersCapture);
                 expect(text).not.toContain("Automatic capture is off");
             }
     });

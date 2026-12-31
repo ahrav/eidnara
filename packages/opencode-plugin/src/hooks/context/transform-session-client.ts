@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { CaptureQueue } from "../../shared/capture-queue";
 import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
@@ -103,7 +104,8 @@ export interface RustModeModuleClient {
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
     }): Promise<unknown>;
-    deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
+    /** Where `mayGo` answers `false` in the moment ahead of the send, the call is rejected with nothing sent. */
+    deleteSession?(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession?(sessionId: string): void;
     /**
      * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
@@ -116,8 +118,15 @@ export interface RustModeModuleClient {
     endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
+    /**
+     * What the daemon that this client has met last sampled of its capture queue. It waits half a second, never rejects, and
+     * answers `undefined` without a live connection and behind a failed or late read.
+     */
+    captureQueue?(): Promise<CaptureQueue | undefined>;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
+    /** Whether the next call could only wait for the daemon's first start under its data root. */
+    awaitsFirstStart?(): boolean;
 }
 
 /** Retained outputs are bounded to the sessions one process keeps active. An evicted session captures its next pass in full and has no `previous` source. */
@@ -138,6 +147,12 @@ if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no 
  * request without a boundary that did not fit, since no answer has come since.
  */
 const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
+/**
+ * What a walk has whose call could only wait for the daemon's first start under its data root: the time to ask for
+ * that start, which goes on by itself. It bounds the wait for the start, and not the copy of the launcher that this
+ * process makes ahead of its own first one.
+ */
+const FIRST_START_BUDGET_MS = 100;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
 const INVOCATION_HEADROOM_PERMILLE = 250;
 const HOST_BYTES_BEFORE_CHUNK = 32;
@@ -1288,6 +1303,8 @@ export type TransformPassOutcome =
           readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
           readonly sessionStateUnsupported?: true;
+          /** The daemon refused the pass with `session_unresolved`, and this is its message. */
+          readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
            * known to have a summary, and nothing was said of it but `isNotUp`.
@@ -1948,26 +1965,35 @@ export function createTransformSessionClient(
          * The latest request ahead of the host's slot `answer`, which is the one that was counted there: those
          * behind it brought none. `newest` is the slot of its newest message, and -1 where none is known.
          */
-        const requestOf = (answer: number): { newest: number; sent: SentRequest["window"] } => {
+        const requestOf = (answer: number): { newest: number } & Partial<SentRequest> => {
             const from = Math.max(0, host.length - REQUEST_LOOKBACK_SLOTS);
-            if (state.requests.length === 0 || answer <= from)
-                return { newest: -1, sent: undefined };
-            const requests = new Map<string, SentRequest["window"]>();
-            for (const { newestId, window } of state.requests)
-                if (host.holds?.(newestId) !== false) requests.set(newestId, window);
+            if (state.requests.length === 0 || answer <= from) return { newest: -1 };
+            const requests = new Map<string, SentRequest>();
+            for (const request of state.requests)
+                if (host.holds?.(request.newestId) !== false)
+                    requests.set(request.newestId, request);
             if (requests.size > 0) {
                 for (let index = answer - 1; index >= from; index -= 1) {
                     const id = host.idAt(index);
+                    const request = id === undefined ? undefined : requests.get(id);
                     // An untransformed receipt still takes precedence over an older windowed one.
-                    if (id !== undefined && requests.has(id))
-                        return { newest: index, sent: requests.get(id) };
+                    if (request) return { newest: index, ...request };
                 }
             }
-            return { newest: -1, sent: undefined };
+            return { newest: -1 };
+        };
+        /** The first id of the harness's own array behind a compaction. It can cost the host a walk over the session. */
+        const compactedHead = (): string | undefined => {
+            try {
+                return source.isCompacted?.() ? host.idAt(0) : undefined;
+            } catch {
+                return undefined;
+            }
         };
         /**
          * The tokens of a request by the provider's count of the one before it, where the two can be compared. Where
-         * no record says what that one held, what this one puts in is left out unless `countsAll`.
+         * no record says what that one held, what this one puts in is left out unless `countsAll`. The gate asks so, and
+         * it alone gets the count of a request that went out bare behind the compaction that the session begins with.
          */
         const countSince = (
             answer: number,
@@ -1978,10 +2004,18 @@ export function createTransformSessionClient(
             countsAll = false,
         ): number | undefined => {
             if (counted === undefined) return undefined;
-            const { newest: known, sent } = requestOf(answer);
+            const { newest: known, window: sent, hostHead: sentHead } = requestOf(answer);
             // Of any other one the client knows nothing more. The harness sent its own array, or, where the session
             // had folds, what went out can have held already what the daemon puts in.
-            if (!sent && (hadFolds || source.isCompacted?.())) return undefined;
+            if (!sent && hadFolds) return undefined;
+            // Behind a compaction the answer can be to a longer request from before it, or to one that left no record. A
+            // record that does not stand right ahead of the answer can be of another request than the counted one.
+            const isBareSince = () =>
+                countsAll &&
+                known === answer - 1 &&
+                sentHead !== undefined &&
+                sentHead === compactedHead();
+            if (!sent && source.isCompacted?.() && !isBareSince()) return undefined;
             const newest = sent ? known : answer - 1;
             const window = captured.members;
             const since = unlessShort(() =>
@@ -2266,7 +2300,7 @@ export function createTransformSessionClient(
             const needed = longest * MOST_BYTES_A_TOKEN;
             const whole = sureBytesBetween(0, host.length, held, needed);
             if (whole === undefined || whole >= needed) return whole !== undefined;
-            const { newest, sent } = requestOf(answer);
+            const { newest, window: sent } = requestOf(answer);
             const putAhead = rerun?.ahead?.putAhead;
             if (!sent && putAhead !== undefined) {
                 // The request before this one was the harness's own array, or that with what the daemon puts ahead.
@@ -2365,20 +2399,21 @@ export function createTransformSessionClient(
         };
         /**
          * Walks `transform.boundary` newest first to an anchor the host holds; an empty
-         * page sends `null`. Budget (from the pass start, so a rerun gets what is left), timeout, a
+         * page sends `null`. Budget (from the pass start, so a rerun gets what is left; from the walk's
+         * own where it only asks for a first start), timeout, a
          * malformed or repeated page, or a daemon without the method declines, never `null`.
          */
         const discover = async (
             projectRoot: string,
         ): Promise<{ boundary: TransformBoundary | null; index: number }> => {
             const waitsLonger = state.passCount === 1 || state.unanswered !== false;
-            // A daemon that needs longer than a look has would never answer one that waits for it.
-            const budgetMs = rerun?.absent
-                ? TRANSFORM_SEND_TIMEOUT_MS
-                : waitsLonger
-                  ? FIRST_DISCOVERY_BUDGET_MS
-                  : DISCOVERY_BUDGET_MS;
-            const deadline = passStartedAt + budgetMs;
+            const deadline = rerun?.absent
+                ? // A daemon that needs longer than a look has would never answer one that waits for it.
+                  passStartedAt + TRANSFORM_SEND_TIMEOUT_MS
+                : options.moduleClient.awaitsFirstStart?.()
+                  ? // Also behind a slow step: with no time left the walk would place no call.
+                    performance.now() + FIRST_START_BUDGET_MS
+                  : passStartedAt + (waitsLonger ? FIRST_DISCOVERY_BUDGET_MS : DISCOVERY_BUDGET_MS);
             let filter: Uint32Array | undefined;
             let before: number | undefined;
             for (;;) {
@@ -3274,6 +3309,8 @@ export function createTransformSessionClient(
             // However a wait ended without the summary, the user is told so, but for a turn that is over.
             const hasBegun = rerun?.ahead?.isTold || hasTold === "begins" || hasTold === "without";
             const isOver = source.turn?.aborted || lease.signal.aborted;
+            // Read ahead of the last output, as `lastId` is. A request that another call took over is told by that call.
+            const firstId = lastId === undefined || isOver ? undefined : compactedHead();
             const isUnreadable = reason === "history_unreadable";
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
             // Until somebody acts no pass can say which memories still hold.
@@ -3306,13 +3343,14 @@ export function createTransformSessionClient(
                 if (!rerun?.absent)
                     markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
             }
-            // The harness sends its own array all the same, and what stands in it is not told here, or the last output,
-            // with what that put in the window's place. Only a turn that is over sends none. Of a call that took the
-            // place of this pass `sentUnchanged` tells.
+            // The harness sends its own array all the same, of which no more than the first id behind a compaction is told
+            // here, or the last output, with what that put in the window's place. Only a turn that is over sends none. Of a
+            // call that took the place of this pass `sentUnchanged` tells.
             if (lastId !== undefined && !source.turn?.aborted && states.get(sessionId) === state)
                 noteRequest(state.requests, {
                     newestId: lastId,
                     ...(servedAs ? { window: servedAs } : {}),
+                    ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
                 });
             deliveries.outcome = {
                 kind: "declined",
@@ -3330,6 +3368,9 @@ export function createTransformSessionClient(
                     : {}),
                 ...(isHostCallError(error) && error.code === "session_state_unsupported"
                     ? { sessionStateUnsupported: true as const }
+                    : {}),
+                ...(isHostCallError(error) && error.code === "session_unresolved"
+                    ? { sessionUnresolved: error.message }
                     : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a
@@ -3397,6 +3438,7 @@ export function createTransformSessionClient(
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
                     !deliveries.outcome.sessionStateUnsupported &&
+                    !deliveries.outcome.sessionUnresolved &&
                     !hasBegun &&
                     !state.hasWaitedInVain;
                 const isMissing = lacksSummary(Boolean(state.boundary) || isUnreadable);

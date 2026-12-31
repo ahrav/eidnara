@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
     Arm,
     type ArmContext,
@@ -9,8 +9,9 @@ import {
     type PromptResult,
 } from "./arms";
 import { settleWithin, within } from "./deadline";
-import { fill, type HarnessCommand, type HarnessFile } from "./harness-file";
+import { fill, type HarnessCommand, type HarnessFile, programOf } from "./harness-file";
 import { stopOwnedTree } from "./procs";
+import { ensureSandboxScript, programDirs, sandboxKeep } from "./sandbox";
 
 /** How long a command of the harness that asks the model nothing may take. */
 const SETUP_MS = 60_000;
@@ -66,6 +67,16 @@ export function readOutput(
 }
 
 /**
+ * The directories that each arm of a harness with a command keeps: its program's and, where one of its means is the keyed
+ * log, the one of the Bun that runs the log's server. So a command of a task finds the same programs with each means.
+ */
+export function toolDirs({ command, memory }: HarnessFile): string[] {
+    if (!command) return [];
+    const bun = memory.includes("keyed") ? [dirname(process.execPath)] : [];
+    return [...programDirs(programOf(command)), ...bun];
+}
+
+/**
  * The arm of a harness file with the driver `command`: one process a prompt, by the file's command lines. A request of
  * the harness counts as the agent's where it offers a tool named `bash`, as with every arm (`classify`).
  */
@@ -75,6 +86,8 @@ export class CommandArm extends Arm {
     private child: Bun.Subprocess | null = null;
     private sid: string | null = null;
     private hasAsked = false;
+    /** Why the session's last prompt failed, where it did. */
+    private failure: string | undefined;
 
     constructor(
         spec: ArmSpec,
@@ -83,7 +96,6 @@ export class CommandArm extends Arm {
     ) {
         super(spec, ctx);
         if (!harness.command) throw new Error(`the harness ${harness.name} states no command`);
-        if (ctx.sandboxDir) throw new Error("the driver command starts no sandbox");
         this.command = harness.command;
         this.home = join(ctx.root, "home");
         mkdirSync(this.home);
@@ -125,10 +137,21 @@ export class CommandArm extends Arm {
         };
     }
 
+    /** The words that start the harness, in the arm's sandbox where it has one. */
+    private launch(argv: string[]): string[] {
+        const { sandboxDir, root } = this.ctx;
+        const program = programOf(this.command);
+        if (!sandboxDir) return [program, ...argv];
+        const keep = sandboxKeep(this.spec, root, toolDirs(this.harness));
+        return [ensureSandboxScript(sandboxDir), ...keep, "--", program, ...argv];
+    }
+
     /** Runs the harness to its end or to its stop at `timeoutMs`, and ends what is left of its process group. */
     private async run(argv: string[], timeoutMs: number) {
+        const line = this.launch(argv);
+        // The time of a sandboxed run holds its sandbox's start, which is the same for each arm of this harness.
         const started = performance.now();
-        const child = Bun.spawn([this.command.executable, ...argv], {
+        const child = Bun.spawn(line, {
             cwd: this.ctx.workdir,
             env: this.environment(),
             stdio: ["ignore", "pipe", "pipe"],
@@ -168,6 +191,13 @@ export class CommandArm extends Arm {
 
     async prompt(text: string, timeoutMs: number): Promise<PromptResult> {
         const { prompt, model } = this.command;
+        // A process that failed ahead of naming its session leaves none to go on in, and a new one is another session.
+        if (this.failure !== undefined && this.sid === null)
+            return {
+                answer: "",
+                ms: 0,
+                error: `the session ended at an earlier prompt: ${this.failure}`,
+            };
         if (this.hasAsked && this.sid === null)
             throw new Error(`${this.harness.name} named no session to go on in`);
         const line = this.sid === null ? prompt.first : prompt.next;
@@ -178,6 +208,7 @@ export class CommandArm extends Arm {
         const { output, ms, timedOut, error } = await this.run(argv, timeoutMs);
         const { answer, session, calls, isBroken } = readOutput(output, this.command.answer);
         this.sid = session ?? this.sid;
+        this.failure = error;
         if (timedOut) return { answer: "", ms, error, timedOut };
         if (error) return { answer: "", ms, error };
         // The answer can stand in the broken part, and an earlier text would be taken for it.
@@ -196,6 +227,7 @@ export class CommandArm extends Arm {
         await this.stopChild();
         this.sid = null;
         this.hasAsked = false;
+        this.failure = undefined;
     }
 
     /** The process of the prompt that runs; none runs between two. */

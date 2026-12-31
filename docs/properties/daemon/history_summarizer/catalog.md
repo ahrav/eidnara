@@ -476,12 +476,23 @@ Open questions:
   fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
   of a digest, in the stored row and in the selected range alike, so both sides
   stay equal over an edit. The summarizer is shown that result's status and size
-  beside the call that it answers, and none of its text
+  beside the call that it answers, the fixed words `output withheld` behind them
+  (#2491), and none of its text
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
   id, which call the summary names it with. Where a pass under a changed list takes
   the message in between the fire and the commit, the two sides differ and the
   commit is rejected. The guarantee holds for every other block.
+- Update, 2026-12-29 (#2073): neither does the fence see an edit of a transient
+  answer, the model's first answer to such a result
+  (`crates/daemon/src/transient.rs#TransientAnswers`): each of its blocks but the
+  results of its calls has the fixed word, and so has the result of a to-do or
+  `question` call in it, which repeats what the call was given. The summarizer is shown the size of its
+  text and the name of each tool that it calls, so an edit can make these stale.
+- Update, 2026-12-29 (#2362): nor does it see an edit of a shell line that the
+  user ran in Pi where the list takes `bash`: its one block has the fixed word
+  (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,
+  how it ended and the output's size, so an edit can make these stale.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid
@@ -1315,7 +1326,11 @@ records are about what durable rows hold rather than what one renderer shows.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: not yet - no fixture contains a control character.
+Exercised: partial -
+`crates/daemon/src/history_summarizer.rs#a_summary_that_copied_a_marker_is_published_with_its_words`
+sends a `p1` that holds a carriage return through validation and publication and
+asserts that the stored `content` and `p1` keep it, which is the present behavior
+and the opposite of what this guarantee asks for.
 Guarantee: Model-authored text admitted by the gate cannot carry control
 characters or line/paragraph separators into durable history_segment rows.
 Check: `always` - for every accepted history_segment, no character of `title`,
@@ -1329,7 +1344,9 @@ Confidence: high - [evidence](evidence/hv-control-characters-reach-durable-rows.
 `:1-1304`: the only text transform is `unescape_xml` (`:1148-1154`), which decodes
 five entities and strips nothing. Confirmed the compensating control exists
 downstream and is asymmetric: `decay_render.rs:104-121` strips controls from
-TITLES only; `decay_render.rs:138-147` guards only `\n##` in bodies.
+TITLES only; `crates/daemon/src/decay_render.rs#push_guarded_body` guards only
+a `## ` behind one of seven line ends in bodies (`\n` alone until issue #2472),
+and leaves the line ends in place.
 Existing check: `decay_render.rs:104-121` for titles at render time, marked in its
 own comment as "HistorySummarizer-authored titles are untrusted". Bodies have no
 equivalent.

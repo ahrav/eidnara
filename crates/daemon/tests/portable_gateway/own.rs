@@ -12,6 +12,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::memory_off::checkout;
 use super::process::{place_marker, seeded};
 use super::scripted::{find_request, read_request};
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, start};
@@ -22,7 +23,7 @@ const WORKSPACE: &str = "ws-alpha";
 const ALIAS: &str = "team";
 
 /// Sends `statement` once for `principal` in [`WORKSPACE`], and holds the store's tip where it is not written.
-async fn state(
+pub(super) async fn state(
     daemon: &Daemon,
     principal: &str,
     statement: &SeedStatement<'_>,
@@ -38,7 +39,7 @@ async fn state(
     answer
 }
 
-fn note<'a>(name: &'a str, text: &'a str, writer: &'a str) -> SeedStatement<'a> {
+pub(super) fn note<'a>(name: &'a str, text: &'a str, writer: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),
@@ -123,6 +124,45 @@ fn missing() -> Value {
 enum Bound {
     At(u32),
     Reaching,
+}
+
+/// Two workspace ids that map one directory reach one memory. A note that alice keeps for herself under the one is found
+/// and read as the `memory` of her version 2 binding of the other, and bob's binding of it is served nothing. Rejects a
+/// build that keeps a person's note to the id it was written under, and one that serves it to whoever maps the project.
+#[tokio::test]
+async fn a_principals_own_note_is_served_under_another_id_that_maps_its_project() {
+    let daemon = Daemon::start().await;
+    let desk = checkout(&daemon, "desk").to_str().unwrap().to_owned();
+    let mapped = |version: u32, workspace: &str, principal: &str| BindRequest {
+        directory: Some(desk.clone()),
+        existing_project: true,
+        ..bind_request("b-1", &[version], workspace, principal)
+    };
+    let ended = daemon.ended_connections().await;
+    let text = "alice keeps the harbor ledger";
+    let hers = note("own", text, "alice");
+    let under_a = mapped(1, "ws-a", "alice");
+    let hers = seed_as(&daemon.config(), &under_a, &hers, SeedStanding::Own).await;
+    let key = hers.expect("her own note is written").object_id;
+    daemon.await_ended_connections(ended + 1).await;
+
+    for (principal, count) in [("alice", 1), ("bob", 0)] {
+        let reader = Reader::of(daemon.gateway(), mapped(2, "ws-b", principal)).await;
+        let answer = decoded(&reader.find("ledger", 4).await);
+        let results = answer["results"].as_array().unwrap().iter();
+        let served: Vec<_> = results
+            .map(|result| [result["source"].clone(), result["key"].clone()])
+            .collect();
+        let expected = vec![[json!("memory"), json!(key)]; count];
+        assert_eq!(served, expected, "{principal}: {answer}");
+        let read = reader.read(&key, 1).await;
+        if count == 0 {
+            assert_eq!(read, missing(), "{principal}");
+        } else {
+            assert_eq!(read["content"]["summary"], text, "{read}");
+        }
+        reader.gateway.close().await;
+    }
 }
 
 /// RM1, SC4: alice has six notes of her own, more than the best rows of a page of any Find here: on version 2 a page is

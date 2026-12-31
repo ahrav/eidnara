@@ -414,6 +414,9 @@ export const STATUS_COUNTERS = [
     "latest_nonadmission_evidence_unavailable",
     "latest_nonadmission_fact_set_rejected",
     "latest_nonadmission_subject_refused",
+    "session_passes",
+    "session_requests",
+    "sessions_given_up",
 ] as const;
 
 export interface ReviewStatus {
@@ -421,6 +424,7 @@ export interface ReviewStatus {
     memory_reviewer_state: (typeof MEMORY_REVIEWER_STATES)[number] | null;
     activation_state: (typeof ACTIVATION_STATES)[number] | null;
     sampled_at_ms: number | null;
+    session_given_up_at_ms: number | null;
     /** Every counter is present; `null` means unavailable, never zero. */
     counters: Record<(typeof STATUS_COUNTERS)[number], number | null>;
 }
@@ -450,6 +454,8 @@ export function decodeReviewStatus(metrics: Record<string, unknown>): ReviewStat
                 ? block?.activation_state
                 : null,
         sampled_at_ms: state !== null && block !== null ? exactCount(block.sampled_at_ms) : null,
+        session_given_up_at_ms:
+            state !== null && block !== null ? exactCount(block.session_given_up_at_ms) : null,
         counters,
     };
 }

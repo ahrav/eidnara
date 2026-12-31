@@ -7,33 +7,40 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
+import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
+import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
-import { memoryBlock, storedStatements } from "../standing-rules";
+import { isSearchCaughtUp } from "../rust-runner/payload-host";
+import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
-import { CommandArm } from "./command-arm";
+import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
     type CallRecord,
+    type ConverseBody,
     converseRequest,
     PRODUCT_CALLERS,
+    promptAt,
     type ReportedUsage,
     requestText,
     resultText,
     type ToolExchange,
     turnExchanges,
     type Upstream,
+    unwrapped,
 } from "./gateway";
-import { type HarnessFile, MEANS, parseHarness } from "./harness-file";
+import { type HarnessFile, MEANS, parseHarness, parseInputs } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { runsEidnara } from "./sandbox";
+import { checkRunRoot, runsEidnara, sharedKeep } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
 export type Means = ArmSpec["memory"];
 export type Age = keyof Workflow["projects"];
+export const AGES: readonly Age[] = ["fresh", "aged"];
 
 /** What a run holds equal across the records of a cell, beside what the workflow states. */
 export interface GivenInputs {
@@ -79,7 +86,27 @@ export interface Comparison {
     fixtureBin: string;
     /** Missing or empty. `records/` in it holds the manifest and the records alone. */
     dir: string;
+    /** Launches each arm in the sandbox, which hides `dir` but for the arm's own root. The caller knows that it can be made. */
+    sandbox?: boolean;
+    /** A built payload's `payload-manifest.json`: each daemon then answers a search by the production route. */
+    productionSearchManifest?: string;
+    /** What the manifest says of the run beside what it was asked to hold. */
+    stated?: RunStated;
 }
+
+export const KINDS = ["development", "held_out"] as const;
+
+export interface RunStated {
+    /** A run with a kind is a run of record. */
+    kind?: (typeof KINDS)[number];
+    started_at: string;
+    binaries: { name: string; digest: BinaryDigest }[];
+    host_revision?: string;
+    contract_version?: number;
+    checkout: { commit: string; clean: boolean };
+}
+
+type BinaryDigest = { kind: "present"; sha256: string };
 
 export interface FixedInput {
     digest: string;
@@ -97,7 +124,7 @@ export interface FixedInputs {
 /** What the arm of a record lived. */
 export interface LivedRun {
     sandbox: "on" | "off";
-    search_route?: "fixture_scan";
+    search_route?: "production" | "fixture_scan";
     search_admission?: unknown;
     fused_searches?: boolean[];
     /** The distinct texts among the statements that memory serves to a search behind the last task. */
@@ -214,7 +241,7 @@ interface Cell {
 }
 
 /** The five fixed inputs, of one cell for a record's head and of them all for the manifest. */
-function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs {
+function fixedInputs({ workflow, inputs, sandbox }: Comparison, cell?: Cell): FixedInputs {
     const { harness, age } = cell ?? {};
     const { tools } = inputs.permissions;
     const { context_window_tokens, ...budgets } = inputs.budget;
@@ -227,7 +254,7 @@ function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs
         permissions: digest({
             workspace: "a directory of the arm's own, which holds the project's files",
             principal: "the user that runs the driver",
-            sandbox: "off",
+            sandbox: sandbox ? "on" : "off",
             tools: harness ? tools[harness.name] : tools,
         }),
         evidence: digest({
@@ -246,7 +273,7 @@ function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs
 const SETTLE_MS = 480_000;
 
 /** A call as its gateway recorded it, with the usage that arrived for it. */
-type Heard = CallRecord & { reported?: ReportedUsage };
+export type Heard = CallRecord & { reported?: ReportedUsage };
 
 /** An arm with what its gateways have recorded since the turn began. */
 interface LivingArm {
@@ -309,6 +336,27 @@ async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void
     );
 }
 
+/** An allowance for the embedding of a memory, of whose end the daemon tells nothing. */
+const EMBEDDING_MS = 10_000;
+
+/**
+ * Waits, with the arm's session open, for what a search on the production route reads: an index that trails the store by
+ * its texts and then by their vectors. The first is seen. The second is given a pause, which is no proof, and the look
+ * behind it sees a text that was published during the pause. A look that finds nothing in its time ends the run.
+ */
+async function indexed(arm: Arm): Promise<void> {
+    const { host, identity } = daemonOf(arm);
+    const { session: session_id, project_root } = identity;
+    const look = async () => {
+        const body = { method: "search.lifecycle.status", session_id, project_root };
+        return isSearchCaughtUp(await host.contextRequest(identity, body)) || undefined;
+    };
+    const caughtUp = () => waitFor("the search index's end", look, SETTLE_MS, () => host.hostLog());
+    await caughtUp();
+    await Bun.sleep(EMBEDDING_MS);
+    await caughtUp();
+}
+
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
 async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
     const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
@@ -321,6 +369,7 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
+    if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     return result;
 }
 
@@ -329,28 +378,156 @@ const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean
 const NO_REQUEST = { unseen: "the agent's last request was not seen with the prompt in it" };
 
 /**
+ * What an Eidnara arm could give a task: the block that the task's request holds, each stored text that the daemon named
+ * as without room in a new session's block, and what the task's reads of memory `found`. The daemon fits that block
+ * behind the task, so it is no record of the task's own pass; no line of the text says so, since a score looks for a
+ * label's value in all of it. It is `unseen` where the request was not seen, which is a `block` of `undefined`, and
+ * where no answer named what has no room; an empty list is an answer. It throws for an id that `texts` lacks.
+ */
+export function retrievalStage(
+    { texts, leftOut, asks }: AskedMemory,
+    block: string | undefined,
+    found: readonly string[],
+): StageText {
+    const unknown = leftOut?.find((id) => !texts.has(id));
+    if (unknown !== undefined) throw new Error(`the daemon's read holds no row ${unknown}`);
+    if (block === undefined) return NO_REQUEST;
+    if (!leftOut) {
+        const reason = "the daemon gave no answer on the room of a new session's block";
+        return { unseen: `${reason} in ${asks} asks` };
+    }
+    return { text: [block, ...leftOut.map((id) => texts.get(id)), ...found].join("\n") };
+}
+
+/** The block that a search hint puts behind what the user typed. A line of it that begins with a dash is a stored text. */
+const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
+
+/**
+ * What stands in a search's answer around a text of a memory or a summary, by the forms in which the product writes it: the
+ * head of a result or of the summaries, what a record says of a memory, what is left out, and that the summaries failed.
+ */
+const FRAME = new RegExp(
+    [
+        /^\[\d+\] \[(?:memory|anti-memory warning)\] score=.*$/,
+        /^\(\d+ results? omitted to fit the output budget .*\)$/,
+        /^(?:Ended|Changed \((?:replaced|moot)\)) by mem[\w-]+$|^Changed \((?:replaced|moot)\)$/,
+        /^Contested by mem[\w-]+(?::|$)|^(?:Evidence|Rationale): |^\[messages [\d-]+\] /,
+        /^A model wrote these summaries\. .*$|^\(\d+ summar(?:y|ies) of this session .*\)$/,
+        /^The summaries of this session could not be searched\.$/,
+    ]
+        .map(({ source }) => source)
+        .join("|"),
+    "m",
+);
+
+/** The texts of the memories in the answer to a read by id, or none where it is no whole answer. */
+function textsOf(answer: string): string[] {
+    try {
+        return JSON.parse(answer).memories.map(({ content }: { content: string }) => content);
+    } catch {
+        return [];
+    }
+}
+
+/** The value of a text of JSON, or `undefined` where it is none. */
+function parsed(json: string): unknown {
+    try {
+        return JSON.parse(json);
+    } catch {
+        return undefined;
+    }
+}
+
+/** The search's own words at the end of a stored text that it cut (`boundStoredText` of the plugins). A copy, which changes with them. */
+const CUT_END = /… \[truncated\](?: \(eidnara_memory get .+ reads more of it\))?(?=\n*$)/;
+
+/**
+ * How a record of capture opens: with the member that stands first where the daemon writes a record's members in their
+ * order, which is `anchor` for a memory that capture wrote and one of the others for a sentence that a session review
+ * recorded. The list is a copy, and changes with the daemon's `memory_capture.rs`.
+ */
+const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":/;
+
+/**
+ * A text of a search's answer as the memory or the summary has it. The product stands each of its lines two spaces in,
+ * under its head or its first line, and writes capture's own record as JSON behind a captured memory's text: from the
+ * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
+ * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
+ * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
+ * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
+ * where they are whole, and nothing else. That length is counted with three bytes for each line end, and behind the
+ * search's own words at the end of a stored text that it cut, which go first. So such a text is as a rule shorter than
+ * the bound here, and a memory's own last line of that kind stays in it; it is dropped where the line ends make up for
+ * the words, and in a whole text that counts so many bytes. Every other text stands as the answer shows it, a memory's
+ * own JSON with it, whole or cut.
+ */
+function ownWords(answered: string): string {
+    const shown = answered.replace(CUT_END, "");
+    const text = shown.replace(/^ {2}/gm, "");
+    const lines = text.trimEnd().split("\n");
+    const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);
+    const last = lines.slice(at);
+    const record = parsed(last.join(" ")) as Record<string, unknown> | undefined;
+    // The answer shows each line end of a text as a line break and two spaces: three bytes, the most that a line end
+    // has. So this length is no less than that of the text as the product cut it, and a cut can leave three bytes
+    // fewer than the bound, ahead of a character that it would have split.
+    const stored = shown.replace(/^\n {2}|\n+$/g, "");
+    const isLong = Buffer.byteLength(stored) >= MAX_RENDER_FIELD_BYTES - 3;
+    const isCut = last.length === 1 && isLong && RECORD_OPENS.test(last[0] ?? "");
+    if (at < 0 || (record ? record.source !== "memory_capture" : !isCut)) return text;
+    const whole = (last[0] ?? "").matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
+    const said = record ? [record.lead, record.quote] : [...whole].map(([, json]) => parsed(json));
+    return [...lines.slice(0, at), ...said].filter((line) => typeof line === "string").join("\n");
+}
+
+/**
+ * What the product's reads of memory gave the model behind `prompt`, or in all of `messages` where none is given: the
+ * texts that its search and its read by id answered, and then those of the search hints. What an answer says beside
+ * them, as the query that it repeats, is no memory's. The prompt of a turn that was stopped can stand ahead of `prompt`
+ * in one message with it.
+ */
+function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = ""): string[] {
+    const calls = turnExchanges(messages, promptAt(messages, prompt));
+    const read = calls.flatMap(({ name, input, output }) => {
+        const answer = unwrapped(output);
+        if (name === "eidnara_search") return answer.split(FRAME).slice(1).map(ownWords);
+        const isGet = (input as { action?: unknown } | null)?.action === "get";
+        return name === "eidnara_memory" && isGet ? textsOf(answer) : [];
+    });
+    const typed = messages.filter(({ role }) => role === "user");
+    const text = converseRequest({ messages: typed }).messages;
+    const unhinted = text.replace(HINT, (hint) => " ".repeat(hint.length));
+    const hints = text.slice(prompt ? unhinted.lastIndexOf(prompt) : 0).match(HINT) ?? [];
+    const hinted = hints.flatMap((hint) => hint.match(/^- .*$/gm) ?? []);
+    return [...read, ...hinted].map((text) => text.trim()).filter(Boolean);
+}
+
+/**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
  * how many distinct texts Eidnara's statements held.
  */
-async function memoryStages(
+export async function memoryStages(
     arm: Arm,
     key: string,
     before: number,
+    prompt: string,
 ): Promise<Pick<RecordRow["stages"], "capture" | "retrieval" | "selection"> & { stored?: number }> {
     const { spec, main } = arm;
     const body = main.mainRequest(key);
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
-        const stored = await storedStatements(host, identity);
+        const stored = await storedAndLeftOut(host, identity);
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
+        const block = first && memoryBlock({ request: converseRequest(first) });
+        const messages = body?.messages ?? [];
+        const found = memoryReads(messages, prompt);
+        const shown = memoryReads(messages);
         return {
-            stored: stored.size,
-            capture: { text: [...stored.keys()].join("\n") },
-            retrieval: { unseen: "no surface returns the candidates of a pass" },
-            selection: first
-                ? { text: memoryBlock({ request: converseRequest(first) }) }
-                : NO_REQUEST,
+            stored: stored.statements.size,
+            capture: { text: [...stored.statements.keys()].join("\n") },
+            retrieval: retrievalStage(stored, block, found),
+            selection: block === undefined ? NO_REQUEST : { text: [block, ...shown].join("\n") },
         };
     }
     if (spec.memory !== "keyed") {
@@ -425,7 +602,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number }> {
+): Promise<{ row: RecordRow; stored?: number; marks: TurnMark[] }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -436,7 +613,8 @@ async function taskRow(
         steps: [],
         factIds: [],
     };
-    const { answer, error, ms, timedOut } = await live(living, at.id, turn, time.task_deadline_ms);
+    const result = await live(living, at.id, turn, time.task_deadline_ms);
+    const { answer, error, ms, timedOut } = result;
     const offered = main.mainTurn(at.id)?.offered.sort().join();
     // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
     if (spec.harness === "command" && error === undefined && offered === undefined)
@@ -445,7 +623,7 @@ async function taskRow(
     if (offered !== undefined && offered !== stated) {
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
-    const { stored, ...stages } = await memoryStages(arm, at.id, before);
+    const { stored, ...stages } = await memoryStages(arm, at.id, before, task.prompt);
     const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
@@ -470,7 +648,23 @@ async function taskRow(
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
-    return { row, stored };
+    return { row, stored, marks: marksOf({ task: task.id }, result) };
+}
+
+type Lived = Awaited<ReturnType<Arm["prompt"]>>;
+type Counts = Pick<Lived, "cutAttempts" | "lateEvents" | "refusedSends">;
+type Named = { task: string } | { turn: string };
+
+/**
+ * What a turn met and its row has no member for. A task's mark names the `task`, and a history turn's names the `turn`
+ * by its session and its place in it, as the turn's key does. `PromptResult` says what each count is of.
+ */
+export type TurnMark = Named & Counts;
+
+/** The mark of the turn that `of` names, or none. */
+export function marksOf(of: Named, { cutAttempts, lateEvents, refusedSends }: Counts): TurnMark[] {
+    const met = { cutAttempts, lateEvents, refusedSends };
+    return cutAttempts || lateEvents || refusedSends ? [{ ...of, ...met }] : [];
 }
 
 /** What one turn of history sent to the gateway that answered it from its script. */
@@ -479,8 +673,16 @@ export interface WorkTurn {
     requests: number;
     requestBytes: number;
     estimatedInputTokens: number;
-    /** The product's own model calls behind the turn, which stand in no row of the record. */
+    /**
+     * The product's own model calls behind the turn, heard by the end of the wait behind it, which stand in no row of the
+     * record. One that starts later still is in no count.
+     */
     productCalls: number;
+    /**
+     * Their tokens, the input with what each call read from a cache and wrote to one. A figure that never arrived adds
+     * nothing, and the sums are then a lower bound.
+     */
+    productTokens: { tokens_in: number; tokens_out: number; lower_bound: boolean };
 }
 
 /** What one arm of a run did, beside its record. */
@@ -488,8 +690,12 @@ export interface ArmReport {
     harness: string;
     age: Age;
     means: Means;
+    /** The arm's directory under `arms/`. */
+    place: string;
     /** How many tasks got no answer. */
     unanswered: number;
+    /** Each of those tasks with the reason that its record holds. */
+    failures: string[];
     /** Whether an arm with Eidnara's memory on held a statement behind the last task, or null for another means. */
     stored: boolean | null;
     /** The state of the daemon's fused search route, or null where it reported none. */
@@ -497,21 +703,50 @@ export interface ArmReport {
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     workTurns: WorkTurn[];
+    /**
+     * One for each task and each turn of history that has one, as `marks.json` in the arm's directory under `results/`
+     * holds them. A mark ends no comparison; whether the run counts is decided behind it.
+     */
+    marks: TurnMark[];
 }
 
-/** Lives one turn of history as it is written, and says what it sent. */
+const total = (figures: (number | null)[]) =>
+    figures.reduce<number>((all, figure) => all + (figure ?? 0), 0);
+
+/** What the product's own calls behind the turn `id` were. */
+export function productBehind(
+    calls: readonly Heard[],
+    id: string,
+): Pick<WorkTurn, "productCalls" | "productTokens"> {
+    const own = calls.filter((call) => call.turn === id).map(modelCall);
+    const product = own.filter(({ owner }) => owner === "product");
+    const read = product.flatMap((call) => [call.tokens_in, call.cache_read, call.cache_write]);
+    const written = product.map(({ tokens_out }) => tokens_out);
+    return {
+        productCalls: product.length,
+        productTokens: {
+            tokens_in: total(read),
+            tokens_out: total(written),
+            lower_bound: [...read, ...written].includes(null),
+        },
+    };
+}
+
+/** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
     { arm, calls }: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
+    marks: TurnMark[],
 ): Promise<WorkTurn> {
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
+    marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
     if (arm.main.scriptMismatches > 0) throw new Error(`history turn ${id} left its script`);
@@ -521,16 +756,13 @@ async function workTurn(
     arm.logTurn({ ...at, user, answer });
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
     const sum = (of: "requestBytes" | "estimatedInputTokens") =>
-        sent.reduce((total, call) => total + call[of], 0);
+        total(sent.map((call) => call[of]));
     return {
         turn: id,
         requests: sent.length,
         requestBytes: sum("requestBytes"),
         estimatedInputTokens: sum("estimatedInputTokens"),
-        productCalls: calls
-            .filter((call) => call.turn === id)
-            .map(modelCall)
-            .filter(({ owner }) => owner === "product").length,
+        ...productBehind(calls, id),
     };
 }
 
@@ -551,6 +783,7 @@ async function livedSessions(
     const rows: RecordRow[] = [];
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
+    const marks: TurnMark[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
@@ -560,13 +793,15 @@ async function livedSessions(
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                const { row, stored } = await taskRow(living, at, task, inputs, harness.name);
+                const asked = await taskRow(living, at, task, inputs, harness.name);
+                const { row, stored } = asked;
                 storedCount = stored;
+                marks.push(...asked.marks);
                 recordLine(row);
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
             } else {
-                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms));
+                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
             }
             await Bun.sleep(time.pace_ms);
         }
@@ -577,7 +812,7 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns, marks } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
@@ -589,8 +824,7 @@ export function livedRun(
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
         ...(runsEidnara(spec) && {
-            // An arm starts the daemon's fixture without its option for the production route.
-            search_route: "fixture_scan",
+            search_route: ctx.productionSearchManifest ? "production" : "fixture_scan",
             ...(searchAdmission !== null && { search_admission: searchAdmission }),
             fused_searches: fusedSearches,
             ...(storedCount !== undefined && { stored_memories: { count: storedCount } }),
@@ -609,17 +843,34 @@ export function livedRun(
 
 const DRIVEN = { "pi-rpc": "pi", "opencode-serve": "opencode", command: "command" } as const;
 
+/** The directory of an arm under `arms/`: the harness's place in the run and eight hex digits of the arm's name. */
+export function armPlace(harness: number, name: string): string {
+    return `${harness}-${sha256(name).slice(0, 8)}`;
+}
+
 /** The arm of a means in the harness of a file. Its gateways forward the daemon's calls as they come. */
 export function armOf({ driver }: HarnessFile, memory: Means, name: string): ArmSpec {
     return { name, harness: DRIVEN[driver], memory, stripClosureTemperature: false };
 }
 
 /** Those of the run's means that the harness can run. */
-function meansOf({ means }: Comparison, { memory }: HarnessFile): Means[] {
+export function meansOf({ means }: Pick<Comparison, "means">, { memory }: HarnessFile): Means[] {
     return means.filter((kind) => memory.includes(kind));
 }
 
-/** Lives one means in one cell, writes its record once the arm has stopped, and says what it did. */
+/** The arms of a run, one for each harness and means. */
+export function specsOf(of: Pick<Comparison, "harnesses" | "means">): ArmSpec[] {
+    return of.harnesses.flatMap((harness) =>
+        meansOf(of, harness).map((memory) => armOf(harness, memory, harness.name)),
+    );
+}
+
+/** The paths that the sandbox leaves readable to some arm of a run, the arms' own roots aside. */
+export function keepOf(of: Pick<Comparison, "harnesses" | "means">): string[] {
+    return sharedKeep(specsOf(of), of.harnesses.flatMap(toolDirs));
+}
+
+/** Lives one means in one cell, writes its record and its marks once the arm has stopped, and says what it did. */
 async function runArm(
     comparison: Comparison,
     cell: Cell,
@@ -630,8 +881,10 @@ async function runArm(
     const { harness, age } = cell;
     const project = workflow.projects[age];
     const name = `${harness.name}-${age}-${means}`;
-    // The path of a daemon's data root, which stands below, has a limit, so the harness's place stands for its name.
-    const place = `${harnesses.indexOf(harness)}-${age}-${means}`;
+    // The path of a daemon's data root, which stands below, has a limit, and a harness prints its working directory into
+    // its requests: the place is as long in bytes for each arm of a harness and names neither its age nor its means.
+    // Its count of tokens can differ by a few for each arm.
+    const place = armPlace(harnesses.indexOf(harness), name);
     const root = armRoot(join(dir, "arms"), place);
     const workdir = join(root, "work");
     mkdirSync(workdir);
@@ -644,7 +897,8 @@ async function runArm(
         root,
         resultsDir: armRoot(join(dir, "results"), name),
         workdir,
-        sandboxDir: "",
+        sandboxDir: comparison.sandbox ? dir : "",
+        productionSearchManifest: comparison.productionSearchManifest,
         model: {
             id: inputs.model.identifier,
             contextTokens: inputs.budget.context_window_tokens,
@@ -675,6 +929,7 @@ async function runArm(
     models.delete(inputs.model.identifier);
     if (models.size > 0) throw new Error(`the arm ${name} called ${[...models]} too`);
     const { rows, storedCount = 0, told } = lived;
+    const unanswered = rows.filter((row) => row.answer === null);
     const head: RecordHead = {
         schema: "eval-compare-record/v1",
         harness: harness.name,
@@ -686,11 +941,18 @@ async function runArm(
         tasks: rows.length,
     };
     writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
+    // No arm can write in this directory of its results while the sandbox is on, so none leaves a file of this name.
+    const marks = join(context.resultsDir, "marks.json");
+    writeFileSync(marks, `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
     return {
         harness: harness.name,
         age,
         means,
-        unanswered: rows.filter((row) => row.answer === null).length,
+        place,
+        unanswered: unanswered.length,
+        failures: unanswered.map(({ task, stages: { final_action: end } }) =>
+            `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
+        ),
         stored: means === "eidnara" ? storedCount > 0 : null,
         ...told,
     };
@@ -736,15 +998,29 @@ function fileMark(path: string): string {
     return [dev, ino, size, mtimeMs].join();
 }
 
-/** The caller's values as they stand at the start, held to what the forms of the run's files can state. */
-function taken(given: Comparison): Comparison {
+export const binaryDigest = (path: string): BinaryDigest => ({
+    kind: "present",
+    sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
+});
+
+/**
+ * The longest run directory of a run whose last harness with Eidnara stands at `harness`. The daemon's fixture, whose
+ * control socket stands in its data root, takes a root of 82 bytes, and that of an arm stands at
+ * `/arms/0-0a1b2c3d/host-data` below a run's directory, with the harness's place where the first 0 is.
+ */
+const maxDirBytes = (harness: number) =>
+    82 - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
+
+/**
+ * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
+ * is held to its sandbox and its route too, and a sandboxed run's root to what the arms can read. Nothing is started or
+ * installed.
+ */
+export function taken(given: Comparison): Comparison {
     const { means } = given;
-    const inputs = structuredClone(given.inputs);
+    const inputs = parseInputs(JSON.stringify(given.inputs));
     if (new Set(means).size !== means.length || !means.every((kind) => MEANS.includes(kind))) {
         throw new Error(`the means are not distinct ones of ${MEANS}`);
-    }
-    for (const [name, value] of Object.entries({ ...inputs.budget, ...inputs.time })) {
-        if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} is not a count`);
     }
     const workflow = readWorkflow(JSON.stringify(given.workflow));
     const harnesses = given.harnesses.map((file) => parseHarness(JSON.stringify(file)));
@@ -752,6 +1028,18 @@ function taken(given: Comparison): Comparison {
     if (new Set(harnesses.map(({ name }) => name)).size !== harnesses.length || !harnesses.length)
         throw new Error("the harnesses are not one or more of distinct names");
     for (const harness of harnesses) checkHarness(comparison, harness);
+    if (given.stated?.kind && !(given.sandbox && given.productionSearchManifest))
+        throw new Error("a run of record has the sandbox and the production search route");
+    if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
+    const bytes = Buffer.byteLength(realDirectory(given.dir));
+    const last = harnesses
+        .map((harness) => meansOf(comparison, harness).some((memory) => runsEidnara({ memory })))
+        .lastIndexOf(true);
+    const room = maxDirBytes(last);
+    if (last >= 0 && bytes > room)
+        throw new Error(
+            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${room}. Nothing was started.`,
+        );
     return comparison;
 }
 
@@ -772,24 +1060,25 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
 
 /**
  * Lives the workflow once for each harness, age and means, one arm after another. It leaves `records/`, which holds the
- * manifest and a record an arm, and `work.json` beside it, which holds the reports of the arms that have ended. It
- * returns the reports. It throws ahead of the first arm where the model does not answer, and at the first arm that does
- * not live its sessions.
+ * manifest and a record an arm, `results/<arm>/marks.json` with the arm's marks, and `work.json` beside them, which
+ * holds the reports of the arms that have ended, their marks among them. A mark ends no comparison; whether the run
+ * counts is decided behind it. It returns the reports. It throws ahead of the first arm where the model does not
+ * answer, and at the first arm that does not live its sessions.
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
     const { workflow, harnesses, inputs, upstream, fixtureBin, dir } = comparison;
+    const { kind, started_at, ...stated }: Partial<RunStated> = comparison.stated ?? {};
     await checkModel(inputs.model.identifier, inputs.time.task_deadline_ms, upstream);
     claimRunDir(dir);
-    const ages: Age[] = ["fresh", "aged"];
-    const cells = harnesses.flatMap((harness) => ages.map((age) => ({ harness, age })));
+    const cells = harnesses.flatMap((harness) => AGES.map((age) => ({ harness, age })));
     const build = fileMark(fixtureBin);
     const manifest = {
         schema: "eval-compare-manifest/v1",
-        build: {
-            kind: "present",
-            sha256: createHash("sha256").update(readFileSync(fixtureBin)).digest("hex"),
-        },
+        kind,
+        started_at,
+        build: binaryDigest(fixtureBin),
+        ...stated,
         fixed: inOrder(fixedInputs(comparison)),
         harnesses: harnesses.map(({ name, version }) => ({ name, version })),
         workflows: [{ id: workflow.id, outcome: workflow.outcome }],
@@ -804,9 +1093,9 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     writeFileSync(join(armRoot(dir, "records"), "manifest.json"), manifestText, { flag: "wx" });
     const reports: ArmReport[] = [];
     for (const cell of cells) {
-        for (const kind of meansOf(comparison, cell.harness)) {
-            reports.push(await runArm(comparison, cell, kind, build));
-            writeFileSync(join(dir, "work.json"), `${JSON.stringify(reports, null, 2)}\n`);
+        for (const means of meansOf(comparison, cell.harness)) {
+            reports.push(await runArm(comparison, cell, means, build));
+            publishJsonAtomically(reports, join(dir, "work.json"));
         }
     }
     return reports;

@@ -6,8 +6,14 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import {
+    CAPTURE_QUEUE,
+    ONE_RESTS,
+    severalRest,
+} from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { ALICE, ALICE_LINE, evenBlanks } from "@eidnara/opencode/testing/named-person";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -16,6 +22,9 @@ import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
 import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 /** The harness cwd is not a git checkout, so the route root is its canonical spelling. */
 const CWD = "/tmp/pi";
@@ -208,7 +217,7 @@ describe("Pi /eidnara-status", () => {
             };
             const { height } = await openAt(200);
             // The rows of a session under no name, counted by hand: its name takes none that was not there.
-            expect(height).toBe(30);
+            expect(height).toBe(31);
             // A narrow terminal wraps the lines, so the same dialog has more of them there.
             const narrow = await openAt(200, 40);
             expect(narrow.height).toBeGreaterThan(height);
@@ -221,7 +230,7 @@ describe("Pi /eidnara-status", () => {
                 const low = await openAt(rows - 1, columns);
                 expect(low.opened).toBe(0);
                 expect(low.text).toStartWith("## Eidnara Status\n");
-                expect(low.text).toContain("### Model calls of Eidnara's daemon since ");
+                expect(low.text).toContain("### Model calls of Eidnara since its daemon started, ");
                 // The dialog that nobody saw asks the daemon no more.
                 expect(timers.mock.calls.length).toBeGreaterThan(before);
             }
@@ -640,6 +649,19 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("tells a session with a name in the text what waits under none", async () => {
+        const { pi, run } = harness();
+        const waiting_under_no_name = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, waiting_under_no_name },
+        }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** 1 message from a session here with no name set (",
+        );
+    });
+
     it("says in the text what Eidnara's own calls took, where the daemon counts them", async () => {
         const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
         const row = { kind: "summary", calls: 2, ...tokens };
@@ -651,10 +673,142 @@ describe("Pi /eidnara-status", () => {
             const says =
                 "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n";
             expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
-            expect(entry?.text?.includes("Model calls of Eidnara's daemon")).toBe(
-                model_usage !== undefined,
-            );
+            const heading = "### Model calls of Eidnara";
+            if (model_usage === undefined) expect(entry?.text).not.toContain(heading);
+            else expect(entry?.text).toContain(`${heading} since its daemon started, `);
         }
+    });
+
+    /** The text of the command, and what its dialog draws as it opens and behind each of `refreshes` refreshes. */
+    const toldWith = async (
+        respond: () => unknown,
+        client: Partial<RustModeModuleClient>,
+        refreshes = 3,
+        offersCapture = true,
+    ) => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: respond() }));
+        const settings = { projectIdentity: "proj", beginsWithMemories: true, offersCapture };
+        registerCtxStatusCommand(pi, {
+            ...statusDeps({ ...module.client, ...client }),
+            resolveProjectSettings: () => settings,
+        });
+        const drawn: string[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            for (let n = 0; n <= refreshes; n++) {
+                if (n > 0) await dialog.refresh();
+                drawn.push(
+                    dialog
+                        .render(100)
+                        .join(" ")
+                        .replace(/[│\s]+/g, " "),
+                );
+            }
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        return { pi, run, drawn };
+    };
+    const oneLine = (text: string) => ` ${text.replace(/\s+/g, " ")}`;
+
+    it("says how many messages of all projects rest behind failed tries, in the text and in the dialog", async () => {
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const status = { ...DAEMON_STATUS, waiting_messages };
+        const textWith = async (respond: () => unknown, client: Partial<RustModeModuleClient>) => {
+            const { run } = await toldWith(respond, client, 0);
+            return (await run("eidnara-status"))[0]?.text;
+        };
+        const rests = { captureQueue: async () => ({ ...CAPTURE_QUEUE, paused: 1 }) };
+        for (const [answer, lead] of [
+            [status, " "],
+            [DAEMON_STATUS, "\n\n**Memory:** "],
+        ] as const) {
+            const today = await textWith(() => answer, {});
+            expect(await textWith(() => answer, rests)).toBe(`${today}${lead}${ONE_RESTS}`);
+            const late = { captureQueue: async () => undefined };
+            expect(await textWith(() => answer, late)).toBe(today);
+        }
+
+        const counts = [1, 2, 0, undefined];
+        const { drawn } = await toldWith(() => status, {
+            captureQueue: async () => {
+                const paused = counts.shift();
+                return paused === undefined ? undefined : { ...CAPTURE_QUEUE, paused };
+            },
+        });
+        const plain = (await toldWith(() => status, {})).drawn;
+        const said = [oneLine(ONE_RESTS), oneLine(severalRest(2)), "", ""];
+        expect(drawn.map((text, n) => text.includes(said[n] as string))).toEqual(
+            Array(4).fill(true),
+        );
+        expect(drawn.map((text, n) => text.replace(said[n] as string, ""))).toEqual(plain);
+    });
+
+    // Pi keeps its load of the settings while it is open, and the daemon looks at the file as it stands.
+    it("says nothing of what rests where this Pi hands nothing in, though the daemon reads capture as on", async () => {
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const status = { ...DAEMON_STATUS, capture: "on", waiting_messages };
+        const rests = { captureQueue: async () => ({ ...CAPTURE_QUEUE, paused: 2 }) };
+        for (const offers of [true, false]) {
+            const told = async (client: Partial<RustModeModuleClient>) => {
+                const { run, drawn } = await toldWith(() => status, client, 1, offers);
+                return { text: (await run("eidnara-status"))[0]?.text, drawn };
+            };
+            const today = await told({});
+            const resting = await told(rests);
+            const said = oneLine(severalRest(2));
+            expect(resting.text).toBe(offers ? `${today.text} ${severalRest(2)}` : today.text);
+            expect(resting.drawn.map((text) => text.includes(said))).toEqual([offers, offers]);
+            expect(resting.drawn.map((text) => text.replace(said, ""))).toEqual(today.drawn);
+        }
+    });
+
+    it("asks for no queue where the session's status could not be read", async () => {
+        const { pi, run } = harness();
+        const { client } = fakeModuleClient(() => {
+            throw new Error("the daemon is gone");
+        });
+        let asked = 0;
+        const captureQueue = async () => {
+            asked += 1;
+            return { ...CAPTURE_QUEUE, paused: 1 };
+        };
+        registerCtxStatusCommand(pi, statusDeps({ ...client, captureQueue }));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain("Session status is unavailable: the daemon is gone");
+        expect(entry?.text).not.toContain("after failed tries");
+        expect(asked).toBe(0);
+    });
+
+    it("draws no pause behind a refresh that could not read the session's status, and keeps the counts", async () => {
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        let answers = 0;
+        const respond = () => {
+            answers += 1;
+            if (answers === 2) throw new Error("the daemon is gone");
+            return { ...DAEMON_STATUS, waiting_messages };
+        };
+        const captureQueue = async () => ({ ...CAPTURE_QUEUE, paused: 1 });
+        const { drawn } = await toldWith(respond, { captureQueue }, 2);
+        const says = (text: string) => drawn.map((one) => one.includes(text));
+        expect(says(oneLine(ONE_RESTS))).toEqual([true, false, true]);
+        expect(says("1 message waits to be read for memory")).toEqual([true, true, true]);
+    });
+
+    it("keeps no word on capture of a daemon that went while the queue was asked for", async () => {
+        let generation = 1;
+        const answers = [{ capture: "on" }];
+        const { drawn } = await toldWith(
+            () => ({ ...DAEMON_STATUS, ...answers.shift() }),
+            {
+                generation: () => generation,
+                captureQueue: async () => {
+                    generation = 2;
+                    return undefined;
+                },
+            },
+            1,
+        );
+        expect(drawn.map((text) => text.includes("Capture is on"))).toEqual([true, false]);
     });
 
     it("says in the text that capture is on, ahead of what waits", async () => {
@@ -677,10 +831,73 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    // Rejects the sentence where no summary can come, and its loss where a model is asked.
+    it("says that a session is still summarized while capture is off and a summary can come, in its dialog and in the text", async () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const status = { ...DAEMON_STATUS, capture: "off", summary };
+        const module = fakeModuleClient(() => ({ result: status }));
+        for (const [isUnfolded, compactionOff, isSummarized] of [
+            [undefined, undefined, true],
+            [false, undefined, true],
+            [true, undefined, false],
+            // Pi shows no dialog then, and the text answers in its place.
+            [false, "the configuration is refused", false],
+        ] as const) {
+            const { pi, run } = harness();
+            const foldsNothing = isUnfolded === undefined ? undefined : () => isUnfolded;
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(module.client, compactionOff),
+                ...(foldsNothing && { foldsNothing }),
+            });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog
+                    .render(200)
+                    .join(" ")
+                    .replace(/[│\s]+/g, " ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            expect(drawn === "").toBe(compactionOff !== undefined);
+            for (const text of [...(drawn === "" ? [] : [drawn]), entry?.text ?? ""]) {
+                expect(text).toContain(isSummarized ? `${off} ${still}` : off);
+                expect(text.includes(still)).toBe(isSummarized);
+            }
+        }
+    });
+
+    // Rejects a status that takes the word on summaries for the one on what this process hands in.
+    it("says nothing of capture that is off where the daemon says that it is on, whether a summary can come or not", async () => {
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, capture: "on" } }));
+        for (const isUnfolded of [true, false]) {
+            const { pi, run } = harness();
+            const foldsNothing = () => isUnfolded;
+            registerCtxStatusCommand(pi, { ...statusDeps(module.client), foldsNothing });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog.render(200).join(" ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            for (const text of [drawn, entry?.text ?? ""]) {
+                expect(text).toContain("42");
+                expect(text).not.toContain("Automatic capture is off");
+            }
+        }
+    });
+
     it("says what the daemon answers of capture in the text, and nothing where this process hands nothing in", async () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "Eidnara cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const { pi, run } = harness();
@@ -751,11 +968,16 @@ describe("Pi /eidnara-status", () => {
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
+        const refused = "Capture is refused for this session";
+        const unanswered = "cannot tell now whether capture is on";
         // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
         for (const [first, later, shown] of [
             ["on", [undefined, undefined], [on, on, on]],
             ["on", ["off", undefined], [on, off, undefined]],
             ["off", ["off", undefined], [off, off, undefined]],
+            ["refused", [undefined], [refused, undefined]],
+            ["unanswered", [undefined], [unanswered, unanswered]],
+            ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],
         ] as const) {
@@ -766,7 +988,8 @@ describe("Pi /eidnara-status", () => {
                 const said = body.looks === true ? first : answers.shift();
                 if (said === "no answer") throw new Error("the daemon is gone");
                 if (said === "another connection") generation += 1;
-                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                const isWord = said !== undefined && said !== "another connection";
+                const capture = isWord ? { capture: said } : {};
                 return { result: { ...DAEMON_STATUS, ...capture } };
             });
             registerCtxStatusCommand(pi, {
@@ -781,7 +1004,7 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const says = () => {
                     const text = dialog.render(100).join("\n");
-                    return [on, off].filter((word) => text.includes(word));
+                    return [on, off, refused, unanswered].filter((word) => text.includes(word));
                 };
                 said.push(says());
                 for (const _answer of later) {

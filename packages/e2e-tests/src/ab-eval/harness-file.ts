@@ -4,13 +4,16 @@
  * value.
  */
 import { readFileSync } from "node:fs";
+import type { GivenInputs } from "./compare";
+import { DEADLINE_LIMIT_MS } from "./deadline";
 
 export const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
 
 type Check<T = unknown> = (value: unknown, at: string) => T;
 
+/** Throws at `at`, a place that begins with `$` in a harness file and with the file's name in another one. */
 function refuse(at: string, ground: string): never {
-    throw new Error(`harness file: ${at} ${ground}`);
+    throw new Error(`${at.startsWith("$") ? "harness file: " : ""}${at} ${ground}`);
 }
 
 const text: Check<string> = (value, at) =>
@@ -69,6 +72,61 @@ const serverWord =
         value === "{launch}"
             ? value
             : filled("home", "project", "server", "names", ...more)(value, at);
+
+/** The scorer reads some of these in 32 bits. */
+const count: Check<number> = (value, at) =>
+    Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) < 2 ** 32
+        ? (value as number)
+        : refuse(at, "is not a count");
+
+const counts = <N extends string>(...names: N[]) =>
+    form(Object.fromEntries(names.map((name) => [name, count])) as Record<N, Check<number>>);
+
+/** A turn's deadline, which the timers of every arm have to hold. */
+const deadline: Check<number> = (value, at) => {
+    if (count(value, at) <= DEADLINE_LIMIT_MS) return value as number;
+    return refuse(at, `is over ${DEADLINE_LIMIT_MS} ms, the longest that an arm's timers hold`);
+};
+
+/** A pause between two turns or two sessions, which is one sleep: a longer one than a timer holds ends early. */
+const pause: Check<number> = (value, at) => {
+    if (count(value, at) < 2 ** 31) return value as number;
+    return refuse(at, `is over ${2 ** 31 - 1} ms, the longest pause that the driver sleeps`);
+};
+
+/** The four fixed inputs that a run is given. The fifth, `evidence`, is the driver's own digest. */
+const INPUTS: Check<GivenInputs> = form({
+    time: form({
+        pace_ms: pause,
+        session_gap_ms: pause,
+        history_deadline_ms: deadline,
+        task_deadline_ms: deadline,
+    }),
+    permissions: form({
+        tools: (value, at) => {
+            for (const [name, means] of membersOf(value, at))
+                for (const [kind, tools] of membersOf(means, `${at}.${name}`)) {
+                    oneOf(...MEANS)(kind, `a member of ${at}.${name}`);
+                    list(text)(tools, `${at}.${name}.${kind}`);
+                }
+            return value as GivenInputs["permissions"]["tools"];
+        },
+    }),
+    model: form({ identifier: text, output_tokens: count }),
+    budget: counts(
+        "max_model_calls",
+        "max_tool_calls",
+        "max_tokens_in",
+        "max_tokens_out",
+        "max_no_progress_iterations",
+        "context_window_tokens",
+    ),
+});
+
+/** The fixed inputs that `source` states. */
+export function parseInputs(source: string): GivenInputs {
+    return INPUTS(JSON.parse(source), "inputs file: $");
+}
 
 const capability = form({ state: oneOf("yes", "no", "waits") }, { reason: text, default: text });
 
@@ -181,4 +239,16 @@ export function readHarness(path: string): HarnessFile {
 /** `line` with its places filled. */
 export function fill(line: string, places: Record<string, string>): string {
     return line.replace(PLACE, (place, name) => places[name] ?? place);
+}
+
+/**
+ * The file that a harness's executable names on the PATH of the harness's own environment. A directory of an arm's own is
+ * not known ahead of the arm, so the lookup ends at one: a program behind it could be another than the harness starts.
+ */
+export function programOf({ executable, env }: HarnessCommand): string {
+    const [known = ""] = (env.PATH ?? "").split(/[^:]*\{(?:home|project)\}/);
+    const path = fill(known, { path: process.env.PATH ?? "" });
+    const program = Bun.which(executable, { PATH: path });
+    if (!program) throw new Error(`${executable} is not on the PATH of its harness`);
+    return program;
 }

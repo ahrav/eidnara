@@ -10,16 +10,22 @@
 
 mod support;
 
+#[path = "portable_gateway/bytes_in_common.rs"]
+mod bytes_in_common;
 #[path = "portable_gateway/captured.rs"]
 mod captured;
 #[path = "portable_gateway/captures.rs"]
 mod captures;
+#[path = "portable_gateway/class_in_workspace.rs"]
+mod class_in_workspace;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/config_log.rs"]
 mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/data_root.rs"]
+mod data_root;
 #[path = "portable_gateway/dependency.rs"]
 mod dependency;
 #[path = "portable_gateway/draws.rs"]
@@ -34,6 +40,8 @@ mod held;
 mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/live_question.rs"]
+mod live_question;
 #[path = "portable_gateway/masked.rs"]
 mod masked;
 #[path = "portable_gateway/matching.rs"]
@@ -58,6 +66,10 @@ mod read;
 mod recovery;
 #[path = "portable_gateway/reserved_rows.rs"]
 mod reserved_rows;
+#[path = "portable_gateway/resumed.rs"]
+mod resumed;
+#[path = "portable_gateway/resumed_task.rs"]
+mod resumed_task;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/seed_keys.rs"]
@@ -168,20 +180,43 @@ impl Daemon {
 
     async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
-        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
         if let Some(content) = user_file {
             let tier = scratch.path().join("config-home/eidnara");
             std::fs::create_dir(&tier).expect("the user file's directory");
             std::fs::write(tier.join("eidnara.jsonc"), content).expect("the user's file");
         }
-        let (fixture, client) = open_stores(state.path(), scratch.path()).await;
+        let config_home = scratch.path().join("config-home");
+        Self::start_in(state, scratch, &config_home).await
+    }
+
+    /// [`Daemon::start_over`] under the configuration directory `config_home` of the test's own, whether or not one
+    /// stands there. The path is absolute and UTF-8, and `memory_off::user_tier` names no file under it.
+    async fn start_under(state: tempfile::TempDir, config_home: &Path) -> Self {
+        let scratch = tempfile::tempdir().expect("scratch directory");
+        Self::start_in(state, scratch, config_home).await
+    }
+
+    async fn start_in(
+        state: tempfile::TempDir,
+        scratch: tempfile::TempDir,
+        config_home: &Path,
+    ) -> Self {
+        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
+        let (fixture, client) = open_stores(state.path(), config_home).await;
         Self {
             fixture,
             client,
             scratch,
             _state: state,
         }
+    }
+
+    /// Ends the daemon and gives the state it leaves to the next one.
+    async fn into_state(self) -> tempfile::TempDir {
+        self.client.close().await.expect("client closes");
+        self.fixture.shutdown();
+        self._state
     }
 
     /// A gateway on this daemon, its probe at an absent path and its home directory in the scratch directory.
@@ -349,13 +384,17 @@ impl Daemon {
         assert_eq!(self.ended_connections().await, count);
     }
 
+    /// The kernel store's file.
+    fn kernel_file(&self) -> PathBuf {
+        let root = self.fixture.root();
+        root.join("eidnara/context/kernel/kernel.sqlite")
+    }
+
     /// The commit log's producer, actor and cause of the commit that created `object_id`, and the object that
     /// superseded it, read from the kernel's store.
     fn stored(&self, object_id: &str) -> (String, String, String, Option<String>) {
         let store = rusqlite::Connection::open_with_flags(
-            self.fixture
-                .root()
-                .join("eidnara/context/kernel/kernel.sqlite"),
+            self.kernel_file(),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .expect("the kernel's store opens");
@@ -388,11 +427,11 @@ impl Daemon {
     }
 }
 
-/// A fixture daemon on the state under `state`, whose user configuration tier is `scratch/config-home`, once its
+/// A fixture daemon on the state under `state`, whose user configuration tier is under `config_home`, once its
 /// stores are open, and a client on it.
-async fn open_stores(state: &Path, scratch: &Path) -> (FixtureProcess, Client) {
+async fn open_stores(state: &Path, config_home: &Path) -> (FixtureProcess, Client) {
     let fixture = Launch::at(state.to_path_buf())
-        .config_home(&scratch.join("config-home"))
+        .config_home(config_home)
         .start();
     let client = fixture.client().await;
     let route = fixture
@@ -585,16 +624,21 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 /// host of that version reads the line it read before version 2 named one.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
-fn served() -> Value {
-    serde_json::from_str(SERVED).expect("a list")
-}
-
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
         {"source": "memory", "operations": ["find", "read"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
+}
+
+/// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
+fn served_to_tools(version: u32) -> Value {
+    let mut memory = json!({"source": "memory", "operations": ["find", "read"]});
+    if version == 2 {
+        memory["retention"] = json!("durable");
+    }
+    json!([memory])
 }
 
 /// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an

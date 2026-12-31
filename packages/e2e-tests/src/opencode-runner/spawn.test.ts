@@ -38,6 +38,24 @@ function childProcess(fake: FakeChild): ChildProcess {
     return fake as unknown as ChildProcess;
 }
 
+describe("the port of an OpenCode server", () => {
+    // Rejects a picker that takes its port from port 0: a peer that listens on port 0 can take that port before OpenCode
+    // binds it, and the tests then talk to the peer.
+    it.if(process.platform === "linux")(
+        "lies outside those that the kernel gives to port 0",
+        async () => {
+            const [low, high] = readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8")
+                .trim()
+                .split(/\s+/)
+                .map(Number) as [number, number];
+            for (let picks = 0; picks < 20; picks++) {
+                const port = await __spawnOpencodeTest.pickFreePort();
+                expect(port < low || port > high).toBe(true);
+            }
+        },
+    );
+});
+
 describe("the environment of an OpenCode child", () => {
     // Rejects a runner that lets the developer's own OpenCode configuration through, by any variable that names one.
     it("leads Eidnara's list of OpenCode's files to the isolated directories alone, and to none twice", () => {

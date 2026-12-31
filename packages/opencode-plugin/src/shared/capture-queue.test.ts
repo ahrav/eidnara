@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { captureQueueLines, parseCaptureQueue } from "./capture-queue";
+import { join } from "node:path";
+import { CAPTURE_QUEUE, ONE_RESTS, PAUSE_END, severalRest } from "../testing/capture-queue-block";
+import { captureQueueLines, parseCaptureQueue, triedMessagesText } from "./capture-queue";
 
 const QUEUE = {
     waiting: 3,
@@ -41,12 +43,60 @@ describe("parseCaptureQueue", () => {
     });
 });
 
+describe("triedMessagesText", () => {
+    const doctor = (tried: string, rest: string) =>
+        `${tried} to be read for memory; a long one counts as several.${rest} Only the harness or the host that a message came from tries it again, in its project and while capture is on. The oldest message that waits has waited for 2 h. eidnara daemon status shows the whole queue; /eidnara-status in the harness says how many of a session's project wait.`;
+    const untried = { waiting: 4, leased: 3, prepared: 2 };
+    const one = "1 message on this data root was tried and still waits";
+    const three = "3 messages on this data root were tried and still wait";
+
+    it("names what was tried and the end of the first pause, and says nothing where nothing was", () => {
+        for (const [retrying, paused, tried, rest, status] of [
+            [2, 1, three, ` 1 rests after failed tries until ${PAUSE_END}.`, ONE_RESTS],
+            [
+                0,
+                3,
+                three,
+                ` 3 rest after failed tries, the first until ${PAUSE_END}.`,
+                severalRest(3),
+            ],
+            [0, 1, one, ` 1 rests after failed tries until ${PAUSE_END}.`, ONE_RESTS],
+            [1, 0, one, "", undefined],
+            [2, 0, three.replace("3", "2"), "", undefined],
+        ] as const)
+            for (const others of [{}, untried])
+                expect(
+                    triedMessagesText({ ...CAPTURE_QUEUE, ...others, retrying, paused }),
+                ).toEqual({ doctor: doctor(tried, rest), status });
+        expect(triedMessagesText({ ...CAPTURE_QUEUE, ...untried })).toBeUndefined();
+        expect(triedMessagesText(undefined)).toBeUndefined();
+    });
+
+    it("shows the hour of the reader's own zone", () => {
+        const hourIn = (timeZone: string) =>
+            new Date(Date.UTC(2026, 11, 27, 2, 36)).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone,
+            });
+        const shown = hourIn("America/New_York");
+        // The sample is in UTC, and this process can run in any zone: a build that shows UTC's hour prints another text.
+        expect(shown).not.toBe(hourIn("UTC"));
+        const block = JSON.stringify({ ...CAPTURE_QUEUE, paused: 1 });
+        const script = `import { triedMessagesText } from "${join(import.meta.dir, "capture-queue.ts")}";
+            console.log(triedMessagesText(${block}).status);`;
+        const env = { ...process.env, TZ: "America/New_York" };
+        const { stdout } = Bun.spawnSync([process.execPath, "-e", script], { env });
+        expect(stdout.toString()).toContain(` until ${shown}; `);
+    });
+});
+
 describe("captureQueueLines", () => {
     // 93,600,000 ms are 26 hours; 1,767,000 ms are 29 minutes and 27 seconds.
     it("names each state's count, the next pause's end, the oldest statement's age and the sample's", () => {
         expect(captureQueueLines(QUEUE, NOW)).toEqual([
             "Capture queue: waiting 3, leased 4, retrying 2, paused 1 (next pause ends 29 min after the sample), prepared 5; oldest 26 h; sampled 12 s ago",
-            "Capture outcomes: given up 6 that the store still holds; since the daemon started, stored 12, ended with their session 7, offers refused by a full queue 16",
+            "Capture outcomes: given up 6 that the store still holds; since the daemon started, stored 12, ended by a delete of their session 7, offers refused by a full queue 16",
         ]);
     });
 
