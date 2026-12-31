@@ -719,3 +719,169 @@ async fn whose_work_the_wait_behind_a_silent_holder() {
         );
     }
 }
+
+/// The sentence `number` of a session whose user types several: each states a port of its own.
+fn stated(session: &str, number: usize) -> String {
+    format!(
+        "Use port {} for the service {}.",
+        4000 + number,
+        mark(session)
+    )
+}
+
+/// Answers `work` as a model that keeps every message of an extraction as a statement of the user's.
+async fn answer_keeping(host: &Host<'_>, work: &Value) -> Value {
+    if kind_of(work) != "extraction" {
+        return host.answer(work).await;
+    }
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let messages = prompt["messages"].as_array().unwrap().iter();
+    let decisions: Vec<Value> = messages
+        .map(|message| {
+            let text = &message["text"];
+            let memory = json!({"category": "CONFIG_VALUES", "content": text, "quote": text, "speaker": "user"});
+            json!({"message_id": message["id"], "memories": [memory]})
+        })
+        .collect();
+    let output = json!({"version": 1, "decisions": decisions});
+    let mut fields = json!({"lease": work["lease"], "output": output.to_string()});
+    if let Some(model) = work.get("model") {
+        fields["model"] = model.clone();
+    }
+    let request = host.request("memory.capture.submit", fields);
+    let route = test_route(host.route);
+    tool_body(
+        host.handler
+            .handle_native_capture_submit(route, &request)
+            .await,
+    )
+}
+
+/// `sessions` sessions of a contract host at once, each on a task of its own, each with `sentences` sentences of which
+/// the model keeps every one. A model's call takes no time, so that the answers meet at the commit. Returns how many
+/// of the sentences stand as one memory, as more than one and as none, the pieces that were handed out, and the
+/// answers that were not `processed`.
+async fn stored_at_once(
+    rule: Rule,
+    sessions: usize,
+    sentences: usize,
+) -> (usize, usize, usize, usize, Vec<String>) {
+    let (handler, store, _dir, project) = desk(rule).await;
+    let mut hosts = Vec::new();
+    let mut tasks = tokio::task::JoinSet::new();
+    for index in 0..sessions {
+        let route = 40 + u16::try_from(index).unwrap();
+        let session = format!("w{index}");
+        let binding = route_of(&project, OBSERVATIONAL_HARNESS, &session);
+        let host = Host::bind(&handler, route, binding);
+        let messages: Vec<Value> = (0..sentences)
+            .map(|number| {
+                let id = format!("{session}-m{number}");
+                json!({"id": id, "role": "user", "text": stated(&session, number)})
+            })
+            .collect();
+        let offer = host.request("memory.capture", json!({"messages": messages}));
+        let said = tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &offer)
+                .await,
+        );
+        assert_eq!(said["state"], "accepted", "{said}");
+        // The session's host, on a task of its own.
+        let own = Handler {
+            core: Arc::clone(&handler.core),
+        };
+        let (name, binding) = (host.name.clone(), host.binding.clone());
+        hosts.push(host);
+        tasks.spawn(async move {
+            let host = Host {
+                handler: &own,
+                route,
+                name,
+                binding,
+            };
+            let store = own.store().unwrap();
+            let (started, mut pieces, mut odd) = (Instant::now(), 0, Vec::new());
+            while started.elapsed() < Duration::from_secs(60) {
+                let work = host.next().await;
+                if work["state"] == "work" {
+                    pieces += 1;
+                    let settled = answer_keeping(&host, &work).await;
+                    if settled["state"] != "processed" {
+                        odd.push(format!("{}: {settled}", host.name));
+                    }
+                    continue;
+                }
+                // The session is done once every sentence that still waits for a model is another session's.
+                let (waiting, of_others) = waits(&own, &store, &host);
+                if waiting == of_others {
+                    return (pieces, odd);
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            odd.push(format!("{}: not done in 60 s", host.name));
+            (pieces, odd)
+        });
+    }
+    let (mut pieces, mut odd) = (0, Vec::new());
+    while let Some(done) = tasks.join_next().await {
+        let (handed, said) = done.unwrap();
+        pieces += handed;
+        odd.extend(said);
+    }
+    // A plan that an answer froze and could not publish is published by a later ask of any session of the queue.
+    for _ in 0..32 {
+        let mut waits_on = false;
+        for host in &hosts {
+            let told = host.next().await;
+            waits_on |= told["state"] != "ready" || told["pending"] != 0;
+        }
+        if !waits_on {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(store);
+    let read = kernel_routes::read::read_visible(
+        &handler.kernel.kernel_store().unwrap(),
+        &kernel_routes::ProjectBinding::new(&project).read_by(None),
+        kernel::Surface::ExplicitSearch,
+        None,
+        kernel_routes::read::RowSelection::DomainDecisions("memory"),
+    );
+    let summaries: Vec<String> = (read.unwrap().decisions.into_values())
+        .map(|decision| decision.payload.summary)
+        .collect();
+    let (mut once, mut more, mut none) = (0, 0, 0);
+    for index in 0..sessions {
+        for number in 0..sentences {
+            let sentence = stated(&format!("w{index}"), number);
+            let holds = |summary: &&String| summary.contains(&sentence);
+            match summaries.iter().filter(holds).count() {
+                0 => none += 1,
+                1 => once += 1,
+                _ => more += 1,
+            }
+        }
+    }
+    (once, more, none, pieces, odd)
+}
+
+/// Whether a lease a session keeps each sentence to one memory where sixteen sessions answer at once: three desks
+/// under each rule, 16 sessions with 8 sentences each. It prints the counts and asserts them for the default branch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 16)]
+async fn whose_work_sixteen_sessions_answer_at_once() {
+    for rule in [Rule::Tip, Rule::SessionLeases] {
+        for desk in 1..=3 {
+            let started = Instant::now();
+            let (once, more, none, pieces, odd) = stored_at_once(rule, 16, 8).await;
+            println!(
+                "h421 at once | {rule:?} | desk {desk} | 16 sessions of a contract host, 8 sentences each | stored once {once}, more than once {more}, not at all {none} | pieces {pieces} | {} ms | answers not processed: {odd:?}",
+                started.elapsed().as_millis()
+            );
+            if rule == Rule::Tip {
+                assert_eq!((once, more, none), (128, 0, 0), "{odd:?}");
+            }
+        }
+    }
+}
