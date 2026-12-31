@@ -631,3 +631,57 @@ async fn h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_ses
     );
     assert_eq!(own_pass, "host.session_unresolved");
 }
+
+/// The answer to `session`'s call of `method`, in short: the refusal's code, or `served` and whether the answer holds
+/// the mark of alice's message.
+async fn called(session: &Session<'_>, method: &str) -> String {
+    match session.call(method, serde_json::json!({})).await {
+        Ok(answer) => format!(
+            "served, alice's mark {}",
+            answer.to_string().contains("saffron")
+        ),
+        Err(refused) => refused.code().to_owned(),
+    }
+}
+
+/// The lineage rule tests a person's mark on a session only for a route that names a person (`process_serves`,
+/// `session_lineage`), so the second three-state run above met a route that names nobody served under a named person's
+/// session id at her project. The probe sends that route's calls of probe 1.12 and two reads, beside the same calls of a
+/// second named person as the control, and prints each answer and whether alice's rows stand.
+#[tokio::test]
+async fn h404_a_route_that_names_nobody_under_a_named_persons_session_id() {
+    let site = Site::start().await;
+    let project = site.project("spice-app");
+    let hers = [("a-1", "Please weigh the saffron for the harbor kitchen.")];
+    let said = [("b-1", "Please tidy the README headings.")];
+    for (name, id, person) in [
+        ("another person", "n-person", Some("bob")),
+        ("nobody", "n-nobody", None),
+    ] {
+        let alice = Session::open(&site, &project, PI, id, Some("alice")).await;
+        alice.say(&hers).await;
+        let before = alice.rows();
+        let second = Session::open(&site, &project, PI, id, person).await;
+        let status = called(&second, "session.status").await;
+        let boundary = called(&second, "transform.boundary").await;
+        let passed = pass(&second, &said).await;
+        let deleted = called(&second, "session.delete").await;
+        let stand = alice.rows() == before;
+        println!(
+            "h404-nobody\t{name}\tsession.status: {status}\ttransform.boundary: {boundary}\tpass: {passed}\t\
+             session.delete: {deleted}\talice's rows stand: {stand}"
+        );
+        let refused = "host.session_unresolved";
+        match person {
+            // The control, as probe 1.12 has it for the pass and the delete.
+            Some(_) => assert_eq!(
+                (passed.as_str(), deleted.as_str(), stand),
+                (refused, refused, true)
+            ),
+            // Today's answer for a route that names nobody: its pass and its delete are served.
+            None => {
+                assert!(passed.starts_with("served") && deleted.starts_with("served") && !stand)
+            }
+        }
+    }
+}
