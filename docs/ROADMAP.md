@@ -383,9 +383,10 @@ under a heading that says that no model has sorted them yet and that they can ho
 
 ## The portable memory interface
 
-Any harness that can call a tool or a library reaches Eidnara's memory through a versioned public contract,
-`docs/portable-contract.md`. Brought up to date on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30,
-the newest cycle whose every ticket has landed; `main` at 48b334984 (D24, D135).
+A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
+revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
+versioned public contract, `docs/portable-contract.md`. Brought up to date on 2026-12-31 for the close of the
+campaign's cycle 83 on 2026-12-30, the newest cycle whose every ticket has landed; `main` at 48b334984 (D24, D135).
 
 What stands:
 
