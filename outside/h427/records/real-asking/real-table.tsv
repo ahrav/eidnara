@@ -1,0 +1,13 @@
+dir	provider	arrangement	runs	runs_that_differ	verdicts	verdicts_that_differ	runs_whose_passed_differs
+fixtures	real build	again	1	0	51	0	0
+fixtures	real build	reverse	1	0	51	0	0
+fixtures	real build	shuffle	5	0	255	0	0
+fixtures	real build	half	5	0	125	0	0
+fixtures	real build	shared	1	0	6	0	0
+fixtures	real build	alone	51	0	51	0	9
+fixtures-version-2	real build	again	1	0	83	0	0
+fixtures-version-2	real build	reverse	1	0	83	0	0
+fixtures-version-2	real build	shuffle	5	0	415	0	0
+fixtures-version-2	real build	half	5	0	205	0	0
+fixtures-version-2	real build	shared	1	0	5	0	0
+fixtures-version-2	real build	alone	83	0	83	0	42

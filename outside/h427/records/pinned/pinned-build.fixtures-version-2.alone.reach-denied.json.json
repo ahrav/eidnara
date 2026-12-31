@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [],
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "host_revision": "outside-h427",
+  "cases": [
+    {
+      "name": "a reach is denied and maps nothing before Bind, under another gateway's handle, where Bind listed no reach and for an alias Bind did not list",
+      "result": "fail",
+      "step": 4,
+      "reason": "expected the `reach` to answer Answered { outcome: Denied }, it answers Refused { refusal: MalformedRequest }"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

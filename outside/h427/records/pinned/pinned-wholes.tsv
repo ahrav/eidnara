@@ -1,0 +1,3 @@
+dir	provider	cases	pass	fail	not_served	listed_but_not_served	passed	bound_versions
+fixtures	pinned build	51	39	0	12	0	true	{1}
+fixtures-version-2	pinned build	83	0	2	81	0	false	{1}

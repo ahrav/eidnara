@@ -1,0 +1,5 @@
+fault	dir	the_whole_run_twice	verdicts_whose_bytes_differ
+handles numbered in each store	fixtures	the same bytes	0
+handles numbered in each store	fixtures-version-2	the same bytes	0
+lists what the Bind allows	fixtures	the same bytes	0
+lists what the Bind allows	fixtures-version-2	other bytes	1

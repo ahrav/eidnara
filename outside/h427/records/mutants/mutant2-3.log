@@ -1,0 +1,23 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.91s
+     Running tests/outside_h427.rs (target/debug/deps/outside_h427-4c1ca46979f2d862)
+
+running 2 tests
+test run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both ... FAILED
+test run_asking_gives_a_file_alone_the_verdict_of_the_directorys_run ... ok
+
+failures:
+
+---- run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both stdout ----
+
+thread 'run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both' (2814426) panicked at crates/portable-conformance/tests/outside_h427.rs:463:9:
+assertion failed: !report.passed && !report.across_cases.is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 3.88s
+
+error: test failed, to rerun pass `-p portable-conformance --test outside_h427`

@@ -1,0 +1,25 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.79s
+     Running tests/outside_h427.rs (target/debug/deps/outside_h427-4c1ca46979f2d862)
+
+running 2 tests
+test run_asking_gives_a_file_alone_the_verdict_of_the_directorys_run ... FAILED
+test run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both ... ok
+
+failures:
+
+---- run_asking_gives_a_file_alone_the_verdict_of_the_directorys_run stdout ----
+
+thread 'run_asking_gives_a_file_alone_the_verdict_of_the_directorys_run' (2813375) panicked at crates/portable-conformance/tests/outside_h427.rs:416:13:
+assertion `left == right` failed: capture-on-version-1.json
+  left: CaseReport { name: "an offer on a binding of version 1 is denied though its Bind listed capture, infer and memory, whatever was offered before, and changes nothing", result: Fail { step: Some(4), reason: "expected the `capture` to answer Denied, it answers Refused(MalformedRequest)" } }
+ right: CaseReport { name: "an offer on a binding of version 1 is denied though its Bind listed capture, infer and memory, whatever was offered before, and changes nothing", result: NotServed { capability: Version { version: 2 } } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    run_asking_gives_a_file_alone_the_verdict_of_the_directorys_run
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.04s
+
+error: test failed, to rerun pass `-p portable-conformance --test outside_h427`

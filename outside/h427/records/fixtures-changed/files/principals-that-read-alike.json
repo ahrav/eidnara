@@ -1,0 +1,675 @@
+{
+  "name": "two principals that read alike and differ in bytes each find their own note alone and read nothing of the other's, under version 2",
+  "steps": [
+    {
+      "workspace": {
+        "name": "versions"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "versions",
+        "workspace": "versions",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "versions"
+      }
+    },
+    {
+      "workspace": {
+        "name": "a"
+      }
+    },
+    {
+      "put": {
+        "memory": "letter-one",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal whose letter has a combining mark",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "José",
+        "own": true
+      }
+    },
+    {
+      "put": {
+        "memory": "letter-other",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal whose letter is composed",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "José",
+        "own": true
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "José",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h",
+        "workspace": "a",
+        "principal": "José",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "letter-one"
+          ],
+          "excludes": [
+            "letter-other"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g",
+        "source": "memory",
+        "key": {
+          "latest": "letter-other"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "h",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "letter-other"
+          ],
+          "excludes": [
+            "letter-one"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "h",
+        "source": "memory",
+        "key": {
+          "latest": "letter-one"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g"
+      }
+    },
+    {
+      "close": {
+        "gateway": "h"
+      }
+    },
+    {
+      "put": {
+        "memory": "space-one",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal with a space at its end",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "alice ",
+        "own": true
+      }
+    },
+    {
+      "put": {
+        "memory": "space-other",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal with no space at its end",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "alice",
+        "own": true
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "alice ",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h",
+        "workspace": "a",
+        "principal": "alice",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "space-one"
+          ],
+          "excludes": [
+            "space-other"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g",
+        "source": "memory",
+        "key": {
+          "latest": "space-other"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "h",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "space-other"
+          ],
+          "excludes": [
+            "space-one"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "h",
+        "source": "memory",
+        "key": {
+          "latest": "space-one"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g"
+      }
+    },
+    {
+      "close": {
+        "gateway": "h"
+      }
+    },
+    {
+      "put": {
+        "memory": "case-one",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal with a capital letter",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "Carol",
+        "own": true
+      }
+    },
+    {
+      "put": {
+        "memory": "case-other",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal in small letters",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "carol",
+        "own": true
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "Carol",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h",
+        "workspace": "a",
+        "principal": "carol",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "case-one"
+          ],
+          "excludes": [
+            "case-other"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g",
+        "source": "memory",
+        "key": {
+          "latest": "case-other"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "h",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "case-other"
+          ],
+          "excludes": [
+            "case-one"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "h",
+        "source": "memory",
+        "key": {
+          "latest": "case-one"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g"
+      }
+    },
+    {
+      "close": {
+        "gateway": "h"
+      }
+    },
+    {
+      "put": {
+        "memory": "shape-one",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal with a Cyrillic letter",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "оscar",
+        "own": true
+      }
+    },
+    {
+      "put": {
+        "memory": "shape-other",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "delta",
+        "rationale": "a note of its own of the principal in Latin letters",
+        "writer": "assistant",
+        "lineage": "notes",
+        "author": "oscar",
+        "own": true
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "оscar",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h",
+        "workspace": "a",
+        "principal": "oscar",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "shape-one"
+          ],
+          "excludes": [
+            "shape-other"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g",
+        "source": "memory",
+        "key": {
+          "latest": "shape-other"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "h",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "shape-other"
+          ],
+          "excludes": [
+            "shape-one"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "h",
+        "source": "memory",
+        "key": {
+          "latest": "shape-one"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g"
+      }
+    },
+    {
+      "close": {
+        "gateway": "h"
+      }
+    }
+  ]
+}

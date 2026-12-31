@@ -1,0 +1,17 @@
+fault	dir	the_whole_run_twice	verdicts_whose_bytes_differ
+handles numbered in each store	fixtures	the same bytes	0
+handles numbered in each store	fixtures-version-2	the same bytes	0
+lists what the Bind allows	fixtures	the same bytes	0
+lists what the Bind allows	fixtures-version-2	the same bytes	0
+binds the lower of two versions	fixtures	the same bytes	0
+binds the lower of two versions	fixtures-version-2	the same bytes	0
+lists write under version 2 alone	fixtures	the same bytes	0
+lists write under version 2 alone	fixtures-version-2	the same bytes	0
+a handle made from the principal	fixtures	the same bytes	0
+a handle made from the principal	fixtures-version-2	the same bytes	0
+work ids numbered in each store	fixtures	the same bytes	0
+work ids numbered in each store	fixtures-version-2	the same bytes	0
+one work id for every lease	fixtures	the same bytes	0
+one work id for every lease	fixtures-version-2	the same bytes	0
+names a class where the Bind names one source	fixtures	the same bytes	0
+names a class where the Bind names one source	fixtures-version-2	the same bytes	0

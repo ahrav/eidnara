@@ -1,0 +1,191 @@
+{
+  "name": "shared case 2, the second harness's own correction: a write of the contract under a second binding of the same user corrects the pair that binding read, the same write sent again answers as the first did, and the first binding then reads the correction",
+  "steps": [
+    {
+      "workspace": {
+        "name": "versions"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "versions",
+        "workspace": "versions",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "versions"
+      }
+    },
+    {
+      "workspace": {
+        "name": "authorized"
+      }
+    },
+    {
+      "put": {
+        "memory": "template",
+        "workspace": "authorized",
+        "category": "DECISION",
+        "summary": "Use template A",
+        "rationale": "the authorized user recorded the first choice",
+        "writer": "assistant",
+        "lineage": "eidnara_memory",
+        "author": "alice"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "host",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "session",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "host",
+        "source": "memory",
+        "key": {
+          "first": "template"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "content",
+          "memory": "template"
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "second",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "second-harness",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "write"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "second",
+        "source": "memory",
+        "key": {
+          "first": "template"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "content",
+          "memory": "template"
+        }
+      }
+    },
+    {
+      "write": {
+        "gateway": "second",
+        "source": "memory",
+        "write_id": "shared-case-2-correction",
+        "deadline_ms": 5000,
+        "form": {
+          "correct": {
+            "key": {
+              "first": "template"
+            },
+            "content": {
+              "category": "DECISION",
+              "summary": "Use template B",
+              "rationale": "a second harness recorded the correction"
+            }
+          }
+        },
+        "name": "correction",
+        "expect": {
+          "written": {
+            "memory": "template"
+          }
+        }
+      }
+    },
+    {
+      "write": {
+        "gateway": "second",
+        "again": "correction",
+        "expect": {
+          "written": {
+            "memory": "template"
+          }
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "host",
+        "source": "memory",
+        "key": {
+          "first": "template"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "changed",
+          "memory": "template"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "host",
+        "source": "memory",
+        "key": {
+          "latest": "template"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "content",
+          "memory": "template"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+dir	provider	place	files	verdicts_not_as_at_place_0	runs_whose_padding_did_not_pass
+fixtures	real build	9	51	0	0
+fixtures	real build	99	51	0	0
+fixtures-version-2	real build	9	83	0	0
+fixtures-version-2	real build	99	83	0	0

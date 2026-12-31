@@ -1,0 +1,19 @@
+dir	arrangement	round	jobs	workers	wall_s	sum_of_runs_s	verdicts_not_as_in_piece_1	merged_report_and_piece_1	left
+fixtures	one piece	1	1	1	14.33	14.31	0	the same bytes	
+fixtures	one piece	2	1	1	14.33	14.31	0	the same bytes	
+fixtures	one piece	3	1	1	14.37	14.35	0	the same bytes	
+fixtures	one case a shard	1	51	32	3.43	76.71	0	the same bytes	
+fixtures	one case a shard	2	51	32	3.43	75.34	0	the same bytes	
+fixtures	one case a shard	3	51	32	3.42	75.22	0	the same bytes	
+fixtures	shards of several	1	7	7	3.89	20.48	0	the same bytes	
+fixtures	shards of several	2	7	7	3.87	20.45	0	the same bytes	
+fixtures	shards of several	3	7	7	3.88	20.57	0	the same bytes	
+fixtures-version-2	one piece	1	1	1	33.22	33.20	0	the same bytes	
+fixtures-version-2	one piece	2	1	1	33.23	33.22	0	the same bytes	
+fixtures-version-2	one piece	3	1	1	33.26	33.24	0	the same bytes	
+fixtures-version-2	one case a shard	1	83	32	12.33	131.86	0	the same bytes	
+fixtures-version-2	one case a shard	2	83	32	12.33	131.95	0	the same bytes	
+fixtures-version-2	one case a shard	3	83	32	12.31	131.58	0	the same bytes	
+fixtures-version-2	shards of several	1	11	11	13.90	44.37	0	the same bytes	
+fixtures-version-2	shards of several	2	11	11	13.89	44.45	0	the same bytes	
+fixtures-version-2	shards of several	3	11	11	13.89	44.46	0	the same bytes	

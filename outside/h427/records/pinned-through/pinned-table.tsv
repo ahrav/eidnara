@@ -1,0 +1,13 @@
+dir	provider	arrangement	runs	runs_that_differ	verdicts	verdicts_that_differ	runs_whose_passed_differs
+fixtures	pinned build	again	1	0	51	0	0
+fixtures	pinned build	reverse	1	0	51	0	0
+fixtures	pinned build	shuffle	2	0	102	0	0
+fixtures	pinned build	half	2	0	50	0	0
+fixtures	pinned build	shared	1	0	6	0	0
+fixtures	pinned build	alone	51	0	51	0	12
+fixtures-version-2	pinned build	again	1	0	83	0	0
+fixtures-version-2	pinned build	reverse	1	0	83	0	0
+fixtures-version-2	pinned build	shuffle	2	0	166	0	0
+fixtures-version-2	pinned build	half	2	0	82	0	0
+fixtures-version-2	pinned build	shared	1	0	5	0	0
+fixtures-version-2	pinned build	alone	83	15	83	15	0

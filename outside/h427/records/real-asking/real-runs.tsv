@@ -1,0 +1,161 @@
+dir	provider	arrangement	detail	run_s	total_s	report_bytes_as_whole	left
+fixtures	real build	again	-	13.66	14.09	true	
+fixtures	real build	reverse	-	13.62	13.87	false	
+fixtures	real build	shuffle	seed 1	14.33	14.76	false	
+fixtures	real build	shuffle	seed 2	13.65	13.90	false	
+fixtures	real build	shuffle	seed 3	13.97	14.40	false	
+fixtures	real build	shuffle	seed 4	14.54	14.79	false	
+fixtures	real build	shuffle	seed 5	13.92	14.17	false	
+fixtures	real build	half	seed 1	6.00	6.43	false	
+fixtures	real build	half	seed 2	6.13	6.38	false	
+fixtures	real build	half	seed 3	7.45	7.88	false	
+fixtures	real build	half	seed 4	7.30	7.55	false	
+fixtures	real build	half	seed 5	6.75	6.77	false	
+fixtures	real build	shared	-	2.97	2.98	false	
+fixtures	real build	alone	authority.json	0.98	1.23	false	
+fixtures	real build	alone	behind-the-end.json	1.22	1.22	false	
+fixtures	real build	alone	bind-accepted.json	0.96	1.21	false	
+fixtures	real build	alone	bind-second.json	0.99	1.24	false	
+fixtures	real build	alone	bind-unknown-version.json	0.95	1.19	false	
+fixtures	real build	alone	changed-after-two-corrections.json	0.99	1.42	false	
+fixtures	real build	alone	denied.json	1.03	1.30	false	
+fixtures	real build	alone	find-expiry.json	1.05	1.30	false	
+fixtures	real build	alone	find-limit.json	1.08	1.33	false	
+fixtures	real build	alone	find-matched-text.json	1.05	1.30	false	
+fixtures	real build	alone	find-no-match.json	0.97	1.22	false	
+fixtures	real build	alone	find-no-term.json	0.95	1.20	false	
+fixtures	real build	alone	find-prefix.json	1.08	1.32	false	
+fixtures	real build	alone	find-scan-bound-lifted.json	1.03	1.28	false	
+fixtures	real build	alone	find-scan-bound-visible.json	1.08	1.33	false	
+fixtures	real build	alone	find-scan-bound.json	1.06	1.48	false	
+fixtures	real build	alone	find-stale-corrected.json	0.98	1.23	false	
+fixtures	real build	alone	find-stale-retired.json	0.98	1.22	false	
+fixtures	real build	alone	find-stale-scan-bound.json	1.01	1.26	false	
+fixtures	real build	alone	find-stale.json	1.02	1.27	false	
+fixtures	real build	alone	find-term-ranks-ahead.json	1.01	1.26	false	
+fixtures	real build	alone	hide.json	1.04	1.29	false	
+fixtures	real build	alone	host-records-behind-a-restart.json	1.50	1.75	false	
+fixtures	real build	alone	host-records-beside-hidden.json	0.97	1.22	false	
+fixtures	real build	alone	host-records-beside-memory.json	1.00	1.25	false	
+fixtures	real build	alone	host-records-withheld.json	0.98	1.23	false	
+fixtures	real build	alone	identity-project.json	1.08	1.34	false	
+fixtures	real build	alone	label-cautioned.json	0.99	1.42	false	
+fixtures	real build	alone	label-inferred.json	0.97	1.22	false	
+fixtures	real build	alone	out-of-range.json	0.97	1.22	false	
+fixtures	real build	alone	pair-equal-directories.json	1.66	2.10	false	
+fixtures	real build	alone	pair-no-directory.json	1.65	2.09	false	
+fixtures	real build	alone	pair-one-mapped.json	1.64	2.07	false	
+fixtures	real build	alone	read-changed.json	1.00	1.25	false	
+fixtures	real build	alone	read-missing.json	1.05	1.47	false	
+fixtures	real build	alone	read-out-of-bounds.json	1.01	1.26	false	
+fixtures	real build	alone	read-restart.json	0.99	1.24	false	
+fixtures	real build	alone	rebind-to-another-workspace.json	1.01	1.26	false	
+fixtures	real build	alone	restart-under-a-binding.json	1.57	1.82	false	
+fixtures	real build	alone	retired-behind-a-restart.json	1.64	1.88	false	
+fixtures	real build	alone	return-behind-a-loss.json	1.55	1.80	false	
+fixtures	real build	alone	round-trip.json	0.98	1.23	false	
+fixtures	real build	alone	shared-case-2-delayed-search.json	0.96	1.21	false	
+fixtures	real build	alone	shared-case-2-in-a-repository-shared-record.json	1.02	1.27	false	
+fixtures	real build	alone	shared-case-2-outside-a-repository.json	1.61	1.86	false	
+fixtures	real build	alone	shared-case-3-fresh-run-behind-a-hide.json	0.99	1.24	false	
+fixtures	real build	alone	shared-case-3-fresh-run-behind-a-retirement.json	1.55	1.80	false	
+fixtures	real build	alone	shared-case-3-replay-and-fresh-work.json	1.27	1.27	false	
+fixtures	real build	alone	unavailable.json	1.31	1.33	false	
+fixtures	real build	alone	workspaces-that-read-alike.json	1.30	1.55	false	
+fixtures	real build	alone	writers.json	0.98	1.23	false	
+fixtures-version-2	real build	again	-	32.70	33.30	true	
+fixtures-version-2	real build	reverse	-	30.92	31.35	false	
+fixtures-version-2	real build	shuffle	seed 1	31.88	32.30	false	
+fixtures-version-2	real build	shuffle	seed 2	32.52	32.95	false	
+fixtures-version-2	real build	shuffle	seed 3	31.94	32.37	false	
+fixtures-version-2	real build	shuffle	seed 4	31.46	31.71	false	
+fixtures-version-2	real build	shuffle	seed 5	32.82	33.25	false	
+fixtures-version-2	real build	half	seed 1	5.63	6.06	false	
+fixtures-version-2	real build	half	seed 2	5.98	6.41	false	
+fixtures-version-2	real build	half	seed 3	16.50	16.93	false	
+fixtures-version-2	real build	half	seed 4	16.15	16.58	false	
+fixtures-version-2	real build	half	seed 5	16.39	16.82	false	
+fixtures-version-2	real build	shared	-	2.59	2.84	false	
+fixtures-version-2	real build	alone	author-of-a-note.json	1.02	1.28	false	
+fixtures-version-2	real build	alone	candidates-under-both-versions.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	capture-alone.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	capture-answered.json	0.93	1.18	false	
+fixtures-version-2	real build	alone	capture-before-bind.json	0.99	1.25	false	
+fixtures-version-2	real build	alone	capture-by-no-author.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	capture-by-tool-and-assistant.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	capture-by-user.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	capture-not-listed.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	capture-of-an-alias-binding.json	1.02	1.27	false	
+fixtures-version-2	real build	alone	capture-offer-twice.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	capture-on-version-1.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	capture-result-twice.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	capture-with-a-member-that-turns-a-word-on.json	0.99	1.24	false	
+fixtures-version-2	real build	alone	capture-without-infer.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	capture-work-of-another-binding.json	0.93	1.18	false	
+fixtures-version-2	real build	alone	class-of-each-source.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	coverage-of-each-source.json	1.26	1.26	false	
+fixtures-version-2	real build	alone	deleted-beside-a-workspace.json	11.89	12.14	false	
+fixtures-version-2	real build	alone	edit-alone.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	end-ahead-of-a-reach.json	0.99	1.24	false	
+fixtures-version-2	real build	alone	end-denied.json	1.02	1.28	false	
+fixtures-version-2	real build	alone	end-of-a-binding.json	1.28	1.29	false	
+fixtures-version-2	real build	alone	end-of-an-alias.json	1.34	1.35	false	
+fixtures-version-2	real build	alone	erased-behind-a-restart.json	11.89	12.14	false	
+fixtures-version-2	real build	alone	existing-project.json	0.99	1.24	false	
+fixtures-version-2	real build	alone	four-workspaces.json	1.11	1.37	false	
+fixtures-version-2	real build	alone	host-records-change-between-finds.json	1.02	1.27	false	
+fixtures-version-2	real build	alone	host-records-key-and-revision.json	0.93	1.18	false	
+fixtures-version-2	real build	alone	members-name-no-workspace.json	0.99	1.23	false	
+fixtures-version-2	real build	alone	own-note.json	1.10	1.36	false	
+fixtures-version-2	real build	alone	principals-that-read-alike.json	1.29	1.54	false	
+fixtures-version-2	real build	alone	reach-denied.json	1.00	1.26	false	
+fixtures-version-2	real build	alone	reach-of-a-host-name.json	1.05	1.31	false	
+fixtures-version-2	real build	alone	reach-once.json	1.02	1.27	false	
+fixtures-version-2	real build	alone	reach-refused-sets-nothing.json	1.24	1.24	false	
+fixtures-version-2	real build	alone	records-of-an-alias.json	1.04	1.29	false	
+fixtures-version-2	real build	alone	reference-beside-a-memory.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	reference-capability.json	0.93	1.18	false	
+fixtures-version-2	real build	alone	reference-fields-bound.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	reference-forms-of-each-source.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	reference-handed-in-again.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	reference-of-its-principal.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	reference-order.json	0.94	1.20	false	
+fixtures-version-2	real build	alone	reference-read.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	reference-stale.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	reference-under-a-scan-bound.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	select-alone.json	0.98	1.23	false	
+fixtures-version-2	real build	alone	select-and-edit-without-infer.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	shared-case-2-in-a-repository-under-a-scan-bound.json	1.07	1.32	false	
+fixtures-version-2	real build	alone	shared-case-2-in-a-repository.json	1.67	1.93	false	
+fixtures-version-2	real build	alone	shared-case-2-second-harness-write.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	shared-case-3-fresh-run-behind-an-end.json	1.05	1.31	false	
+fixtures-version-2	real build	alone	shared-case-3-transient-input.json	1.54	1.79	false	
+fixtures-version-2	real build	alone	sources-not-reached.json	1.08	1.34	false	
+fixtures-version-2	real build	alone	summarize-alone.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	summarize-without-infer.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	version-1-binding.json	1.02	1.27	false	
+fixtures-version-2	real build	alone	words-on-version-1.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	write-acceptance-in-a-repository.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	write-acceptance-of-an-unmapped-workspace.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	write-acceptance-reversed.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	write-acceptance-without-a-repository.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	write-again-behind-a-later-correct.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	write-again-by-two-principals.json	0.94	1.19	false	
+fixtures-version-2	real build	alone	write-again-correct.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	write-again-put.json	0.95	1.20	false	
+fixtures-version-2	real build	alone	write-again-retire.json	0.98	1.24	false	
+fixtures-version-2	real build	alone	write-again-with-other-members.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	write-at-a-later-revision.json	0.99	1.24	false	
+fixtures-version-2	real build	alone	write-at-an-older-revision.json	0.99	1.24	false	
+fixtures-version-2	real build	alone	write-before-bind.json	1.00	1.25	false	
+fixtures-version-2	real build	alone	write-behind-an-end.json	1.02	1.28	false	
+fixtures-version-2	real build	alone	write-correct.json	0.97	1.22	false	
+fixtures-version-2	real build	alone	write-not-listed.json	1.01	1.26	false	
+fixtures-version-2	real build	alone	write-of-a-key-out-of-reach.json	1.01	1.26	false	
+fixtures-version-2	real build	alone	write-of-an-alias.json	1.00	1.25	false	
+fixtures-version-2	real build	alone	write-of-host-records.json	1.01	1.26	false	
+fixtures-version-2	real build	alone	write-of-memory-not-listed.json	1.04	1.30	false	
+fixtures-version-2	real build	alone	write-on-version-1.json	1.01	1.26	false	
+fixtures-version-2	real build	alone	write-put.json	0.96	1.21	false	
+fixtures-version-2	real build	alone	write-retire.json	0.99	1.24	false	
+fixtures-version-2	real build	alone	write-under-another-handle.json	1.04	1.30	false	

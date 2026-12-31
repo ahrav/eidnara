@@ -1,0 +1,49 @@
+fault	dir	arrangement	runs	runs_that_passed	cases	failed	failed_least	failed_most	verdicts_not_as_in_the_whole_run
+handles numbered in each store	fixtures	whole	1	0	51	0	0	0	0
+handles numbered in each store	fixtures	reverse	1	0	51	0	0	0	0
+handles numbered in each store	fixtures	shuffle	20	0	1020	0	0	0	0
+handles numbered in each store	fixtures	half	20	0	500	0	0	0	0
+handles numbered in each store	fixtures	shared	1	0	6	0	0	0	0
+handles numbered in each store	fixtures	alone	51	51	51	0	0	0	0
+handles numbered in each store	fixtures-version-2	whole	1	0	83	0	0	0	0
+handles numbered in each store	fixtures-version-2	reverse	1	0	83	0	0	0	0
+handles numbered in each store	fixtures-version-2	shuffle	20	0	1660	0	0	0	0
+handles numbered in each store	fixtures-version-2	half	20	0	820	0	0	0	0
+handles numbered in each store	fixtures-version-2	shared	1	0	5	0	0	0	0
+handles numbered in each store	fixtures-version-2	alone	83	83	83	0	0	0	0
+lists what the Bind allows	fixtures	whole	1	1	51	0	0	0	0
+lists what the Bind allows	fixtures	reverse	1	1	51	0	0	0	0
+lists what the Bind allows	fixtures	shuffle	20	20	1020	0	0	0	0
+lists what the Bind allows	fixtures	half	20	20	500	0	0	0	0
+lists what the Bind allows	fixtures	shared	1	1	6	0	0	0	0
+lists what the Bind allows	fixtures	alone	51	51	51	0	0	0	0
+lists what the Bind allows	fixtures-version-2	whole	1	0	83	12	12	12	0
+lists what the Bind allows	fixtures-version-2	reverse	1	0	83	12	12	12	0
+lists what the Bind allows	fixtures-version-2	shuffle	20	0	1660	240	12	12	0
+lists what the Bind allows	fixtures-version-2	half	20	0	820	119	3	8	0
+lists what the Bind allows	fixtures-version-2	shared	1	1	5	0	0	0	0
+lists what the Bind allows	fixtures-version-2	alone	83	62	83	12	0	1	0
+binds the lower of two versions	fixtures	whole	1	1	51	0	0	0	0
+binds the lower of two versions	fixtures	reverse	1	1	51	0	0	0	0
+binds the lower of two versions	fixtures	shuffle	20	20	1020	0	0	0	0
+binds the lower of two versions	fixtures	half	20	20	500	0	0	0	0
+binds the lower of two versions	fixtures	shared	1	1	6	0	0	0	0
+binds the lower of two versions	fixtures	alone	51	51	51	0	0	0	0
+binds the lower of two versions	fixtures-version-2	whole	1	0	83	2	2	2	0
+binds the lower of two versions	fixtures-version-2	reverse	1	0	83	2	2	2	0
+binds the lower of two versions	fixtures-version-2	shuffle	20	0	1660	40	2	2	0
+binds the lower of two versions	fixtures-version-2	half	20	3	820	23	0	2	0
+binds the lower of two versions	fixtures-version-2	shared	1	1	5	0	0	0	0
+binds the lower of two versions	fixtures-version-2	alone	83	81	83	2	0	1	0
+lists write under version 2 alone	fixtures	whole	1	1	51	0	0	0	0
+lists write under version 2 alone	fixtures	reverse	1	1	51	0	0	0	0
+lists write under version 2 alone	fixtures	shuffle	20	20	1020	0	0	0	0
+lists write under version 2 alone	fixtures	half	20	20	500	0	0	0	0
+lists write under version 2 alone	fixtures	shared	1	1	6	0	0	0	0
+lists write under version 2 alone	fixtures	alone	51	51	51	0	0	0	0
+lists write under version 2 alone	fixtures-version-2	whole	1	0	83	1	1	1	0
+lists write under version 2 alone	fixtures-version-2	reverse	1	0	83	0	0	0	1
+lists write under version 2 alone	fixtures-version-2	shuffle	20	0	1660	4	0	1	22
+lists write under version 2 alone	fixtures-version-2	half	20	0	820	14	0	1	4
+lists write under version 2 alone	fixtures-version-2	shared	1	0	5	0	0	0	0
+lists write under version 2 alone	fixtures-version-2	alone	83	76	83	7	0	1	6

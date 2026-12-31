@@ -1,0 +1,22 @@
+dir	provider	cases	pass	fail	not_served	listed_but_not_served	passed	bound_versions
+fixtures	new	51	51	0	0	0	true	{1}
+fixtures	memory_only	51	39	0	12	0	true	{1}
+fixtures	both_versions	51	51	0	0	0	true	{1}
+fixtures	new+write	51	51	0	0	0	true	{1}
+fixtures	both+write	51	51	0	0	0	true	{1}
+fixtures	optional	51	51	0	0	0	true	{1}
+fixtures	optional+write	51	51	0	0	0	true	{1}
+fixtures-version-2	new	83	2	0	81	0	true	{1}
+fixtures-version-2	memory_only	83	2	0	81	0	true	{1}
+fixtures-version-2	both_versions	83	41	0	42	0	true	{1, 2}
+fixtures-version-2	new+write	83	68	0	15	0	true	{1, 2}
+fixtures-version-2	both+write	83	68	0	15	0	true	{1, 2}
+fixtures-version-2	optional	83	56	0	27	0	true	{1, 2}
+fixtures-version-2	optional+write	83	83	0	0	0	true	{1, 2}
+both	new	134	53	0	81	0	true	{1}
+both	memory_only	134	41	0	93	0	true	{1}
+both	both_versions	134	92	0	42	0	true	{1, 2}
+both	new+write	134	119	0	15	0	true	{1, 2}
+both	both+write	134	119	0	15	0	true	{1, 2}
+both	optional	134	107	0	27	0	true	{1, 2}
+both	optional+write	134	134	0	0	0	true	{1, 2}

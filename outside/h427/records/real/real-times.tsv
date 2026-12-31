@@ -1,0 +1,19 @@
+dir	arrangement	round	jobs	workers	wall_s	sum_of_runs_s	verdicts_not_as_in_piece_1	left
+fixtures	one piece	1	1	1	14.29	14.27	0	
+fixtures	one piece	2	1	1	14.38	14.36	0	
+fixtures	one piece	3	1	1	14.33	14.31	0	
+fixtures	one case a shard	1	51	32	3.40	75.61	0	
+fixtures	one case a shard	2	51	32	3.47	75.07	0	
+fixtures	one case a shard	3	51	32	3.45	75.76	0	
+fixtures	shards of several	1	7	7	3.89	20.44	0	
+fixtures	shards of several	2	7	7	3.88	20.40	0	
+fixtures	shards of several	3	7	7	3.88	20.42	0	
+fixtures-version-2	one piece	1	1	1	33.23	33.21	0	
+fixtures-version-2	one piece	2	1	1	33.21	33.19	0	
+fixtures-version-2	one piece	3	1	1	33.21	33.20	0	
+fixtures-version-2	one case a shard	1	83	32	12.36	131.80	0	
+fixtures-version-2	one case a shard	2	83	32	12.29	131.50	0	
+fixtures-version-2	one case a shard	3	83	32	12.31	131.65	0	
+fixtures-version-2	shards of several	1	11	11	13.90	44.25	0	
+fixtures-version-2	shards of several	2	11	11	13.90	44.57	0	
+fixtures-version-2	shards of several	3	11	11	13.91	44.27	0	

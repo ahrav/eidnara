@@ -1,0 +1,97 @@
+fault	dir	arrangement	runs	runs_that_passed	cases	failed	failed_least	failed_most	verdicts_not_as_in_the_whole_run
+handles numbered in each store	fixtures	whole	1	0	51	0	0	0	0
+handles numbered in each store	fixtures	reverse	1	0	51	0	0	0	0
+handles numbered in each store	fixtures	shuffle	20	0	1020	0	0	0	0
+handles numbered in each store	fixtures	half	20	0	500	0	0	0	0
+handles numbered in each store	fixtures	shared	1	0	6	0	0	0	0
+handles numbered in each store	fixtures	alone	51	51	51	0	0	0	0
+handles numbered in each store	fixtures-version-2	whole	1	0	83	0	0	0	0
+handles numbered in each store	fixtures-version-2	reverse	1	0	83	0	0	0	0
+handles numbered in each store	fixtures-version-2	shuffle	20	0	1660	0	0	0	0
+handles numbered in each store	fixtures-version-2	half	20	0	820	0	0	0	0
+handles numbered in each store	fixtures-version-2	shared	1	0	5	0	0	0	0
+handles numbered in each store	fixtures-version-2	alone	83	83	83	0	0	0	0
+lists what the Bind allows	fixtures	whole	1	1	51	0	0	0	0
+lists what the Bind allows	fixtures	reverse	1	1	51	0	0	0	0
+lists what the Bind allows	fixtures	shuffle	20	20	1020	0	0	0	0
+lists what the Bind allows	fixtures	half	20	20	500	0	0	0	0
+lists what the Bind allows	fixtures	shared	1	1	6	0	0	0	0
+lists what the Bind allows	fixtures	alone	51	51	51	0	0	0	0
+lists what the Bind allows	fixtures-version-2	whole	1	0	83	12	12	12	0
+lists what the Bind allows	fixtures-version-2	reverse	1	0	83	12	12	12	0
+lists what the Bind allows	fixtures-version-2	shuffle	20	0	1660	240	12	12	0
+lists what the Bind allows	fixtures-version-2	half	20	0	820	119	3	8	0
+lists what the Bind allows	fixtures-version-2	shared	1	1	5	0	0	0	0
+lists what the Bind allows	fixtures-version-2	alone	83	62	83	12	0	1	0
+binds the lower of two versions	fixtures	whole	1	1	51	0	0	0	0
+binds the lower of two versions	fixtures	reverse	1	1	51	0	0	0	0
+binds the lower of two versions	fixtures	shuffle	20	20	1020	0	0	0	0
+binds the lower of two versions	fixtures	half	20	20	500	0	0	0	0
+binds the lower of two versions	fixtures	shared	1	1	6	0	0	0	0
+binds the lower of two versions	fixtures	alone	51	51	51	0	0	0	0
+binds the lower of two versions	fixtures-version-2	whole	1	0	83	2	2	2	0
+binds the lower of two versions	fixtures-version-2	reverse	1	0	83	2	2	2	0
+binds the lower of two versions	fixtures-version-2	shuffle	20	0	1660	40	2	2	0
+binds the lower of two versions	fixtures-version-2	half	20	3	820	23	0	2	0
+binds the lower of two versions	fixtures-version-2	shared	1	1	5	0	0	0	0
+binds the lower of two versions	fixtures-version-2	alone	83	81	83	2	0	1	0
+lists write under version 2 alone	fixtures	whole	1	1	51	0	0	0	0
+lists write under version 2 alone	fixtures	reverse	1	1	51	0	0	0	0
+lists write under version 2 alone	fixtures	shuffle	20	20	1020	0	0	0	0
+lists write under version 2 alone	fixtures	half	20	20	500	0	0	0	0
+lists write under version 2 alone	fixtures	shared	1	1	6	0	0	0	0
+lists write under version 2 alone	fixtures	alone	51	51	51	0	0	0	0
+lists write under version 2 alone	fixtures-version-2	whole	1	0	83	7	7	7	0
+lists write under version 2 alone	fixtures-version-2	reverse	1	0	83	7	7	7	0
+lists write under version 2 alone	fixtures-version-2	shuffle	20	0	1660	140	7	7	0
+lists write under version 2 alone	fixtures-version-2	half	20	0	820	61	0	5	0
+lists write under version 2 alone	fixtures-version-2	shared	1	0	5	1	1	1	0
+lists write under version 2 alone	fixtures-version-2	alone	83	76	83	7	0	1	0
+a handle made from the principal	fixtures	whole	1	0	51	22	22	22	0
+a handle made from the principal	fixtures	reverse	1	0	51	22	22	22	0
+a handle made from the principal	fixtures	shuffle	20	0	1020	440	22	22	0
+a handle made from the principal	fixtures	half	20	0	500	222	8	14	0
+a handle made from the principal	fixtures	shared	1	0	6	5	5	5	0
+a handle made from the principal	fixtures	alone	51	29	51	22	0	1	0
+a handle made from the principal	fixtures-version-2	whole	1	0	83	53	53	53	0
+a handle made from the principal	fixtures-version-2	reverse	1	0	83	53	53	53	0
+a handle made from the principal	fixtures-version-2	shuffle	20	0	1660	1060	53	53	0
+a handle made from the principal	fixtures-version-2	half	20	0	820	521	22	30	0
+a handle made from the principal	fixtures-version-2	shared	1	0	5	4	4	4	0
+a handle made from the principal	fixtures-version-2	alone	83	30	83	53	0	1	0
+work ids numbered in each store	fixtures	whole	1	1	51	0	0	0	0
+work ids numbered in each store	fixtures	reverse	1	1	51	0	0	0	0
+work ids numbered in each store	fixtures	shuffle	20	20	1020	0	0	0	0
+work ids numbered in each store	fixtures	half	20	20	500	0	0	0	0
+work ids numbered in each store	fixtures	shared	1	1	6	0	0	0	0
+work ids numbered in each store	fixtures	alone	51	51	51	0	0	0	0
+work ids numbered in each store	fixtures-version-2	whole	1	0	83	0	0	0	0
+work ids numbered in each store	fixtures-version-2	reverse	1	0	83	0	0	0	0
+work ids numbered in each store	fixtures-version-2	shuffle	20	0	1660	0	0	0	0
+work ids numbered in each store	fixtures-version-2	half	20	2	820	0	0	0	0
+work ids numbered in each store	fixtures-version-2	shared	1	1	5	0	0	0	0
+work ids numbered in each store	fixtures-version-2	alone	83	83	83	0	0	0	0
+one work id for every lease	fixtures	whole	1	1	51	0	0	0	0
+one work id for every lease	fixtures	reverse	1	1	51	0	0	0	0
+one work id for every lease	fixtures	shuffle	20	20	1020	0	0	0	0
+one work id for every lease	fixtures	half	20	20	500	0	0	0	0
+one work id for every lease	fixtures	shared	1	1	6	0	0	0	0
+one work id for every lease	fixtures	alone	51	51	51	0	0	0	0
+one work id for every lease	fixtures-version-2	whole	1	0	83	1	1	1	0
+one work id for every lease	fixtures-version-2	reverse	1	0	83	1	1	1	0
+one work id for every lease	fixtures-version-2	shuffle	20	0	1660	20	1	1	0
+one work id for every lease	fixtures-version-2	half	20	2	820	10	0	1	0
+one work id for every lease	fixtures-version-2	shared	1	1	5	0	0	0	0
+one work id for every lease	fixtures-version-2	alone	83	82	83	1	0	1	0
+names a class where the Bind names one source	fixtures	whole	1	1	51	0	0	0	0
+names a class where the Bind names one source	fixtures	reverse	1	1	51	0	0	0	0
+names a class where the Bind names one source	fixtures	shuffle	20	20	1020	0	0	0	0
+names a class where the Bind names one source	fixtures	half	20	20	500	0	0	0	0
+names a class where the Bind names one source	fixtures	shared	1	1	6	0	0	0	0
+names a class where the Bind names one source	fixtures	alone	51	51	51	0	0	0	0
+names a class where the Bind names one source	fixtures-version-2	whole	1	0	83	11	11	11	0
+names a class where the Bind names one source	fixtures-version-2	reverse	1	0	83	11	11	11	0
+names a class where the Bind names one source	fixtures-version-2	shuffle	20	0	1660	220	11	11	0
+names a class where the Bind names one source	fixtures-version-2	half	20	0	820	106	3	8	0
+names a class where the Bind names one source	fixtures-version-2	shared	1	0	5	1	1	1	0
+names a class where the Bind names one source	fixtures-version-2	alone	83	72	83	11	0	1	0

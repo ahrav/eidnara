@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "host_revision": "outside-h427",
+  "cases": [
+    {
+      "name": "a write is denied on a binding of version 1 whose Bind listed it, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "fail",
+      "step": 6,
+      "reason": "expected the `write` to answer Denied, it answers the refusal MalformedRequest"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}
