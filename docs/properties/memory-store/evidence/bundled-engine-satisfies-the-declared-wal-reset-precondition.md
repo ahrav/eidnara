@@ -70,7 +70,7 @@ then shipped 3.46.0.
 
 At HEAD, which bundles a later engine (`Cargo.lock`),
 `crates/memory-store/src/lib.rs#truncate_log` asks for a checkpoint too:
-behind the deletion of a session or of a project's memory, behind a write that
+behind the deletion of a session, of a project's memory or of one record, behind a write that
 cleared the text of a queued message, and once where the store was opened over a log
 that was not empty.
 

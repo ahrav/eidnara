@@ -1,0 +1,176 @@
+//! The Memory Store's write-ahead log behind an erase of one record. That store holds the capture queue and each session's
+//! state, so its log holds a rule that a session typed or was served.
+
+use std::path::Path;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
+use daemon::kernel_route_fixtures::{intent, route_identity};
+use host_runtime::{RouteTarget, TargetKind};
+use portable_gateway::unmapped_root;
+use rusqlite::Connection;
+use serde_json::json;
+
+use super::claims::{NOW, at_the_next_checkpoint, live, materialize, traces};
+use super::command::erase_in;
+use super::delete::{MEMORY_STORE, capture};
+use super::export::{CAPTURED, capture_one_and_leave_one};
+use super::route::{write, write_within};
+use super::scene::*;
+use super::support::applied::applied_messages;
+use super::support::data_files::scan;
+use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
+use super::support::kernel_daemon::{KernelDaemon, StartOptions};
+
+const MEMORY_LOG: &str = "eidnara/context/store.db-wal";
+const PERSON: &str = "alice";
+/// The words of [`CAPTURED`] that no other text of the daemon holds.
+const NEEDLE: &str = "4321zq";
+
+/// How often [`NEEDLE`] stands in the bytes of each of `files`.
+fn times<const N: usize>(root: &Path, files: [&str; N]) -> [usize; N] {
+    files.map(|file| {
+        let bytes = std::fs::read(root.join(file)).expect("a file of a store");
+        let held = bytes.windows(NEEDLE.len());
+        held.filter(|held| *held == NEEDLE.as_bytes()).count()
+    })
+}
+
+/// Serves [`CAPTURED`] to a session that did not type it.
+async fn serve(daemon: &FixtureProcess, project: &Path) {
+    let client = daemon.client().await;
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let mut identity = route_identity(project, "pi", "served");
+    identity.principal = Some(PERSON.to_owned());
+    let route = client.open_route(target, identity).await;
+    let route = route.expect("a route opens");
+    wait_for_store(&client, route, "served").await;
+    let request = json!({
+        "method": "transform", "kind": "transform", "boundary": null, "base_revision": "served",
+        "serializer_profile": "owned-llmrunner", "session_id": "served", "render_config": "served",
+        "messages": [{"mid": "m1", "ordinal": 1, "ck": {
+            "role": "user",
+            "content": [{"kind": {"type": "text", "text": "Which port?"}}],
+            "meta": {"harness_id": "m1"},
+        }}],
+    });
+    let answer = request_json(&client, route, request.clone()).await;
+    let served = json!(applied_messages(&request, &answer)).to_string();
+    assert!(served.contains(CAPTURED), "{served}");
+    client.close().await.expect("the client closes");
+}
+
+/// A rule is typed, captured and served to a second session. The command's erase of it is `done` at its first run, so no
+/// connection of the daemon's own holds the Memory Store's log through it, and neither log holds the words then. The one
+/// place under the data root that does is the stored state of the session that was served the rule. It rejects a `done`
+/// that asks nothing of that log.
+#[tokio::test]
+async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = FixtureProcess::start_folding_at(root.clone());
+    let project = unmapped_root("workspace-a");
+    capture_one_and_leave_one(&daemon, &project, PERSON).await;
+    serve(&daemon, &project).await;
+    let logs = [KERNEL_LOG, MEMORY_LOG];
+    let ahead = times(&root, logs);
+    assert!(ahead.iter().all(|held| *held > 0), "{ahead:?}");
+
+    let sql = "SELECT object_id FROM object_registry WHERE source_id='memory_capture'";
+    let rule: String = (kernel(&root).query_row(sql, [], |row| row.get(0))).unwrap();
+    let args = ["--workspace", "workspace-a", "--principal", PERSON];
+    let (status, erase, stderr) = erase_in(&root, &args, &rule);
+    assert_eq!((status, erase), (0, done()), "{stderr}");
+    assert_eq!(times(&root, logs), [0, 0]);
+    let left = ["bytes", "cell cache_state.core_state"];
+    let left = left.map(|at| format!("{MEMORY_STORE}: {at}: value"));
+    assert_eq!(scan(&root, NEEDLE, &[]), left);
+    let stored = "SELECT session_id FROM cache_state WHERE INSTR(core_state,?1)>0";
+    let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
+    let session: String = (memory.query_row(stored, [NEEDLE], |row| row.get(0))).unwrap();
+    assert_eq!((&*session, times(&root, [MEMORY_STORE])), ("served", [1]));
+    daemon.shutdown();
+}
+
+/// The daemon on a route of a harness that captures.
+async fn start() -> KernelDaemon {
+    let options = StartOptions {
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    };
+    KernelDaemon::start_with(options).await
+}
+
+/// A connection of another's holds the Memory Store's log past the deadline: the answer names the log, with the claims
+/// retired behind that same call and no address overwritten. The repeat behind the read's end is `done` and makes no
+/// further commit of the request. It rejects a truncation whose failure is passed over, and one ahead of the claims, which
+/// would spend their time.
+#[tokio::test]
+async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    // Another consumer stands past the publication in the place of the claims' own, whose run would have to pass the
+    // erase's commit during the call.
+    let instead = store.commit(intent("instead"), |envelope| {
+        envelope.register_outbox_consumer("second", NOW)?;
+        envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+        Ok(String::new())
+    });
+    instead.unwrap();
+    let passed = store.acknowledge_outbox("second", daemon.tip(), NOW);
+    passed.unwrap();
+    capture(&daemon, "m-1", "A message that waits.").await;
+    let reader = Connection::open(root.join(MEMORY_STORE)).unwrap();
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM memory_capture_jobs";
+    reader.execute_batch(snapshot).unwrap();
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    assert_eq!(live(root, "evidence"), 2);
+
+    let asked = Instant::now();
+    let held = write_within(&daemon, "erase", erase("note"), 3_000).await;
+    println!("the call beside the reader took {:?}", asked.elapsed());
+    assert_eq!(held["erase"], pending("write_ahead_log"));
+    assert_eq!((live(root, "evidence"), traces(root, &texts).0), (0, 2));
+    drop(reader);
+    let requests = "SELECT COUNT(*) FROM commit_log WHERE producer<>'eidnara-daemon/kernel-erase'";
+    let made = count(root, requests);
+    let again = write_within(&daemon, "erase", erase("note"), 3_000).await;
+    assert_eq!(again["erase"], done());
+    assert_eq!(again["receipt"]["replayed"], true);
+    assert_eq!((count(root, requests), traces(root, &texts).0), (made, 0));
+}
+
+/// Another thread holds the store's own connection, as a session's pass does, when the call comes to the Memory Store's
+/// log, and lets go of it a second later: the call waits and is `done`. The thread lets go at once where the call has
+/// answered, so a try that gives up at a taken connection ends the call while it is taken, and is rejected.
+#[tokio::test]
+async fn an_erase_beside_a_pass_over_the_memory_store_is_done_at_its_first_call() {
+    let daemon = start().await;
+    let memory = daemon.memory_store().unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let (answered, answer) = mpsc::channel::<()>();
+    let (holds, held) = mpsc::channel();
+    // The Kernel's checkpoint stands right ahead of the look at the Memory Store's log.
+    at_the_next_checkpoint(&daemon.store(), move |_| {
+        let memory = Arc::clone(&memory);
+        std::thread::spawn(move || {
+            let pass = memory.with_conn_for_test(|_| {
+                holds.send(()).unwrap();
+                let _ = answer.recv_timeout(Duration::from_secs(1));
+                Ok(())
+            });
+            pass.unwrap();
+        });
+        held.recv().unwrap();
+    });
+    let first = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    let _ = answered.send(());
+    assert_eq!(first["erase"], done());
+}

@@ -880,7 +880,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
 }
 
 /// Has `person` type [`CAPTURED`], which becomes a memory of theirs, and [`WAITING`], which stays in the queue.
-async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
+pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
     let client = daemon.client().await;
     let target = RouteTarget {
         module_id: "context".to_owned(),
@@ -918,7 +918,7 @@ async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, pers
     client.close().await.expect("the client closes");
 }
 
-const CAPTURED: &str = "The staging deploy port is 4321zq.";
+pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
 const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that

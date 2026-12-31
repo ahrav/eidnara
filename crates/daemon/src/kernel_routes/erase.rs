@@ -246,7 +246,13 @@ pub(super) fn settle(
     let behind = consumer_behind(store, commit_seq, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
-    let cause = left_outside(store, &decisions, false, behind, data_home, true, until);
+    let emptied = || {
+        // Each other call of that store waits behind this one, so it is given no longer than a read of the rows.
+        let deadline = until.0.min(Instant::now() + READ_WAIT);
+        let store = waiting.store.as_ref();
+        store.is_none_or(|store| store.truncate_log(Some(deadline)).is_ok())
+    };
+    let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -265,15 +271,15 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// that the claim consumer must have passed and a projection's snapshot must hold; `consumer` is the read that says so
 /// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
 /// cause is left are the addresses overwritten: until then a repeat finds a late publication, an ingest in flight and an
-/// unreadable object file by them. `memory_log_is_empty` says of a project's delete whether the log of the store that held
-/// its waiting messages was truncated; a cause like the Kernel's.
+/// unreadable object file by them. `memory_log_emptied` says whether this call truncated the Memory Store's log,
+/// a cause like the Kernel's; it is asked behind the claims' step, since a held log can spend the deadline.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     (commit_seq, consumer): ConsumerBehind,
     data_home: Option<&Path>,
-    memory_log_is_empty: bool,
+    memory_log_emptied: impl FnOnce() -> bool,
     (deadline, stopped): Until,
 ) -> Option<&'static str> {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
@@ -291,7 +297,7 @@ fn left_outside(
             Vec::new(),
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
-    let log_is_empty = truncated() && memory_log_is_empty;
+    let log_is_empty = truncated() && memory_log_emptied();
     let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home
         .zip(consumer)
@@ -518,7 +524,7 @@ pub(super) fn erase_project(
         true,
         behind,
         data_home,
-        log_is_truncated,
+        || log_is_truncated,
         until,
     ))
 }
@@ -943,7 +949,7 @@ mod tests {
                 true,
                 behind(&store),
                 Some(dir.path()),
-                true,
+                || true,
                 until,
             )
         };
@@ -989,7 +995,7 @@ mod tests {
                 false,
                 behind(&store),
                 Some(dir.path()),
-                true,
+                || true,
                 until,
             )
         };
