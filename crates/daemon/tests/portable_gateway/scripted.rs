@@ -384,6 +384,7 @@ impl Daemon for Scripted {
                 let ids = ids.iter().map(|id| (*id).to_owned()).collect();
                 self.answer(Call::Heads(ids, as_of, limit), Kind::Heads, limit)
             }
+            Rows::Since(_) => unreachable!("no test of this double names a state"),
         }
     }
 

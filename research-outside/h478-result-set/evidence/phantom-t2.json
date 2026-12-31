@@ -27,6 +27,7 @@
    }
   ],
   "verdict": "equal",
+  "operator_said": [],
   "expected_state": "unchanged",
   "expected_answer": {
    "request_id": "f6",
@@ -104,13 +105,14 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_63a56970e8848d2296c2cd1e8f5071d6",
+     "key": "mem_8e77a4aa3d13660259ae3335afb7d36c",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -120,7 +122,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_cb293496d7f78f3ffafb248c361716f2",
+     "key": "mem_62c72d07da28a7548354aca5d83a7c94",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -203,13 +205,14 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_85acbc39f8dca35583ef080af957243f",
+     "key": "mem_fb4c8a23f256cadc28a7f950cd4f1632",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -219,7 +222,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_4e219df8fef845da1cf9fd172cc90255",
+     "key": "mem_cf3d3b165c50aa98d5a0bd7541088780",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -302,13 +305,14 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_a6fa075407fd5fd2ea4d95e56e1adf27",
+     "key": "mem_8e80f0375ec78e9c02454de03a502d2f",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -318,7 +322,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_98adac6e480646ade0d42b85209fdb3a",
+     "key": "mem_36f6be488d563b773147fd6c8181298a",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -401,13 +405,14 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_c7ded6e6058ad0294a0914257d701daa",
+     "key": "mem_51ce969a6c25ea30033960f5f9e06dba",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -417,7 +422,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_fd05c72eac46c17256875446466dc6f0",
+     "key": "mem_2edb774ae9b243b22657d2b0ff7bb14e",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -500,13 +505,14 @@
    }
   ],
   "verdict": "told, and other records than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f7",
    "results": [
     {
      "source": "memory",
-     "key": "mem_e204c77c5333ba625cacdbc2f5ef6167",
+     "key": "mem_a44899a3ab840f08fbf0d24cac56d128",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -516,7 +522,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_ca396be21818e72e26b227c4b0bfd1b2",
+     "key": "mem_769b3535e05fcb92e6c217f93aa011d3",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -538,7 +544,7 @@
    {
     "request_id": "r3",
     "outcome": "changed",
-    "key": "mem_6585088a5bed123a3f4b5bc05342bc1b",
+    "key": "mem_b6505494c2ccb04dc9ef8660f7ff396e",
     "revision": 2
    },
    {
@@ -605,13 +611,14 @@
    }
   ],
   "verdict": "told, and another order than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f7",
    "results": [
     {
      "source": "memory",
-     "key": "mem_74bfc84c9db63457ea3937ff21a2fe5c",
+     "key": "mem_ac30192a319de2597e4c4980af3ad651",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -621,7 +628,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_a9dab6e26af51ed1109e46bac3c1421f",
+     "key": "mem_b6a596e451ca7695a07f1b0eea965a0c",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -660,7 +667,7 @@
    {
     "request_id": "r4",
     "outcome": "changed",
-    "key": "mem_74bfc84c9db63457ea3937ff21a2fe5c",
+    "key": "mem_ac30192a319de2597e4c4980af3ad651",
     "revision": 2
    },
    {
@@ -710,13 +717,14 @@
    }
   ],
   "verdict": "told, and equal behind the rule",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_cd70cae21e9e19e3cbf8477f7e6af1f4",
+     "key": "mem_a092ddd596230a674f4a7f7c068b2c9a",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -726,7 +734,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_039232c58c7c8897ab9072f50d80c35d",
+     "key": "mem_a1e3b738232309de5fe9245320385e08",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -796,13 +804,14 @@
    }
   ],
   "verdict": "told, and equal behind the rule",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_f820e36e5a2ea801fbb2f1c6ee80fa97",
+     "key": "mem_973cca5519f0c36e6d4cf832c058e1e3",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -812,7 +821,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_71c02ba6937641622057a1da6b93e06c",
+     "key": "mem_76638d063e8c244fcc22852e5bf35b15",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -882,13 +891,14 @@
    }
   ],
   "verdict": "equal",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_1871e80f6a34f2ab83bd29adb8de538e",
+     "key": "mem_4a27aff99e888349d673c0b65db4bf48",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -898,7 +908,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_4858076a07100264608eb9b0f172a558",
+     "key": "mem_4920424b800093284cd883dbd7797966",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -954,6 +964,144 @@
   ]
  },
  {
+  "row": "l",
+  "change": "an operator's erase of a held record (`workspace erase-record`)",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "operator_said": [
+   "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 1)"
+  ],
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_7b2e04e15015af7004a9863e80ffafe0",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_ccbfd92ae93de88e610d7294e25ba27e",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "c2f1a084e7ea2fa977a0ea232c8fdc69"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "m",
+  "change": "an operator's delete of the workspace's memory (`workspace delete-memory`)",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "missing"
+  ],
+  "reads": 2,
+  "goes_on_with": [],
+  "new_find": [],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "operator_said": [
+   "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 1)"
+  ],
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "0513a1af265776ea29f54a3610d26d0b"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "missing"
+   }
+  ]
+ },
+ {
   "row": "j",
   "change": "a later put that does not match the saved query",
   "held": [
@@ -981,13 +1129,14 @@
    }
   ],
   "verdict": "equal",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_5ae5e3913c43cf7f0fb862ee00af11f5",
+     "key": "mem_8440eb6353e252ec07a1a38136a49bea",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -997,7 +1146,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_624feb3d328c8fdf4eaaf4ede76ddf7a",
+     "key": "mem_4e08cbaf6f53af12832398b5cc8c2eff",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1013,7 +1162,7 @@
      "freshness": "current"
     }
    ],
-   "state": "38f21d51bae680c445dea405583d7b3e"
+   "state": "38f21d51bae680e7201035999e78f5de"
   },
   "read_answers": [
    {
@@ -1080,13 +1229,14 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "expected_state": "the new result",
   "expected_answer": {
    "request_id": "f6",
    "results": [
     {
      "source": "memory",
-     "key": "mem_3e6188ae844bad07c874f457ab00e8bb",
+     "key": "mem_5593705fa963b3482ccf130db716cda2",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1096,7 +1246,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_b783468c894c1c25dd562bb15c3c3af7",
+     "key": "mem_9f3f29e4f0664c7aeb0b1b884f841d4d",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1112,7 +1262,7 @@
      "freshness": "current"
     }
    ],
-   "state": "1944b8b689dc1abd329346be575cc874"
+   "state": "1944b8b689dc1a9804e6bf63ef3fa906"
   },
   "read_answers": [
    {
@@ -1121,7 +1271,7 @@
     "revision": 1,
     "content": {
      "category": "REJECTED_APPROACH",
-     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798751005418",
+     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798752016490",
      "rationale": ""
     },
     "provenance": {

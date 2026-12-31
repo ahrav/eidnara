@@ -1,0 +1,128 @@
+[
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 0,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.3041690000000017,
+   "least": 0.23219299999982468,
+   "most": 0.38364499999988766
+  },
+  "new_find_ms": {
+   "median": 131.24676750000003
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.16335199999957695
+  },
+  "puts_ms": 0.0009299999999825559
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 1,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.33817450000015015,
+   "least": 0.3043939999997747,
+   "most": 17.239031000000068
+  },
+  "new_find_ms": {
+   "median": 131.11962949999997
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.14659199999914563
+  },
+  "puts_ms": 7.298232999999527
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 10,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.3870550000001458,
+   "least": 0.3268740000003163,
+   "most": 0.8269310000014229
+  },
+  "new_find_ms": {
+   "median": 131.659501000001
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.14461200000005192
+  },
+  "puts_ms": 80.39626899999894
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 100,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.8980865000012273,
+   "least": 0.8323309999977937,
+   "most": 3.0154990000010002
+  },
+  "new_find_ms": {
+   "median": 131.79104749999988
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.1312919999982114
+  },
+  "puts_ms": 476.46360000000095
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 1000,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 9.643192999999883,
+   "least": 5.360099000001355,
+   "most": 19.228495999999723
+  },
+  "new_find_ms": {
+   "median": 126.09786000000167
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.13290199999755714
+  },
+  "puts_ms": 4348.304637999998
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 4000,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 40.10452950000035,
+   "least": 39.71587499999441,
+   "most": 62.40344300000288
+  },
+  "new_find_ms": {
+   "median": 120.75839599999745
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.13255100000242237
+  },
+  "puts_ms": 42174.073573999995
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 5000,
+  "rounds": 30,
+  "unchanged": 0,
+  "expected_ms": {
+   "median": 124.26980000000185,
+   "least": 121.78687999999966,
+   "most": 203.03148200000578
+  },
+  "new_find_ms": {
+   "median": 123.22760150000249
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.11498199999914505
+  },
+  "puts_ms": 4632.7886419999995
+ }
+]

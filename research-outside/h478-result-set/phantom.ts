@@ -3,7 +3,7 @@
 //
 //   H478_SCRATCH=<scratch> bun phantom.ts <out.json>
 import { writeFileSync } from "node:fs";
-import { bound, endDaemon, startedDaemon, type Gateway } from "./rig";
+import { bound, endDaemon, host as hostCommand, startedDaemon, type Gateway } from "./rig";
 import { pairsOf, refresh, same, sameSet, type Pair } from "./held";
 
 const QUERY = "harbor";
@@ -18,6 +18,8 @@ interface World {
     put(name: string, summary: string, by?: Gateway, category?: string): Promise<void>;
     correct(name: string, summary: string): Promise<void>;
     retire(name: string): Promise<void>;
+    /** An operator's command on the row's workspace: what it printed and its status. */
+    operator(act: string, name?: string): string;
 }
 
 interface Row {
@@ -71,7 +73,22 @@ const rows: Row[] = [
         },
     },
     { id: "i", what: "a retire of a matching record below the cut", change: (w) => w.retire("M1") },
+    {
+        id: "l",
+        what: "an operator's erase of a held record (`workspace erase-record`)",
+        change: async (w) => void w.operator("erase-record", "M4"),
+    },
+    {
+        id: "m",
+        what: "an operator's delete of the workspace's memory (`workspace delete-memory`)",
+        change: async (w) => void w.operator("delete-memory"),
+    },
     { id: "j", what: "a later put that does not match the saved query", change: (w) => w.put("P1", "the pier lamp is red now") },
+    {
+        id: "n",
+        what: "an operator's archive of the workspace (`workspace archive`)",
+        change: async (w) => void w.operator("archive"),
+    },
     {
         id: "k",
         what: "the passing of a held rejected approach's `Expires at`",
@@ -96,6 +113,7 @@ try {
         const other = await bound(root, workspace, "p-2");
         const host = await bound(root, workspace, "p-1");
         const at = new Map<string, Pair>();
+        const operatorSaid: string[] = [];
         const names = (pairs: Pair[]) =>
             pairs.map((pair) => {
                 const name = [...at].find(([, known]) => known.key === pair.key)?.[0] ?? "?";
@@ -113,6 +131,13 @@ try {
             correct: async (name, summary) => {
                 const pair = at.get(name)!;
                 written(name, await writer.correct(pair.key, pair.revision, summary));
+            },
+            operator: (act, name) => {
+                const key = name === undefined ? [] : ["--key", at.get(name)!.key];
+                const ran = hostCommand(root, ["workspace", act, "--workspace", workspace, ...key, "--operator", "op-h478"]);
+                const said = `${ran.out.trim()} ${ran.err.trim()} (status ${ran.status})`;
+                operatorSaid.push(said);
+                return said;
             },
             retire: async (name) => {
                 const pair = at.get(name)!;
@@ -168,6 +193,7 @@ try {
             new_find: names(freshPairs),
             new_find_report: fresh.answer.sources,
             verdict,
+            operator_said: operatorSaid,
             expected_state: expectedSays,
             expected_answer: expected?.answer,
             read_answers: refreshed.answers,

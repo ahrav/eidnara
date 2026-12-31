@@ -20,6 +20,29 @@
   "unchanged": true,
   "equal": true
  },
+ "an erase of a record of another workspace": {
+  "status": 1,
+  "printed": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+  "unchanged": false,
+  "equal": true
+ },
+ "a delete of another workspace's memory": {
+  "status": 0,
+  "printed": "{\"joined\":[],\"state\":\"done\"}",
+  "unchanged": false,
+  "equal": true
+ },
+ "an archive of another workspace": {
+  "status": 0,
+  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T21:21:09Z\"}",
+  "unchanged": true,
+  "equal": true
+ },
+ "a wait of 15 s behind the operator's acts": {
+  "ms": 15002,
+  "unchanged": true,
+  "equal": true
+ },
  "a put in the same workspace that does not match": {
   "unchanged": 0,
   "whole_answer_with_equal_results": 20,

@@ -96,7 +96,9 @@ impl Seam for Arm<'_> {
                 let at = (next.created_commit_seq, next.object_id.clone());
                 (Some(at), Rows::Next(next, None))
             }
-            Rows::Objects { .. } => return self.wire.read(route, rows, CALL_LIMIT).await,
+            Rows::Objects { .. } | Rows::Since(_) => {
+                return self.wire.read(route, rows, CALL_LIMIT).await;
+            }
         };
         if self.pages != Asked::EveryRow {
             if let Rows::Next(next, Some(asked)) = rows {

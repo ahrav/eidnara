@@ -1419,19 +1419,27 @@ pub(crate) const CHANGED_SINCE_SQL: &str =
     "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1)";
 
 /// Whether a commit behind `?1` appended a change event that a reader of the scopes `?2` and `?3` may be served a
-/// trace of: a prototype of outside seat h478. A commit counts where one of its events names a decision or an
-/// observation under one of the two scopes, or the subject of an admission decision that is one, and where none of its
-/// events names a row under any scope, so that nothing tells whose it is. A commit whose scoped rows all stand under
-/// other scopes does not count.
+/// trace of: a prototype of outside seat h478. A commit counts where one of its events names a row under one of the two
+/// scopes, and where none of its events names a row under any scope, so that nothing tells whose it is. A commit whose
+/// scoped rows all stand under other scopes does not count. An event names a scope's own row, a decision or an
+/// observation under a scope, the subject of an admission decision that is one, or evidence that such a decision or
+/// observation cites.
 const CHANGED_SINCE_UNDER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM (
-    SELECT SUM(COALESCE(d.scope_id,o.scope_id,sd.scope_id,so.scope_id) IN (?2,?3)) AS mine,
-           COUNT(COALESCE(d.scope_id,o.scope_id,sd.scope_id,so.scope_id)) AS scoped
+    SELECT SUM(COALESCE(s.scope_id IN (?2,?3),0) OR COALESCE(d.scope_id IN (?2,?3),0)
+               OR COALESCE(o.scope_id IN (?2,?3),0) OR COALESCE(sd.scope_id IN (?2,?3),0)
+               OR COALESCE(so.scope_id IN (?2,?3),0) OR COALESCE(eo.scope_id IN (?2,?3),0)
+               OR COALESCE(ed.scope_id IN (?2,?3),0)) AS mine,
+           COUNT(COALESCE(s.scope_id,d.scope_id,o.scope_id,sd.scope_id,so.scope_id,eo.scope_id,ed.scope_id)) AS scoped
     FROM change_event e
+    LEFT JOIN scopes s ON s.object_id=e.object_id
     LEFT JOIN decisions d ON d.object_id=e.object_id
     LEFT JOIN observations o ON o.object_id=e.object_id
     LEFT JOIN admission_decisions a ON a.admission_decision_id=e.object_id
     LEFT JOIN decisions sd ON sd.object_id=a.subject_object_id
     LEFT JOIN observations so ON so.object_id=a.subject_object_id
+    LEFT JOIN evidence_meta m ON m.object_id=e.object_id
+    LEFT JOIN observations eo ON eo.evidence_id=m.evidence_id
+    LEFT JOIN decisions ed ON ed.evidence_id=m.evidence_id
     WHERE e.commit_seq>?1
     GROUP BY e.commit_seq)
   WHERE mine>0 OR scoped=0)";

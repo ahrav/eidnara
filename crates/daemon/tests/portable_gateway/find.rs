@@ -346,7 +346,7 @@ impl Seam for Between<'_> {
                     self.write(writes).await;
                 }
             }
-            Rows::Objects { .. } => {}
+            Rows::Objects { .. } | Rows::Since(_) => {}
         }
         let first = matches!(rows, Rows::Tip(_)) && self.writes.lock().unwrap().is_some();
         let rows = if self.ranked { rows } else { whole_pages(rows) };

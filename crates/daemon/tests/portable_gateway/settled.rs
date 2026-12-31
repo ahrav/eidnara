@@ -157,6 +157,7 @@ impl Daemon for Surface<'_> {
                     false,
                 )
             }
+            Rows::Since(_) => unreachable!("no test of this double names a state"),
         })
     }
 

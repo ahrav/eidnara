@@ -5,7 +5,7 @@
 //
 //   H478_SCRATCH=<scratch> bun neighbor.ts <out.json> [writes]
 import { writeFileSync } from "node:fs";
-import { bound, endDaemon, startedDaemon } from "./rig";
+import { bound, endDaemon, host as hostCommand, startedDaemon } from "./rig";
 import { pairsOf, same } from "./held";
 
 const writes = Number(process.argv[3] ?? "20");
@@ -66,6 +66,19 @@ try {
         console.log(`${name.padEnd(58)} ${said.unchanged ? "unchanged" : said.equal ? "a whole answer, equal results" : "a whole answer, other results"}`);
     };
     await idle("a wait of 15 s behind the neighbour's puts");
+    // An operator's acts on the neighbour workspace, each once, and a wait behind them.
+    const once = async (name: string, args: string[]) => {
+        const ran = hostCommand(root, ["workspace", ...args, "--operator", "op-h478"]);
+        const said = await ask();
+        out[name] = { status: ran.status, printed: ran.out.trim().slice(0, 200), unchanged: said.unchanged, equal: said.equal };
+        console.log(`${name.padEnd(58)} ${said.unchanged ? "unchanged" : said.equal ? "a whole answer, equal results" : "a whole answer, other results"} (the command's status ${ran.status})`);
+    };
+    const theirs = await neighbor.put("a record of the other workspace for the operator");
+    await ask();
+    await once("an erase of a record of another workspace", ["erase-record", "--workspace", "ws-b", "--key", theirs.answer.key]);
+    await once("a delete of another workspace's memory", ["delete-memory", "--workspace", "ws-b"]);
+    await once("an archive of another workspace", ["archive", "--workspace", "ws-b"]);
+    await idle("a wait of 15 s behind the operator's acts");
     const other = await bound(root, "ws-a", "p-2");
     await count("a put in the same workspace that does not match", async (at) => {
         await other.put(`the pier lamp was checked, entry ${at}`);

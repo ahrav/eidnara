@@ -295,6 +295,7 @@ impl Seam for Workspaces {
                 Some(next.as_of)
             }
             Rows::Objects { as_of, .. } => as_of,
+            Rows::Since(_) => unreachable!("no test of this double names a state"),
         };
         store.asked_at.push(as_of);
         let as_of = as_of.map_or(store.tip, |as_of| i64::try_from(as_of).unwrap());

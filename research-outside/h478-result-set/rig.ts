@@ -61,6 +61,8 @@ export function endDaemon(root: string, keep = false): void {
 
 export interface Called {
     answer: any;
+    /** The answer's line as the gateway wrote it, without its line feed. */
+    line: string;
     /** Milliseconds from the write of the request line to the read of the answer line. */
     ms: number;
     /** Bytes of the request line and of the answer line, each with its line feed. */
@@ -107,6 +109,7 @@ export class Gateway {
                 const ms = performance.now() - began;
                 done({
                     answer: JSON.parse(answer),
+                    line: answer,
                     ms,
                     sent: Buffer.byteLength(line),
                     received: Buffer.byteLength(answer) + 1,

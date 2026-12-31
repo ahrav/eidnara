@@ -10,10 +10,11 @@ import { bound, median, SCRATCH } from "./rig";
 
 const [name, out, roundsText = "30"] = process.argv.slice(2);
 const rounds = Number(roundsText);
+const QUERY = process.env.H478_QUERY ?? "harbor";
 const root = join(SCRATCH, name);
 const host = await bound(root, "ws-cost", "p-1");
 const neighbour = await bound(root, `ws-behind-${Date.now()}`, "p-9");
-const found = await host.find("harbor", 10, { expected_state: "" });
+const found = await host.find(QUERY, 10, { expected_state: "" });
 const state: string = found.answer.state;
 const table: unknown[] = [];
 let written = 0;
@@ -28,16 +29,16 @@ for (const behind of (process.env.H478_BEHIND ?? "0,1,10,100,1000,5000").split("
     const whole: number[] = [];
     let unchanged = 0;
     for (let round = 0; round < rounds; round++) {
-        const asked = await host.find("harbor", 10, { expected_state: state });
+        const asked = await host.find(QUERY, 10, { expected_state: state });
         expected.push(asked.ms);
         if (asked.answer.sources.every((report: any) => report.outcome === "unchanged")) unchanged++;
-        whole.push((await host.find("harbor", 10)).ms);
+        whole.push((await host.find(QUERY, 10)).ms);
     }
     // A host that takes the word of each `unchanged` answer as the state it expects from then on.
     const rolling: number[] = [];
     let word = state;
     for (let round = 0; round < rounds; round++) {
-        const asked = await host.find("harbor", 10, { expected_state: word });
+        const asked = await host.find(QUERY, 10, { expected_state: word });
         if (round > 0) rolling.push(asked.ms);
         if (typeof asked.answer.state === "string") word = asked.answer.state;
     }

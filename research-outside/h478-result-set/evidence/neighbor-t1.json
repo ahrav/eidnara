@@ -15,6 +15,11 @@
   "whole_answer_with_equal_results": 20,
   "whole_answer_with_other_results": 0
  },
+ "a wait of 15 s behind the neighbour's puts": {
+  "ms": 15003,
+  "unchanged": false,
+  "equal": true
+ },
  "a put in the same workspace that does not match": {
   "unchanged": 0,
   "whole_answer_with_equal_results": 20,
@@ -25,8 +30,14 @@
   "whole_answer_with_equal_results": 0,
   "whole_answer_with_other_results": 20
  },
- "idle": {
-  "ms": 60010,
-  "unchanged": false
+ "a wait of 15 s behind the workspace's own puts": {
+  "ms": 15004,
+  "unchanged": false,
+  "equal": true
+ },
+ "a second wait of 15 s": {
+  "ms": 15003,
+  "unchanged": true,
+  "equal": true
  }
 }
