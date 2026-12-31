@@ -6596,15 +6596,27 @@ struct End {
 /// holds as recorded: the effect, the later user message that has it, and
 /// the row that holds the user's later sentence. The record holds identifiers and no text, so a reader takes the
 /// words from the rows it names.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Change {
     /// `replaced` or `moot`.
     pub(crate) effect: String,
-    /// The row holding the user's later sentence.
+    /// The row holding the user's later sentence. A reader takes a record that names none as one that names no row.
+    #[serde(default)]
     pub(crate) memory: String,
     pub(crate) session: String,
     /// The native id of the user message that has the change.
     pub(crate) message: String,
+}
+
+/// The change that a session review recorded on `decision`, the copy it left of a statement.
+pub(crate) fn recorded_change(decision: &kernel::DecisionRow) -> Option<Change> {
+    #[derive(Deserialize)]
+    struct Recorded {
+        changed_by: Change,
+    }
+    let recorded = serde_json::from_str::<Recorded>(&decision.payload.rationale);
+    let change = recorded.ok()?.changed_by;
+    matches!(&*change.effect, "replaced" | "moot").then_some(change)
 }
 
 /// The commit that first recorded a statement: the one its contest record
@@ -8160,14 +8172,14 @@ fn repeated(
 
 const MAX_STATEMENT_REWRITES: usize = 16;
 
-enum Successor {
+pub(crate) enum Successor {
     Live(String),
     Absent,
     /// `superseded_by` still named a row after [`MAX_STATEMENT_REWRITES`].
     Exhausted,
 }
 
-fn live_successor(
+pub(crate) fn live_successor(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
     memory: &str,
