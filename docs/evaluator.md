@@ -1292,7 +1292,7 @@ untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
 confounded figure under concurrency. A pass whose session no live transform route proves on
-its root also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
+its root, or whose route names a person with no accepted pass that this process holds there, also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside
@@ -1836,7 +1836,7 @@ quantities `gen/gen-statistics-golden.ts` pins.
 | `pairs[].task`, `pairs[].question`, `pairs[].key` | The task id (`stale-<i>`), the question the pair asks, and the claim key the arms name. |
 | `pairs[].stale_value`, `pairs[].live_value` | The two values the grader reads. |
 | `pairs[].restating_ordinal`, `pairs[].restatement` | The restatement's ordinal in the harness session, the `N` of every marker, and where the request serves it (`m0`, `m1`, `raw`, `absent`). |
-| `pairs[].stale_tier`, `pairs[].stale_block` | `1..=4`: the first stored tier (`p1` to `p4`) of the stale segment whose served form (escaped and heading-guarded as the renderer serves it) is the rendered body, `0` when none matches; and whether that segment is in `m0` or `m1`. |
+| `pairs[].stale_tier`, `pairs[].stale_block` | `1..=4`: the first stored tier (`p1` to `p4`) of the stale segment whose served form is the rendered body, `0` when none matches (the form as this build's renderer serves it: `(` for the `[` of `[corrected @`, `[retracted @` and `[corrections: `, escaped, and a `## ` line indented behind each of seven line ends; a capture of an earlier build that holds one of these can read `0`); and whether that segment is in `m0` or `m1`. |
 | `pairs[].delivery`, `pairs[].stale_elsewhere` | `StaleDelivery` over every text part of the request (history, raw tail, and hint), and whether the stale value is served outside the stale segment's body. |
 | `pairs[].history`, `pairs[].stale_spans` | The part holding the stale segment (`messages[message].content[part]`) and the value's UTF-8 byte spans in its body. |
 | `pairs[].request` | The provider request as the harness sent it: arm (a). |
@@ -3114,8 +3114,9 @@ id; `accept`'s own `ForeignIncarnation` check stands behind it.
 The search projection is the repository correction Phase 4 records. Its
 catch-up runs under a source hold bound to the kernel's lease epoch, and the
 lease epoch advances on every kernel open; after a restart the hold is dead
-(`BindingMismatch`) and the daemon's lifecycle owner serves the family as it
-is until it trails the tip, then rebuilds. The plan assumed a projection could
+(`BindingMismatch`), and in its first slice over the family the daemon's
+lifecycle owner asks for a rebuild; the family serves within the
+freshness limit until its replacement is selected. The plan assumed a projection could
 resume catch-up across a restart; it cannot in this repository. The resumed
 life therefore verifies the copied projection (it opens, its connection
 verifies, integrity is `ok`) and then rebuilds it at the checkpoint commit
@@ -4762,6 +4763,34 @@ the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing.
 
+For the means `eidnara` a writer states in `retrieval` what the task could be
+given: the text of the block in the task's request, behind it the stored text of
+each memory that the daemon names in `block_left_out` (`kernel.read` with
+`block_room`, `docs/host-wire-protocol.md`), asked once that work is finished,
+and behind these what `eidnara_search`, `eidnara_memory` with the action `get`,
+and the search hints gave in the task, as its last request shows it. `selection`
+holds the block and each such result that the request shows, one of an earlier
+task among them. Of an answer they hold the texts of the memories and the
+summaries, and neither the query that it repeats nor the names, the categories
+and the marks beside a text. So a value that one of these gave and the last
+request shows counts at the same stage as for the means `keyed`. Where that
+request does not show the result, or the search failed or its output was cut
+ahead of the value, the miss counts at `retrieval`, though the log of the
+`keyed` server can place the same event at `selection`, or as `indeterminate`
+where every search failed. Neither text says what it is, since a score looks for
+a label's value in all of it. The daemon fits a new session's block for the
+answer and keeps no record of what a pass's read left out, so `retrieval` is no
+record of the task's own pass, and a memory that was stored or changed in
+between is judged as it stands then. A memory that has room in that fit, is
+missing from the request's block, for whatever cause, and was given by none of
+these stands in neither text and counts at `retrieval`. Where the answer holds
+no `block_left_out`, the writer asks up to 20 times in all and then states
+`unseen` with that reason and the count of its asks, and never an empty text.
+Where the task's request was not seen, `retrieval` holds the reason of
+`selection`. The driver's asks for `retrieval` count in the daemon's
+`processor_ms`: up to 20 behind a task of `eidnara`, and 20 behind each task of
+`eidnara_off`, whose answers never hold `block_left_out`.
+
 A null `answer`, `censored`, or token figure is written out, and an optional
 member that has no value is left out: a line whose members and values are not
 those that it writes back is refused. A writer puts the members in the order given here, and those of
@@ -4905,6 +4934,9 @@ rows and the labels:
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 
+The report's row `calls_missing_a_figure` counts, for each owner, the model calls of
+which at least one of the four token figures is null in the record.
+
 A miss is a task that has a required value and is not correct. Each is folded twice
 through the [stage ledger](#stage-ledger), from the label's `entry` on:
 
@@ -4987,14 +5019,24 @@ prints "not stated" for one that the manifest lacks. A manifest that states a ho
 revision and no contract version is refused by that member's name. A cell of the
 scores' workflow that is asked for with no means is refused by `means`. It reports
 the one workflow of the scores, so a run of several workflows takes one call for
-each. It lists each cell asked for as run, or as not run with the reason; says of
-each arm what its head's `run` holds; prints each share (`correctness`,
-`missed_evidence`, `stale_answers`) as numerator over denominator and each other
-score as the count, the sum or the reading that the scores hold; and prints the
-misses by stage as the scores count them, the fault registry's rows, the verdicts
-and the three counts. It takes no answer, no stage text, no label and no value of a
-bound from its inputs; the names, keys, reasons and open values that it prints are
-unscreened.
+each. For each cell asked for it names three kinds of means: those that ran, those
+asked for that left no record, and those that the cell was not asked for, for which
+the manifest gives no reason. Behind the list it counts the arms of that workflow
+that left a record out of those asked for in it, and says so where all that left one
+are of one means. It says that the records of a cell state equal inputs and the same
+tasks, since the step refuses a run in which two records of a cell of that workflow
+disagree (`cell_agreement`). It neither measures what an arm did with those inputs
+nor holds a head's fixed inputs against the manifest's. For each harness with a
+record at both ages it names the inputs in which the two are equal and those in
+which they are not. It says of each arm what its head's `run` holds and which limit
+(`censored`) stopped how many of its tasks; says how to read the scores; prints each
+share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
+denominator, each percentile of a latency whose `bound` is `lower` as "at least",
+and each other score as the count, the sum or the reading that the scores hold; and
+prints the misses by stage as the scores count them, the fault registry's rows, the
+verdicts and the three counts. It takes no answer, no stage text, no label and no
+value of a bound from its inputs; the names, keys, reasons and open values that it
+prints are unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
@@ -5010,12 +5052,12 @@ of the fixture daemon; a count is the number of probes that those records report
 registered in its class, each read from the build's record, or from the fixture's
 where the build did not run it. A probe that the fixture daemon's record names and
 the build's leaves out makes the case short. A pair of harness and workflow stands
-in `combinations` where every cell asked for of it ran. No object is written where
-the manifest states no kind, the checkout was not clean or is not stated, a case is
-short, or no pair is whole; the step's line names the cause. The line holds `report`
-and, with an object, `gate`, each a `path` and a `sha256`; with none, `no_gate`
-lists every cause. The step ends at status 0 in both cases and at 2 where it
-refuses. An object is what the gate judges and no pass.
+in `combinations` where each means asked for in its cells left a record. No object
+is written where the manifest states no kind, the checkout was not clean or is not
+stated, a case is short, or no pair is whole; the step's line names the cause. The
+line holds `report` and, with an object, `gate`, each a `path` and a `sha256`; with
+none, `no_gate` lists every cause. The step ends at status 0 in both cases and at 2
+where it refuses. An object is what the gate judges and no pass.
 
 ### A harness as a file
 

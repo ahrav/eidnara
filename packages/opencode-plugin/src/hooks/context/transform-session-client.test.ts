@@ -2855,6 +2855,209 @@ describe("a request that would pass the model's limit", () => {
             }
         });
 
+        /** The first two rows of a session that OpenCode compacted, and the first one of a session that Pi did. */
+        const compactedBy = {
+            opencode: [
+                { id: "msg_c1", text: "What did we do so far?" },
+                { id: "msg_s1", text: "The pier is painted." },
+            ],
+            pi: [{ id: "eidnara:compactionSummary:c1", text: "The pier is painted." }],
+        };
+        const compacted = { isCompacted: () => true };
+        /** A session behind a compaction whose first pass the charge declines, and the pass behind its answer of `tokens`. */
+        async function behindDeclined(
+            by: keyof typeof compactedBy,
+            tokens: number,
+            anchors: unknown[] = [],
+        ) {
+            const host = english();
+            host.values.unshift(...compactedBy[by]);
+            const request = gated(host, [RULES, RULES], anchors);
+            const first = await request(compacted);
+            expect(first.outcome).toEqual(over(chargeOf(host, RULES)));
+            goOn(host, 1, tokens);
+            const next = await request(compacted);
+            expect(next.charged).toBe(chargeOf(host, RULES));
+            expect(next.charged).toBeGreaterThan(USABLE);
+            return { host, ...next };
+        }
+
+        // Rejects a gate that sets each count aside behind a compaction, by which the rules stay out until the next one.
+        it.each([
+            "opencode",
+            "pi",
+        ] as const)("goes by the count behind a compaction where the harness's own array went out behind the same one: %s", async (by) => {
+            const { host, outcome, branch } = await behindDeclined(by, 16_227);
+            expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+            expect(ids(host.published.at(-1))).toEqual(["eidnara:synthetic:memory", ...all(host)]);
+        });
+
+        // Rejects a gate that lets everything in behind a compaction. The total is the count, 2 tokens since, and the block.
+        it("declines by a count over the limit behind a compaction too", async () => {
+            expect((await behindDeclined("pi", 27_402)).branch).toBe("fits");
+            expect((await behindDeclined("pi", 27_403)).outcome).toEqual(over(27_905));
+
+            // The charge alone would let this one in.
+            const host = japanese();
+            host.values.unshift(...compactedBy.pi);
+            const request = gated(host, [RULES, RULES]);
+            const first = await request({ ...compacted, contextLimit: () => 14_000 });
+            expect(first.outcome.kind).toBe("declined");
+            goOn(host, 1, 27_403);
+            const { charged, outcome } = await request(compacted);
+            expect(charged).toBeLessThan(USABLE);
+            expect(outcome).toEqual(over(27_905));
+        });
+
+        // Rejects a record of a bare request that brings the count in though the session has summaries of Eidnara's.
+        it("decides by the charge behind a compaction in a session with summaries, also where a bare request is on record", async () => {
+            const anchor = { mid: "eidnara:compactionSummary:c1", sequence: 1 };
+            const { charged, outcome } = await behindDeclined("pi", 16_227, [anchor]);
+            expect(outcome).toEqual(over(charged));
+
+            // One that had them, whose compaction took the message away that they reach to.
+            const host = talk(ENGLISH, 100_000);
+            const request = gated(host, [foldedWith(IDLE, "m1"), RULES, RULES]);
+            expect((await request()).outcome.kind).toBe("applied");
+            host.values.splice(0, 1, ...compactedBy.pi);
+            goOn(host, 1);
+            expect((await request(compacted)).outcome.kind).toBe("declined");
+            goOn(host, 2, 16_227);
+            expect((await request(compacted)).outcome).toEqual(over(chargeOf(host, RULES)));
+        });
+
+        // Rejects a gate that takes two first rows without an id for the same one, and one whose pass fails by the row.
+        it("decides by the charge behind a compaction whose first row has no id or cannot be read", async () => {
+            const id = () => "eidnara:compactionSummary:c1";
+            const none = () => undefined;
+            const broken = () => {
+                throw new Error("the row cannot be read");
+            };
+            for (const [before, now] of [
+                [none, none],
+                [id, broken],
+            ] as const) {
+                const host = english();
+                host.values.unshift(...compactedBy.pi);
+                const request = gated(host, [RULES, RULES]);
+                const send = (first: () => string | undefined) =>
+                    request({
+                        ...compacted,
+                        // A session that the harness folds is not measured, so nothing else asks for the first id.
+                        measure: undefined,
+                        host: {
+                            length: host.values.length,
+                            idAt: (index) => (index === 0 ? first() : host.values[index]?.id),
+                        },
+                    });
+                expect((await send(before)).outcome.kind).toBe("declined");
+                goOn(host, 1, 16_227);
+                expect((await send(now)).outcome).toEqual(over(chargeOf(host, RULES)));
+            }
+        });
+
+        // Rejects a gate that takes the record of an earlier request for the counted one's. That one went out with the block and
+        // left no record, since its newest message has no id, or a message came in between that the count can lack.
+        it("takes no count behind a compaction where no record stands right ahead of the answer", async () => {
+            for (const isUnnamed of [true, false]) {
+                const host = japanese();
+                host.values.unshift(...compactedBy.pi);
+                const request = gated(host, [RULES, RULES, RULES]);
+                const first = await request({ ...compacted, contextLimit: () => 14_000 });
+                expect(first.outcome.kind).toBe("declined");
+                if (isUnnamed) {
+                    goOn(host, 1);
+                    const newest = host.values.at(-1);
+                    const named = (value?: { id: string }) =>
+                        value?.id === newest?.id ? undefined : value?.id;
+                    const { outcome } = await request({
+                        ...compacted,
+                        host: {
+                            length: host.values.length,
+                            idAt: (index) => named(host.values[index]),
+                        },
+                        idOf: (value) => named(value as { id: string }),
+                    });
+                    expect(outcome.kind).toBe("applied");
+                } else host.values.push({ id: "n1", text: "a note" });
+                goOn(host, 2, 27_500);
+                const { outcome, branch } = await request(compacted);
+                expect([isUnnamed, outcome.kind, branch]).toEqual([isUnnamed, "applied", "fits"]);
+            }
+        });
+
+        // Rejects a pass that tells of a request which another call has sent in its place.
+        it("takes no count behind a compaction of a request that another call sent while the pass had its place", async () => {
+            const host = japanese();
+            host.values.unshift(...compactedBy.pi);
+            const admission = new TransformCaptureAdmission();
+            const overtaken: Reply = (body) => {
+                bed.client.sentUnchanged("ses", host.values.at(-1)?.id);
+                admission.requestCancel("ses", "another call");
+                return withBlock(IDLE, RULES)(body);
+            };
+            const replies = [overtaken, withBlock(IDLE, RULES)];
+            const bed = edge(host, replies, [], NOW, "ses", admission);
+            bed.discoveries.push(() => ({ anchors: [] }));
+            const pass: Partial<TransformPassSource> = {
+                ...stays,
+                ...compacted,
+                contextLimit: () => USABLE,
+                longestInput: () => undefined,
+                prepare: async () => ({ fields: {} }),
+            };
+            expect((await bed.send(pass)).kind).toBe("declined");
+            goOn(host, 1, 27_500);
+            expect((await bed.send(pass)).kind).toBe("applied");
+        });
+
+        // Rejects a gate that takes the count of each request that went out bare: this one is of before the compaction that the
+        // session begins with now, and by it the block would be over the limit. Rejects one too that asks the newest record, or
+        // any, for the row: behind a request without an answer the count is still the old one.
+        it("takes no count from before the compaction, though its answer was kept", async () => {
+            for (const isSecond of [false, true]) {
+                const host = japanese();
+                if (isSecond) host.values.unshift(...compactedBy.pi);
+                const request = gated(host, [RULES, RULES, RULES, RULES]);
+                const tight = { contextLimit: () => 14_000, isCompacted: () => isSecond };
+                expect((await request(tight)).outcome.kind).toBe("declined");
+                goOn(host, 1, 27_500);
+                const kept = host.values.slice(-3);
+                host.values = [{ id: "eidnara:compactionSummary:c2", text: "Painted." }, ...kept];
+                const { outcome, branch } = await request(compacted);
+                expect([isSecond, outcome.kind, branch]).toEqual([isSecond, "applied", "fits"]);
+                const bare = await request({ ...compacted, contextLimit: () => 600 });
+                expect(bare.outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+                host.values.push({ id: "u2", text: "go on" });
+                expect((await request(compacted, [[false]])).branch).toBe("fits");
+            }
+        });
+
+        // Rejects a gate that takes each record without a window for one of the harness's own array. The count holds the block
+        // already, and with it once more the request would be over the limit.
+        it("takes no count behind a compaction where Eidnara's output went out and its window could not be named", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            for (const [answer, sent] of [
+                [RULES, { kind: "applied" }],
+                [busy, { kind: "declined", servedLastApplied: true }],
+            ] as const) {
+                const host = japanese();
+                host.values.unshift(...compactedBy.pi);
+                const request = gated(host, [RULES, answer, RULES]);
+                expect((await request(compacted)).outcome.kind).toBe("applied");
+                goOn(host, 1);
+                const newest = host.values.at(-1)?.id;
+                const idOf = (value: unknown) => {
+                    const { id } = value as { id: string };
+                    return id === newest ? undefined : id;
+                };
+                expect((await request({ ...compacted, idOf })).outcome).toMatchObject(sent);
+                goOn(host, 2, 27_500);
+                const next = await request(compacted);
+                expect([sent, next.outcome.kind, next.branch]).toEqual([sent, "applied", "fits"]);
+            }
+        });
+
         const noticeOf = (outcome: TransformPassOutcome): string | undefined =>
             outcome.kind === "declined" && outcome.overLimit
                 ? overLimitNotice(outcome.overLimit)
@@ -3082,6 +3285,20 @@ describe("a request that would pass the model's limit", () => {
             expect(ids(host.published.at(-1))).toEqual(all(host));
             expect(asked()).toEqual(["pass"]);
             expect(told).toEqual([]);
+        }
+    });
+
+    // Rejects a wait that goes by the count which the gate takes. The same session without a compaction does wait.
+    it("waits for no summary behind a compaction, though the harness's own array is known to have gone out behind it", async () => {
+        const busy: Reply = () => ({ status: "session_busy" });
+        for (const isCompacted of [true, false]) {
+            const host = edgeHost(LIMIT - 200);
+            const { send, told } = edge(host, [busy, whole(BUSY), folded], [over]);
+            const since = host.values.splice(9);
+            expect((await send({ isCompacted: () => isCompacted })).kind).toBe("declined");
+            host.values.push(...since);
+            expect((await send({ isCompacted: () => isCompacted })).kind).toBe("applied");
+            expect([isCompacted, told]).toEqual([isCompacted, isCompacted ? [] : ["begins"]]);
         }
     });
 
@@ -3916,6 +4133,24 @@ describe("a request that the daemon does not answer", () => {
                 expect(await send()).toEqual({ ...bare, sessionStateUnsupported: true });
             }
             expect(await goesOut()).toEqual(bare);
+        });
+
+        // Rejects a client that goes by the words of the message, and one that names each terminal refusal so.
+        it("says with the daemon's own message, and nothing more, that the session is not open on this route", async () => {
+            const { goesOut, host, passes, send } = await known();
+            const told = "not open on this route";
+            for (const [code, outcome] of [
+                ["session_unresolved", { ...bare, sessionUnresolved: told }],
+                ["session_unresolved", { ...bare, sessionUnresolved: told }],
+                ["store_load_failed", bare],
+            ] as const) {
+                host.values.push({ id: `u${host.values.length}`, text: "go on" });
+                passes.push(() => {
+                    throw new HostCallError("terminal", told, code);
+                });
+                expect(await send()).toEqual(outcome);
+            }
+            expect(await goesOut()).toEqual(again);
         });
 
         it("says nothing where no summary is missing", async () => {

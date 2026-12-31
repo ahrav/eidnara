@@ -10,11 +10,12 @@
     },
     "capabilities": {
         "tool_access": {
-            "state": "yes"
+            "state": "yes",
+            "reason": "with memory off, `eidnara_search` answers the session's summaries alone"
         },
         "memory_writes": {
             "state": "yes",
-            "reason": "through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block"
+            "reason": "through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered"
         },
         "automatic_capture": {
             "state": "yes",
@@ -23,7 +24,7 @@
         },
         "history_editing": {
             "state": "yes",
-            "reason": "once a summarizer model is named at `eidnara setup`",
+            "reason": "once a summarizer model is named at `eidnara setup`, or with `compaction.edits`",
             "default": "compaction.enabled"
         }
     }

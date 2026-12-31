@@ -6,6 +6,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
@@ -16,6 +17,9 @@ import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
 import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 /** The harness cwd is not a git checkout, so the route root is its canonical spelling. */
 const CWD = "/tmp/pi";
@@ -208,7 +212,7 @@ describe("Pi /eidnara-status", () => {
             };
             const { height } = await openAt(200);
             // The rows of a session under no name, counted by hand: its name takes none that was not there.
-            expect(height).toBe(30);
+            expect(height).toBe(31);
             // A narrow terminal wraps the lines, so the same dialog has more of them there.
             const narrow = await openAt(200, 40);
             expect(narrow.height).toBeGreaterThan(height);
@@ -221,7 +225,7 @@ describe("Pi /eidnara-status", () => {
                 const low = await openAt(rows - 1, columns);
                 expect(low.opened).toBe(0);
                 expect(low.text).toStartWith("## Eidnara Status\n");
-                expect(low.text).toContain("### Model calls of Eidnara's daemon since ");
+                expect(low.text).toContain("### Model calls of Eidnara since its daemon started, ");
                 // The dialog that nobody saw asks the daemon no more.
                 expect(timers.mock.calls.length).toBeGreaterThan(before);
             }
@@ -651,9 +655,9 @@ describe("Pi /eidnara-status", () => {
             const says =
                 "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n";
             expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
-            expect(entry?.text?.includes("Model calls of Eidnara's daemon")).toBe(
-                model_usage !== undefined,
-            );
+            const heading = "### Model calls of Eidnara";
+            if (model_usage === undefined) expect(entry?.text).not.toContain(heading);
+            else expect(entry?.text).toContain(`${heading} since its daemon started, `);
         }
     });
 
@@ -677,10 +681,73 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    // Rejects the sentence where no summary can come, and its loss where a model is asked.
+    it("says that a session is still summarized while capture is off and a summary can come, in its dialog and in the text", async () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const status = { ...DAEMON_STATUS, capture: "off", summary };
+        const module = fakeModuleClient(() => ({ result: status }));
+        for (const [isUnfolded, compactionOff, isSummarized] of [
+            [undefined, undefined, true],
+            [false, undefined, true],
+            [true, undefined, false],
+            // Pi shows no dialog then, and the text answers in its place.
+            [false, "the configuration is refused", false],
+        ] as const) {
+            const { pi, run } = harness();
+            const foldsNothing = isUnfolded === undefined ? undefined : () => isUnfolded;
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(module.client, compactionOff),
+                ...(foldsNothing && { foldsNothing }),
+            });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog
+                    .render(200)
+                    .join(" ")
+                    .replace(/[│\s]+/g, " ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            expect(drawn === "").toBe(compactionOff !== undefined);
+            for (const text of [...(drawn === "" ? [] : [drawn]), entry?.text ?? ""]) {
+                expect(text).toContain(isSummarized ? `${off} ${still}` : off);
+                expect(text.includes(still)).toBe(isSummarized);
+            }
+        }
+    });
+
+    // Rejects a status that takes the word on summaries for the one on what this process hands in.
+    it("says nothing of capture that is off where the daemon says that it is on, whether a summary can come or not", async () => {
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, capture: "on" } }));
+        for (const isUnfolded of [true, false]) {
+            const { pi, run } = harness();
+            const foldsNothing = () => isUnfolded;
+            registerCtxStatusCommand(pi, { ...statusDeps(module.client), foldsNothing });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog.render(200).join(" ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            for (const text of [drawn, entry?.text ?? ""]) {
+                expect(text).toContain("42");
+                expect(text).not.toContain("Automatic capture is off");
+            }
+        }
+    });
+
     it("says what the daemon answers of capture in the text, and nothing where this process hands nothing in", async () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "Eidnara cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const { pi, run } = harness();
@@ -751,11 +818,16 @@ describe("Pi /eidnara-status", () => {
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
+        const refused = "Capture is refused for this session";
+        const unanswered = "cannot tell now whether capture is on";
         // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
         for (const [first, later, shown] of [
             ["on", [undefined, undefined], [on, on, on]],
             ["on", ["off", undefined], [on, off, undefined]],
             ["off", ["off", undefined], [off, off, undefined]],
+            ["refused", [undefined], [refused, undefined]],
+            ["unanswered", [undefined], [unanswered, unanswered]],
+            ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],
         ] as const) {
@@ -766,7 +838,8 @@ describe("Pi /eidnara-status", () => {
                 const said = body.looks === true ? first : answers.shift();
                 if (said === "no answer") throw new Error("the daemon is gone");
                 if (said === "another connection") generation += 1;
-                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                const isWord = said !== undefined && said !== "another connection";
+                const capture = isWord ? { capture: said } : {};
                 return { result: { ...DAEMON_STATUS, ...capture } };
             });
             registerCtxStatusCommand(pi, {
@@ -781,7 +854,7 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const says = () => {
                     const text = dialog.render(100).join("\n");
-                    return [on, off].filter((word) => text.includes(word));
+                    return [on, off, refused, unanswered].filter((word) => text.includes(word));
                 };
                 said.push(says());
                 for (const _answer of later) {

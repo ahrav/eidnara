@@ -26,6 +26,23 @@ async fn answer(handler: &HandlerCore, method: &str, fields: Value) -> Value {
     })
 }
 
+fn reported() -> Value {
+    json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2})
+}
+
+fn one_reported_call() -> Value {
+    let mut row = json!({"kind": "extraction", "calls": 1, "unreported": 0, "refused": 0});
+    let tokens = reported().as_object().unwrap().clone();
+    row.as_object_mut().unwrap().extend(tokens);
+    json!([row])
+}
+
+async fn counted(handler: &Handler) -> Value {
+    let request = json!({"method": "session.status", "session_id": "ses"});
+    let shown = handler.dispatch_value(test_route(7), request).await;
+    tool_body(shown)["model_usage"]["project"].clone()
+}
+
 fn rule() -> Value {
     let text = "From now on always run clippy before a commit.";
     json!({"messages": [{"id": "native-user-1", "role": "user", "text": text}]})
@@ -465,7 +482,7 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
     let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
     let output = json!({"version": 1, "decisions": [decision]}).to_string();
-    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output, "usage": reported()});
 
     handler.capture_yeses.store(0, SeqCst);
     let submitted = answer(&handler, "memory.capture.submit", submission).await;
@@ -476,6 +493,25 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
         (status.pending, status.prepared, status.completed),
         (1, 0, 0)
     );
+    // The harness ran the call all the same, and the user's no is no refusal of its answer.
+    assert_eq!(counted(&handler).await, one_reported_call());
+}
+
+/// The same where the session comes back with capture off in its own configuration while the model answers.
+#[tokio::test]
+async fn an_answer_to_a_session_that_turned_capture_off_is_counted_and_not_kept() {
+    let (handler, store, _dir, project) = capturing().await;
+    answer(&handler, "memory.capture", rule()).await;
+    let work = answer(&handler, "memory.capture.next", json!({})).await;
+    let mut off = capture_binding(&project, "pi");
+    off.config.memory_auto_capture = false;
+    handler.bind_route(test_route(7), off);
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}", "usage": reported()});
+    let submitted = answer(&handler, "memory.capture.submit", submission).await;
+    assert_eq!(submitted, json!({"state": "disabled"}));
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 1);
+    assert_eq!(counted(&handler).await, one_reported_call());
 }
 
 /// Has `handler` ask the user's file under `home`, as the daemon does.
@@ -619,6 +655,8 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     handler.capture_changed_ms.store(edited, SeqCst);
     let second = said("second", Some(morning + 22));
     assert_eq!(offer(&handler, &[second]).await, accepted(0));
+    // What is passed over is not named either where the queue holds it.
+    assert_eq!(offer(&handler, &before[..1]).await, accepted(0));
 
     let mut replies = [
         capture_ingress("reply-late", "assistant", "Use port 4321.", 1),
@@ -862,7 +900,7 @@ pub(super) async fn settled(handler: &HandlerCore) {
 }
 
 /// Has the looks of `handler` at the user's file go without an answer while the switch that this gives says so.
-fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
+pub(super) fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
     let holds = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let (file, is_held) = (core.capture_consent.clone(), Arc::clone(&holds));
@@ -1236,13 +1274,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         (None, None, None),
     ] {
         let mut binding = capture_binding(&project, "pi");
-        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        let says = handler.capture_says(looked.clone(), &store, &binding).await;
         assert_eq!(says, with_our_key, "{looked:?}");
         // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
         for (held, says) in [(true, with_another), (false, Some("off"))] {
             binding.config.session_keys.held = held;
-            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
+            let said = handler.capture_says(looked.clone(), &store, &binding).await;
             assert_eq!(said, says, "{looked:?}, held: {held}");
         }
     }

@@ -744,6 +744,8 @@ interface EnsuredRoute extends CertifiedConnection {
     routeKey: string;
     /** The root the route was opened with; a body's `project_root` in the caller's spelling is sent as this. */
     projectRoot: string;
+    /** {@link OpeningRoute.person} */
+    person: NamedPerson | undefined;
 }
 
 /**
@@ -1126,6 +1128,8 @@ export class HostModuleTransport {
         generationSensitive?: boolean;
         /** The connection generation the body was built under. Checked after lane admission and route settlement, right before the send, so a turnover that lands while this call waits in the session lane returns `connection_generation_changed` instead of delivering the body to the new connection. */
         expectedGeneration?: number;
+        /** The name that the route has to be opened with. Without this member no name is asked for, and `{ name: undefined }` asks for a route that names nobody. A route of another name is answered as another generation is, also where the generation is the same, and the body is not sent. */
+        expectedPerson?: { name: string | undefined };
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
         /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
@@ -1173,6 +1177,7 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
+        const expectedPerson = args.expectedPerson && { ...args.expectedPerson };
         const laneKey = laneFor(args.sessionId, args.method, args.body);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
         const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
@@ -1235,13 +1240,14 @@ export class HostModuleTransport {
                             "deadline_expired",
                         );
                     }
+                    const { generation, person } = ensuredRoute;
                     if (
-                        expectedGeneration !== undefined &&
-                        ensuredRoute.generation !== expectedGeneration
+                        (expectedGeneration ?? generation) !== generation ||
+                        (expectedPerson && expectedPerson.name !== person?.name)
                     ) {
                         return {
                             transport_status: "connection_generation_changed",
-                            previous_generation: expectedGeneration,
+                            previous_generation: expectedGeneration ?? generation,
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
@@ -1543,7 +1549,7 @@ export class HostModuleTransport {
             existing?.generation === generation &&
             (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
         ) {
-            return { ...connection, route: existing.route, routeKey, projectRoot };
+            return { ...connection, ...existing, routeKey, projectRoot };
         }
         let replaced: Promise<unknown> | undefined;
         if (existing) {
@@ -1691,7 +1697,7 @@ export class HostModuleTransport {
                 person,
             });
             this.reportAnswer(client, route, shown.addresses);
-            return { ...connection, route, routeKey, projectRoot };
+            return { ...connection, route, routeKey, projectRoot, person };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;

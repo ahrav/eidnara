@@ -195,12 +195,14 @@ async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsuppo
     let request = read_with(&daemon.project, &json!({}));
     let answer = daemon.call(daemon.route, request).await;
     assert_state(&answer, "unavailable", Some("store_unavailable"));
-    // The state is answered ahead of the body, whose further member no answer names, and with no number beside it.
-    let mut show = route_request("kernel.project.show", "session-a", &daemon.project);
-    show["ids"] = json!([]);
-    let shown = daemon.call(daemon.route, show).await;
+    // The state is answered ahead of the body, whose further member no answer names, and with no member beside it.
     let unready = json!({"kind": "unavailable", "reason": "store_unavailable"});
-    assert_eq!(shown, json!({"state": unready}));
+    for method in ["kernel.project.show", "kernel.project.export"] {
+        let mut ask = route_request(method, "session-a", &daemon.project);
+        ask["ids"] = json!([]);
+        let answer = daemon.call(daemon.route, ask).await;
+        assert_eq!(answer, json!({"state": unready}), "{method}");
+    }
     daemon.handler.shutdown().await.unwrap();
 
     mode(0o600);
@@ -237,6 +239,9 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
         assert!(Instant::now() < deadline, "{metrics}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // The list of projects is not that store's part alone.
+    assert!(handler.memory_store_for_test().is_some());
+    assert!(handler.projects(deadline).await.is_none());
     let route = RouteHandle {
         channel: 3,
         epoch: 1,
@@ -6921,7 +6926,7 @@ async fn a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval() {
 /// The visibility check reads the envelope's own writes: an insert earlier in
 /// the same commit that cites evidence makes it citable by a dispute later in
 /// that commit. This records how the definition composes with the insert
-/// path, which accepts any live evidence id.
+/// path, which accepts live evidence whose row names no holder.
 #[tokio::test]
 async fn an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit() {
     let daemon = Daemon::start().await;
@@ -10001,14 +10006,15 @@ impl Daemon {
     }
 
     /// Checks that `route` refuses a commit, its preview, a body that holds no commit and each of the requests that the
-    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that.
+    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that. None of
+    /// them is a commit of the marks that such a route serves.
     async fn assert_refuses_a_commit(&self, route: RouteHandle, applied: &[Value]) {
         let commit = |root, operation| {
             commit_request(root, SESSION, "with-memory-off", vec![operation], vec![])
         };
         let mut preview = commit(
             &self.project,
-            disposition("decision-object-1", "mark_stale"),
+            disposition("decision-object-1", "mark_disputed"),
         );
         preview["preview"] = json!(true);
         for request in [
@@ -10095,9 +10101,10 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// for a project with no memory, whatever harness opened it, and `retrieval.query` ranks nothing. A gate keyed on
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
-/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone: one that runs a preview ahead of
-/// its refusal takes a reader, and one that writes ahead of it moves the store's tip. One that looks for a receipt ahead
-/// of its refusal answers a commit that was applied, and its preview, from what the store recorded.
+/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone, but for the marks of section 7.12: one that
+/// runs a preview ahead of its refusal takes a reader, and one that writes ahead of it moves the store's tip. One that
+/// looks for a receipt ahead of its refusal answers a commit that was applied, and its preview, from what the store
+/// recorded.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
@@ -10137,7 +10144,7 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let below = daemon.read("explicit_search", Some(-1)).await;
     assert_state(&below, "invalid", Some("invalid_input"));
     // A preview takes dispositions alone, so a preview of a recorded commit is one of this mark.
-    let mark = commit("marked", disposition("decision-object-1", "mark_stale"));
+    let mark = commit("marked", disposition("decision-object-1", "mark_disputed"));
     assert_state(
         &daemon.call(daemon.route, mark.clone()).await,
         "available",
@@ -10840,6 +10847,10 @@ async fn others_are_served_beside(hold: Hold) {
     daemon.handler.shutdown().await.unwrap();
 }
 
+#[path = "kernel_routes/asking_project.rs"]
+mod asking_project;
+#[path = "kernel_routes/class_by_holder.rs"]
+mod class_by_holder;
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
 #[path = "support/user_tier_child.rs"]
