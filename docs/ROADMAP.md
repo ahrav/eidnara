@@ -407,13 +407,13 @@ What stands:
   `bash` there.
 - On `main`: one memory can be erased, a project's memory deleted, and a workspace's memory written to a file.
 - On `main`: `eidnara projects` shows, from a shell, up to 256 projects of a data root with the count of memories stored
-  and of messages that wait in each. It prints no text of a memory.
+  and of captured texts that wait to be read in each. It prints no text of a memory.
 - On `main`: where the memory block of a session had taken back a rule stated in it, the block can say what became of
   that rule once it has changed, also from another session.
 - A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a membership
-  that is revoked, also while a Find is at work, and identical names, also with the same bytes under two classes,
-  against each other. It runs also on the daemon of a real build, where the probes that need a model or source capture
-  do not run.
+  that is revoked, and identical names against each other. The fifth case also revokes while a Find is at work, and the
+  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, where the probes that need a
+  model or source capture do not run.
 - A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
 
 What is in work: the contract's `write`, its `capture`, and a source that keeps a pointer to a host's record and none of
