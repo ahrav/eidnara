@@ -24,7 +24,7 @@ show behind: alpha=0o beta=4o
 
 The same for 1 s (12 memories to 0), 0.3 s (6 to 0), 0.05 s (6 to 0) and, with the line's own status handed on, `I-del-status` (9 to 0, `exit: 130`). An erase of one memory ended 0.3 s behind its start: both streams empty, `show` 7 to 6. In each case standard output held 0 bytes and standard error held 0 bytes, and the memory was gone. The neighbour read `beta=4o` throughout. The same line typed again answered `{"cause":"claim_artifacts","joined":[],"state":"pending"}` and exit 1 (`I-again`, `I-erase-again`), which is what it answers behind a delete that printed its line, so nothing in it says that the first line had done the work. An archive is quicker than the hand: ended 0.005 s behind its start it had written nothing (`alpha=6o`), and 0.012 s behind its start it had printed its line and exit 0.
 
-So the window in which Ctrl-C is read as "stopped in time" and is in fact "deleted, with no way back" is the whole time in which the line prints nothing: from about a hundredth of a second behind Enter to the answer, 1.7 to 4.9 s in this seat's runs and up to 30 s by the command's own bound.
+So the window in which Ctrl-C is read as "stopped in time" and is in fact "deleted, with no way back" is the whole time in which the line prints nothing: from about a hundredth of a second behind Enter to the answer, 0.7 to 4.9 s in this seat's runs and up to 30 s by the command's own bound.
 
 **The product has the words for this, on the other side.** Where the daemon, and not the operator, cut the line short, the same command says what to do:
 

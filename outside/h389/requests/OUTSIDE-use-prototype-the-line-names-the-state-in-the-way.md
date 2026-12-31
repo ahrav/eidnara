@@ -2,11 +2,11 @@ OUTSIDE use: prototype: a line of a workspace names the state in the way, and `s
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: a prototype for the lead to weigh. No pull request.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h389 (use, ergonomics), host x86_64 by `uname -m`, for the source's statement O2.6. The branch `eid-outside/eid-1/outside-h389-ergonomics`, cut from the default branch at 74b2e19ffc49872457d1832683178f0392c4f977 and pushed; its first commit, 0bfb2a070ae13641ba1067cef39ed36fdf54f575, is the prototype (`eidnara-host --version` of its release build: `sha256: 42c6da83c8e5b0626bd8454dc5198403e6cf9839e26f2456dd491b8ef2a569ea`). It answers the three findings `OUTSIDE-use-sixteen-neighbours-and-no-line-of-a-workspace-runs.md`, `OUTSIDE-use-ctrl-c-behind-enter-the-delete-is-applied-and-no-stream-says-so.md` and `OUTSIDE-use-a-refused-line-says-one-word-for-six-states.md` as far as words can: 100 lines of product code added and 35 removed in three files, tests in eight files (185 added, 38 removed), 9 lines of the README added and 2 removed. The daemon, the wire, the seeding statement and the TypeScript packages are untouched.
+A prototype for the lead to weigh; no pull request. Seat h389 (use, ergonomics), host x86_64 by `uname -m`, for the source's statement O2.6. The branch `eid-outside/eid-1/outside-h389-ergonomics`, cut from the default branch at 74b2e19ffc49872457d1832683178f0392c4f977 and pushed; its first commit, 0bfb2a070ae13641ba1067cef39ed36fdf54f575, is the prototype (`eidnara-host --version` of its release build: `sha256: 42c6da83c8e5b0626bd8454dc5198403e6cf9839e26f2456dd491b8ef2a569ea`). It answers the three findings `OUTSIDE-use-sixteen-neighbours-and-no-line-of-a-workspace-runs.md`, `OUTSIDE-use-ctrl-c-behind-enter-the-delete-is-applied-and-no-stream-says-so.md` and `OUTSIDE-use-a-refused-line-says-one-word-for-six-states.md` as far as words can: 100 lines of product code added and 35 removed in three files, tests in eight files (185 added, 38 removed), 9 lines of the README added and 2 removed. The daemon, the wire, the seeding statement and the TypeScript packages are untouched.
 
 **What it changes.**
 
