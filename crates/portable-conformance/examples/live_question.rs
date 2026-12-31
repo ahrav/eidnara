@@ -28,13 +28,14 @@
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
 //! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
 //! key, or whose key, revision or text is out of the contract's bounds, is not sent, the word is then `partial` too,
-//! and a line on standard error counts those records. Where the service denies her at any request, the host's word is
-//! `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`, and it is asked nothing more. A line
-//! on standard error then names the cause: no connection, no whole line in that time, an answer that ends ahead of a
-//! line feed, a line of another form, another record than the one asked for, or an answer of more than 1,024 records
-//! or over 8 MiB. Where she is denied or the service fails behind the Find, the example sends one Find more, without
-//! the records, so that they leave no gap in the list. The line then holds what that Find gave, which a memory written
-//! in between can change.
+//! and a line on standard error counts those records, behind the second readings and only beside that word. Where the
+//! service denies her at any request, the host's word is `denied`, and where it gives no usable answer within
+//! 5,000 ms, `unavailable`, and it is asked nothing more. A line on standard error then names the cause of
+//! `unavailable`: no connection, no whole line in that time, an answer that ends ahead of a line feed, a line of
+//! another form, another record than the one asked for, or an answer of more than 1,024 records or over 8 MiB. Where
+//! she is denied or the service fails behind the Find, the example sends one Find more, without the records, so that
+//! they leave no gap in the list. The line then holds what that Find gave, which a memory written in between can
+//! change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. A usage error is also an address that is no `<ip>:<port>`, a person or a workspace that is not of 1 to 256
@@ -95,6 +96,9 @@ enum Answer<T> {
 struct Records {
     records: Vec<Record>,
     all: bool,
+    /// How many of the records the host does not send, which the service does not say.
+    #[serde(skip)]
+    unsent: usize,
 }
 
 #[derive(Deserialize)]
@@ -176,7 +180,12 @@ impl<'a> Question<'a> {
             say(OVER_BOUND);
             given = Err(Coverage::Unavailable);
         }
-        if let Ok(Records { records, all }) = &mut given {
+        if let Ok(Records {
+            records,
+            all,
+            unsent,
+        }) = &mut given
+        {
             let count = records.len();
             let mut keys = HashSet::new();
             records.retain(|record| {
@@ -185,13 +194,8 @@ impl<'a> Question<'a> {
                     && record.text.len() <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
                     && keys.insert(record.key.clone())
             });
-            *all &= records.len() == count;
-            if records.len() < count {
-                let unsent = count - records.len();
-                say(&format!(
-                    "the host did not send {unsent} of the service's records"
-                ));
-            }
+            *unsent = count - records.len();
+            *all &= *unsent == 0;
         }
         let (mut client, handle) = self.bound(given.is_ok())?;
         let line = self.answered(&mut client, &handle, given, fetched_at_ms);
@@ -287,6 +291,7 @@ impl<'a> Question<'a> {
         };
         let closed = given.as_ref().err().copied();
         let all = given.as_ref().is_ok_and(|given| given.all);
+        let unsent = given.as_ref().map_or(0, |given| given.unsent);
         let records = given.ok().map(|given| given.records.into_iter());
         let mut sources = vec!["memory".to_owned()];
         if closed != Some(Coverage::Denied) {
@@ -343,6 +348,12 @@ impl<'a> Question<'a> {
         let source = HOST_RECORDS_SOURCE.to_owned();
         let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
             Coverage::Complete { .. } => {
+                // Said behind every second reading alone: a count of her records is no word for an access that ended.
+                if unsent > 0 {
+                    say(&format!(
+                        "the host did not send {unsent} of the service's records"
+                    ));
+                }
                 let outcome = if all { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }

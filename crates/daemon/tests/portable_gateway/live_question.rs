@@ -297,11 +297,12 @@ async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_tex
     let changed = [buoy, shown(TIDE, 2, "changed", TURNED)];
     let [buoy, crane] = [BUOY, CRANE].map(|key| [content(key)]);
     #[rustfmt::skip]
-    let rows: [(&str, Change, Shown<'_>, usize); 5] = [
+    let rows: [(&str, Change, Shown<'_>, usize); 6] = [
         ("changed", |held| held.change = Some(("records", |held| { held.put(BUOY, 3, "harbor quay buoy"); held.put(TIDE, 2, TURNED); })), (&changed, &crane, "complete"), 5),
         ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 5),
         ("ended ahead of the fetch", |held| held.change = Some(("access", |held| held.readers.clear())), (&[], &[], "denied"), 2),
         ("ended behind the fetch", |held| held.change = Some(("records", |held| held.readers.clear())), (&[], &[], "denied"), 3),
+        ("ended behind a fetch with a record that is not sent", |held| { held.put("", 1, "harbor"); held.readers.insert("ada", vec![TIDE, BUOY, CRANE, ""]); held.change = Some(("records", |held| held.readers.clear())); }, (&[], &[], "denied"), 3),
         ("ended behind a second reading", |held| held.change = Some(("record", |held| held.readers.clear())), (&[], &[], "denied"), 4),
     ];
     Host::start().await.check_rows(rows).await;
