@@ -7,10 +7,12 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { __setProjectIdentityTestHooks } from "../../features/context/project-identity";
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import type { CaptureMessage } from "../../shared/memory-capture";
@@ -256,14 +258,18 @@ it("the_opening_offers_earlier_sessions_marked_messages", async () => {
     // Their routes are given back, and the queue is asked for the opening alone.
     expect(next.closed).toEqual(["ses-2", "ses-1"]);
     expect(next.drained).toEqual(["ses-next"]);
-    // A later opening in the same process finds nothing new in them, and reads what another one has typed since.
+    const query = { directory: project, roots: true, start: expect.any(Number) };
+    expect(next.list.mock.calls).toEqual([[{ query }]]);
+    // A later opening in the same process leaves them alone, but for one that another process has gone on with.
     session("ses-later");
     await next.open("ses-later");
-    expect(next.offers).toHaveLength(2);
-    await typedEarlier("ses-3", "Keep each commit to one topic.");
+    expect(next.closed).toHaveLength(2);
+    const other = openCode();
+    other.daemon.answer = starting;
+    await other.type("ses-1", "Keep each commit to one topic.");
     session("ses-last");
     await next.open("ses-last");
-    expect(said(next.offers.slice(2))).toEqual([["ses-3", ["Keep each commit to one topic."]]]);
+    expect(said(next.offers.slice(2))).toEqual([["ses-1", ["Keep each commit to one topic."]]]);
 });
 
 it("the_opening_offers_earlier_sessions_marked_messages: and nothing else of the transcript", async () => {
@@ -308,16 +314,11 @@ it("the_opening_offers_earlier_sessions_marked_messages: and nothing else of the
     const next = openCode();
     await next.open("ses-next");
     expect(said(next.offers)).toEqual([["ses-1", ["Always run clippy."]]]);
-    // The control: the session's own checkpoint offers each of them.
-    const again = openCode();
-    await again.event("session.idle", { sessionID: info.id });
-    expect(again.offers.flatMap(({ messages: sent }) => sent.map(({ text }) => text))).toEqual([
-        "Always run clippy.",
-        "Never do that here.",
-        "Done.",
-        "Port 4567, always.",
-        "Write short commits.",
-    ]);
+    // The control: the session's own checkpoint offers the rest, also behind that offer.
+    await next.event("session.idle", { sessionID: info.id });
+    expect(
+        next.offers.slice(1).flatMap(({ messages: sent }) => sent.map(({ text }) => text)),
+    ).toEqual(["Never do that here.", "Done.", "Port 4567, always.", "Write short commits."]);
 });
 
 /** Each makes a session that an opening passes over, newer than the one that it offers. */
@@ -375,6 +376,15 @@ const passedOver: [string, () => Promise<unknown>][] = [
         () => typedEarlier("ses-not", undefined, { agoMs: 48 * HOUR_MS + 60_000 }),
     ],
     [
+        "one that was gone on with, but typed in 48 hours ago",
+        async () => {
+            const stored = await typedEarlier("ses-not");
+            stored.info.time.created -= 72 * HOUR_MS;
+            const [message] = stored.messages;
+            Object.assign(message?.info ?? {}, { time: { created: Date.now() - 49 * HOUR_MS } });
+        },
+    ],
+    [
         "one with nothing but the copies that a fork took along",
         async () => {
             const parent = await typedEarlier("ses-parent");
@@ -421,6 +431,11 @@ it("the_opening_offers_earlier_sessions_marked_messages: but passes over one kep
 it("the_opening_offers_earlier_sessions_marked_messages: of the eight newest beside the open one", async () => {
     for (let n = 0; n < 10; n += 1)
         await typedEarlier(`ses-${n}`, `Rule ${n}.`, { agoMs: n * 60_000 });
+    // Newer ones of a subagent and of another directory take no place of theirs, and a link names the same project.
+    for (let n = 0; n < 8; n += 1) session(`ses-child-${n}`, { parentID: "ses-0" });
+    for (let n = 0; n < 8; n += 1) session(`ses-other-${n}`, { directory: root });
+    symlinkSync(project, join(root, "link"));
+    Object.assign(store.get("ses-5")?.info ?? {}, { directory: join(root, "link") });
     const next = openCode();
     // The newest is the one that is open, and its own checkpoint offers what was typed in it.
     await next.open("ses-0");
@@ -432,6 +447,7 @@ it("the_opening_offers_earlier_sessions_marked_messages: of the eight newest bes
 it("the_opening_offers_earlier_sessions_marked_messages: but passes over one whose last checkpoint was answered disabled", async () => {
     const idle = (id: string) => ["session.idle", { sessionID: id }] as const;
     await typedEarlier("ses-off");
+    await typedEarlier("ses-on", "Indent with tabs.", { agoMs: HOUR_MS });
     const first = openCode();
     first.daemon.answer = () => ({ state: "disabled" });
     await first.event(...idle("ses-off"));
@@ -443,13 +459,13 @@ it("the_opening_offers_earlier_sessions_marked_messages: but passes over one who
     session("ses-next");
     const next = openCode();
     await next.open("ses-next");
-    expect(next.offers).toEqual([]);
+    expect(said(next.offers)).toEqual([["ses-on", ["Indent with tabs."]]]);
     // Its own checkpoint is accepted, so nothing stands against it from then on.
     await openCode().event(...idle("ses-off"));
     expect(readdirSync(notes)).toEqual([]);
     const later = openCode();
     await later.open("ses-next");
-    expect(said(later.offers)).toEqual([["ses-off", ["Always run clippy."]]]);
+    expect(said(later.offers)[0]).toEqual(["ses-off", ["Always run clippy."]]);
 });
 
 it("forgets that capture was off for a session with the session, and behind 48 hours", async () => {
@@ -489,7 +505,8 @@ it("offers nothing, and forgets no opening, until OpenCode has said where it sen
     await typedEarlier("ses-1");
     session("ses-next");
     addresses = { current: () => undefined };
-    const next = openCode();
+    // With no model that reads it an opening asks the queue nothing, and what waits is handed in all the same.
+    const next = openCode({ config: { history_summarizer: {} } });
     const [part] = await next.type("ses-next", "Indent with tabs.");
     expect(part?.metadata).toBeUndefined();
     await next.open("ses-next");
@@ -539,6 +556,51 @@ it("serves the opening of another project that comes while an earlier one is ser
         ["ses-1", ["Always run clippy."]],
         ["ses-2", ["Indent with tabs."]],
     ]);
+    // One look for each: the second opening began none beside the first.
+    expect(next.list).toHaveBeenCalledTimes(2);
+});
+
+it("goes on to the next session behind one that is refused or cannot be read, and tries that again at a later opening", async () => {
+    await typedEarlier("ses-1");
+    await typedEarlier("ses-2", "Indent with tabs.", { agoMs: HOUR_MS });
+    await typedEarlier("ses-3", "Keep each commit to one topic.", { agoMs: 2 * HOUR_MS });
+    session("ses-next");
+    const next = openCode();
+    const { messages } = store.get("ses-1") as Stored;
+    Object.defineProperty(store.get("ses-1"), "messages", {
+        configurable: true,
+        get: () => {
+            throw new Error("busy");
+        },
+    });
+    next.daemon.answer = () => ({
+        state: next.offers.at(-1)?.session === "ses-2" ? "invalid" : "accepted",
+    });
+    await next.open("ses-next");
+    expect(next.offers.map(({ session: id }) => id)).toEqual(["ses-2", "ses-3"]);
+    Object.defineProperty(store.get("ses-1"), "messages", { value: messages });
+    next.daemon.answer = () => ({ state: "accepted" });
+    session("ses-later");
+    await next.open("ses-later");
+    expect(next.offers.slice(2).map(({ session: id }) => id)).toEqual(["ses-1", "ses-2"]);
+});
+
+it.each([
+    [false, []],
+    [true, [["ses-1", ["Always run clippy."]]]],
+])("offers what was typed in the home folder where the user allows it as a project: %s", async (allow_home_project, offered) => {
+    await typedEarlier("ses-1");
+    __setProjectIdentityTestHooks({ homeDirectory: () => project });
+    try {
+        session("ses-next");
+        const directory = join(root, "elsewhere");
+        mkdirSync(directory);
+        const next = openCode({ directory, config: { allow_home_project } });
+        await next.open("ses-next");
+        expect(said(next.offers) as unknown[]).toEqual(offered);
+    } finally {
+        __setProjectIdentityTestHooks({});
+    }
 });
 
 it("ends no wait of a session that the user goes on with while its earlier message is offered", async () => {

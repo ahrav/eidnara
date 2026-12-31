@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
@@ -228,9 +229,39 @@ it("marks at once what goes out in no offer while the one ahead of it is still o
     await session.prompt("Indent with tabs.");
     const file = sessionManager.getSessionFile() as string;
     // Nothing has failed yet: the first offer waits, and the second message has none of its own.
-    expect(offeredOf(sessionManager.getSessionId())).toHaveLength(1);
+    const id = sessionManager.getSessionId();
+    expect(offeredOf(id)).toHaveLength(1);
     expect(marksOf(file).map(({ entries }) => entries)).toEqual([usersOf(file)]);
     answer.resolve(waitsForTheStart());
+    await close(open[0] as TestAgentSession);
+    const from = calls.length;
+    serve();
+    await start();
+    await eventually(() => offeredOf(id, from).length > 0);
+    expect(offeredOf(id, from)[0]?.map((sent) => sent.id)).toEqual(usersOf(file));
+});
+
+it("has marked by the end of a run what an offer ahead of it could not hand in", async () => {
+    const { session, sessionManager, respond } = await start();
+    let marks = 0;
+    respond([
+        async () => {
+            await Bun.sleep(20);
+            const entries = sessionManager.getEntries() as unknown as Entry[];
+            marks = entries.filter(({ customType }) => customType === MARK).length;
+            return fauxAssistantMessage("ok");
+        },
+    ]);
+    await session.prompt("Always run clippy.");
+    expect(marks).toBe(1);
+});
+
+it("marks at its close what a Pi that was killed left without a mark", async () => {
+    const killed = await closedSession();
+    const text = readFileSync(killed.file, "utf8").replaceAll(MARK, "of-another-extension");
+    writeFileSync(killed.file, text);
+    await close(await start({ manager: SessionManager.open(killed.file) }));
+    expect(marksOf(killed.file).map(({ entries }) => entries)).toEqual([killed.users]);
 });
 
 it("the_next_session_offers_what_a_closed_one_marked", async () => {
@@ -362,9 +393,13 @@ it("the_redo_reads_nothing_it_must_not: a session kept under no name, once someb
 
 it("the_redo_reads_nothing_it_must_not: a ninth session", async () => {
     const closed: Closed[] = [];
+    // Newer ones of another project take no place of theirs.
+    const cwd = join(root, "other");
+    mkdirSync(join(cwd, ".git"), { recursive: true });
+    for (let n = 0; n < 8; n += 1) await closedSession(undefined, { cwd });
     for (let n = 0; n < 9; n += 1) {
         const session = await closedSession([`Rule ${n}.`]);
-        written(session.file, n * 60_000);
+        written(session.file, (n + 1) * 60_000);
         closed.push(session);
     }
     const from = calls.length;
@@ -388,6 +423,49 @@ it("the_redo_reads_nothing_it_must_not: what a copy inherited, which is offered 
     const texts = (id: string) => offeredOf(id, from).map((sent) => sent.map(({ text }) => text));
     expect(texts(parent.id)).toEqual([["Always run clippy."]]);
     expect(texts(copy.id)).toEqual([["Indent with tabs."]]);
+});
+
+it("the_redo_reads_nothing_it_must_not: an entry past 48 hours in a file that was written since", async () => {
+    const closed = await closedSession(["Always run clippy.", "Indent with tabs."]);
+    const old = Date.now() - 49 * HOUR_MS;
+    const lines = entriesOf(closed.file).map((entry) => {
+        if (entry.id !== closed.users[0]) return JSON.stringify(entry);
+        const message = { ...(entry.message as Json), timestamp: old };
+        return JSON.stringify({ ...entry, timestamp: new Date(old).toISOString(), message });
+    });
+    writeFileSync(closed.file, `${lines.join("\n")}\n`);
+    const from = calls.length;
+    serve();
+    await start();
+    await eventually(() => offeredOf(closed.id, from).length > 0);
+    expect(offeredOf(closed.id, from)[0]?.map(({ id }) => id)).toEqual([closed.users[1] as string]);
+});
+
+it("the_redo_reads_nothing_it_must_not: the session that is open, which its own checkpoint offers", async () => {
+    const good = await closedSession();
+    const again = await closedSession(["Indent with tabs."]);
+    written(good.file, 60_000);
+    const from = calls.length;
+    serve();
+    await start({ manager: SessionManager.open(again.file) });
+    await eventually(() => offeredOf(good.id, from).length > 0);
+    expect(offeredOf(again.id, from)).toEqual([]);
+});
+
+it("offers nothing in a run that only prints", async () => {
+    const closed = await closedSession();
+    const from = calls.length;
+    serve();
+    const session = await createTestAgentSession({
+        cwd: project,
+        extensionFactories: [eidnaraPiExtension],
+        sessionManager: SessionManager.create(project, join(root, "sessions")),
+    });
+    open.push(session);
+    await session.session.prompt("Say ok.");
+    // An interactive opening offers behind a quarter of a second.
+    await Bun.sleep(300);
+    expect(offeredOf(closed.id, from)).toEqual([]);
 });
 
 it("the_redo_reads_nothing_it_must_not: an entry off the branch that the session ended on", async () => {
@@ -434,14 +512,20 @@ it("offers again behind the open session's accepted checkpoint what had no answe
     const closed = await closedSession();
     const from = calls.length;
     const next = await start();
+    const released = spyOn(HostModuleTransport.prototype, "closeSession");
     await eventually(() => offeredOf(closed.id, from).length === 1);
     serve();
     await next.session.prompt("What is left to do here?");
     await eventually(() => offeredOf(closed.id, from).length === 2);
     const [failed, taken] = offeredOf(closed.id, from);
     expect(taken).toEqual(failed as NonNullable<typeof failed>);
-    // It has its answer now, so no later checkpoint asks for it.
+    expect(released).toHaveBeenCalledWith(closed.id);
+    // It has its answer now, so no later checkpoint reads its file.
+    await Bun.sleep(5);
+    released.mockClear();
     await next.session.prompt("And what comes behind that?");
     await __test.settleMemoryCapture();
     expect(offeredOf(closed.id, from)).toHaveLength(2);
+    expect(released).not.toHaveBeenCalled();
+    released.mockRestore();
 });
