@@ -13,8 +13,9 @@ use portable_contract::{
     ReadRequest, Reply, SourceReport,
 };
 use portable_gateway::{
-    CallFailed, Daemon, Gateway, Ingress, Route, Rows, SeedMemory, SeedStanding, SeedStatement,
-    Served, Unreachable, Wire, Written, internal_session, seed_as, serve_arrivals, unmapped_root,
+    CallFailed, Commit, Daemon, Gateway, Ingress, Route, Rows, SeedMemory, SeedStanding,
+    SeedStatement, Served, Unreachable, Wire, Written, internal_session, seed_as, serve_arrivals,
+    unmapped_root,
 };
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -499,6 +500,10 @@ impl Daemon for HoldsAPage {
         self.wire.open_beside(on, at, session, who).await
     }
 
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        self.wire.held(route).await
+    }
+
     async fn close_beside(&self, route: &Route) -> bool {
         self.wire.close_beside(route).await
     }
@@ -516,6 +521,10 @@ impl Daemon for HoldsAPage {
 
     async fn chain(&self, route: &Route, ids: &[&str], limit: Duration) -> Body {
         self.wire.chain(route, ids, limit).await
+    }
+
+    async fn commit(&self, route: &Route, commit: Commit<'_>, limit: Duration) -> Body {
+        self.wire.commit(route, commit, limit).await
     }
 }
 
