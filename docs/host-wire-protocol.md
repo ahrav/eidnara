@@ -3232,7 +3232,7 @@ The daemon reads `retention.transient_tools` from the user's own configuration w
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
 64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
 absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
-the result itself, not the name on the call it answers. A Pi `bashExecution` row for a shell line the
+the result itself, not the name on the call it answers. The result of a call whose arguments name the file to which the harness saved a transient result that it shortened is a transient result too, while that result stands in the window. A result that a pass has stored as a transient result stays one while the route lists any tool. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone. A Pi `bashExecution` row for a shell line the
 user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
 `bash` when applying the route's transient-tool list.
 If the value is invalid or the user's file cannot be read
@@ -3260,8 +3260,7 @@ its calls, and nothing of its reasoning or its media, and source capture publish
 is not itself withheld is kept as any message is, also where it repeats the content. An answer that first reaches the
 daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
-message, but it does not itself cause another answer to be withheld unless the route treats the tool named on the result
-as transient; a typed answer to OpenCode's `question` tool remains eligible for memory under Section 7.9 unless the
+message, but it does not itself cause another answer to be withheld unless that result is itself a transient result; a typed answer to OpenCode's `question` tool remains eligible for memory under Section 7.9 unless the
 route treats `question` as transient. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent
 to `memory.capture` can enter the queue only after a committed pass classifies its message as durable. Until then the
 daemon holds it in memory alone, under a bound in count and in bytes. The hold ends when its route ends or is bound
