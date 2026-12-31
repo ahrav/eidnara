@@ -1,0 +1,34 @@
+== case ph2 at 18:29:26 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["read", "bash", "grep", "find", "ls", "edit", "write"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[54.9s] PI-UI notify(info): "## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h464.uaNOgB/p/w, page 1 of 1.\n\n- mem_19f582b35c25b53871a69f8ab8e0b584\n  not in block: Relayed text: Harbor Supply pays within 33 days.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark expl
+[67.8s] PI-UI notify(info): "## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h464.uaNOgB/p/w, page 1 of 1.\n\n- mem_19f582b35c25b53871a69f8ab8e0b584\n  not in block: Relayed text: Harbor Supply pays within 33 days.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark expl
+== lines of the session that hold 'transient', 'retention', 'withheld', 'not kept', 'unsupported' (first 20):
+== tool calls run: 1
+== the doctor before the start / behind the day: lines with transient|retention|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|retention
+== the daemon's log: lines with transient|retention|withheld|warning (first 12)
+TEXT zqph2i
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqph2i: 5
+  model requests:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

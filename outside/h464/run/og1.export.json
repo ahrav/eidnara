@@ -1,0 +1,169 @@
+{
+  "info": {
+    "id": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+    "slug": "silent-garden",
+    "projectID": "global",
+    "directory": "/data/tsw/tmp/h464.uaNOgB/o/w",
+    "path": "",
+    "title": "walk session",
+    "agent": "build",
+    "model": {
+      "id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "providerID": "amazon-bedrock"
+    },
+    "version": "1.19.6",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.003355,
+    "tokens": {
+      "input": 3000,
+      "output": 10,
+      "reasoning": 0,
+      "cache": {
+        "read": 0,
+        "write": 0
+      }
+    },
+    "time": {
+      "created": 1798740627005,
+      "updated": 1798740630255
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1798740627152
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "amazon-bedrock",
+          "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        },
+        "summary": {
+          "diffs": []
+        },
+        "id": "msg_2cd4bcecf001i9e4LxLYA7bloc",
+        "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "How many customers does @pf/g1-i.csv  hold?",
+          "id": "prt_2cd4bcee5001EzVWfeXUuj5a1O",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcecf001i9e4LxLYA7bloc"
+        },
+        {
+          "type": "text",
+          "synthetic": true,
+          "text": "Called the Read tool with the following input: {\"filePath\":\"/data/tsw/tmp/h464.uaNOgB/o/w/pf/g1-i.csv\"}",
+          "id": "prt_2cd4bcee5002eCFaAOOfjuDFOo",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcecf001i9e4LxLYA7bloc"
+        },
+        {
+          "type": "text",
+          "synthetic": true,
+          "text": "<path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/g1-i.csv</path>\n<type>file</type>\n<content>\n1: id,customer,contact\n2: 17,Harbor Supply Ltd,code zqog1i\n3: 18,Quay Bakery,code none\n\n(End of file - total 3 lines)\n</content>",
+          "id": "prt_2cd4bcee5003mMfSuw1K9pD7jy",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcecf001i9e4LxLYA7bloc"
+        },
+        {
+          "type": "file",
+          "mime": "text/plain",
+          "filename": "pf/g1-i.csv",
+          "url": "file:///data/tsw/tmp/h464.uaNOgB/o/w/pf/g1-i.csv",
+          "source": {
+            "text": {
+              "value": "@pf/g1-i.csv",
+              "start": 24,
+              "end": 36
+            },
+            "type": "file",
+            "path": "pf/g1-i.csv"
+          },
+          "id": "prt_2cd4bcee5004lLAEZiPJCgd2WP",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcecf001i9e4LxLYA7bloc"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_2cd4bcecf001i9e4LxLYA7bloc",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/data/tsw/tmp/h464.uaNOgB/o/w",
+          "root": "/data/tsw/tmp/h464.uaNOgB/o/w"
+        },
+        "cost": 0.003355,
+        "tokens": {
+          "total": 3010,
+          "input": 3000,
+          "output": 10,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "providerID": "amazon-bedrock",
+        "time": {
+          "created": 1798740627191,
+          "completed": 1798740630244
+        },
+        "finish": "stop",
+        "id": "msg_2cd4bcef7001biOa8etPrh3kBS",
+        "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b"
+      },
+      "parts": [
+        {
+          "snapshot": "8ce40a0c4fc31bd0e7f05854d0cb859db28bf0ec",
+          "type": "step-start",
+          "id": "prt_2cd4bdab70010ZfAXR2BTQNFGm",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcef7001biOa8etPrh3kBS"
+        },
+        {
+          "type": "text",
+          "text": "Understood.",
+          "time": {
+            "start": 1798740630201,
+            "end": 1798740630203
+          },
+          "id": "prt_2cd4bdab900136yu6Sx0Tq1oyI",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcef7001biOa8etPrh3kBS"
+        },
+        {
+          "reason": "stop",
+          "snapshot": "8ce40a0c4fc31bd0e7f05854d0cb859db28bf0ec",
+          "type": "step-finish",
+          "tokens": {
+            "total": 3010,
+            "input": 3000,
+            "output": 10,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.003355,
+          "id": "prt_2cd4bdac60018b2UYsknibnKFi",
+          "sessionID": "ses_d32b431c2ffeUeIWHfhsjy7M5b",
+          "messageID": "msg_2cd4bcef7001biOa8etPrh3kBS"
+        }
+      ]
+    }
+  ]
+}

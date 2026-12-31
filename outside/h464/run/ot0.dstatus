@@ -1,0 +1,4 @@
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h464.uaNOgB/o/d
+Remediation: run_daemon_start
+Versions: release=0.1.0

@@ -1,0 +1,20 @@
+### zqoh1i
+== 2026-12-31T18:24:06.684Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+.md leads with the diff-review step.</evidence>
+</trajectory_correction>
+</events>
+<user_observations>
+* User prefers operational tooling to fail safe and make irreversible actions opt-in.
+</user_observations>
+</history_segment_examples_from_other_projects>
+
+<new_messages>
+
+[1] U: «s1»What do we know from @pf/h1-i.md so far? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md</path> <type>file</type> <content> 1: # Customers 2: 3: Harbor Supply pays within 32 days. 4: 5: Their contact code is zqoh1i. (End of file - total 5 lines) </content> / [media:file text/plain pf/h1-i.md]
+[2] A: «s2»Understood.
+[3] U: «s3»Line 1 of the day, about nothing in particular.
+[4] A: «s4»Understood.
+[5] U: «s5»Line 2 of the day, about nothing in particular.
+[6] A: «s6»Understood.
+[7] U: «s7»Line 3 of the day, abo
+==

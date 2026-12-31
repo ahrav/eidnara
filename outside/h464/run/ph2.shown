@@ -1,0 +1,33 @@
+### zqph2i
+== 2026-12-31T18:27:24.506Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+<<user>> {"existing_memories":[],"messages":[{"id":"source_1","role":"user","text":"<file name=\"/data/tsw/tmp/h464.uaNOgB/p/w/pf/h2-i.md\">\n# Customers\n\nHarbor Supply pays within 33 days.\n\nTheir contact code is zqph2i.\n\n</file>\nWhat do we know from these notes so far?"}]}
+==
+== 2026-12-31T18:28:25.090Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+4/>
+</history_segment>
+
+<history_segment start="352" end="353" title="Canopy: popup container width CSS typo (300 px → 400 px)" episode_type="bug" importance="5">
+<p1>
+Fixed popup.css: .popup-container width was 300px (typo) instead of intended 400px. One-line change, commit f2a017e.
+</p1>
+<p2>
+Popup width corrected to 400 px in popup.css.
+</p2>
+<p3>
+CSS typo fixed.
+</p3>
+<p4/>
+</history_segment>
+</history_segment_examples_from_other_projects>
+
+<new_messages>
+
+[1] U: «s1»<file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/h2-i.md"> # Customers Harbor Supply pays within 33 days. Their contact code is zqph2i. </file> What do we know from these notes so far?
+[2] A: «s2»Understood.
+[3] U: «s3»Line 1 of the day, about nothing in particular.
+[4] A: «s4»Understood.
+[5] U: «s5»Line 2 of the day, about nothing in particular.
+[6] A: «s6»Understood.
+[7] U: «s7»Line 3 of the day, about nothing in particular.
+[8]
+==

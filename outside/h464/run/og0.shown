@@ -1,0 +1,24 @@
+### zqog0i
+== 2026-12-31T18:19:03.607Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ne.tsx` from `mt-3` to `mt-4` after the icon looked cramped on the empty state.
+</p1>
+<p2>
+Changed upload empty-state button spacing from `mt-3` to `mt-4`.
+</p2>
+<p3>
+Minor upload empty-state spacing tweak.
+</p3>
+<p4/>
+</history_segment>
+</history_segment_examples_from_other_projects>
+
+<new_messages>
+
+[1] U: «s1»How many customers does @pf/g0-i.csv hold? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/g0-i.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/g0-i.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqog0i 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> / [media:file text/plain pf/g0-i.csv]
+[2] A: «s2»Understood.
+[3] U: «s3»Line 1 of the day, about nothing in particular.
+[4] A: «s4»Understood.
+[5] U: «s5»Line 2 of the day, about nothing in particular.
+[6] A: «s6»Understood.
+[7] U
+==

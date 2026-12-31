@@ -1,0 +1,23 @@
+== the sentence 'Harbor Supply pays within 31 days': files under the data root
+eidnara/context/store.db
+eidnara/context/kernel/artifacts/objects/33/3a14b01f9064d87e04ed875e1cacb64729c94920faad7ec377617748da0c01
+eidnara/context/kernel/artifacts/objects/5c/4237eb8b77f27101553a29263ece1f74ef2686d39a0704c606966eae2f631a
+eidnara/context/kernel/kernel.sqlite
+== rows (the store copied behind the daemon's stop):
+context/store.db cache_state.core_state: 1 row(s)
+   {"version":2,"boundary_id":"30017834#0","frozen_units":[{"key":"m0","kind":"synthesized-region","frozen_payload":"<session-history>\n## 1-5 · messages 1 to 5\n&lt;file name=\"/data/tsw/tmp/h464.uaNOgB/p/w/pf/h1-i.md\"&gt; # Customers Harbor Supply pays within 31 days. Their contact code is zqph1i. &lt;/file&gt; What do we know from these notes so far?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.\n\n## 6-10 · messages 6 to 10\nUnderstood.; Line 3 of the day, about nothing in particular.; Understood.; Line 4 of the
+context/store.db history_segments.content: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/h1-i.md"> # Customers Harbor Supply pays within 31 days. Their contact code is zqph1i. </file> What do we know from these notes so far?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db history_segments.p1: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/h1-i.md"> # Customers Harbor Supply pays within 31 days. Their contact code is zqph1i. </file> What do we know from these notes so far?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db history_segments.p2: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/h1-i.md"> # Customers Harbor Supply pays within 31 days. Their contact code is zqph1i. </file> What do we know from these notes so far?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db tags.source_bytes: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/h1-i.md"> # Customers  Harbor Supply pays within 31 days.  Their contact code is zqph1i.  </file> What do we know from these notes so far?
+context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+   {"summary":"Relayed text: Harbor Supply pays within 31 days.","rationale":"{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"1cd7d7a6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Harbor Supply pays within 31 days.\",\"said_at_ms\":1798741365403,\"session\":\"01a2cd57-0591-705b-82a0-2cac99825c74\",\"source\":\"memory_capture\"}"}
+rows with Harbor Supply pays within 31 days: 6
+== model requests that hold it, by caller:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

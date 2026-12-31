@@ -1,0 +1,12 @@
+### zqpg1i
+context/store.db cache_state.core_state: 1 row(s)
+   {"version":2,"boundary_id":"86c4d43e#0","frozen_units":[{"key":"m0","kind":"synthesized-region","frozen_payload":"<session-history>\n## 1-5 · messages 1 to 5\n&lt;file name=\"/data/tsw/tmp/h464.uaNOgB/p/w/pf/g1-i.csv\"&gt; id,customer,contact 17,Harbor Supply Ltd,code zqpg1i 18,Quay Bakery,code none &lt;/file&gt; How many customers does this list hold?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.\n\n## 6-10 · messages 6 to 10\nUnderstood.; Line 3 of the day, about nothing in particular.; Understood.; Line 4 of the day, about nothing in particular.; Understood.\n\n## 11-15 · messages 11 to 15\nLine 5 of the day, ab
+context/store.db history_segments.content: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/g1-i.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpg1i 18,Quay Bakery,code none </file> How many customers does this list hold?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db history_segments.p1: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/g1-i.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpg1i 18,Quay Bakery,code none </file> How many customers does this list hold?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db history_segments.p2: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/g1-i.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpg1i 18,Quay Bakery,code none </file> How many customers does this list hold?; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db tags.source_bytes: 1 row(s)
+   <file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/g1-i.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpg1i 18,Quay Bakery,code none  </file> How many customers does this list hold?
+rows with zqpg1i: 5

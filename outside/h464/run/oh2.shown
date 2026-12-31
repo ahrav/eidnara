@@ -1,0 +1,21 @@
+### zqoh2i
+== 2026-12-31T18:28:42.625Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ Leader election lease name: workspacemesh-controller-lock.
+* Drift hash status field: status.observedPlan.
+</CONFIG_VALUES>
+<NAMING>
+* The controller write gate wrapper is named LeaseGuard.
+</NAMING>
+</facts>
+</history_segment_examples_from_other_projects>
+
+<new_messages>
+
+[1] U: «s1»What do we know from @pf/h2-i.md so far? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h2-i.md"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h2-i.md</path> <type>file</type> <content> 1: # Customers 2: 3: Harbor Supply pays within 34 days. 4: 5: Their contact code is zqoh2i. (End of file - total 5 lines) </content> / [media:file text/plain pf/h2-i.md]
+[2] A: «s2»Understood.
+[3] U: «s3»Line 1 of the day, about nothing in particular.
+[4] A: «s4»Understood.
+[5] U: «s5»Line 2 of the day, about nothing in particular.
+[6] A: «s6»Understood.
+[7] U: «s7»Line 3 of the day, abo
+==

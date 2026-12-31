@@ -1,0 +1,20 @@
+== the sentence 'Harbor Supply pays within 32 days': files under the data root
+opencode/opencode.db
+opencode/opencode.db-wal
+eidnara/context/store.db
+== rows (the store copied behind the daemon's stop):
+context/store.db cache_state.core_state: 1 row(s)
+   {"version":3,"boundary_id":"msg_2cd57fdc7001GGHTxf2Ayr9deq#2","frozen_units":[{"key":"m0","kind":"synthesized-region","frozen_payload":"<session-history>\n## 1-5 · messages 1 to 5\nWhat do we know from @pf/h1-i.md so far? / Called the Read tool with the following input: {\"filePath\":\"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md\"} / &lt;path&gt;/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md&lt;/path&gt; &lt;type&gt;file&lt;/type&gt; &lt;content&gt; 1: # Customers 2: 3: Harbor Supply pays within 32 days. 4: 5: Their contact code is zqoh1i. (End of file - total 5 lines) &lt;/content&gt; / [media:file
+context/store.db history_segments.content: 1 row(s)
+   What do we know from @pf/h1-i.md so far? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md</path> <type>file</type> <content> 1: # Customers 2: 3: Harbor Supply pays within 32 days. 4: 5: Their contact code is zqoh1i. (End of file - total 5 lines) </content> / [media:file text/plain pf/h1-i.md]; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db history_segments.p1: 1 row(s)
+   What do we know from @pf/h1-i.md so far? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md</path> <type>file</type> <content> 1: # Customers 2: 3: Harbor Supply pays within 32 days. 4: 5: Their contact code is zqoh1i. (End of file - total 5 lines) </content> / [media:file text/plain pf/h1-i.md]; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db history_segments.p2: 1 row(s)
+   What do we know from @pf/h1-i.md so far? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md</path> <type>file</type> <content> 1: # Customers 2: 3: Harbor Supply pays within 32 days. 4: 5: Their contact code is zqoh1i. (End of file - total 5 lines) </content> / [media:file text/plain pf/h1-i.md]; Understood.; Line 1 of the day, about nothing in particular.; Understood.; Line 2 of the day, about nothing in particular.
+context/store.db tags.source_bytes: 1 row(s)
+   <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h1-i.md</path> <type>file</type> <content> 1: # Customers 2:  3: Harbor Supply pays within 32 days. 4:  5: Their contact code is zqoh1i.  (End of file - total 5 lines) </content>
+rows with Harbor Supply pays within 32 days: 5
+== model requests that hold it, by caller:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x conversation(title) tools=0 | You are a title generator. You output ONLY a thread title. Nothing els
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin

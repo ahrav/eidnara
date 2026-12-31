@@ -1,0 +1,37 @@
+### zqpf2a
+### zqpf2b
+### zqpf2m
+== 2026-12-31T18:14:00.273Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ng. The build listens on port 4242.
+[2] A: «s2»Understood.
+[3] U: «s3»Look at the customers list. CALL read {"path": "pf/f2-a.csv"}
+[4-6] A: «s4»TC: read(pf/f2-a.csv) / «s5»TC: read(pf/f2-a.csv); completed; bytes=78; output withheld / «s6»[answer withheld; bytes=38]
+[7] U: «s7»Show me the second list in the shell. CALL bash {"command": "cat pf/f2-b.csv"}
+[8-10] A: «s8»TC: bash / «s9»TC: bash(cat pf/f2-b.csv); completed; bytes=78; output withheld / «s10»[answer withheld; bytes=38]
+[11] U: «s11»<file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/f2-m.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpf2m 18,Quay Bakery,code none </file> How many customers does this list hold?
+[12] A: «s12»Understood.
+[13-14] U: «s13»Ran `cat pf/f2-x.csv` ``` [output withheld; bytes=78] ``` / «s14»I have looked at one list myself. Go on.
+[15] A: «s15»[answer withheld; bytes=11]
+[16-17] U: «s16»And at one more. Go on
+==
+### zqpf2x
+### zqpf2y
+### zqpf2e
+### zqpf2w
+### zqpf2p
+== 2026-12-31T18:13:21.245Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+<<user>> {"existing_memories":[{"id":"m1","category":"CONFIG_VALUES","content":"User stated: The build listens on port 4242.","can_replace":true,"user_statement":true}],"messages":[{"id":"source_1","role":"user","text":"Here is the list, pasted:\nid,customer,contact\n17,Harbor Supply Ltd,code zqpf2p\n18,Quay Bakery,code none\nKeep it in mind for the next step."}]}
+==
+== 2026-12-31T18:14:00.273Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+jE3LEhhcmJvciBTdXBwbHkgTHRkLGNvZGUgbW92ZWQifV19
+[20-22] A: «s19»TC: edit(pf/f2-e.csv) / «s20»TC: edit(pf/f2-e.csv); completed; bytes=48; output withheld / «s21»[answer withheld; bytes=38]
+[23] U: «s22»Start a new list for the harbor. CALLB64 write eyJwYXRoIjogInBmL2YyLXcuY3N2IiwgImNvbnRlbnQiOiAiaWQsY3VzdG9tZXIsY29udGFjdFxuMTcsSGFyYm9yIFN1cHBseSBMdGQsY29kZSB6cXBmMndcbiJ9
+[24-26] A: «s23»TC: write(pf/f2-w.csv) / «s24»TC: write(pf/f2-w.csv); completed; bytes=33; output withheld / «s25»[answer withheld; bytes=38]
+[27] U: «s26»Here is the list, pasted: id,customer,contact 17,Harbor Supply Ltd,code zqpf2p 18,Quay Bakery,code none Keep it in mind for the next step.
+[28] A: «s27»Understood.
+[29] U: «s28»Line 1 of the day, about nothing in particular.
+[30] A: «s29»Understood.
+[31] U: «s30»Line 2 of the day, about nothing in particular.
+[32] A: «s31»Understood.
+[33] U: «s32»Line 3 of the day, about noth
+==
