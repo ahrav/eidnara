@@ -27430,7 +27430,7 @@ async fn held_by_the_models_named_now(moved: &str, found: &host_runtime::RouteDi
         assert_eq!(lease["state"] != "disabled", taken, "{case}: {lease}");
 
         let looked = Some(handler.capture_consent.word());
-        let says = HandlerCore::capture_says(looked, &store, &binding);
+        let says = handler.capture_says(looked, &store, &binding).await;
         let off = (!on).then_some("off");
         assert_eq!(says, off.or(taken.then_some("on")), "{case}");
     }

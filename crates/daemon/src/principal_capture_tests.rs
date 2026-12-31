@@ -1718,22 +1718,26 @@ async fn a_refusal_stands_ahead_of_a_look_with_no_answer_and_an_unread_one_says_
     use crate::memory_capture::switch::CaptureWord;
     let rig = Rig::new().await;
     assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
-    let says = |session: &'static str, looked: CaptureWord| {
+    let says = async |session: &'static str, looked: CaptureWord| {
         let route = (41, session, Some("alice"));
         let binding = binding_at(&rig.project, route, capture_config());
-        HandlerCore::capture_says(Some(looked), &rig.store, &binding)
+        let said = rig.handler.capture_says(Some(looked), &rig.store, &binding);
+        said.await
     };
-    assert_eq!(says(NOBODY.1, CaptureWord::Unanswered), Some("refused"));
-    let other = says(NOBODY_LATER.1, CaptureWord::Unanswered);
+    assert_eq!(
+        says(NOBODY.1, CaptureWord::Unanswered).await,
+        Some("refused")
+    );
+    let other = says(NOBODY_LATER.1, CaptureWord::Unanswered).await;
     assert_eq!(other, Some("unanswered"));
 
     let yes = rig.handler.capture_consent.word();
-    assert_eq!(says(NOBODY_LATER.1, yes.clone()), Some("on"));
+    assert_eq!(says(NOBODY_LATER.1, yes.clone()).await, Some("on"));
     let lost = "ALTER TABLE memory_capture_jobs RENAME TO lost";
     rig.store.execute_tag_sql_for_test(lost).unwrap();
-    assert_eq!(says(NOBODY_LATER.1, yes), None);
+    assert_eq!(says(NOBODY_LATER.1, yes).await, None);
     let no = CaptureWord::No { unread: false };
-    assert_eq!(says(NOBODY_LATER.1, no), Some("off"));
+    assert_eq!(says(NOBODY_LATER.1, no).await, Some("off"));
 }
 
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
