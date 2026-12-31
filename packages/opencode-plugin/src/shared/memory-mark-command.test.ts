@@ -1867,7 +1867,7 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         return { answersCome, land: () => land() };
     }
 
-    // Rejects an answer that leaves the first send open: its receipt would stand for the last line.
+    // Rejects an answer that commits nothing: the first send would still land, behind the way back too, and reject the memory again.
     test("the line given again settles its first send, also where another session has made the mark", async () => {
         const h = harness();
         h.kernel.seedApproval("approval-1", PROJECT);
@@ -1888,8 +1888,8 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         answersCome();
         await from("ses-two", "explicit_reject");
         await from("ses-one", "explicit_reject");
-        await land();
         await from("ses-one", "mark_stale");
+        await land();
         expect(rule?.disposition).toBe("stale");
         expect(await from("ses-one", "explicit_reject")).toMatchObject({
             kind: "applied",

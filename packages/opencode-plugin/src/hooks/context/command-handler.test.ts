@@ -1550,7 +1550,11 @@ describe("createEidnaraCommandHandler", () => {
                 );
                 // A dispute changes no surface's verdict either.
                 const dispute = `mark_disputed ${RULE} --path src/a.ts@${"a".repeat(40)}`;
-                expect(await answer(dispute)).toStartWith("Eidnara Memory: Confirmation Needed\n");
+                const asked = await answer(dispute);
+                expect(asked).toStartWith("Eidnara Memory: Confirmation Needed\n");
+                expect(asked).toEndWith(
+                    `\nmark_disputed on ${RULE} changes how it is marked (stale -> disputed).\n${ALICE_REACH}`,
+                );
                 expect(kernel.receipts.size).toBe(1);
             }
         });
