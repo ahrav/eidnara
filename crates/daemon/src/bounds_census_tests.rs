@@ -798,3 +798,87 @@ fn a_series_that_applies_for_another_reader_holds_no_pass_of_the_sessions_own_ro
         assert!(after.contains("\"committed\":true"), "{after}");
     }
 }
+
+/// Two routes that the lineage rule both serves, under two readers: the session was made by a route that names nobody,
+/// and a route at the same root names a person. Her series stands, and the other route sends an unpaged pass.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_two_served_routes_of_two_readers_and_a_series_between_them() {
+    let bound = "page-collector/two served routes of two readers";
+    let (handler, _store, _dir, _roots) = page_site(None).await;
+    out(
+        bound,
+        "1 bob's unpaged pass on the session that names nobody",
+        &passed(
+            &handler,
+            9,
+            request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]),
+        )
+        .await,
+    );
+    let longer = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b"), ck("m3", 3, "c")]);
+    let parts = longer["messages"].as_array().unwrap().clone();
+    out(
+        bound,
+        "2 bob's page 0 of 2",
+        &passed(
+            &handler,
+            9,
+            page(&longer, json!([parts[0], parts[1]]), "hers", 0, 2),
+        )
+        .await,
+    );
+    out(
+        bound,
+        "3 the no-name route's unpaged pass meanwhile",
+        &passed(
+            &handler,
+            7,
+            request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]),
+        )
+        .await,
+    );
+    out(
+        bound,
+        "4 bob's page 1 of 2",
+        &passed(&handler, 9, page(&longer, json!([parts[2]]), "hers", 1, 2)).await,
+    );
+    let logs = handler.transform_page_discard_logs.lock().unwrap().clone();
+    println!("BOUND\t{bound}\t5 the daemon's lines of ended series\t{logs:?}");
+}
+
+/// Held by the default branch and by the prototype's last form, and not by its first clause alone (`039e72244e`): two
+/// routes that the daemon both serves the session, under two readers, meet as the wire document says of two routes of
+/// a session ("A live collection from another route is left intact"). A series of the named route holds the other
+/// route's unpaged pass back and is then applied.
+#[tokio::test(flavor = "current_thread")]
+async fn a_series_of_a_served_route_of_another_reader_is_left_intact() {
+    let (handler, _store, _dir, _roots) = page_site(None).await;
+    let served = passed(
+        &handler,
+        9,
+        request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]),
+    )
+    .await;
+    assert!(served.contains("\"committed\":true"), "{served}");
+    let longer = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b"), ck("m3", 3, "c")]);
+    let parts = longer["messages"].as_array().unwrap().clone();
+    let first = passed(
+        &handler,
+        9,
+        page(&longer, json!([parts[0], parts[1]]), "hers", 0, 2),
+    )
+    .await;
+    assert!(first.contains("\"staged\":true"), "{first}");
+    let held_back = passed(
+        &handler,
+        7,
+        request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]),
+    )
+    .await;
+    assert_eq!(
+        held_back,
+        "authority_transform_page_in_progress: transform is blocked until all transform pages arrive"
+    );
+    let last = passed(&handler, 9, page(&longer, json!([parts[2]]), "hers", 1, 2)).await;
+    assert!(last.contains("\"committed\":true"), "{last}");
+}
