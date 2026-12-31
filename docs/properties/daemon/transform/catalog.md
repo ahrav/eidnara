@@ -1065,11 +1065,12 @@ which is why both carry the same unresolved question pointing at Part 4a.
 Type: liveness
 Reachability: default-production
 Status: active
-Exercised: not yet - no test bounds the work of one firing.
-Guarantee: One transform request performs at most nine `apply_once` invocations and then
-returns, so the handler cannot be pinned by the retry loop.
+Exercised: partial - the tests that the evidence file names count the attempts of a run that
+resets; no test drives nine `apply_once` conflicts.
+Guarantee: One run of the engine's retry loop performs at most nine `apply_once` invocations
+and then returns, so the handler cannot be pinned by it.
 Check: `always` - instrument the loop at `:2274` and assert the attempt count never exceeds
-`MAX_CAS_RETRIES + 1 = 9` per firing. Then, for the liveness half: under a writer that forces
+`MAX_CAS_RETRIES + 1 = 9` in one run. Then, for the liveness half: under a writer that forces
 a CAS conflict on the first three attempts and is then stopped, poll until the firing returns
 and assert it returns within nine attempts. `always` for the bound, with the bounded
 fault-free window stated in attempts because attempts are the unit `:2284` actually bounds. No
@@ -1078,6 +1079,15 @@ Fault/timing angle: The loop is narrow and this record is scoped to it. Only
 `TransformError::Store(CasConflict)` re-enters it (`:2283-2284`); every other error returns
 immediately (`:2298`); each re-entry re-reads all state from scratch; and the only value
 carried across the reload is `boundary_divergence_retry`, accumulated with `|=` at `:2289`.
+
+A request runs the loop once, once more for each rerun behind a summarizer's firing, and again
+for a descent whose copy a first mark overtakes (`crates/daemon/src/lib.rs#first_transform`,
+#2454). A descent that stays overtaken has at least `LINEAGE_QUESTIONS` runs, and one more
+behind each run that began within `LINEAGE_WAIT`; behind that the request answers
+`store_unavailable`. `a_descent_that_first_marks_overtake_is_tried_again_and_ends` counts
+these runs. A pass that the lineage rule ends there leaves no receipt, an exception to the count
+of the latency audit's record
+`pass-trace-writes-count-every-pass-outside-the-cache-cas`.
 
 The scope is a refinement. This record previously carried the unbounded
 `load_cached_tags` loop as a second half, which duplicated
