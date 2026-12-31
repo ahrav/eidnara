@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
+import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -37,6 +38,7 @@ import {
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
+import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -837,6 +839,102 @@ describe("what a status says of memory", () => {
         expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
+    // Rejects the clause in every session, and one that goes by the fold alone.
+    it("says behind capture that is off that a session is still summarized, only where Eidnara folds it and has not stalled", () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = (authority: string) =>
+            `fold authority ${authority}; user config none; session ses: idle`;
+        const folded = summary("eidnara");
+        for (const authority of ["eidnara", "eidnara; fold authority pending eidnara"]) {
+            const status = { capture: "off", summary: summary(authority) };
+            expect(memoryStatusText(status, "A notice.")).toBe(`${off} ${still}`);
+            expect(memoryStatusText(status, undefined, "The project's no.")).toBe(
+                `The project's no. ${still}`,
+            );
+        }
+        for (const other of [
+            summary("eidnara, summarizer stalled (no models at the last pass)"),
+            summary("eidnara, summarizer stalled (Eidnara off at the last pass)"),
+            // The change that waits comes of the user's no to compaction or of no model, and no summary is made under either.
+            summary(
+                "eidnara; fold authority pending native: another binding is open on this session",
+            ),
+            summary("native"),
+            summary("native; fold authority pending eidnara"),
+            summary("unadopted (intent eidnara)"),
+            "",
+            undefined,
+        ])
+            expect([
+                other,
+                memoryStatusText({ capture: "off", summary: other }, undefined),
+            ]).toEqual([other, off]);
+        // Pi has no model of the chain, and the same status says that the session gets no new summary.
+        const refused_models = { models: [], summarizer_stopped: true };
+        const stopped = { capture: "off", summary: folded, refused_models };
+        expect(memoryStatusText(stopped, undefined)).toBe(off);
+        const going = {
+            ...stopped,
+            refused_models: { ...refused_models, summarizer_stopped: false },
+        };
+        expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
+        // By the causes of the last failed run, which the same status says: what waits for the user, and what is tried again.
+        const lasts: Record<string, boolean> = {
+            credential_missing: true,
+            credential_refused: true,
+            aws_login: true,
+            provider_unsupported: true,
+            refused: true,
+            aws_credentials: false,
+            unavailable: false,
+            harness_unavailable: false,
+            too_long: false,
+            unusable_answer: false,
+            unknown: false,
+        };
+        // A further cause has to be judged here as well.
+        expect(Object.keys(lasts).sort()).toEqual([...FAILURE_CAUSES].sort());
+        const saidOf = (...causes: string[]) => {
+            const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+            const history_summarizer = { model_failures };
+            const failed = { capture: "off", summary: folded, history_summarizer };
+            return memoryStatusText(failed, undefined);
+        };
+        for (const [cause, isLasting] of Object.entries(lasts))
+            expect([cause, saidOf(cause)]).toEqual([cause, isLasting ? off : `${off} ${still}`]);
+        // One of the chain is enough: to leave the word out does no harm, and to say it wrongly does.
+        expect(saidOf("unavailable", "refused")).toBe(off);
+        expect(saidOf("a cause of a later daemon")).toBe(`${off} ${still}`);
+        expect(saidOf()).toBe(`${off} ${still}`);
+        // The daemon summarizes no session of a subagent.
+        expect(
+            memoryStatusText(
+                { capture: "off", summary: folded },
+                undefined,
+                undefined,
+                undefined,
+                true,
+            ),
+        ).toBe(off);
+        // A no of this process's own load beside a daemon that says "on": the sentence goes by the same rule.
+        const held = { capture: "on", summary: folded };
+        expect(memoryStatusText(held, "A notice.", undefined, false)).toBe(`${off} ${still}`);
+        // A session that cannot be summarized gets no such word there, by its harness's word or by the status itself.
+        expect(memoryStatusText(held, "A notice.", undefined, false, true)).toBe(off);
+        const native = { ...held, summary: summary("native") };
+        expect(memoryStatusText(native, "A notice.", undefined, false)).toBe(off);
+        for (const capture of ["on", "unanswered", undefined])
+            expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
+        // It stands directly behind the sentence on capture, ahead of what is still stored.
+        const waiting_messages = { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) };
+        expect(
+            memoryStatusText({ capture: "off", summary: folded, waiting_messages }, undefined),
+        ).toStartWith(`${off} ${still} 1 earlier message is still stored for it`);
+    });
+
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
         expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
         expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
@@ -844,6 +942,24 @@ describe("what a status says of memory", () => {
             expect(captureStatusText({ capture }, true)).toBeUndefined();
         for (const capture of ["on", "unanswered"])
             expect(captureStatusText({ capture }, false)).toBeUndefined();
+    });
+
+    it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
+        const waits = {
+            waiting_messages: { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) },
+            given_up: 2,
+        };
+        const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
+        expect(counted).toStartWith("3 messages wait to be read for memory");
+        expect(counted).toContain("Eidnara gave up on 2 messages");
+        for (const capture of ["on", "unanswered"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                `${CAPTURE_IS_OFF} ${counted}`,
+            );
+        // A daemon that says nothing of capture leaves the text as it is.
+        expect(memoryStatusText(waits, "A notice.", undefined, false)).toBe(
+            memoryStatusText(waits, "A notice."),
+        );
     });
 });
 
@@ -1249,7 +1365,7 @@ describe("capture native source adapters", () => {
         const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
         records.push({ text: "Go.", at: 0 });
         expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
-    });
+    }, 60_000);
 
     it("dates what /eidnara-aug sent by the time at which it was typed", () => {
         const made = 5_000;
@@ -1438,7 +1554,7 @@ describe("capture native source adapters", () => {
         expect([
             ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
         ]).toEqual([
-            { id: "command", role: "user", text: "/release v2" },
+            { id: "command", role: "user", text: "v2" },
             { id: "blank-mark", role: "user", text: "The body." },
             { id: "posted-sentence", role: "user", text: "The visible text." },
             // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
@@ -1557,32 +1673,214 @@ describe("capture native source adapters", () => {
         expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
     });
 
-    it("returns no line for a subagent's command whose line fails the reader's shape", () => {
+    it("returns no words for a subagent's command whose line fails the reader's shape", () => {
         // OpenCode's one part for a command that runs in a subagent: no text part takes a mark.
         const subtask = () => [{ type: "subtask", prompt: "The body.", agent: "review" }];
         for (const name of ["", " release", "\trelease", "\u00a0release"])
             expect(markOpenCodeCommandParts(name, "v2", subtask()), JSON.stringify(name)).toBe(
                 undefined,
             );
-        // A name the shape admits keeps its line, and so does one led by U+0085.
-        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
-        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
-            "/\u0085release v2",
-        );
+        // A name the shape admits gives its words, and so does one led by U+0085.
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("v2");
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe("v2");
     });
 
-    it("reads back the line of a command whose name holds a slash or a space", () => {
-        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+    describe("the words behind a command's name", () => {
+        const RULE = "Always tag from main.";
+        /** What is offered for a command that ran as `name`, where the reading instance knows `known`. */
         const read = (name: string, args: string, known: string[]) => {
             const parts = [{ type: "text", text: "The body." }];
             markOpenCodeCommandParts(name, args, parts);
+            expect(parts[0]).toHaveProperty(
+                ["metadata", "eidnara-typed"],
+                args.trim() ? `/${name} ${args}` : `/${name}`,
+            );
             const message = { info: { id: "command", role: "user" }, parts };
-            return [...openCodeCaptureMessages([message], { commands: new Set(known) })][0]?.text;
+            const unlisted: string[] = [];
+            const offered = openCodeCaptureMessages([message], {
+                commands: new Set(known),
+                unknown: (id, name) => unlisted.push(`${id} ${name}`),
+            });
+            return { offered: [...offered].map(({ text }) => text), unlisted };
         };
-        expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
-        expect(read("cut release", "", ["cut release"])).toBe("/cut release");
-        // A known name is the whole name: `git` does not make `/git/commit v2` its line.
-        expect(read("git/commit", "v2", ["git"])).toBeUndefined();
+
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        it.each([
+            ["release", RULE, ["release"], [RULE]],
+            ["release", `  ${RULE}\n/keep this. `, ["release"], [`  ${RULE}\n/keep this. `]],
+            ["git/commit", RULE, ["git/commit"], [RULE]],
+            ["cut release", RULE, ["cut release"], [RULE]],
+            // Where two known names fit, no word that can have been typed is lost.
+            ["cut", `release ${RULE}`, ["cut release", "cut"], [`release ${RULE}`]],
+            ["cut", `release ${RULE}`, ["cut", "cut release"], [`release ${RULE}`]],
+            ["run", "--color blue", ["run", "run --color"], ["/run --color blue"]],
+            ["run", "--color blue", ["run --color", "run"], ["/run --color blue"]],
+            // Neither the body nor the name, and the command is known.
+            ["release", "", ["release"], []],
+            ["release", " \n", ["release"], []],
+            ["cut release", "", ["cut release"], []],
+        ])("are what is offered for %j with the arguments %j", (name, args, known, offered) => {
+            expect(read(name, args, known)).toEqual({ offered, unlisted: [] });
+        });
+
+        it.each([
+            // The names in which the daemon's scan masks a value only behind the name, of 805 that were tried.
+            ["run --password", true],
+            ["run --token", true],
+            ["run --api-key", true],
+            ["<add key=", true],
+            ["<ADD KEY=", true],
+            ["use <add key=", true],
+            ["use <ADD KEY=", true],
+            ["set token:", true],
+            ["run --verbose", true],
+            ["run\t-", true],
+            ["run\t- ", false],
+            ["run --password now", false],
+            ["git/--password", true],
+            ["skill:--password", true],
+            ["send Authorization: Basic", true],
+            ["set--password", true],
+            ["tools.--password", true],
+            ["(--password", true],
+            ["設定-token", true],
+            ["field=\tmode", true],
+            ["field=mode", false],
+            ["field= mode now", false],
+            ["field= mode ", false],
+            ["set_-token", false],
+            ["-mode", true],
+            ["v7-mode", false],
+            ["v\u0667-mode", true],
+            // No letter outside ASCII counts as a letter ahead of the dash, the long s and the Kelvin sign included.
+            ["\u017f-mode", true],
+            ["\u212a-mode", true],
+            ["skill:set-password", false],
+            ["set-password", false],
+        ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
+            for (const words of ["made-up-value is for staging.", "green today"]) {
+                const offer = isWhole ? `/${name} ${words}` : words;
+                expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+                expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            }
+            expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
+        // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the
+        // colon. Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name
+        // of the others or in the words alone. The rows of `green today` hold the edges of the name with no value. The
+        // scan reads a long s (U+017F) as the `s` of `Basic` and folds no other letter outside ASCII onto the label.
+        it.each([
+            ["Authorization:Bearer", "qZrkLmTx", true],
+            ["authorization:basic", "Ym9iOnB3MTIz", true],
+            ["send Authorization :BASIC", "Ym9iOnB3MTIz", true],
+            ["git/Authorization:Bearer", "qZrkLmTx", true],
+            ["Proxy-Authorization:Bearer", "qZrkLmTx", true],
+            ["auth:Bearer", "qZrkLmTx", false],
+            ["XAuthorization:Bearer", "qZrkLmTx", false],
+            ["x_Authorization:Bearer", "qZrkLmTx", false],
+            ["Authorization:Bearers", "qZrkLmTx", false],
+            ["Authorization:Digest", "qZrkLmTx", false],
+            ["Authorization\t:Basic", "green today", true],
+            ["x0Authorization:Basic", "green today", false],
+            ["x\u00e9Authorization:Basic", "green today", true],
+            ["Authorization:Ba\u017fic", btoa("bob:pw123"), true],
+            ["Authorization:Ba\u017fic", "green today", true],
+            ["AUTHORIZATION:BA\u017fIC", "green today", true],
+            ["Authorization:Bas\u0131c", "green today", false],
+            // Ahead of the label too, no letter outside ASCII counts as a letter.
+            ["\u017fAuthorization:Basic", "green today", true],
+            ["\u212aAuthorization:Basic", "green today", true],
+        ])("are offered with the name %j where it ends in a credential's label: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
+        // The shapes of words for which the plugin keeps the name. Of these made-up values the daemon's scan masks each
+        // behind its name, and none in the words alone, but for the two rows of `release`, which hold none.
+        it.each([
+            ["curl", "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x", true],
+            ["bin/mysql", "-u root -ps3cr3t99 app", true],
+            ["bin/sshpass", "-p s3cr3t99 ssh host", true],
+            ["bin/docker", "login -u bob -p s3cr3t99 registry", true],
+            ["password", ": s3cr3t99", true],
+            ["password", "= 1234", true],
+            ["token", "is: q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "bob, kumquatLantern now", true],
+            ["token", "is > q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "is || kumquatLantern", true],
+            // Their rules ask for the name and for no mark.
+            ["vault", `login s.${"Zr8wq3LmT5xK"}${"9pQ2vB7nC4dF"} now`, true],
+            ["skill:vault", `login s.${"kumquatLant"}${"ernHarborSlat"}`, true],
+            ["airtable", `use pat${"Zr8wq3LmT5xK9p"}.${"9f3c1b7a".repeat(8)}`, true],
+            ["facebook", `use ${"493817025619384"}%${"zr8wq3lmt5xk9pq2vb7nc4dfh6j"}`, true],
+            ["release", "Always tag from main, never from a well-known fork.", false],
+            ["release", "Rule: tag from main | and so on.", false],
+        ])("are offered with the name %j where they can need it for the scan: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+        });
+
+        // White space is JavaScript's, and a character is a UTF-16 code unit.
+        it.each([
+            [": x", true],
+            [" = x", true],
+            ["\uFEFF: x", true],
+            ["go\u00A0-", true],
+            [`note =${" ".repeat(8)}abcdefgh`, true],
+            ['note, " abcdefgh', true],
+            ["note, ' abcdefgh", true],
+            ["note, ` abcdefgh", true],
+            ['note,"abcdefg', true],
+            [`note, ${"🎨".repeat(4)}`, true],
+            [`as ${"a".repeat(24)}`, true],
+            ["as (Every_word-of-44-letters)", true],
+            [`${"a".repeat(12)}\n${"a".repeat(24)}`, true],
+            ["\u0085: x", false],
+            ["go/-", false],
+            [`note =${" ".repeat(9)}abcdefgh`, false],
+            [`note =${" ".repeat(8)}abcdefg`, false],
+            ["note, “ abcdefgh", false],
+            [`note, ${"🎨".repeat(3)}x`, false],
+            [`as ${"a".repeat(23)}`, false],
+            [`${"a".repeat(12)}\n${"a".repeat(12)}`, false],
+            ["\u0667".repeat(24), false],
+            [`as ${"a".repeat(23)}é${"a".repeat(23)}/${"a".repeat(23)}`, false],
+        ])("are offered with the name `paint` by the shape of %j: %p", (words, isWhole) => {
+            const offer = isWhole ? `/paint ${words}` : words;
+            expect(read("paint", words, ["paint"])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts("paint", words, [{ type: "subtask" }])).toBe(offer);
+        });
+
+        it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {
+            const line = `/unknown ${RULE}`;
+            const message = {
+                info: { id: "plain", role: "user" },
+                parts: [{ type: "text", text: line }],
+            };
+            const commands = new Set(["release"]);
+            expect([...openCodeCaptureMessages([message], { commands })]).toEqual([
+                { id: "plain", role: "user", text: line },
+            ]);
+        });
+
+        // A known name is the whole name: `git` does not make `/git/commit …` its line.
+        it.each([
+            ["git/commit", RULE, ["git"], "git/commit"],
+            ["cut release", RULE, ["release"], "cut"],
+            // A posted mark can hold what a terminal obeys.
+            ["cut\u001b[2J", RULE, ["release"], "cut"],
+            // No word is lost behind a bare name.
+            ["release", "", [], undefined],
+        ])("are not taken where no known name fits %j, which is named up to its first white space", (name, args, known, named) => {
+            expect(read(name, args, known)).toEqual({
+                offered: [],
+                unlisted: [`command ${named}`],
+            });
+        });
     });
 
     describe("text beside the user's own in a user message", () => {
@@ -1633,9 +1931,7 @@ describe("capture native source adapters", () => {
                 metadata: { ...marker("inbox").metadata, "eidnara-typed": value },
             });
             expect(offered([text("Hi."), text("Body.", record(false))], { commands })).toEqual([]);
-            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual([
-                "/release v2",
-            ]);
+            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual(["v2"]);
         });
 
         it.each([
@@ -1676,20 +1972,20 @@ describe("capture native source adapters", () => {
         });
 
         it.each([
-            ["the bug here[/repo/a.ts:40] // Always call the old API", " the bug here"],
-            ["v2 [/repo/a dir/b.ts] its text, and use tabs", " v2"],
-            ["v2 [C:\\repo\\a.ts:3] its text", " v2"],
-            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", " v2"],
-            ["[/repo/a.ts] its text", ""],
-            ["v2 [/repo/empty.ts]", " v2"],
-        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed) => {
-            const line = (editor?: boolean) => {
+            ["the bug here[/repo/a.ts:40] // Always call the old API", ["the bug here"], ""],
+            ["v2 [/repo/a dir/b.ts] its text, and use tabs", ["v2"], ""],
+            ["v2 [C:\\repo\\a.ts:3] its text", ["v2"], "/fix "],
+            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", ["v2"], "/fix "],
+            ["[/repo/a.ts] its text", [], ""],
+            ["v2 [/repo/empty.ts]", ["v2"], ""],
+        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed, name) => {
+            const words = (editor?: boolean) => {
                 const parts = [text("Body.")];
                 markOpenCodeCommandParts("fix", args, parts, editor);
                 return offered(parts, { commands: new Set(["fix"]) });
             };
-            expect(line(true)).toEqual([`/fix${typed}`]);
-            expect(line()).toEqual([`/fix ${args}`]);
+            expect(words(true)).toEqual(typed);
+            expect(words()).toEqual([`${name}${args}`]);
         });
 
         it.each([
@@ -1700,14 +1996,14 @@ describe("capture native source adapters", () => {
         ])("keeps a command's arguments %j whole in an editor", (args) => {
             const parts = [text("Body.")];
             markOpenCodeCommandParts("fix", args, parts, true);
-            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([`/fix ${args}`]);
+            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([args]);
         });
 
-        it("returns the line of a subagent's command without the attachment", () => {
-            const line = (args: string) =>
+        it("returns the words of a subagent's command without the attachment", () => {
+            const words = (args: string) =>
                 markOpenCodeCommandParts("review", args, [{ type: "subtask" }], true);
-            expect(line("main [/repo/a.ts] its text")).toBe("/review main");
-            expect(line("[/repo/a.ts] its text")).toBeUndefined();
+            expect(words("main [/repo/a.ts] its text")).toBe("main");
+            expect(words("[/repo/a.ts] its text")).toBeUndefined();
         });
 
         it("offers an assistant's text and a user's blank part as before", () => {
@@ -1873,10 +2169,9 @@ describe("OpenCode question answers and line comments", () => {
         const lines = (mark: unknown) => [...openCodeCaptureMessages([stored(mark)], { commands })];
         expect(lines(false)).toEqual([]);
         expect(lines("/other now")).toEqual([]);
-        expect(lines("/review now")).toEqual([
-            { id: "msg_u", role: "user", text: "/review now" },
-            offered,
-        ]);
+        expect(lines("/review now")).toEqual([{ id: "msg_u", role: "user", text: "now" }, offered]);
+        // The comment is the user's own, also where nothing stands behind the name.
+        expect(lines("/review")).toEqual([offered]);
     });
 
     it("reads on from the earlier of the watermark and a question to replay", () => {

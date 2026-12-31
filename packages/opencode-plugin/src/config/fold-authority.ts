@@ -89,12 +89,10 @@ function writtenTierRejections(written: unknown): string[] {
         }
     }
     const compaction = written.compaction;
-    if (
-        isRecord(compaction) &&
-        "enabled" in compaction &&
-        typeof compaction.enabled !== "boolean"
-    ) {
-        rejections.push("compaction.enabled is not a literal boolean");
+    for (const key of ["enabled", "edits"]) {
+        if (isRecord(compaction) && key in compaction && typeof compaction[key] !== "boolean") {
+            rejections.push(`compaction.${key} is not a literal boolean`);
+        }
     }
     const summarizer = written.history_summarizer;
     if (!isRecord(summarizer)) return rejections;
@@ -210,8 +208,9 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
 /**
  * The text of a tier file as the plugins use it, and why the daemon refuses the whole file, if it does: it takes UTF-8
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
- * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority alone. The other settings stay in force
- * here, so a switch that the file turns off is off in the plugin.
+ * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` holds a U+FFFD, the
+ * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
+ * the plugin.
  */
 export function readTierFile(
     path: string,
@@ -328,11 +327,11 @@ export function unresolvedConfigurationWarning(reason: string): string {
 
 /** The plugin withdraws its own fold authority alone. The daemon keeps the one that a session has already. */
 export function withdrawUnresolvedFoldAuthority(
-    config: { compaction?: { enabled?: boolean } },
+    config: { compaction?: { enabled?: boolean; edits?: boolean } },
     admission: ConfigAdmission,
 ): string[] {
     if (admission.status === "admitted") return [];
-    config.compaction = { ...config.compaction, enabled: false };
+    config.compaction = { ...config.compaction, enabled: false, edits: false };
     return [unresolvedConfigurationWarning(admission.reason)];
 }
 

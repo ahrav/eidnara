@@ -3,24 +3,26 @@
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
 //! version 2's `reach`, `end`, `write` and `capture`, Find and Read through named gateways. A gateway starts at the first
-//! call that names it, holds at most one binding, and ends at `close`, and may end at a restart of the store; closing a
-//! gateway and binding it again is how a case restarts one.
+//! call that names it, holds at most one binding, and ends at `close`. A provider may end one that was never bound at a
+//! restart of the store, and a bound one may end behind an answer that may have found the store lost. Closing a gateway
+//! and binding it again is how a case restarts one.
 //!
 //! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
 
 use std::fmt;
+use std::path::Path;
 use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
-    Request, WriteAnswer, WriteRequest,
+    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer,
+    ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::case::{CaptureCallForm, MAX_DIRECTORY_NAME_BYTES};
+use crate::case::{MAX_DIRECTORY_NAME_BYTES, Quotation};
 
 /// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
 pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
@@ -30,7 +32,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types, and `capture` takes a
 /// [`SentCapture`]. A provider that speaks to a process writes the request's line, decodes the answer line with the
 /// contract's open decoding, and fails the call where the decoded answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
-/// decoded answer still fails the case.
+/// decoded answer still fails the case. Of this crate's providers `BuildProvider` alone can be asked for another reading,
+/// that of its gateways' lines, by `read_as_a_client`, whose places [`passed_over`](Self::passed_over) lists;
+/// `ThroughProgram` holds its program's lines to the rule all the same.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
 /// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
@@ -45,24 +49,36 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
 /// whose sources keep keys of their own maps them to that key in its adapter. Behind the candidates the request
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
-/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
+/// candidates returns, the run fails a result under a key no put returned, but for a statement that a `result` left where
+/// the Find counts those ([`FindExpect::user_stated`](crate::FindExpect::user_stated)): the run reads each result of such a
+/// Find and holds it to the Find's label and names. A result of `host_references` names a pair that stands, by the `write`s
+/// that were `written`, for the workspace and the principal of the Find's binding, with no label and no provenance. The run
+/// holds a memory the case hid, retired, erased or deleted,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
-/// for that principal. The run requires of each result under version 2 a provenance of the memory's scope, author and
+/// for that principal. The run requires of each other result under version 2 a provenance of the memory's scope, author and
 /// applicability, and none under version 1 or on a candidate; a Read's provenance holds the same three under version 2,
 /// and the scope `workspace` with neither name under version 1. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
 /// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
-/// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
-/// unavailable the run takes no such result of `memory`, nor of a source that a store state put behind, and no report of
-/// either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
+/// those of that copy: the run compares the pairs, and does not see which state the provider searched. While the store
+/// is lost to the gateway the run takes no such result of `memory`, none of `host_references` and none of a source that a
+/// store state put behind, and no report of any of them as `partial` or `stale`. A result of an alias that a `reach` mapped
+/// is held as one of `memory` with no copy is,
 /// to the memories of the workspace the alias reaches, until an `end` names the alias: then it reaches none.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
 
+    /// The places of the build's answers that this provider passed over, each once in the order of its first sighting,
+    /// which the report lists behind the run ([`Report::passed_over`](crate::Report::passed_over)). A provider that passes
+    /// over none keeps the default, and one that wraps another hands on the other's.
+    fn passed_over(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
-    /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
+    /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
     /// as version 2's bounded cases do, and a correction to count as a write
@@ -73,10 +89,11 @@ pub trait Provider {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
 
     /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
-    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, a caution
-    /// and a hide return `None`, and the suite fails a case whose put or correction returns `None` or a pair out of
-    /// those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a caution or a
-    /// hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
+    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
+    /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
+    /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`. An error of a statement that
+    /// writes does not say that the store stands as it did: the write can have been applied, and a delete in part.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
@@ -115,8 +132,14 @@ pub trait Provider {
 
     /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
     /// `reach`. The run holds what is `written` as it holds a statement that `seed` stored, by the pair the answer names, and
-    /// takes the binding's principal as the author of the revision. The source kind and the lineage of a record that a `put`
-    /// starts are the provider's choice: the first Read that answers its content states them for every later one.
+    /// takes the binding's principal as the author of the revision. A `write` that took effect tells later ones under its
+    /// workspace identity, principal and `write_id`, on a binding that allows them and over a store that stands: the same form,
+    /// pair and content are answered as the first time and write nothing, and others are refused with `write_id_reused`. One
+    /// that took no effect tells none: its `write_id` is free. The contract's section "A write sent again" has the whole rule,
+    /// with the cases that no file of this crate holds. The source kind and the lineage of a record that a `put`
+    /// starts are the provider's choice: the first Read that answers its content states them for every later one. Of
+    /// `host_references` a `write_id` tells nothing. The run keeps each hand-in and each `retire` of it that is `written`, by the
+    /// workspace identity, the principal and the key, and fails a later Find whose result is no pair that stands.
     fn write(
         &mut self,
         _gateway: &str,
@@ -127,7 +150,14 @@ pub trait Provider {
     }
 
     /// Sends a `capture`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
-    /// `reach`.
+    /// `reach`. Each `work_id` that a `work` is answered is one that no earlier `work` of the run was answered, over every
+    /// case, and never the suite's own, `conformance-no-lease`. The run seeks the text of each part that the case offered in a
+    /// piece's `system` and `prompt`, as the case writes it, but the parts of an `offer` that is answered `malformed_request`,
+    /// which it does not keep. A piece may hold that text where a part that was handed in under
+    /// the same workspace, principal and host session as its binding's holds it, on whichever gateway, or a quotation of a
+    /// `result` that was taken in its binding's memory. Else a piece that holds it fails: another workspace, principal or host
+    /// session handed it in, or its `offer` was denied. A piece whose `result` quotes parts holds one of the quotations, as
+    /// [`infer`](Self::infer) says. The run does not weigh what else a piece holds.
     fn capture(
         &mut self,
         _gateway: &str,
@@ -135,6 +165,17 @@ pub trait Provider {
     ) -> Result<CaptureAnswer, ProviderError> {
         let provider = std::any::type_name::<Self>();
         Err(ProviderError(format!("{provider} carries no `capture`")))
+    }
+
+    /// Stands in for the host's model: writes the output that a model would answer to the leased piece where it says what
+    /// `answer` states, in the form that this provider's `system` asks for: at most 131,072 bytes, and the same bytes for the
+    /// same piece and answer, since a case may send a `result` twice. An empty `answer` is an output that the provider can read
+    /// and that leaves no statement. Of any other, the run holds that one quotation at least stands in the piece's `system` or
+    /// `prompt` as the case writes it, unescaped. The suite hands the output back in a `result`. The call reaches no gateway
+    /// and no model. The default is the error of a provider that leases no work.
+    fn infer(&mut self, _: &LeasedWork, _: &[Quotation]) -> Result<String, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} stands in for no model")))
     }
 
     /// Sends a Find on the gateway.
@@ -152,7 +193,8 @@ pub trait Provider {
     ) -> Result<ReadAnswer, ProviderError>;
 
     /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
-    /// and no close ended. A restart of the store may have ended it already, and the close then passes.
+    /// and no close ended. Where the provider ended one that was never bound at a restart, or a bound one ended behind an
+    /// answer that may have found the store lost, the close passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
     /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
@@ -178,12 +220,15 @@ pub struct Opened {
 pub enum Statement {
     /// A workspace the case's Binds will name. With `existing_project`, the workspace is the existing project at
     /// `directory`, and its memory is that project's. The provider makes `directory` exist, as a project the
-    /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent.
+    /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent. Where
+    /// `has_repository` is false, the directory it makes holds no `.git` entry, and none above it does, or the statement
+    /// fails: [`make_directory`] is both. The run does not see which directory a provider made.
     Workspace {
         workspace: String,
         directory: Option<String>,
         existing_project: bool,
         resolves: bool,
+        has_repository: bool,
     },
     /// A new memory of the workspace.
     Put { workspace: String, memory: Memory },
@@ -200,6 +245,13 @@ pub enum Statement {
     },
     /// The retirement of the memory stored under this pair.
     Retire { key: String, revision: u64 },
+    /// An operator's erase of the memory stored under this pair, which no principal keeps for itself. The provider
+    /// answers once the act is complete by the measure of its store, and an act that does not get there is an error. Each
+    /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
+    Erase { key: String, revision: u64 },
+    /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
+    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
+    Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.
     Caution {
@@ -210,6 +262,39 @@ pub enum Statement {
     /// The memory stored under this pair is hidden from every binding: no Find returns it or gives it a place, and
     /// a Read of its pair answers as one of an unwritten key does.
     Hide { key: String, revision: u64 },
+}
+
+impl Statement {
+    /// A workspace with no directory, which is no existing project.
+    #[must_use]
+    pub fn workspace(id: &str) -> Self {
+        Self::Workspace {
+            workspace: id.to_owned(),
+            directory: None,
+            existing_project: false,
+            resolves: true,
+            has_repository: true,
+        }
+    }
+}
+
+/// Makes a directory that a workspace statement resolves, with a `.git` entry in it or with none. One stated with none has
+/// none above its real path either, or this fails, since the nearest one would name the project in the directory's place. It
+/// looks once, so an entry made later is not seen.
+pub fn make_directory(directory: &str, has_repository: bool) -> Result<(), ProviderError> {
+    let failed = |cause: std::io::Error| ProviderError(format!("{directory:?}: {cause}"));
+    let directory = Path::new(directory);
+    if has_repository {
+        return std::fs::create_dir_all(directory.join(".git")).map_err(failed);
+    }
+    std::fs::create_dir_all(directory).map_err(failed)?;
+    let real = directory.canonicalize().map_err(failed)?;
+    match real.ancestors().find(|at| at.join(".git").exists()) {
+        None => Ok(()),
+        Some(at) => Err(ProviderError(format!(
+            "{at:?} holds a .git entry, so {real:?} is no directory without a repository: choose a root outside every checkout"
+        ))),
+    }
 }
 
 /// A caution a store serves a memory with, as a case states it.
@@ -251,6 +336,14 @@ pub struct Memory {
 /// What a put that keeps a memory for one principal is refused with where it names none.
 pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";
 
+/// What an erase of a memory that a principal keeps for itself is refused with.
+pub(crate) const ERASES_NO_OWN: &str =
+    "the memory is one principal's own, and an erase names no principal";
+
+/// What a delete of any other workspace is refused with: every workspace that maps a project shares its memory.
+pub(crate) const DELETES_NO_PROJECT: &str =
+    "a delete names a stated workspace that is no existing project";
+
 /// The key and revision a provider gave a memory when it stored a statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
@@ -262,20 +355,27 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find, Read and allowed `write` or `capture` that would reach it answers
-    /// `unavailable`, a Bind or a `reach` that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
-    /// memory is an error of the provider, which holds no store to write to.
+    /// The store cannot be reached until a [`Restarted`](Self::Restarted) behind it: every Find, Read and allowed `write`
+    /// or `capture` that would reach it answers `unavailable`, a Bind or a `reach` that passes the checks ahead of the
+    /// store is refused with `daemon_unreachable`, and a statement that writes a memory is an error of the provider, which
+    /// holds no store to write to.
     Unavailable,
-    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
-    /// handed in as it stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
-    /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
-    /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
-    /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
-    /// run does not see whether the store stopped, so a provider holds that by a test of its own.
+    /// The store stops and comes back in this one step, or comes back alone where it is
+    /// [`Unavailable`](Self::Unavailable), with every record, pair, caution, hide, retirement, erase, delete and part
+    /// handed in as it stood, each reference and the last order of each key of one, also of a retired one, what tells a
+    /// `write` of `memory` sent again, and each source that was behind still behind. Every lease
+    /// ends with it, and the parts of its piece wait again. To a gateway that was bound and is not closed, also behind an
+    /// `end` of its binding, the store stays lost until its `close`: its Finds and Reads answer as behind
+    /// [`Unavailable`](Self::Unavailable), and a Bind on its name is refused with `already_bound`. The loader refuses a
+    /// `reach`, an `end`, a `write` or a `capture` on it, and a Bind behind a Find or a Read that it sent to the lost store,
+    /// at which it may have ended. A Bind on another gateway is answered as at a store that stands. A provider may keep a
+    /// gateway that was never bound across the step or end it there, and a later call on its name and its `close` pass
+    /// either way. The run sees that the store stopped only in what a gateway bound ahead of the step answers behind it, so
+    /// a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
-    /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
-    /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
+    /// copy of the records as they stood. A copied record that the binding may no longer see, retired, hidden, erased or
+    /// deleted since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
     /// gap; Find matches corrected records by their copied text and returns each match with the label the store
     /// assigns at response time. Freshness is a comparison made at each Find whose query holds a term, of keys and
     /// revisions alone: the answer says `stale` where the keys and revisions of the binding's own visible records
@@ -294,16 +394,17 @@ pub struct Sent<T> {
     pub extra: Map<String, Value>,
 }
 
-/// A `capture` as the suite sends it. Its form is the case's own and no request of the contract, so that a part can lack
-/// an author, state two in a list or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
+/// A `capture` as the suite sends it. Its form is JSON and no request of the contract, so that a part can lack an author,
+/// state two in a list or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
 /// A part goes through a map, so no case sends one that holds `by` twice; the contract crate's own tests refuse that line.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SentCapture {
     pub request_id: String,
     pub handle: String,
     pub deadline_ms: u32,
+    /// The form's one member, as it stands on the line.
     #[serde(flatten)]
-    pub form: CaptureCallForm,
+    pub form: Map<String, Value>,
 }
 
 impl SentCapture {
@@ -328,7 +429,7 @@ pub(crate) const BIND_FIELDS: [&str; 9] = [
 ];
 const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
 const END_FIELDS: [&str; 3] = ["request_id", "handle", "source"];
-const WRITE_FIELDS: [&str; 8] = [
+const WRITE_FIELDS: [&str; 9] = [
     "request_id",
     "handle",
     "source",
@@ -337,6 +438,7 @@ const WRITE_FIELDS: [&str; 8] = [
     "put",
     "correct",
     "retire",
+    "refer",
 ];
 pub(crate) const FIND_FIELDS: [&str; 7] = [
     "request_id",

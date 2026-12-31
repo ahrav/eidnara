@@ -27,12 +27,12 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
 - the shared command runner
   `packages/opencode-plugin/src/shared/memory-mark-command.ts`, the client
   type `DispositionOperation`
-  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:111-121`),
+  (`packages/opencode-plugin/src/shared/kernel-client/client.ts#DispositionOperation`),
   and both command callers.
 
-The normative text for the route is the `commit.rs` module header section
-"Disputes" (`commit.rs:14-63`). It is a claim under test like every other
-document.
+The normative text for the route is the section "Disputes" of the module
+header of `crates/daemon/src/kernel_routes/commit.rs`. It is a claim under
+test like every other document.
 
 Ten records carry `Status: active`. Nine are implemented and checked by
 the PR A tests; the tenth,
@@ -54,7 +54,7 @@ fact: the daemon's method match dispatches `"kernel.commit"` to
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
 (`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
-`packages/pi-plugin/src/index.ts:1066`). Each record restates its own
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`). Each record restates its own
 evidence.
 
 ## Index
@@ -148,9 +148,7 @@ route and parser tests above.
 Existing check: `kernel_routes.rs:5974`, `:6261`; `dispute.rs:401`
 (`a_dispute_needs_evidence_and_other_events_take_none`, unit);
 `memory-mark-command.test.ts:265`; the fake kernel mirrors the rule
-(`disputeEvidenceWellFormed`,
-`packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts:335-351`,
-applied at `:691`).
+(`packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts#disputeEvidenceWellFormed`).
 Status unaudited.
 Impact: a dispute with nothing to check lowers a finding's standing on
 assertion alone, and a later reader has no evidence to follow.
@@ -178,9 +176,11 @@ Open questions:
 Type: safety
 Reachability: default-production - `disposition_request` calls
 `require_visible_evidence` for every dispute that names an `evidence_id`
-(`commit.rs:891-893`), in the commit's writer closure
-(`commit.rs:1066-1081`) and in the preview transaction
-(`commit.rs:893-913`).
+(`crates/daemon/src/kernel_routes/commit.rs#disposition_request`), in the
+commit's writer closure
+(`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and in the
+preview transaction
+(`crates/daemon/src/kernel_routes/commit.rs#PreviewRun`).
 Status: active
 Exercised: yes - `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
 (`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`) retires an evidence row through
@@ -220,7 +220,7 @@ as-of predicate holds). Not constructed: a retirement queued in the same
 writer queue as the dispute. For the cited evidence row itself this state
 cannot be built: a dispute's evidence is cited by a live row of the bound
 project, and `retire_evidence` refuses evidence a live row cites with
-`Conflict` (`crates/kernel/src/slice/write.rs:598-621`). The reachable
+`Conflict` (`crates/kernel/src/slice/write.rs#retire_evidence`). The reachable
 form is a retirement of the citer queued behind the dispute; a test needs
 a second writer blocked on the lock while the dispute holds it, and no
 test builds that interleaving. The ordering argument above is read from
@@ -284,16 +284,17 @@ Check: `always` - for every dispute row `r` with `r.evidence_id`, at
 `r.commit_seq` the scope of at least one live citer that
 `Envelope::evidence_cited_in` offered (`crates/kernel/src/envelope.rs#evidence_cited_in`) passed
 `ScopeFilter::matches` for the bound project (`commit.rs:754-758`). Every refusal case (unknown, retired,
-uncited, unscoped-only, foreign-only) answers the same `not_found` with
-row counts unchanged, so this check answers the same for another
-project's evidence as for an unknown id (doc comment at
-`commit.rs:745-748`). Holds on every request, so `always`.
+uncited, unscoped-only, cited by other projects' rows alone) answers the
+same `not_found` with row counts unchanged, as an unknown id does. The
+check reads the citers and not the holder: a live citation of another
+project's evidence that an earlier build took lets a dispute name that
+evidence (`crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`). Holds on every request, so `always`.
 Fault/timing angle: the only citing row retired between a client's read
 and the commit; the read runs in the writer transaction, as in the
 liveness record. The sequential form (preview, citer retired, commit) is
 constructed by `kernel_routes.rs:6425`. A citer written earlier in the
 same envelope counts: `apply` runs operations in order in one transaction
-(`commit.rs:926-1069`), and `kernel_routes.rs:6525` observes it.
+(`crates/daemon/src/kernel_routes/commit.rs#apply`), and `crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` observes it.
 Required faults and enabling state: two bound projects in one Kernel
 store; evidence cited only by the other project; evidence cited by both
 projects with the foreign scope sorting first; evidence cited by both
@@ -308,7 +309,7 @@ writer and no test:
 no Rust code under `crates/` inserts into `asserted_edges`, so the arm is
 read, not exercised.
 Existing check: `kernel_routes.rs:5804`, `:5726`, `:6294`, `:6425`,
-`:6525`; `kernel_slice.rs:2337`, `:2492`. Status unaudited.
+`crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`; `kernel_slice.rs:2337`, `:2492`. Status unaudited.
 Impact: accepting a foreign id would attach another project's evidence to
 this project's finding and reveal its existence through the answer.
 Open questions:
@@ -317,19 +318,18 @@ Open questions:
   [open-questions.md](open-questions.md) Q1; no owner decision on the
   unscoped case is recorded. (needs human input)
 - Self-citation through the same route (portfolio gap G1). The route's
-  `insert_decision` and `insert_observation` accept any live evidence id
-  (`commit.rs:276`, `:316`; `require_parents` checks liveness only,
-  `crates/kernel/src/slice/write.rs:1114-1126`), and
-  `kernel_routes.rs:6525` shows a dispute citing that evidence later in
+  `insert_decision` and `insert_observation` answer an id of evidence that
+  another project holds, or that live scoped rows cite none of which the
+  route reads, as one never written
+  (`crates/daemon/src/kernel_routes/commit.rs#hide_citations_outside`),
+  and accept any other live evidence id. The test
+  `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
+  shows a dispute citing that evidence later in
   the same envelope lands. Under the resolved OQ4-3 definition, evidence
-  is citable once this project cites it, in the same envelope included,
-  so the check bounds which project a citation is attached to, not which
-  evidence a client can reach. The insert path answers `available` for a
-  live id and `not_found` for an unknown one; that existence answer is
-  pre-existing behavior outside #1160. Whether visibility should mean
-  "already cited by this project" or "citable by this project", and
-  whether inserts should get the same check, is an owner decision.
-  (needs human input)
+  is citable once this project cites it, in the same envelope included.
+  Whether visibility should mean
+  "already cited by this project" or "citable by this project" is an
+  owner decision. (needs human input)
 - `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`) stops at the
   first live citer whose scope the filter accepts, so an accepted dispute
   whose project citer is read first reads one citing row however many
@@ -553,7 +553,7 @@ field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
 Read `event_effect` (`crates/kernel/src/admission.rs#event_effect`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:5593`; `kernel_routes.rs:5746`, `:6169`,
+Existing check: `crates/kernel/src/admission.rs#a_dispute_with_evidence_never_raises_standing_across_the_grid`; `kernel_routes.rs:5746`, `:6169`,
 `:6202`, `:6468`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:
@@ -576,7 +576,7 @@ Open questions:
   `AssistantInference`; the deny shape is the owner's to pick. (needs
   human input)
 - `visibilityChanged` in an applied tool result is the preview's
-  `visibility_changes` (`memory-mark-command.ts:453`, `:517`); after a
+  `visibility_changes` (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`); after a
   concurrent move it describes the previewed object, not the committed
   verdict. Rename or re-read after the commit. (needs human input)
 
@@ -585,8 +585,8 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(in the current tree `command-handler.ts:559`,
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:223`).
+(in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`).
 Status: active
 Exercised: yes - `memory-mark-command.test.ts:340` files a dispute by id
 and one by file in one session: two identities, two commits, two
@@ -672,7 +672,7 @@ evidence check runs inside `disposition_request`, which both paths call
 (`commit.rs:796`, `:851`).
 Fault/timing angle: a commit between preview and commit can change the
 answer; the commit's verdict is the one recorded
-(`memory-mark-command.ts:510-511`). Constructed at the route by
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`). Constructed at the route by
 `kernel_routes.rs:6425`.
 Required faults and enabling state: a preview of each refused input and
 of a valid one at the same tip as the following commit; a commit between

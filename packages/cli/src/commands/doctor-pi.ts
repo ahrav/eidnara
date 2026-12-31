@@ -18,11 +18,12 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -467,6 +468,12 @@ async function runHealthChecks(options: {
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
             const withoutEffect = label === "user" ? keysWithoutEffectText(plain) : undefined;
             if (withoutEffect !== undefined) add(results, "warn", withoutEffect);
+            if (label === "user" && plain.enabled === false)
+                add(
+                    results,
+                    "info",
+                    `Eidnara is disabled (enabled: false in ${shownFilePath(path)}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
+                );
         } catch (error) {
             const reason =
                 text === undefined
@@ -512,6 +519,8 @@ async function runHealthChecks(options: {
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
+    const noProject = noProjectWarning(options.cwd, loadedConfig);
+    if (noProject !== undefined) add(results, "warn", noProject);
 
     const researcher = loadedConfig?.config.context_researcher;
     const levelless =

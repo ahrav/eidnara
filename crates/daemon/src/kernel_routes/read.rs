@@ -105,6 +105,10 @@ pub(crate) struct ReadRequest {
     /// tip.
     #[serde(default)]
     block_room: bool,
+    /// Whether the user asks for these rows, so that they are served also where memory is off. The handler reads it ahead
+    /// of the body, whose parse refuses a value that is no boolean.
+    #[serde(default, rename = "user_list")]
+    _user_list: bool,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -210,6 +214,7 @@ impl ReadCursor {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct ReadResponse {
     pub(crate) known_as_of: i64,
     pub(crate) tip: i64,
@@ -220,6 +225,9 @@ pub(crate) struct ReadResponse {
     /// over the visible decision-kind rows in `rows`: a missing entry fails
     /// the read, so a `None` lookup during rendering means a non-decision row.
     pub(crate) decisions: HashMap<String, DecisionRow>,
+    /// What a memory pass says of the statements among `rows`, by `object_id`: the minute at which each was recorded, its
+    /// contest, or the value it replaced. A read leaves it empty.
+    pub(crate) line_marks: HashMap<String, String>,
 }
 
 /// The rows a read admits before [`MAX_READ_ROWS`] and [`MAX_READ_ROW_BYTES`] apply, so a bounded read spends its budget only on rows the caller can use rather than on the rest of the project's surface.
@@ -378,6 +386,24 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
         }
     }
     Some(Scan::Masked(shown))
+}
+
+/// The kind of a stored decision and its two texts as a page serves them, and the author that it stores; `None` for a
+/// payload that does not decode.
+pub(super) fn shown_texts(
+    content: &DecisionContent,
+) -> Option<(String, [String; 2], Option<String>)> {
+    let stored = StoredDecision::decode(&content.stored_payload).ok()?;
+    let texts = || Some([stored.summary.clone(), stored.rationale.clone()]);
+    let texts = match scan(&content.stored_payload, texts)? {
+        Scan::Masked(shown) => shown.each_ref().map(|text| text.to_string()),
+        Scan::Clean => [stored.summary, stored.rationale].map(Cow::into_owned),
+    };
+    Some((
+        served(&content.decision_kind).into_owned(),
+        texts,
+        stored.author,
+    ))
 }
 
 /// The bytes that a stored name behind `prefix`, its member's name, takes in a payload.
@@ -1479,6 +1505,7 @@ pub(crate) fn read_visible_page(
         rows,
         truncated,
         decisions,
+        line_marks: HashMap::new(),
     })
 }
 
@@ -1909,11 +1936,17 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) =
-            match self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION) {
-                Ok(bound) => bound,
-                Err(outcome) => return outcome,
-            };
+        let bound = if request.get("user_list") == Some(&Value::Bool(true)) {
+            // The list that a user asks for is read on every route as on one whose memory is on.
+            self.kernel_request::<ReadRequest>(entry.route, request, OPERATION)
+                .map(|(scope, parsed)| (Some(scope), parsed))
+        } else {
+            self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION)
+        };
+        let (scope, parsed) = match bound {
+            Ok(bound) => bound,
+            Err(outcome) => return outcome,
+        };
         if parsed
             .object_ids
             .as_ref()
@@ -1937,9 +1970,9 @@ impl HandlerCore {
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
-        // A route whose memory is off answers here, behind the checks that ask nothing of the store and ahead of the
-        // store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to its floor alone,
-        // since only the store knows the tip.
+        // Any other read of a route whose memory is off is answered here, behind the checks that ask nothing of the store
+        // and ahead of the store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to
+        // its floor alone, since only the store knows the tip.
         let Some(scope) = scope else {
             if parsed.as_of.is_some_and(|as_of| as_of < 0) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
@@ -3224,6 +3257,7 @@ mod tests {
             rows: vec![populated.clone(), bare.clone()],
             truncated: true,
             decisions: HashMap::from([(populated.object.object_id.clone(), decision.clone())]),
+            line_marks: HashMap::new(),
         };
         let page = Page::from(response);
         assert_eq!((page.known_as_of, page.tip, page.truncated), (41, 42, true));
@@ -3561,6 +3595,7 @@ mod tests {
                 rows: rows.collect(),
                 truncated: false,
                 decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
+                line_marks: HashMap::new(),
             };
             answer(read, before, &mut response)?;
             Ok(response)

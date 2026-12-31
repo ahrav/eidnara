@@ -62,8 +62,9 @@ pub const ANOTHER_BUILD: &str =
 /// sources it searched (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
-/// request:
+/// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
+/// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
@@ -167,7 +168,10 @@ async fn respond<D: Daemon>(
     let written = (output.write_all(&answered.line)).and_then(|()| output.flush());
     if written.is_ok() {
         let took = (gateway.clock)().saturating_duration_since(received.at);
-        note(log, &Note::answered(&answered, took, waited));
+        let mut line = Note::answered(&answered, took, waited);
+        let root = gateway.config.data_root.as_deref();
+        line.data_root = root.filter(|_| answered.outcome == "bound");
+        note(log, &line);
         note_another_build(gateway, log);
     }
     gateway.close_ended().await;
@@ -521,7 +525,7 @@ pub(crate) async fn answer<D: Daemon>(
             let answer = gateway.capture(&request);
             let outcome = match &answer.body {
                 CaptureBody::Refused { refusal } => word(refusal),
-                CaptureBody::Answered { outcome } => word(outcome),
+                CaptureBody::Answered(outcome) => word(outcome),
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
@@ -586,6 +590,8 @@ pub(crate) struct Note<'a> {
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_root: Option<&'a str>,
 }
 
 impl<'a> Note<'a> {
@@ -600,6 +606,7 @@ impl<'a> Note<'a> {
             cause: answered.cause,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
+            data_root: None,
         }
     }
 
@@ -613,6 +620,7 @@ impl<'a> Note<'a> {
             cause: None,
             duration_us: None,
             wait_us: None,
+            data_root: None,
         }
     }
 }

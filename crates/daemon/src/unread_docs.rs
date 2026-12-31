@@ -58,6 +58,7 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
         .map(|(path, commit_ms)| CanonicalMemory {
             object_id: format!("urd_{}", &digest(path)[..32]),
             category: UNREAD_DOCS_SECTION.to_owned(),
+            mark: String::new(),
             content: format!("{path} (changed {})", day(*commit_ms)),
         })
         .collect()

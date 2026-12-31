@@ -29,6 +29,8 @@ const UNRENDERED: &str = "Hung the door.";
 const SUMMARIES: [&str; 3] = ["Laid the base.", "Built the walls.", "Raised the roof."];
 /// It quotes the tag that opens its own block.
 const NOTE: &str = "Call Ada about <new-notes>.";
+/// [`NOTE`] as its block shows it.
+const SHOWN_NOTE: &str = "Call Ada about &lt;new-notes&gt;.";
 const DOCUMENT: &str = "Two storeys and a cellar.";
 const NATIVE: [&str; 2] = ["pi", "opencode-aisdk"];
 type Outcome<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
@@ -266,9 +268,11 @@ impl Session {
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
         let soft = s.pass_over(window, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
-        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&[NOTE, DOCUMENT]) {
+        let beside = [SHOWN_NOTE, DOCUMENT];
+        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&beside) {
             assert!(served(&soft).contains(text), "{profile} {text}");
         }
+        assert!(!served(&soft).contains(NOTE), "{profile}");
         s
     }
 
@@ -361,6 +365,7 @@ fn read_showing_nothing(known_as_of: i64, rows: &[(&str, &str, &str)]) -> Canoni
         .map(|(object_id, category, content)| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         });
     let rows = rows.collect();
@@ -466,6 +471,117 @@ fn an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands
         let rebuilt = s.pass(1_000);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{case}");
         assert!(served(&rebuilt).contains(marked), "{case}");
+        let steady = s.pass(1_000);
+        assert_eq!(
+            (outcome(&steady), steady.committed),
+            (STEADY, false),
+            "{case}"
+        );
+        assert_eq!(served(&steady), served(&rebuilt), "{case}");
+    }
+}
+
+/// A session whose m0 an earlier build composed, with the daemon's mark behind the statement. A native Pi or OpenCode
+/// session keeps that m0 across the moved mark, since each line has the digest it had, and shows the mark ahead of the
+/// colon from its next HARD on. The folding path and the other profiles rebuild m0 once.
+#[test]
+fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere() {
+    let mark = " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"500.\")";
+    let of = |mark: &str, content: String| {
+        let row = CanonicalMemory {
+            object_id: FIRST.0.to_owned(),
+            category: FIRST.1.to_owned(),
+            mark: mark.to_owned(),
+            content,
+        };
+        let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, false, vec![row]);
+        Some(CanonicalMemoryRead::Available(read.showing_its_rows()))
+    };
+    let json = |line: String| serde_json::to_string(&line).unwrap().replace('"', "");
+    let behind = json(format!("mem_first: {}{mark}", FIRST.2));
+    let ahead = json(format!("mem_first{mark}: {}", FIRST.2));
+    let others = ["claude-code-anthropic", "owned-llmrunner"];
+    let native = NATIVE.map(|profile| (profile, false));
+    let folding = NATIVE.map(|profile| (profile, true));
+    for (profile, folds) in native
+        .into_iter()
+        .chain(folding)
+        .chain(others.map(|profile| (profile, false)))
+    {
+        let case = format!("{profile}, folds {folds}");
+        let shown = |pass: &TransformResponse| {
+            let bytes = served(pass).replace('"', "");
+            (bytes.contains(&behind), bytes.contains(&ahead))
+        };
+        let mut s = Session::first_read(profile, folds, of("", format!("{}{mark}", FIRST.2)));
+        assert_eq!(shown(&s.first), (true, false), "{case}");
+
+        s.ctx.project_memory = of(mark, FIRST.2.to_owned());
+        let updated = s.pass(1_000);
+        if native.contains(&(profile, folds)) {
+            assert_eq!(outcome(&updated), HELD, "{case}");
+            assert_eq!(served(&updated), served(&s.first), "{case}");
+            s.cfg = "cfg-2";
+            assert_eq!(shown(&s.pass(1_000)), (false, true), "{case}");
+        } else {
+            assert_eq!(outcome(&updated), HARD_EPOCH, "{case}");
+            assert_eq!(shown(&updated), (false, true), "{case}");
+        }
+        let steady = s.pass(1_000);
+        assert_eq!(
+            (outcome(&steady), steady.committed),
+            (STEADY, false),
+            "{case}"
+        );
+    }
+}
+
+/// A session whose m0 an earlier build composed with the excerpt of a contest that this build leaves out, beside a contest
+/// that keeps its quotation. The line without its excerpt is another line, so m0 is rebuilt once on every profile, and the
+/// pass behind it changes nothing.
+#[test]
+fn an_m0_with_an_excerpt_that_is_now_left_out_rebuilds_once() {
+    let of = |lines: [(&str, &str, String); 2]| {
+        let rows = lines.map(|(id, mark, content)| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            mark: mark.to_owned(),
+            content,
+        });
+        let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, false, rows.to_vec());
+        Some(CanonicalMemoryRead::Available(read.showing_its_rows()))
+    };
+    let dates = " (stated 2026-03-01; contested 2026-04-09 by mem_b";
+    let quoting = format!("{dates}: \"500.\")");
+    let named = format!("{dates})");
+    let others = ["claude-code-anthropic", "owned-llmrunner"];
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+        .chain(others.map(|profile| (profile, false)))
+    {
+        let case = format!("{profile}, folds {folds}");
+        let earlier = of([
+            (FIRST.0, "", format!("{}{dates}: \"API_KEY=\")", FIRST.2)),
+            (SECOND.0, "", format!("{}{quoting}", SECOND.2)),
+        ]);
+        let mut s = Session::first_read(profile, folds, earlier);
+        assert!(served(&s.first).contains("API_KEY"), "{case}");
+
+        s.ctx.project_memory = of([
+            (FIRST.0, &named, FIRST.2.to_owned()),
+            (SECOND.0, &quoting, SECOND.2.to_owned()),
+        ]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{case}");
+        let bytes = served(&rebuilt).replace(['"', '\\'], "");
+        assert!(!bytes.contains("API_KEY"), "{case}");
+        assert!(
+            bytes.contains(&format!("mem_first{named}: {}", FIRST.2)),
+            "{case}"
+        );
+        let kept = format!("mem_second{quoting}: {}", SECOND.2).replace('"', "");
+        assert!(bytes.contains(&kept), "{case}");
         let steady = s.pass(1_000);
         assert_eq!(
             (outcome(&steady), steady.committed),
@@ -592,6 +708,7 @@ fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
             let mut rows = vec![CanonicalMemory {
                 object_id: FIRST.0.to_owned(),
                 category: FIRST.1.to_owned(),
+                mark: String::new(),
                 content: FIRST.2.to_owned(),
             }];
             rows.extend(crate::memory_render::also_in_memory_rows(hers, false));
@@ -967,9 +1084,10 @@ fn assert_history_without_memory(answer: &TransformResponse, case: &str) {
         assert!(!bytes.contains(memory), "{case}: {memory}");
     }
     assert_eq!(answer.project_memory, None, "{case}");
-    for text in SUMMARIES.iter().chain(&[NOTE, DOCUMENT]) {
+    for text in SUMMARIES.iter().chain(&[SHOWN_NOTE, DOCUMENT]) {
         assert_eq!(bytes.matches(text).count(), 1, "{case}: {text}");
     }
+    assert!(!bytes.contains(NOTE), "{case}");
 }
 
 #[test]
@@ -1218,7 +1336,9 @@ fn a_segment_date_that_opens_a_note_block_brings_no_profile_into_a_deferred_answ
             for memory in MEMORIES {
                 assert!(!bytes.contains(memory), "{profile} {date:?}: {memory}");
             }
-            assert_eq!(bytes.matches(NOTE).count(), kept, "{profile} {date:?}");
+            let shown = bytes.matches(SHOWN_NOTE).count();
+            assert_eq!(shown, kept, "{profile} {date:?}");
+            assert!(!bytes.contains(NOTE), "{profile} {date:?}");
         }
     }
 }
@@ -1359,7 +1479,7 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
         assert!(!bytes.contains("hunter-two"), "{profile}");
         let masked = "password=<REDACTED:password>";
         assert_eq!(bytes.matches(masked).count(), 2, "{profile}");
-        for text in SUMMARIES.iter().chain(&["about <new-notes>."]) {
+        for text in SUMMARIES.iter().chain(&["about &lt;new-notes&gt;."]) {
             assert_eq!(bytes.matches(text).count(), 1, "{profile} {text}");
         }
         // The commit masks the stored note and keeps the rest of the pair.
@@ -1815,7 +1935,7 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
             let own = s.ctx.project_memory_composition();
             assert_eq!(answer.project_memory, own, "{case} {pass}");
             let bytes = served(&answer);
-            for text in [FIRST.2, DOCUMENT, NOTE] {
+            for text in [FIRST.2, DOCUMENT, NOTE, SHOWN_NOTE] {
                 assert!(!bytes.contains(text), "{case} {pass}: {text}");
             }
             let kept = [SECOND.2, "Layout of B.", PROFILE, NEWER_PROFILE];
