@@ -189,9 +189,14 @@ sessions, and a long session keeps working inside its context window where the h
   instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
   capture is on; while it is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
-  drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
-  and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
-  stands alone. With a model that reasons, that can be most of the output.
+  drops spent tool output with `eidnara_reduce`. The words of your latest message stay in each request until your next
+  one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
+  a request at the default threshold, or than 96,000 tokens, goes under the summary as other messages do, and so does the
+  text of a command or a template that you send in a session at a terminal, and in Pi the prompt of a run without a
+  terminal. Where the agent has no `eidnara_reduce`, they stay only until a summary ends behind that message. The output
+  of a step in which the model wrote nothing but reasoning and tool calls stays until a summary covers it, whoever asks
+  for the drop, since a provider can refuse reasoning that stands alone. With a model that reasons, that can be most of
+  the output.
   Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on; the harness's own
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
   Eidnara changes. With `compaction.edits` set to `true` in your own file, the agent keeps `eidnara_reduce` where
@@ -1287,9 +1292,10 @@ Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
 names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
-runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, so its report names
-each case that needs one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
-`edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
+runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, nor the source
+`host_references`, so its report names each case that needs one, or that source, as not served, and which leaves the
+cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned
+build of release 1, which binds version 1 alone.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
@@ -1859,7 +1865,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 |---|---|---|
 | `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
-| `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too; a rule that you typed in a session which Eidnara folds is then gone from the session behind the fold, unless the summary repeats it, and `eidnara_search` finds it |
+| `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
@@ -1882,16 +1888,17 @@ carried it: not into the session's stored history, a summary, a captured source,
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
 the result yet or where later messages already followed it. It keeps the call with its arguments as it keeps any call,
 unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
-summary can say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each
-result and the whole conversation, and the provider of your model received both. While a tool is listed, an answer of
-the model is offered for memory only when a later request of its session follows it, so a session's last answer is not
-remembered. Where `question` is listed, what you type into OpenCode's question tool is part of its result: Eidnara
-keeps it nowhere and makes no memory of it. The parts of a line comment or of a subagent command's line above 16 KiB
-are then not taken for memory either. Start your harness again behind a change of the list, and mind that listing a
-tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it
-takes every tool for listed, with these cases but for the long result that the harness saves to a file, until you
-repair the file and start your harness again. Pi, where it has an interface, OpenCode in its terminal and
-`eidnara doctor` say so once, with the file and the cause.
+summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
+that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
+what it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of
+your model received both. While a tool is listed, an answer of the model is offered for memory only when a later
+request of its session follows it, so a session's last answer is not remembered. Where `question` is listed, what you
+type into OpenCode's question tool is part of its result: Eidnara keeps it nowhere and makes no memory of it. The parts
+of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
+again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before. Where
+Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases but for
+the long result that the harness saves to a file, until you repair the file and start your harness again. Pi, where it
+has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
@@ -2002,7 +2009,7 @@ and no new summary is made, as with `compaction.enabled`. The session keeps the 
 names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
-models that `context_researcher` names.
+models that `context_researcher` names. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
 
 `memory.auto_capture` takes what you type as your words. In OpenCode it leaves out text that another plugin marks as
 its own, the notices it knows of such plugins, and a file or selection you attach from an editor that runs
@@ -2131,6 +2138,10 @@ reported after reading messages for memory. There is no row for a kind with no c
 These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
 or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
+
+A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for
+memory also where you stopped its answer. Escape cancels `/eidnara-aug` while it prepares, where its notice names the
+key, and your prompt is then not sent.
 
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
 in missing token counts with zeros. One call here can be several requests: where the provider refuses or cuts one, Pi

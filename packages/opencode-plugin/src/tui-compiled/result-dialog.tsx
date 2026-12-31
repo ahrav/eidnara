@@ -75,6 +75,35 @@ export const ScrollingDialog = props => {
   })();
 };
 
+/** Stands while a command waits. It binds no key: Enter, pressed once too often behind the command, must not end the wait. */
+export const WaitDialog = props => (() => {
+  var _el$7 = _$createElement("box"),
+    _el$8 = _$createElement("text"),
+    _el$9 = _$createElement("b"),
+    _el$0 = _$createElement("text");
+  _$insertNode(_el$7, _el$8);
+  _$insertNode(_el$7, _el$0);
+  _$setProp(_el$7, "flexDirection", "column");
+  _$setProp(_el$7, "paddingLeft", 2);
+  _$setProp(_el$7, "paddingRight", 2);
+  _$setProp(_el$7, "paddingBottom", 1);
+  _$setProp(_el$7, "gap", 1);
+  _$insertNode(_el$8, _el$9);
+  _$insert(_el$9, () => props.title);
+  _$insert(_el$0, () => props.message);
+  _$effect(_p$ => {
+    var _v$4 = props.api.theme.current.text,
+      _v$5 = props.api.theme.current.textMuted;
+    _v$4 !== _p$.e && (_p$.e = _$setProp(_el$8, "fg", _v$4, _p$.e));
+    _v$5 !== _p$.t && (_p$.t = _$setProp(_el$0, "fg", _v$5, _p$.t));
+    return _p$;
+  }, {
+    e: undefined,
+    t: undefined
+  });
+  return _el$7;
+})();
+
 /** Shows the answer to a command. */
 export const ResultDialog = props => _$createComponent(ScrollingDialog, {
   get api() {
@@ -84,9 +113,9 @@ export const ResultDialog = props => _$createComponent(ScrollingDialog, {
     return props.title;
   },
   get children() {
-    var _el$7 = _$createElement("text");
-    _$insert(_el$7, () => props.message);
-    _$effect(_$p => _$setProp(_el$7, "fg", props.api.theme.current.textMuted, _$p));
-    return _el$7;
+    var _el$1 = _$createElement("text");
+    _$insert(_el$1, () => props.message);
+    _$effect(_$p => _$setProp(_el$1, "fg", props.api.theme.current.textMuted, _$p));
+    return _el$1;
   }
 });
