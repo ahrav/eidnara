@@ -57,6 +57,7 @@ record, `own-references-govern-egress-and-no-other-holders`.
 | `crates/kernel/tests/kernel_evidence_holder.rs#a_damaged_row_or_descriptor_names_no_holder` | A row or a descriptor whose two stored copies differ names no holder. | unaudited |
 | `crates/kernel/tests/kernel_evidence_holder.rs#a_descriptor_whose_commit_is_missing_names_nobody` | A row beside a descriptor whose commit is gone is nobody's. | unaudited |
 | `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` | A decision and an observation that cite evidence of no readable holder are stored at the class that their scope's project gave the bytes, at an insert and at a correction. | unaudited |
+| `crates/kernel/tests/kernel_admission.rs#an_approval_over_evidence_tightened_since_grants_nothing` | An approval that cites evidence of no readable holder supports neither a served record nor a new admission once its own project, or one of the set that its scope names, gave the bytes a stricter class, and an approval that names such an approval loses its support with it; another project's class of them changes neither. | unaudited |
 | `crates/daemon/tests/portable_gateway/bytes_in_common.rs#two_projects_on_one_data_root_are_held_against_a_data_root_each` | About bytes that the other workspace alone holds, in each class and behind a purge, no answer differs from a data root each. | unaudited |
 | `crates/daemon/tests/portable_gateway/class_in_workspace.rs#a_record_on_another_workspaces_evidence_follows_its_class` | Through a version 2 gateway, a record laid on another workspace's evidence is hidden once that workspace makes the bytes `secret`. | unaudited |
 | `crates/daemon/tests/portable_gateway/class_in_workspace.rs#a_captured_memory_is_served_beside_its_messages_secret_bytes` | A captured memory's citation of its message does not hide it where the message's bytes are `secret`. | unaudited |
@@ -114,5 +115,3 @@ repeat whose row another project holds.
   record of two projects, but the fold at a write takes a project from an
   exact scope alone, and no check stores a row under a set and reads the class
   it was stored at.
-- An approval that cites evidence of no readable holder after its project made
-  the bytes `secret`: no check reads what it still vouches for.

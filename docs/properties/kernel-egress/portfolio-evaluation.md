@@ -33,8 +33,11 @@ fold, its write and the new row share one transaction.
 1. The four coverage checks of `fault-map.md`; none is written here.
 2. Closed by the record's Check, which says to whom a purge is told. Its
    checks are listed; the property came with #2162's change.
-3. No check was found that reads what an approval still vouches for once its
-   project made evidence of no readable holder `secret`.
+3. Closed by
+   `crates/kernel/tests/kernel_admission.rs#an_approval_over_evidence_tightened_since_grants_nothing`,
+   which reads what an approval still vouches for once its project gave
+   evidence of no readable holder a stricter class: neither a served dependent
+   nor a new admission.
 
 ## Biases for a person
 
