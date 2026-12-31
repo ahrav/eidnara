@@ -474,7 +474,10 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         wayBack = await judgeBehind(input, intent, operation, preview.previous_disposition);
-        if (repeated && preview.disposition === preview.previous_disposition) {
+        // A mark that cites no evidence has nothing to add to a memory that has its disposition already, whichever
+        // session sends it: another window, another harness and each `opencode run` have an identity of their own.
+        const addsNothing = repeated || !DISPUTE_EVENTS.includes(args.event);
+        if (addsNothing && preview.disposition === preview.previous_disposition) {
             return { kind: "unchanged", result: preview, ...wayBack };
         }
         if (sourceKind === "assistant" && relaxes(preview)) {
