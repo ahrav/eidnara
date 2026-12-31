@@ -48,9 +48,9 @@ function faultOf(writtenText: string | undefined): string | undefined {
             Buffer.byteLength(entry) <= MAX_TRANSIENT_TOOL_BYTES &&
             !hasVariableReference(entry);
         if (!isName)
-            return `entry ${index} of /retention/transient_tools is not a tool name of 1 to ${MAX_TRANSIENT_TOOL_BYTES} bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references`;
+            return `entry ${index + 1} of /retention/transient_tools is not a tool name of 1 to ${MAX_TRANSIENT_TOOL_BYTES} bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references`;
         if (entries.indexOf(entry) < index)
-            return `entry ${index} of /retention/transient_tools repeats an earlier one`;
+            return `entry ${index + 1} of /retention/transient_tools repeats an earlier one`;
     }
     return undefined;
 }
