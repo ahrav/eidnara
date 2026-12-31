@@ -35,6 +35,7 @@ import {
     piCaptureMessages,
     piUserOffer,
     projectCaptureOffText,
+    refusesForeignSession,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
@@ -1116,6 +1117,47 @@ describe("memory capture checkpoint", () => {
             capture({ ...scope, messages: [large], stop: () => calls.length >= 1 }),
         ).resolves.toBe("stopped");
         expect(calls).toHaveLength(1);
+    });
+
+    it("sends the batches behind one refused for the session's project, and throws the refusal behind the last", async () => {
+        const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
+        const refused = { state: "project_mismatch", accepted: [] };
+        // Behind each round of answers, the batches of the next round: what was refused is offered again.
+        for (const [answers, again] of [
+            [
+                [refused, refused, refused],
+                [32, 32, 6],
+            ],
+            [[refused, { state: "accepted" }, { state: "accepted" }], [32]],
+        ] as const) {
+            const sizes: number[] = [];
+            const capture = createMemoryCaptureCheckpoint({
+                call: async ({ body }) => {
+                    sizes.push((body as { messages: unknown[] }).messages.length);
+                    return answers[sizes.length - 1] ?? { state: "accepted" };
+                },
+            });
+            const failure = await capture({ ...scope, messages }).catch((error) => error);
+            expect(refusesForeignSession(failure)).toBe(true);
+            expect(sizes).toEqual([32, 32, 6]);
+            await expect(capture({ ...scope, messages })).resolves.toBe("accepted");
+            expect(sizes.slice(3)).toEqual([...again]);
+        }
+    });
+
+    it("says that it was stopped or that capture is off at the last batch, behind one refused for the session's project", async () => {
+        const messages = Array.from({ length: 40 }, (_, at) => ({ ...message, id: `m${at}` }));
+        for (const outcome of ["stopped", "disabled"] as const) {
+            let calls = 0;
+            const capture = createMemoryCaptureCheckpoint({
+                call: async () => {
+                    calls += 1;
+                    return { state: calls === 1 ? "project_mismatch" : "disabled", accepted: [] };
+                },
+            });
+            const stop = () => outcome === "stopped" && calls === 1;
+            await expect(capture({ ...scope, messages, stop })).resolves.toBe(outcome);
+        }
     });
 
     it("stops batching after the first disabled reply", async () => {
