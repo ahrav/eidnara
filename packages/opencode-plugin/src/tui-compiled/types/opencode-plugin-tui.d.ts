@@ -160,6 +160,13 @@ declare module "@opencode-ai/plugin/tui" {
     };
 
     export type TuiPluginApi = {
+        keymap?: {
+            registerLayer?(layer: {
+                priority?: number;
+                commands: { name: string; run(): boolean }[];
+                bindings: { key: string; cmd: string }[];
+            }): () => void;
+        };
         app: { readonly version: string };
         command: {
             register: (

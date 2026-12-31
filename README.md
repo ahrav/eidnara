@@ -1994,7 +1994,7 @@ and no new summary is made, as with `compaction.enabled`. The session keeps the 
 names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
-models that `context_researcher` names.
+models that `context_researcher` names. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
 
 `memory.auto_capture` takes what you type as your words. In OpenCode it leaves out text that another plugin marks as
 its own, the notices it knows of such plugins, and a file or selection you attach from an editor that runs
@@ -2123,6 +2123,10 @@ reported after reading messages for memory. There is no row for a kind with no c
 These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
 or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
+
+A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for
+memory also where you stopped its answer. Escape cancels `/eidnara-aug` while it prepares, where its notice names the
+key, and your prompt is then not sent.
 
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
 in missing token counts with zeros. One call here can be several requests: where the provider refuses or cuts one, Pi
