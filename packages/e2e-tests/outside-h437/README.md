@@ -20,6 +20,7 @@ where the same workflow is lived at a pace with that wait taken out?
 | `late.sh <run>` | Of each Eidnara record of a run: the tasks whose `capture` text lacks their value, and those of them whose value a later row's `capture` text holds. |
 | `curve.sh <run>` | Of each task of the seat's workflow in a paced run: the time since the turn that stated its evidence ended, the part of it in which a harness process was alive, and the grade. |
 | `calls.jq`, `reads.jq` | Of each Eidnara arm of a run: the extractor's calls in its life, their request bytes, those that a session's close cut, and how many messages of the user they read once, twice and more often. |
+| `opening.jq` | Of each later session of a paced run: the time from the end of its first turn, and from its open, to the extractor's first call in it. |
 | `pertask.sh <run>` | Of each task of the seat's workflow in a run's Eidnara arms: the time since the turn that stated its evidence ended, how many messages capture still held when the task began, the answer and its grade. |
 
 ```

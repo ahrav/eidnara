@@ -4711,7 +4711,8 @@ the report read it.
 | `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means`. |
 
 `fixed` states what is held equal. `time` (the commit date, the pace between
-turns, the gap between sessions, and the history and task deadlines),
+turns, the gap between sessions, the history and task deadlines, and `wait`
+where a run states it),
 `permissions` (the workspace, the principal, the sandbox, and the tools offered
 to each means, which the manifest states for each harness and a head for its
 own), `evidence` (the workflow and the project), and `model` (the identifier and
@@ -4761,7 +4762,15 @@ upkeep:
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
-nothing.
+nothing. The driver states the wait beside the record, in `work.json`: for each
+turn of an arm how long the driver waited behind it, how long behind the turn's
+end the last call of the product's own ended that the wait heard, and how many
+messages capture still held when the turn began. Where a run's `time` holds
+`wait` as `paced`, the driver does not wait: the next turn starts the pace behind
+the last one's end, a task's stages and upkeep are read at once behind the task,
+and a call of the product that ends behind its turn stands in no row. The member
+stands in the digest of `time`, so a paced record and a waited one are of two
+cells.
 
 For the means `eidnara` a writer states in `retrieval` what the task could be
 given: the text of the block in the task's request, behind it the stored text of
