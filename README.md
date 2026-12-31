@@ -1873,11 +1873,12 @@ name when it starts, and again whenever it opens another session (`/new`, `/resu
 open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
-under none, is not captured under another while what was captured of it is kept. What you type in it under the other
+under none, is not captured under another while what was captured of it is kept, and one that Eidnara served under a
+name is not captured under another name, also where nothing of it was captured. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
-under one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In
-OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on
+under one name, or in which you have only typed under it with capture on, is refused under another, and so is its
+deletion: set the earlier name, or none, to go on with it. In OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on
 that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where
 that one is refused too. A session of an earlier release is kept apart only from the first message on that is sent under
 a name.

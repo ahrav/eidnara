@@ -1977,7 +1977,9 @@ export function refusesForeignSession(error: unknown): boolean {
     return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
-/** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
+/** What the user is told of such a session; `remedy` is what the harness offers. The queue refuses its messages. Where the
+ * session's lineage is another folder's alone, the daemon refuses its passes too, until one shows the session's messages.
+ * Of a session whose passes are served, the files
  * that the user named, and with source capture on the messages and the failed commands, are still kept for the folder. */
 export function foreignSessionNotice(remedy: string): string {
     return `This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
