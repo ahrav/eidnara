@@ -272,7 +272,8 @@ fn one_message_is_carried_and_the_next_summary_changes_which() {
         assert_eq!(place_of(&rendered, WORDS), Some(2));
         assert_eq!(ids_behind(&rendered, 2), ["a6", "u7", "a8", "t9"]);
 
-        // Three summaries of one turn: the first ends on its message, and the window of the last begins behind that.
+        // Four summaries of one turn: the first ends ahead of its message, the second on it, and the window of the last
+        // begins behind that.
         messages.extend(step(10));
         for (end, behind) in [(5, 4), (6, 4), (8, 2), (10, 0)] {
             session.summarize(&messages[end]);

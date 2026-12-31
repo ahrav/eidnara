@@ -2,8 +2,8 @@
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
 //! ends the binding or one source of it by an `end`, denies every `write` and every `capture`,
-//! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores or counts them for an
-//! operator, through the daemon.
+//! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores, counts or writes them to a
+//! file for an operator, through the daemon.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
@@ -98,8 +98,8 @@
 //!
 //! # Runtime and connections
 //!
-//! What this section says of a [`seed`] call holds for a [`RecordErase::send`], a [`MemoryOrder::send`] and a
-//! [`WorkspaceShow::send`] too. A
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`], a [`MemoryOrder::send`], a
+//! [`WorkspaceShow::send`] and a [`WorkspaceExport::send`] too. A
 //! Bind or a [`seed`] call that goes
 //! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
@@ -171,8 +171,8 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryOrder::send`] and
-//! [`WorkspaceShow::send`] call, and for each
+//! escapes; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryOrder::send`],
+//! [`WorkspaceShow::send`] and [`WorkspaceExport::send`] call, and for each
 //! entry of a `reach`, whose
 //! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
 //! where both processes see
@@ -191,8 +191,10 @@
 
 mod delete;
 mod erase;
+mod export;
 mod find;
 mod identity;
+mod memory_file;
 mod read;
 mod route;
 mod seed;
@@ -215,10 +217,12 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
-pub use delete::{MemoryAct, MemoryOrder};
+pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
+pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
@@ -253,12 +257,13 @@ const REACH: &str = "reach";
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
 
-/// Where a gateway finds its daemon and the paths its identity rules read.
+/// Where a gateway finds its daemon, the paths its identity rules read, and the data root that its log names.
 #[derive(Debug, Clone)]
 pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
+    data_root: Option<String>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
     #[cfg(feature = "test-support")]
@@ -285,11 +290,19 @@ impl GatewayConfig {
             connection_file: connection_file.into(),
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
+            data_root: None,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
             behind_the_latch: None,
         }
+    }
+
+    /// The same configuration with `data_root`, the directory whose memory the gateway serves, which its log
+    /// names on the line of a bound Bind and on that of a tool launch, lossily where the path is not UTF-8.
+    pub fn with_data_root(self, data_root: &Path) -> Self {
+        let data_root = Some(data_root.to_string_lossy().into_owned());
+        Self { data_root, ..self }
     }
 
     /// The same configuration running `hook` once a route stands and before the identity is derived again, so a

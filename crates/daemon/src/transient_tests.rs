@@ -6,18 +6,18 @@ use aho_corasick::AhoCorasick;
 use super::*;
 use crate::transient::{TRANSIENT_DIGEST, TransientTools};
 
-const SESSION: &str = "ses";
+pub(super) const SESSION: &str = "ses";
 /// Listed by its whole name.
-const VAULT: &str = "vault";
+pub(super) const VAULT: &str = "vault";
 /// Listed by its beginning.
 const LEDGER: &str = "mcp__made__ledger";
 
-fn listed(names: &[&str]) -> TransientTools {
+pub(super) fn listed(names: &[&str]) -> TransientTools {
     TransientTools::read(Some(&json!({ "retention": { "transient_tools": names } }))).unwrap()
 }
 
 /// Every consent under which a result is kept is on.
-fn keeping(transient_tools: TransientTools) -> DaemonConfig {
+pub(super) fn keeping(transient_tools: TransientTools) -> DaemonConfig {
     DaemonConfig {
         transient_tools,
         memory_auto_capture: true,
@@ -27,31 +27,31 @@ fn keeping(transient_tools: TransientTools) -> DaemonConfig {
 }
 
 /// A window of one harness: a turn that calls the two tools, and what the request names beside it.
-struct Turn {
+pub(super) struct Turn {
     profile: SerializerProfile,
     harness: &'static str,
     /// The member of the request that holds the rows.
     member: &'static str,
     rows: Vec<Value>,
-    /// How the summarizer is shown a result of the turn, where it is transient.
+    /// How the summarizer is shown a result of the turn, where it is transient. A call that answers an earlier one shows no command.
     shown: [&'static str; 2],
     /// The texts of the results.
     results: Vec<&'static str>,
     /// What a harness keeps of a result beside its text.
     beside: Vec<&'static str>,
     /// A later exchange of the user and the assistant, by its number.
-    later: fn(u64) -> [Value; 2],
+    pub(super) later: fn(u64) -> [Value; 2],
 }
 
-const AT_MS: u64 = 1_700_000_000_000;
+pub(super) const AT_MS: u64 = 1_700_000_000_000;
 
-fn pi_row(id: &str, message: Value) -> Value {
+pub(super) fn pi_row(id: &str, message: Value) -> Value {
     json!({ "type": "message", "id": id, "parentId": "parent", "message": message })
 }
 
 /// Pi: a failed command, a result that is a list of blocks, as a tool of an MCP server gives, and one over Pi's bound,
 /// which keeps a copy in its `details`.
-fn pi_turn() -> Turn {
+pub(super) fn pi_turn() -> Turn {
     let calls = |id: &str, call: &str, name: &str| {
         let call = json!({ "type": "toolCall", "id": call, "name": name, "arguments": { "command": "make coins" } });
         pi_row(
@@ -115,7 +115,7 @@ fn pi_turn() -> Turn {
         rows,
         shown: [
             "vault(make coins); error; bytes=43",
-            "vault(make coins); completed; bytes=39",
+            "vault; completed; bytes=39",
         ],
         results: vec![
             "error: amber lantern folds seven quiet maps",
@@ -149,7 +149,7 @@ fn later_ids(number: u64) -> [String; 2] {
 }
 
 /// OpenCode: a completed call whose output stands in its `metadata` too, a failed one, and one with an attachment.
-fn opencode_turn() -> Turn {
+pub(super) fn opencode_turn() -> Turn {
     let tool = |call: &str, name: &str, state: Value| {
         let mut state = state;
         state["input"] = json!({ "command": "make coins" });
@@ -226,7 +226,7 @@ fn opencode_turn() -> Turn {
     }
 }
 
-fn opencode_row(id: &str, role: &str, at_ms: u64, parts: Value) -> Value {
+pub(super) fn opencode_row(id: &str, role: &str, at_ms: u64, parts: Value) -> Value {
     let time = match role {
         "user" => json!({ "created": at_ms }),
         _ => json!({ "created": at_ms, "completed": at_ms + 5 }),
@@ -287,7 +287,7 @@ fn owned_turn() -> Turn {
         rows,
         shown: [
             "vault(make coins); completed; bytes=47",
-            "mcp__made__ledger(make coins); error; bytes=52",
+            "mcp__made__ledger; error; bytes=52",
         ],
         results: vec![
             "amber lantern folds seven quiet maps",
@@ -317,7 +317,7 @@ impl Turn {
         self.rows.iter().cloned().chain(later).collect()
     }
 
-    fn request(&self, exchanges: u64, tokens: u64) -> Value {
+    pub(super) fn request(&self, exchanges: u64, tokens: u64) -> Value {
         json!({
             "kind": "transform", "boundary": null, "base_revision": "test-base",
             "serializer_profile": self.profile.wire_id(), "session_id": SESSION, "render_config": "cfg0", "tool_present": true,
@@ -384,13 +384,13 @@ impl Turn {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Where the needles stand below `root`, as `place: needle`: in a file's bytes or its path, and in each cell of each
 /// SQLite file, inflated too where it is deflated.
-fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
+pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
     let search = AhoCorasick::new(needles.iter().map(|(_, bytes)| bytes)).unwrap();
     let mut found = BTreeSet::new();
     let mut look = |place: &str, bytes: &[u8]| {
@@ -462,13 +462,13 @@ pub(crate) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     }
 }
 
-fn store_file(data: &Path) -> PathBuf {
+pub(super) fn store_file(data: &Path) -> PathBuf {
     sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID).into()
 }
 
 /// Has the store below `data` copy each publication that a fold retains, since it drops the row once the fold is
 /// published. The copies are deflated as the rows are, and the scan reads them.
-fn copy_each_retained_publication(data: &Path) {
+pub(super) fn copy_each_retained_publication(data: &Path) {
     rusqlite::Connection::open(store_file(data))
         .unwrap()
         .execute_batch(
@@ -497,7 +497,7 @@ struct Kept {
 }
 
 /// Waits for what a pass left to do: the queue's checkpoint, the failure recorder and source capture.
-async fn settled(handler: &Handler) {
+pub(super) async fn settled(handler: &Handler) {
     source_capture_tests::settle(handler).await;
     for _ in 0..3_000 {
         if handler.tasks.is_empty() {
@@ -1017,7 +1017,11 @@ fn rows_behind(windows: &[&TransformRequest], tools: &TransientTools) -> Vec<(St
     let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
     ctx.transient_tools = tools;
     for window in windows {
-        transform::transform_with_projection(&store, window, &ctx).unwrap();
+        let mut window = TransformRequest::clone(window);
+        let last = crate::transient::LastWindow::default();
+        window.transient_answers =
+            TransientAnswers::of(&window.messages, &[], tools, &BTreeMap::new(), last);
+        transform::transform_with_projection(&store, &window, &ctx).unwrap();
     }
     let mut rows = Vec::new();
     each_cell(&dir.path().join("store.db"), |cell, bytes| {
@@ -1038,8 +1042,19 @@ fn rows_behind(windows: &[&TransformRequest], tools: &TransientTools) -> Vec<(St
 /// there, also none that is mixed with other blocks. The same two windows unlisted leave two stores.
 #[test]
 fn a_pass_run_again_writes_the_same_rows() {
-    let [first, other] =
-        ["seven amber maps", "amber seven maps"].map(|words| made_window(1, words));
+    // The answer says what the result says.
+    let [first, other] = ["seven amber maps", "amber seven maps"].map(|words| {
+        let mut window = made_window(1, words);
+        let todos = json!({ "todos": [{ "id": "1", "content": words, "status": "pending", "priority": "high" }] });
+        let said = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant", "content": [
+            { "kind": { "type": "reasoning", "text": words } }, { "kind": { "type": "text", "text": words } },
+            { "kind": { "type": "tool_call", "id": "t1", "name": "todowrite", "input": todos } }] } });
+        window.messages[3] = Arc::new(serde_json::from_value(said).unwrap());
+        let list = json!({ "mid": "b2", "ordinal": 5, "ck": { "role": "tool", "content": [
+            { "kind": { "type": "tool_result", "id": "t1", "tool_name": "todowrite", "output": { "kind": { "type": "text", "text": words } } } }] } });
+        window.messages.push(serde_json::from_value(list).unwrap());
+        window
+    });
     let tools = listed(&[VAULT]);
     let once = rows_behind(&[&first], &tools);
     assert_eq!(rows_behind(&[&other], &tools), once);
@@ -1084,7 +1099,7 @@ fn a_pass_run_again_writes_the_same_rows() {
 #[test]
 fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
     use crate::transform::tests::{pctx, req, store};
-    let kept = |tools: &TransientTools| {
+    let kept = |tools: &TransientTools, with_answers: bool| {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let long = "copper kettle hums ".repeat(40);
@@ -1118,6 +1133,11 @@ fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
         let mut request = req(SESSION, "cfg0", messages);
         (request.serializer_profile, request.tool_present) = ("opencode-aisdk".to_owned(), true);
         request.protected_tags = 0;
+        if with_answers {
+            let last = crate::transient::LastWindow::default();
+            request.transient_answers =
+                TransientAnswers::of(&request.messages, &[], tools, &BTreeMap::new(), last);
+        }
         let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
         ctx.transient_tools = tools;
         let covered = [stored_comp(1, 1, 1, "u", "the coins")];
@@ -1142,9 +1162,15 @@ fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
             )
         })
     };
-    let listed = kept(&listed(&[VAULT]));
-    assert_eq!(listed, kept(&TransientTools::default()));
-    let [(identity, short), (_, long)] = listed;
+    let tools = listed(&[VAULT]);
+    let any = kept(&TransientTools::default(), false);
+    assert_eq!(kept(&tools, false), any);
+    // The second call answers the first one's result, so nothing stands of its arguments.
+    let [first, (identity, payload)] = kept(&tools, true);
+    assert_eq!(first, any[0]);
+    assert_eq!(identity[0].byte_fingerprint, "transient");
+    assert_eq!(payload, "null");
+    let [(identity, short), (_, long)] = any;
     assert_eq!(identity[0].kind_tag, "tool_call");
     assert_eq!(short, r#"{"command":"make coins"}"#);
     assert!(
@@ -1153,15 +1179,21 @@ fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
     );
 }
 
-/// Where a later text changes, the trace of the pass says how much stood ahead of it. A transient result counts for
-/// nothing there: its size is no function of what the row may hold. Unlisted, the longer result shows.
+/// Where a later text changes, the trace of the pass says how much stood ahead of it. A transient result and its answer
+/// count for nothing there: its size is no function of what the row may hold. Unlisted, the longer result shows.
 #[test]
 fn a_divergence_behind_a_transient_result_counts_nothing_of_it() {
-    let traced = |words: &str, tools: &TransientTools| -> String {
-        let first = made_window(1, words);
+    let traced = |words: &str, answered: &str, tools: &TransientTools| -> String {
+        let mut first = made_window(1, words);
+        let said = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant", "meta": { "harness_id": "b1" },
+            "content": [{ "kind": { "type": "text", "text": answered } }] } });
+        first.messages[3] = Arc::new(serde_json::from_value(said).unwrap());
+        let later = json!({ "mid": "u2", "ordinal": 5, "ck": { "role": "user",
+            "content": [{ "kind": { "type": "text", "text": "go on" } }] } });
+        (first.messages).push(serde_json::from_value(later).unwrap());
         let mut second = first.clone();
-        let answer = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant",
-            "content": [{ "kind": { "type": "text", "text": "counted twice" } }] } });
+        let answer = json!({ "mid": "u2", "ordinal": 5, "ck": { "role": "user",
+            "content": [{ "kind": { "type": "text", "text": "go on twice" } }] } });
         let answer: IngressMessage = serde_json::from_value(answer).unwrap();
         *second.messages.last_mut().unwrap() = Arc::new(answer);
         let rows = rows_behind(&[&first, &second], tools).into_iter();
@@ -1173,11 +1205,14 @@ fn a_divergence_behind_a_transient_result_counts_nothing_of_it() {
         "amber lantern folds seven quiet maps ".repeat(9),
     );
     let tools = listed(&[VAULT]);
-    let depth = traced(short, &tools);
+    let depth = traced(short, short, &tools);
     assert!(depth.contains("content_changed"), "{depth}");
-    assert_eq!(traced(&long, &tools), depth);
+    assert_eq!(traced(&long, short, &tools), depth);
+    assert_eq!(traced(short, &long, &tools), depth);
     let kept = TransientTools::default();
-    assert_ne!(traced(&long, &kept), traced(short, &kept));
+    let depth = traced(short, short, &kept);
+    assert_ne!(traced(&long, short, &kept), depth);
+    assert_ne!(traced(short, &long, &kept), depth);
 }
 
 /// The boundary prices a transient result by what the summarizer is shown of it, also where a route that did not list
@@ -1376,7 +1411,7 @@ fn a_list_changed_at_the_next_bind_holds_from_there() {
 }
 
 /// The counters of source capture as `host.status` gives them to a client.
-async fn counts_in_host_status(handler: &Handler) -> Value {
+pub(super) async fn counts_in_host_status(handler: &Handler) -> Value {
     let metrics = handler.health().await.metrics.expect("context metrics");
     let report = host_runtime::HealthReport {
         status: host_runtime::HealthStatus::Ok,
@@ -1418,6 +1453,21 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ]);
         turn
     };
+    let asked_in_an_answer = || {
+        let mut turn = question();
+        let call = json!([{ "type": "step-start" }, { "type": "tool", "callID": "c0", "tool": VAULT, "state": {
+            "status": "completed", "title": "", "input": {}, "metadata": {}, "output": "made",
+            "time": { "start": now_ms() - 4, "end": now_ms() - 3 } } }]);
+        turn.rows
+            .insert(1, opencode_row("a0", "assistant", AT_MS, call));
+        turn
+    };
+    let failed_in_an_answer = || {
+        let mut turn = asked_in_an_answer();
+        let state = &mut turn.rows[2]["parts"][1]["state"];
+        (state["status"], state["error"]) = (json!("error"), json!("nobody came"));
+        turn
+    };
     let mut with_image = pi_turn();
     (with_image.rows[4]["message"]["content"]
         .as_array_mut()
@@ -1429,9 +1479,10 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     no_unit.rows[1]["parts"][2]["state"]["time"].take();
     let vaults = || listed(&[VAULT, "mcp__made__*"]);
     for (case, turn, tools, left_out, kept) in [
-        ("pi", pi_turn(), vaults(), 3, (1, 0)),
+        // Two of Pi's three calls are the answers to the result ahead of them, and are counted with the results.
+        ("pi", pi_turn(), vaults(), 5, (1, 0)),
         ("pi, unlisted", pi_turn(), listed(&["other"]), 0, (1, 4)),
-        ("pi, an image", with_image, vaults(), 3, (1, 0)),
+        ("pi, an image", with_image, vaults(), 5, (1, 0)),
         ("opencode", opencode_turn(), vaults(), 3, (2, 0)),
         ("opencode, no text", no_unit, vaults(), 3, (2, 0)),
         (
@@ -1443,6 +1494,22 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ),
         ("a question", question(), listed(&["question"]), 1, (2, 0)),
         ("a question, unlisted", question(), vaults(), 0, (3, 1)),
+        // An answer that asks it: what it says goes, the question in the tool's output with it, and the typed answer stays.
+        (
+            "a question in an answer",
+            asked_in_an_answer(),
+            vaults(),
+            2,
+            (2, 0),
+        ),
+        // One that nobody answered ends in an error, which is a result of the call all the same.
+        (
+            "a failed question in an answer",
+            failed_in_an_answer(),
+            vaults(),
+            2,
+            (1, 0),
+        ),
     ] {
         // The list is the bound route's alone.
         let (handler, _store, _dir, project) =
@@ -1466,8 +1533,8 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
 }
 
 /// The failed command of a listed tool is no fact, by the name that the result has and not the one of its call, and the
-/// count says so. A run of it that passes marks no earlier fact resolved, while the tool is listed. Once it is not, both
-/// are read as any other's.
+/// count says so. A run of it that passes marks no earlier fact resolved, while the tool is listed. Nor does it under
+/// another list, since its call stands in what was withheld as the answer to the first run. Without a list both are read as any other's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_tools_failed_command_is_no_fact() {
     let (handler, store, _dir, project) =
@@ -1503,7 +1570,15 @@ async fn a_listed_tools_failed_command_is_no_fact() {
         ("it fails, listed", is_listed(), &failed, 1, 0, false),
         ("it fails", is_not(), &failed, 1, 1, false),
         ("it passes, listed", is_listed(), &then_passed, 2, 1, false),
-        ("it passes", is_not(), &then_passed, 2, 1, true),
+        (
+            "it passes, behind another list",
+            is_not(),
+            &then_passed,
+            2,
+            1,
+            false,
+        ),
+        ("it passes", listed(&[]), &then_passed, 2, 1, true),
     ] {
         let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
         bound.config = keeping(tools);
@@ -1606,6 +1681,7 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
             documents: None,
             candidates: false,
             transient_tools: tools,
+            transient_answers: TransientAnswers::default(),
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
@@ -1762,7 +1838,8 @@ async fn the_log_names_each_path_once_for_a_route() {
         assert!(is_silent, "{line}");
     }
     for path in ["transient_source_capture", "transient_failed_command"] {
-        let line = format!("daemon: left out the result of a transient tool: {path}");
+        let line =
+            format!("daemon: left out a transient tool's result or the answer to one: {path}");
         let told = lines.iter().filter(|told| told.ends_with(&line)).count();
         assert_eq!(told, 2, "{path}: {log}");
     }

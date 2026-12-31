@@ -726,6 +726,44 @@ async fn an_idle_summarizer_in_backoff_archives_the_capped_window() {
     );
 }
 
+/// The window of the case above, where the harness alone summarizes the session: with `compaction.edits`, and under its
+/// own fold authority.
+#[tokio::test(flavor = "current_thread")]
+async fn a_capped_window_is_neither_summarized_nor_archived_where_the_harness_alone_summarizes() {
+    for compaction_edits in [true, false] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            compaction_edits,
+            ..default_test_config()
+        };
+        super::fold_authority_handler_tests::bind_with(&handler, &project, 7, config);
+        pass(&handler, &window(10)).await;
+        let loaded = store.load("ses").unwrap();
+        assert_eq!(loaded.meta.eidnara_folds, Some(compaction_edits));
+        let mut meta = loaded.meta;
+        meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 3_600_000);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+
+        let messages = window(WINDOW_CAP_BLOCKS as u64 + 100);
+        for _ in 0..2 {
+            let capped = pass(&handler, &messages).await;
+            assert_eq!(capped["boundary"], Value::Null, "{capped}");
+            assert_eq!(
+                served_ordinals(&capped),
+                (1..=messages.len() as u64).collect::<Vec<_>>()
+            );
+        }
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+    }
+}
+
 /// The archive judges the cooldown by a clock read after the load: by the pass's own, an hour that a run stored while the pass waited for it reads as over, and the window stays.
 #[tokio::test(flavor = "current_thread")]
 async fn a_capped_window_is_archived_behind_a_run_that_failed_in_the_pass_s_wait_for_an_hour() {

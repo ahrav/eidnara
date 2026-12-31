@@ -24,18 +24,19 @@ use serde_json::{Value, json};
 const HOST_REVISION: &str = "through-client";
 
 /// The release set gives every case the result of the run at the interface, no step leaves its route, and the
-/// counts by route are those worked by hand from the case files: 478 Bind, Find and Read steps (103, 229 and 146), of
+/// counts by route are those worked by hand from the case files: 496 Bind, Find and Read steps (109, 236 and 151), of
 /// which the four files of the host's own records hold 27 (`host-records-withheld.json` 2, 8 and 1,
 /// `host-records-beside-memory.json` 1, 4 and 0, `host-records-beside-hidden.json` 1, 5 and 0,
 /// `host-records-behind-a-restart.json` 2, 3 and 0), `retired-behind-a-restart.json` 15 (3, 4 and 8), the six files of
-/// the shared cases 63 (15, 20 and 28) and the others 373 (79, 185 and 109). The 14 steps with a member the contract does
+/// the shared cases 63 (15, 20 and 28), the two files of a return from an outage 18 (`return-behind-a-loss.json` 3, 4 and
+/// 2, `restart-under-a-binding.json` 3, 3 and 3) and the others 373 (79, 185 and 109). The 14 steps with a member the contract does
 /// not define are raw, the 6 of `out-of-range.json` with
-/// a limit or a deadline out of its range are refused by the client itself, and the other 458 are sent, each as one line
-/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 464, the sent
-/// and the refused steps, and the provider behind it is called 472 times, once for each sent and each raw step: an
+/// a limit or a deadline out of its range are refused by the client itself, and the other 476 are sent, each as one line
+/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 482, the sent
+/// and the refused steps, and the provider behind it is called 490 times, once for each sent and each raw step: an
 /// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it. The
-/// provider behind it also takes the six restarts of the store that the files state, one in each of the six files that
-/// hold one: an adapter that took that step itself would pass every file, since no file's answers show that a store
+/// provider behind it also takes the eight restarts of the store that the files state, one in each of the eight files that
+/// hold one: an adapter that took that step itself would pass each of the six whose answers do not show that a store
 /// stopped.
 #[test]
 fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider() {
@@ -63,14 +64,14 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
             .filter(|step| step.operation == operation)
             .count()
     };
-    assert_eq!((of("bind"), of("find"), of("read")), (103, 229, 146));
+    assert_eq!((of("bind"), of("find"), of("read")), (109, 236, 151));
     assert_eq!(
         (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (458, 6, 14, 0)
+        (476, 6, 14, 0)
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 464, "the client's calls");
-    assert_eq!(inner.calls, 472, "the provider's Bind, Find and Read calls");
-    assert_eq!(inner.restarts, 6, "the restarts the provider took");
+    assert_eq!(calls.load(Ordering::SeqCst), 482, "the client's calls");
+    assert_eq!(inner.calls, 490, "the provider's Bind, Find and Read calls");
+    assert_eq!(inner.restarts, 8, "the restarts the provider took");
 }
 
 /// The contract crate's client with a count of its Bind, Find and Read calls.
@@ -907,6 +908,7 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         not_served: Vec::new(),
         listed_but_not_served: Vec::new(),
         passed: true,
+        passed_over: Vec::new(),
     }
 }
 

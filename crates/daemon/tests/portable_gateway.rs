@@ -20,6 +20,8 @@ mod config_faults;
 mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/data_root.rs"]
+mod data_root;
 #[path = "portable_gateway/dependency.rs"]
 mod dependency;
 #[path = "portable_gateway/draws.rs"]
@@ -58,6 +60,10 @@ mod read;
 mod recovery;
 #[path = "portable_gateway/reserved_rows.rs"]
 mod reserved_rows;
+#[path = "portable_gateway/resumed.rs"]
+mod resumed;
+#[path = "portable_gateway/resumed_task.rs"]
+mod resumed_task;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/seed_keys.rs"]
