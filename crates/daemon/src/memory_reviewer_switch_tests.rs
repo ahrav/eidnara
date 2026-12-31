@@ -9113,15 +9113,15 @@ async fn a_root_whose_files_give_no_answer_is_reviewed_by_neither() {
 /// The review of single memories asks ahead of each of them. A no that comes while the first of two is with its model leaves the second in the queue, and the pass goes on to the next project. The rig's project stands ahead of the other in the listing's order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_counts_ahead_of_each_memory_of_a_pass() {
-    const MIGRATIONS: &str = "Name every migration after its ticket number.";
+    const NAMED_FOR_TICKET: &str = "Name every migration after its ticket number.";
     let (rig, second) = two_projects(STATED_AT_MS).await;
-    rig.publish_in(&rig.project, "s1", "m1", STATED_AT_MS + 1, MIGRATIONS)
+    rig.publish_in(&rig.project, "s1", "m1", STATED_AT_MS + 1, NAMED_FOR_TICKET)
         .await;
     memory_auto_delivery_tests::capture(
         &rig.handler,
         FIRST,
         "s1",
-        &[("m1", "user", MIGRATIONS)],
+        &[("m1", "user", NAMED_FOR_TICKET)],
         |text, _| vec![memory_auto_delivery_tests::classed(text, "lasting")],
     )
     .await;
