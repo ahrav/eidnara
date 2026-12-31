@@ -1770,7 +1770,9 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back.
+The copy is of every workspace of the data root: put back, it takes each of the others back to the time of the copy as
+well, and what they stored since is gone. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
@@ -1826,6 +1828,17 @@ erased, that was merged into another, that an accepted proposal of Eidnara's rev
 command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
+
+A workspace that a host serves through a gateway of its own can have a data root of its own instead: start that
+gateway, and each `eidnara-host` command for the workspace, with an `XDG_DATA_HOME` that no other workspace uses, as
+[Two people on one machine](#two-people-on-one-machine) says for two people. The root then holds that workspace alone,
+with a daemon and a store of its own, and each act on its memory as a whole is an act on that root while its daemon is
+stopped: a copy of the root hands the memory over whole, whatever its size; the root moved aside is out of use, and
+moved back it is as it was; the root removed is the memory deleted, with no row of it left in a store; and an older
+copy of the root put back brings back that workspace and sets no other back. None of these changes a file of another
+workspace's root. Each such workspace costs a daemon, about 140 MB of memory, and a copy of the payload, about 700 MB
+of disk, and its first start takes some seconds. A version 2 `reach` from a binding of another data root does not find
+it: the `reach` answers `reached`, and a Find of that source answers `complete` with no result.
 
 ## Configuration
 
