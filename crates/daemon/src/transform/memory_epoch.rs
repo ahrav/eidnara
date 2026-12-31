@@ -2499,11 +2499,11 @@ fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
     }
 }
 
-/// Behind a restart the daemon cannot tell whether it served the last message, and a hint that it decides then stands
-/// unseen until a rewrite of the prefix. Rejects an element that rides such a hint, and a pass that leaves out what joined:
-/// the block is composed with it, and the next note comes beside the next message. A tool's result can end the window.
+/// The first note behind a restart comes in the block. The daemon cannot tell whether it served the last message, and a
+/// hint that it decides then stands unseen until a rewrite of the prefix. Rejects an element that rides such a hint, and a
+/// pass that leaves out what joined; the next note comes beside the next message. A turn's answer can end the window.
 #[test]
-fn behind_a_restart_a_note_waits_for_the_next_user_message() {
+fn behind_a_restart_what_joined_comes_in_the_block_and_not_in_a_note() {
     for (profile, ends_with_a_result) in NATIVE
         .into_iter()
         .flat_map(|profile| [(profile, false), (profile, true)])
@@ -2529,6 +2529,91 @@ fn behind_a_restart_a_note_waits_for_the_next_user_message() {
         assert_eq!(outcome(&next), HELD, "{profile}");
         assert_eq!(places(&next, THIRD.2), [next.messages().len() - 1]);
         assert_eq!(told_of(&s), (2, 1, vec!["u4#0".to_owned()]), "{profile}");
+    }
+}
+
+/// The pass that must defer the rebuild serves the stored block, and another cause of the rebuild keeps its name. Rejects a
+/// block of the pass's own read where every line of the stored one stands, and a rebuild that is reported as the epoch's.
+#[test]
+fn behind_a_restart_the_rebuild_for_what_joined_can_wait_or_have_another_cause() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        super::tests::forget_derived(&s.store, "epoch");
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        let deferred = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(deferred.action, "SOFT+", "{profile}");
+        assert_eq!(m0_bytes(&deferred), m0_bytes(&s.first), "{profile}");
+        assert_eq!(count(&deferred, SECOND.2), 0, "{profile}");
+
+        s.rewrite_meta(|meta| meta.descent_completed = false);
+        super::tests::forget_derived(&s.store, "epoch");
+        s.cfg = "cfg-of-another-render";
+        let rebuilt = s.pass_over(&["u1", "u2"], 1_000, false);
+        let expected = ("HARD", Some("epoch_change"), None);
+        assert_eq!(outcome(&rebuilt), expected, "{profile}");
+        assert!(m0_bytes(&rebuilt).contains(SECOND.2), "{profile}");
+        assert_eq!(count(&rebuilt, SECOND.2), 1, "{profile}");
+    }
+}
+
+/// Rejects a forget that leaves the lines which still stand to a later message where nothing says what was served, and one
+/// that rebuilds the block with nothing left to tell.
+#[test]
+fn a_told_line_that_changed_behind_a_restart_rebuilds_the_block_with_what_is_left_to_tell() {
+    let corrected = ("mem_second", "PROJECT_RULES", "Second rule, as corrected.");
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        s.ctx.project_memory = canonical_read(11, &[FIRST, SECOND, THIRD]);
+        s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(told_of(&s).1, 2, "{profile}");
+        super::tests::forget_derived(&s.store, "epoch");
+        s.ctx.project_memory = canonical_read(13, &[FIRST, corrected, THIRD]);
+        let rebuilt = s.pass_over(&["u1", "u2", "u3", "u4"], 1_000, false);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        for text in [corrected.2, THIRD.2] {
+            assert!(m0_bytes(&rebuilt).contains(text), "{profile} {text}");
+        }
+        assert_eq!(count(&rebuilt, SECOND.2), 0, "{profile}");
+        assert_eq!(count(&rebuilt, ADDED_TAG), 0, "{profile}");
+
+        let (mut s, _) = noted(profile);
+        super::tests::forget_derived(&s.store, "epoch");
+        s.ctx.project_memory = canonical_read(11, &[FIRST]);
+        let retired = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&retired), HELD, "{profile}");
+        assert_eq!(m0_bytes(&retired), m0_bytes(&s.first), "{profile}");
+        assert_eq!(count(&retired, ADDED_TAG), 0, "{profile}");
+    }
+}
+
+/// A SOFT sends the last message anew, so it tells the told lines again also where nothing says what was served. Rejects one
+/// that drops them there, one that rebuilds the block for them, and one that tells a line which joined.
+#[test]
+fn a_soft_behind_a_restart_tells_its_lines_again_and_yields_to_a_rebuild_for_one_that_joined() {
+    let window = ["u1", "u2", "u3", "u4"];
+    for (profile, joins) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let mut s = holding_behind_a_fold(profile);
+        let held = s.pass_over(&window[..3], 1_000, false);
+        assert_eq!(told_of(&s).2, ["u3#0"], "{profile}");
+        super::tests::forget_derived(&s.store, "epoch");
+        add_ready_note(&s);
+        if joins {
+            s.ctx.project_memory = canonical_read(11, &[FIRST, SECOND, THIRD]);
+        }
+        let pass = s.pass_over(&window, 150_000, false);
+        assert_eq!(count(&pass, SECOND.2), 1, "{profile} {joins}");
+        if joins {
+            assert_eq!(outcome(&pass), HARD_EPOCH, "{profile}");
+            assert_eq!(count(&pass, ADDED_TAG), 0, "{profile}");
+        } else {
+            assert_eq!(pass.action, "SOFT", "{profile}");
+            assert_eq!(m0_bytes(&pass), m0_bytes(&held), "{profile}");
+            assert_eq!(places(&pass, SECOND_ADDED), [pass.messages().len() - 1]);
+        }
     }
 }
 

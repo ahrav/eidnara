@@ -28894,6 +28894,37 @@ async fn a_typed_rule_reaches_the_other_open_session_in_a_note_and_its_own_sessi
     }
 }
 
+/// The session's last route closes, the user states a rule elsewhere, and a new route goes on. With a sibling route left open
+/// the daemon knows what it served. Rejects a daemon that forgets it at the close of any route, and one that forgets it at
+/// its own restart alone.
+#[tokio::test]
+async fn a_session_whose_last_route_closed_gets_what_joined_in_a_new_block() {
+    for keeps_a_sibling in [false, true] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        typed_turns(&handler, FIRST, "s1", 1).await;
+        if keeps_a_sibling {
+            bind(&handler, CHILD, &project, "s1", capture_config());
+        }
+        handler.unbind_route(test_route(FIRST));
+        let typed = [("m1", "user", PNPM)];
+        capture(&handler, SECOND, "s2", &typed, |text, _| vec![fact(text)]).await;
+        bind(&handler, FIRST, &project, "s1", capture_config());
+        let next = typed_turns(&handler, FIRST, "s1", 2).await;
+        let [action, reason] = ["action", "materialize_reason"].map(|key| next[key].as_str());
+        let expected = match keeps_a_sibling {
+            false => (Some("HARD"), Some("project_memory_epoch")),
+            true => (Some("SOFT+"), None),
+        };
+        assert_eq!((action, reason), expected, "{next}");
+        let first = next["native_messages"][0].to_string();
+        assert_eq!(first.contains(&stated(PNPM)), !keeps_a_sibling, "{next}");
+        let served = next["native_messages"].to_string();
+        assert_eq!(served.matches(PNPM).count(), 1, "{next}");
+        let tells = served.contains("<project-memory-added>");
+        assert_eq!(tells, keeps_a_sibling, "{next}");
+    }
+}
+
 /// A lasting statement of the user that repeats the memory `target`.
 pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
     Extracted {
