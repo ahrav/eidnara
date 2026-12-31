@@ -1,0 +1,8 @@
+rchar: 12010961
+wchar: 202056
+syscr: 2940
+syscw: 120
+read_bytes: 0
+write_bytes: 221184
+cancelled_write_bytes: 0
+cpu_ticks: 75

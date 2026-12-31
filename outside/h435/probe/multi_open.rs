@@ -36,8 +36,11 @@ fn objects(store: &KernelStore, tip: i64) -> usize {
 fn line(stores: usize, open_ms: f64, read_ms: f64, tip: i64, objects: usize) {
     println!(
         "{{\"stores\":{stores},\"open_ms\":{open_ms:.2},\"read_ms\":{read_ms:.2},\"tip\":{tip},\"objects\":{objects},\
-         \"rss_kb\":{},\"threads\":{},\"descriptors\":{}}}",
+         \"rss_kb\":{},\"anon_kb\":{},\"file_kb\":{},\"shmem_kb\":{},\"threads\":{},\"descriptors\":{}}}",
         status("VmRSS"),
+        status("RssAnon"),
+        status("RssFile"),
+        status("RssShmem"),
         status("Threads"),
         descriptors()
     );
@@ -70,9 +73,12 @@ fn main() {
         }
         let per_store_ms = begun.elapsed().as_secs_f64() * 1000.0 / stores.len().max(1) as f64;
         println!(
-            "{{\"stores\":{},\"read_round\":{round},\"read_ms_a_store\":{per_store_ms:.3},\"rss_kb\":{},\"threads\":{},\"descriptors\":{}}}",
+            "{{\"stores\":{},\"read_round\":{round},\"read_ms_a_store\":{per_store_ms:.3},\"rss_kb\":{},\"anon_kb\":{},\"file_kb\":{},\"shmem_kb\":{},\"threads\":{},\"descriptors\":{}}}",
             stores.len(),
             status("VmRSS"),
+            status("RssAnon"),
+            status("RssFile"),
+            status("RssShmem"),
             status("Threads"),
             descriptors()
         );

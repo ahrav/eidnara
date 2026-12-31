@@ -1,0 +1,8 @@
+{"label":"B alone","root":"ibi1","kernel_bytes":7503872,"ticks_in_30s":2,"by_thread_name":{"tokio-rt-worker":2}}
+{"label":"B alone","root":"iai1","kernel_bytes":892928,"ticks_in_30s":0,"by_thread_name":{}}
+{"label":"A holds its records","root":"ibi1","kernel_bytes":7503872,"ticks_in_30s":0,"by_thread_name":{}}
+{"label":"A holds its records","root":"iai1","kernel_bytes":271482880,"ticks_in_30s":57,"by_thread_name":{"tokio-rt-worker":57}}
+{"label":"A archived","root":"ibi1","kernel_bytes":7503872,"ticks_in_30s":2,"by_thread_name":{"tokio-rt-worker":2}}
+{"label":"A archived","root":"iai1","kernel_bytes":271482880,"ticks_in_30s":26,"by_thread_name":{"tokio-rt-worker":26}}
+{"label":"A deleted","root":"ibi1","kernel_bytes":7503872,"ticks_in_30s":3,"by_thread_name":{"tokio-rt-worker":3}}
+{"label":"A deleted, a second look","root":"ibi1","kernel_bytes":7503872,"ticks_in_30s":2,"by_thread_name":{"tokio-rt-worker":2}}

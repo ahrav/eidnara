@@ -1,0 +1,8 @@
+{"quiet":"ibi1","behind":"B alone","ms":15058,"settled":true}
+{"quiet":"iai1","behind":"B alone","ms":6016,"settled":true}
+{"quiet":"ibi1","behind":"A holds its records","ms":6034,"settled":true}
+{"quiet":"iai1","behind":"A holds its records","ms":6265,"settled":true}
+{"quiet":"ibi1","behind":"A archived","ms":6033,"settled":true}
+{"quiet":"iai1","behind":"A archived","ms":6261,"settled":true}
+{"quiet":"ibi1","behind":"A deleted","ms":6033,"settled":true}
+{"quiet":"ibi1","behind":"A deleted, a second look","ms":6033,"settled":true}

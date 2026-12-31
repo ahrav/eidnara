@@ -1,0 +1,5 @@
+{"label":"B alone","root":"isi1","kernel_bytes":7499776,"ticks_in_30s":0,"by_thread_name":{}}
+{"label":"A holds its records","root":"isi1","kernel_bytes":277090304,"ticks_in_30s":58,"by_thread_name":{"tokio-rt-worker":58}}
+{"label":"A archived","root":"isi1","kernel_bytes":277090304,"ticks_in_30s":58,"by_thread_name":{"tokio-rt-worker":58}}
+{"label":"A deleted","root":"isi1","kernel_bytes":361885696,"ticks_in_30s":4,"by_thread_name":{"tokio-rt-worker":4}}
+{"label":"A deleted, a second look","root":"isi1","kernel_bytes":361885696,"ticks_in_30s":5,"by_thread_name":{"tokio-rt-worker":5}}

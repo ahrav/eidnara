@@ -6,7 +6,7 @@ part of the product. It stands on a branch of the seat's own, `eid-outside/eid-1
 pull request, and holds what the findings were measured with. The findings themselves are the seat's requests to the
 campaign's lead; copies stand in `requests/`.
 
-The branch holds one commit beside this directory, a prototype of two paragraphs of `README.md`: what an older copy of
+The branch holds two commits beside this directory, a prototype of two passages of `README.md`: what an older copy of
 the store takes back, and how one workspace gets a data root of its own.
 
 ## The idea
@@ -18,7 +18,9 @@ start of each `eidnara-host` process. `rig/ws.sh` holds the rule and the acts.
 
 ## What was run
 
-One host, x86_64 (AMD EPYC 9R14, 96 cores, one socket), every file system tmpfs. A release build of the default branch
+One host, x86_64 (AMD EPYC 9R14, 96 cores, one socket); the data roots, the scratch directory and the build tree on xfs
+on one NVMe device, where `cp -a` clones extents (the message of the commit that brought this directory says tmpfs,
+which was wrong: `df /data` showed a tmpfs that stands above the mount of `/data/tsw`). A release build of the default branch
 at `9946d526c0`: `cargo build -p daemon --bin eidnara-host --locked --release`, `bun run --cwd packages/shm-native
 build:native`, `bun scripts/build-host-payload.ts --release --out <dir>` (payload-manifest digest `b911c35f9feb...`,
 launcher sha256 `9d3e88545a31...`). Paths in the scripts are those of the seat's scratch directory.
@@ -37,17 +39,20 @@ launcher sha256 `9d3e88545a31...`). Paths in the scripts are those of the seat's
 | `ws.sh` | the prototype: `create`, `archive`, `restore`, `transfer`, `delete`, `digest`, `list` for a workspace in a root of its own |
 | `wswalk.sh` | the acts of O2.6 through `ws.sh`, with the neighbour's digest behind each |
 | `cost.sh`, `cost-all.sh` | W workspaces in one root and in W roots: memory, threads, descriptors, disk, starts, Finds |
-| `startprobe.sh`, `first.ts` | the neighbour's first complete Find behind a start |
+| `startprobe.sh`, `first.ts`, `cold.sh`, `cold2.sh` | the neighbour's first complete Find behind a start, from files in the page cache and out of it |
 | `undo.sh` | a delete taken back by an older copy of the store, in both layouts |
 | `reach.sh`, `reach.ts` | a version 2 `reach` from the neighbour's binding to the other workspace, in both layouts |
 | `during.sh`, `askloop.ts`, `during-analyze.ts` | the neighbour's Finds, open loop, while the other workspace is written, archived, restored and deleted |
+| `idle.sh`, `idlewhat.sh` | the clock ticks of an idle daemon by what its root holds; its io counters and system calls |
+| `probe-big.sh` | the probe over copies of a Kernel store of 10,000 records |
 
 ## runs
 
 One directory a run. `shared-x1`, `shared-x2`, `each-x1`, `each-x2`: the two layouts at 10,000 records of A, twice;
 `shared-s300`, `each-s300`: at 300. `wswalk-z1` (10,000) and `wswalk-t1` (300): the prototype's commands.
 `cost-<layout>-<W>` and `cost-<layout>-<W>-r2`: the cost at W workspaces, two rounds. `undo-<layout>-u1`, `-u2`;
-`reach-r1`; `during-<layout>-d1`, `-d2`. `startprobe.jsonl`, `vacuumed-asks.jsonl` and `rows-*.txt` stand beside them.
+`reach-r1`; `during-<layout>-d1`, `-d2`; `idle-<layout>-i1`, `idlewhat-w1`; `cold-c1`, `cold2-k1`; `probe`, `probe-big`.
+`startprobe.jsonl`, `vacuumed-asks.jsonl`, `rows-*.txt` and `gateway-without-daemon.txt` stand beside them.
 
 In a walk's directory: `acts.jsonl` (each command's time, exit status, output and the first of its error text),
 `asks.jsonl` (the neighbour's askings by state), `asks-a.jsonl` (A's own questions at its source and at a copy),

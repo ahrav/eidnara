@@ -1,0 +1,6 @@
+$ eidnara-host gateway   (XDG_DATA_HOME: a fresh directory, no daemon started), one Bind on its input
+{"request_id":"b-1","refusal":"daemon_unreachable"}
+{"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":339,"wait_us":336}
+{"event":"input_ended"}
+$ eidnara-host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"/data/tsw/tmp/h435-fFtx8a/nd1"}
