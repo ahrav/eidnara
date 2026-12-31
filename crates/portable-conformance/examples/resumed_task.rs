@@ -34,7 +34,8 @@
 //! of its gateway. It compares their real paths and not the memory behind them. So a start that names another folder of
 //! the first start's checkout ends there though it reaches the same memory, and so does one that sets the variable to its
 //! default path where the first start left it unset, and one that names a link whose target does not stand yet. Where
-//! neither start sets the variable, another `HOME` is not noticed.
+//! neither start sets the variable, another `HOME` is not noticed. A store that was put back or begun anew under
+//! the same data root is not told from the first start's; the task then prints what that store holds under the saved pair.
 //!
 //! Behind a `missing` the task takes no record and ends with 1 where the first start named a principal and this one names
 //! another or none. A pair that was saved under no name is the project's, which every name reads, so a name added is no
