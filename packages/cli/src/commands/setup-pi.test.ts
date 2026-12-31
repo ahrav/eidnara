@@ -1461,7 +1461,8 @@ describe("runSetup", () => {
         );
         // What is missing is the last line of all, behind the one that ends each run.
         const again = 'run this again and choose "Choose a summarizer model".';
-        const none = "Eidnara makes no summaries and no memories.";
+        const none =
+            "Eidnara makes no summaries and no memories. What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false.";
         expect(prompts.messages.slice(-2)).toEqual([
             "message:Start a Pi session",
             answer === undefined && "disable" in block
@@ -1890,6 +1891,19 @@ describe("runSetup", () => {
         expect(await runSetup({ prompts, env })).toBe(0);
         expect(prompts.messages.join("\n")).toContain(`ContextResearcher: ${said}`);
         expect(prompts.messages.at(-1)).toBe(`outro:Start a Pi session${pointer}`);
+    });
+
+    // Rejects a condition that asks the text of the file, where `"false"` is no `false`, and one that passes over the loader's no to a key that it does not know.
+    it.each([
+        ["memory.auto_capture is written as text", { auto_capture: "false" }],
+        ["Eidnara refuses the file", { auto_captur: false }],
+    ])("promises no wait where %s", async (_what, memory) => {
+        const { env } = setupOver({ memory });
+        const prompts = new EnterPrompts();
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
+        );
     });
 
     it("names the keys of the module's chain that it takes out of the user's file", async () => {

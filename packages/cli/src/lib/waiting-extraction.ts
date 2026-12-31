@@ -138,13 +138,15 @@ export function unlistedModelNotice(
 
 /**
  * Ends setup with `line`, behind what {@link keylessModelNotice}, {@link uncallableModelWarning} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
- * it, has no model that Eidnara asks, that is what is still missing, and it is the last line.
+ * it, has no model that Eidnara asks, that is what is still missing, and it is the last line. `isWaiting` is whether
+ * {@link proposedWithoutModelWarning} has something to say of that file.
  */
 export function endSetup(
     prompts: PromptIO,
     document: Record<string, unknown>,
     line: string,
     listed: ListedModels,
+    isWaiting: boolean,
 ): void {
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
@@ -171,7 +173,10 @@ export function endSetup(
         cause === SUMMARIZER_DISABLED
             ? [cause, `To have them, ${orAlone}${again}.`]
             : ["No summarizer model is named", `To name one, ${again}.`];
-    prompts.outro(`${why}: Eidnara makes no summaries and no memories. ${way}`);
+    const waits = isWaiting
+        ? " What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false."
+        : "";
+    prompts.outro(`${why}: Eidnara makes no summaries and no memories.${waits} ${way}`);
 }
 
 /** What setup warns of where the file that it is about to write leaves new messages without a model that reads them. */
