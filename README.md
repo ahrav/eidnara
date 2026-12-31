@@ -1322,7 +1322,10 @@ that the provider gave its build, for `from_release` the manifest's `build.sha25
 SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
 of the host or the client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions
 of the contract that the run accepted in the answers to its Binds. No contract release has published version 2 yet,
-and its case files still change between commits: note the checkout's commit beside a result that lists 2.
+and its case files still change between commits: note the checkout's commit beside a result that lists 2. In the
+crates of the default branch, `through` names what stood between the suite and the build: the member is left out for a
+run at the interface, and for a run through a client or a client's program it reads `client` or `program`, with the
+variations under which the answer lines were written.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
@@ -1332,7 +1335,8 @@ A client that is a program, in any language, runs through `ThroughProgram`: in t
 ```rust
 let provider = BuildProvider::from_release(repository, &data).unwrap();
 let program = vec!["bun".into(), "run".into(), "/path/to/filter.ts".into()]; // your program and its own arguments
-let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()); // the last: a directory of yours for the named pipes
+let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()) // the last: a directory of yours for the named pipes
+    .varied(portable_conformance::Variation::ALL); // each answer line as a later build may send it, behind lines that a client discards
 let report = run_dir(&mut through, &fixtures, "the revision of your host");
 println!("{report:#?}");
 // Panics where a program that the last case left open ends wrongly. The provider's drop stops the
@@ -1340,6 +1344,11 @@ println!("{report:#?}");
 let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
+
+The varied run is the one that holds a client. Without `.varied(…)` the program is sent the build's own answer lines
+alone, and a program that is no client, one that starts the gateway's command in its own place, hands them on as they
+stand: that run passes whatever stands in the program's place and shows only that the road carries. A report's
+`through` says which of the two runs a kept result is.
 
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
