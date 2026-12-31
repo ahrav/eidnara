@@ -402,7 +402,7 @@ async fn case5_a_revoked_membership() {
          while her further Find is seen at work, with team y's page in the gateway's hands, the host cancels it and ends \
          the alias, and in a second walk her binding, by a line that arrives ahead of the page's release",
         "the gateway's late answer names both notes, and her Find is `unavailable` with nothing of them; her next Find and \
-         Read are `denied` for what the `end` took, and answer the rest as before",
+         Read are `denied` for what the `end` took, and the rest is found as before and read with its text",
         "nothing of the ended source or binding, also where the gateway had already read it",
     );
     site.settled(1).await;
@@ -410,8 +410,7 @@ async fn case5_a_revoked_membership() {
     assert!(!files[0].is_empty() && files[1].is_empty(), "{files:?}");
     table.same(
         "5.14",
-        "the same walk with no cancel and no `end`; every file under the data root is then searched for a term that only \
-         the held Finds of the two probes have",
+        "the same walk with no cancel and no `end`; the data root is then searched for a term of the held Finds alone",
         "her Find is answered with both notes; the term stands in no file",
         "her memory as before, and none of the query",
     );
@@ -422,8 +421,8 @@ async fn case5_a_revoked_membership() {
 /// input, and the thread that serves. The gateway is the library's, with a runtime of its own on that thread, since
 /// the case's runtime has one thread, which a call of the client blocks. A test writes whole lines through the second
 /// handle, while no call of the client is pending or behind the cancel of the one that is; the client discards their
-/// answers. `passed` gets a copy of what the gateway reads and writes. The thread ends once both handles are dropped, and
-/// fails where the gateway lost its daemon.
+/// answers. A receiver of `passed` gets a copy of what the gateway reads and writes. The thread ends once both handles
+/// are dropped, and fails where the gateway lost its daemon.
 fn connected<D: Daemon<Route: 'static> + Send + 'static>(
     mut gateway: Gateway<D>,
     passed: &Sender<Passed>,
@@ -450,8 +449,9 @@ fn connected<D: Daemon<Route: 'static> + Send + 'static>(
 /// what [`HoldsAPage`] holds, and under `let go` the test's word ahead of the release.
 type Passed = (&'static str, String);
 
-fn copy(passed: &Sender<Passed>, at: &'static str, bytes: &[u8]) {
-    let _ = passed.send((at, String::from_utf8_lossy(bytes).into_owned()));
+fn copy(passed: &Sender<Passed>, at: &'static str, bytes: &[u8]) -> bool {
+    let line = String::from_utf8_lossy(bytes).into_owned();
+    passed.send((at, line)).is_ok()
 }
 
 /// An end of a gateway's pipe that copies what passes, ahead of the gateway's next step. A line written in one
@@ -477,11 +477,11 @@ impl<T: Write> Write for Copied<T> {
     }
 }
 
-/// The site's daemon, each call handed on. Once armed, it holds the next first page of `kernel.read` behind the daemon's
-/// answer, until the test sends on the other end or drops it.
+/// The site's daemon, each call handed on. Once armed, it holds the next first page of `kernel.read` that the daemon
+/// answers, until the test sends on the other end or drops it.
 struct HoldsAPage {
     wire: Wire,
-    armed: Arc<Mutex<Option<oneshot::Receiver<()>>>>,
+    armed: Arc<Mutex<Option<oneshot::Receiver<bool>>>>,
     passed: Sender<Passed>,
 }
 
@@ -504,12 +504,10 @@ impl Daemon for HoldsAPage {
     }
 
     async fn read(&self, route: &Route, rows: Rows<'_>, limit: Duration) -> Body {
-        let let_go = match rows {
-            Rows::Tip(_) => self.armed.lock().unwrap().take(),
-            _ => None,
-        };
         let page = self.wire.read(route, rows, limit).await;
-        if let (Some(let_go), Ok(page)) = (let_go, &page) {
+        let is_first = page.is_ok() && matches!(rows, Rows::Tip(_));
+        let armed = is_first.then(|| self.armed.lock().unwrap().take());
+        if let (Some(let_go), Ok(page)) = (armed.flatten(), &page) {
             copy(&self.passed, "page", page);
             let _ = let_go.await;
         }
@@ -724,10 +722,11 @@ async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str)
 const HELD_TERM: &str = "pangolin";
 
 /// 5.13, and with no source `taken` its control 5.14: `who` holds a note of her own team and one of team y's, with
-/// `texts`, and her Find for both is held at work with the page of team y's in the gateway's hands. The host cancels the
-/// Find, ends the alias or, where both sources are `taken`, the binding, sees that line arrive in the gateway, and lets
-/// the page go. The late answer has to come whole, or the walk shows nothing. Fails a client that hands it on, a gateway
-/// that serves what an `end` took, and an `end` that is written behind the release.
+/// `texts`, and her Find for both is held at work with the page of team y's in the gateway's hands, whose clock stands, so
+/// that the hold spends none of the Find's budget. The host cancels the Find, ends the alias or, where both sources are
+/// `taken`, the binding, sees that line arrive in the gateway, and lets the page go. The late answer has to come whole, or
+/// the walk shows nothing. Fails a client that hands it on, a gateway that serves what an `end` took, and an `end` that
+/// is written behind the release. No walk closes the gateway's input in the place of an `end`.
 async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&str; 2]) {
     site.settled(1).await;
     let (passes, passed) = channel();
@@ -741,11 +740,6 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
     let (mut client, mut input, serving) = connected(gateway, &passes);
     let handle = reading_both_teams(&mut client, who);
     let results = searched(&mut client, &handle, [CURRENT; 2]);
-    let read_each = |client: &mut Client| -> Vec<ReadOutcome> {
-        let read = |result| read_by(client, &handle, result);
-        results.iter().map(read).collect()
-    };
-    let mut reads = read_each(&mut client);
     let given = |client: &Client| -> Vec<String> {
         let held = results.iter().filter_map(|result| client.held(result));
         held.map(|held| held.content.summary).collect()
@@ -756,12 +750,14 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
     let next = || passed.recv_timeout(WAIT).expect("the gateway goes on");
     let (release, let_go) = oneshot::channel();
     *armed.lock().unwrap() = Some(let_go);
-    let cancel = client.canceller();
+    let release = || release.send(copy(&passes, "let go", b""));
+    let (cancel, began) = (client.canceller(), Instant::now());
     let sources = ["other_team", "memory"];
     let find = finding(&handle, &format!("rotation {HELD_TERM}"), sources);
     let pending = std::thread::spawn(move || (client.find(find), client));
     let line = || serde_json::from_str::<Value>(&next().1).expect("a line of JSON");
     let sent = line();
+    assert!(sent.to_string().contains(HELD_TERM), "{sent}");
     let (_, page) = next();
     assert!(page.contains(texts[1]) && !pending.is_finished(), "{page}");
     if !taken.is_empty() {
@@ -774,9 +770,9 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
         input.write_all(end.as_bytes()).expect("the `end`");
         assert_eq!(next(), ("read", end), "the `end`, ahead of the release");
     }
-    copy(&passes, "let go", b"");
-    release.send(()).expect("the page is held");
+    release().expect("the page is held");
     let (reply, mut client) = pending.join().expect("the Find returns");
+    assert!(began.elapsed() < Duration::from_secs(5), "her own deadline");
 
     assert_eq!(next().0, "let go");
     let current = |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
@@ -797,8 +793,12 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
     coverages[left..].fill(Coverage::Denied);
     assert_eq!(searched(&mut client, &handle, coverages), results[..left]);
     assert_eq!(given(&client), texts[..left]);
-    reads[left..].fill(ReadOutcome::Denied);
-    assert_eq!(read_each(&mut client), reads);
+    for (at, text) in texts.iter().enumerate() {
+        match read_by(&mut client, &handle, &results[at]) {
+            ReadOutcome::Content { content, .. } if at < left => assert_eq!(content.summary, *text),
+            read => assert!(at >= left && read == ReadOutcome::Denied, "{read:?}"),
+        }
+    }
     drop((client, input));
     serving.join().expect("the gateway ends as served");
 }

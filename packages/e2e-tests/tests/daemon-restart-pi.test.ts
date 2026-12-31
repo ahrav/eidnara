@@ -203,13 +203,14 @@ async function close(run: Omit<Run, "h"> & Partial<Pick<Run, "h">>): Promise<voi
     rmSync(run.env.baseDir, { recursive: true, force: true });
 }
 
-/** The daemon's process behind the first statement's turn and as each of the other two was typed; `undefined` where none ran. */
+/** The daemon's process ahead of the crash, ahead of the second statement's turn and behind it, and ahead of the third's; `undefined` where none ran. */
 type Daemons = (number | undefined)[];
 
-/** The crash itself: no daemon ran as the second statement was typed, and the third met another than the first. */
-function expectAway([before, meanwhile, behind]: Daemons): void {
+/** The crash itself: no daemon ran at either end of the second statement's turn, and the third met another than the first. */
+function expectAway([before, typed, answered, behind]: Daemons): void {
     expect(before).toBeNumber();
-    expect(meanwhile).toBeUndefined();
+    expect(typed).toBeUndefined();
+    expect(answered).toBeUndefined();
     expect(behind).toBeNumber();
     expect(behind).not.toBe(before);
 }
@@ -241,6 +242,7 @@ async function typeThree(
     if (away) await run.stack.crashHost();
     daemons.push(run.stack.hostPid());
     await run.h.sendPrompt(WHILE_AWAY, { timeoutMs: 120_000 });
+    daemons.push(run.stack.hostPid());
     if (away) {
         await run.stack.restartHost();
         await awaitStore(run.stack, run.env.workdir);
@@ -316,7 +318,9 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
 
     // The control: with the daemon up throughout, the next session is given the user's last word.
     it("gives the next session the last statement where the daemon ran throughout", async () => {
-        const { block } = await laterSessionBlock(false);
+        const { block, daemons } = await laterSessionBlock(false);
+        expect(daemons[0]).toBeNumber();
+        expect(new Set(daemons).size).toBe(1);
         expect(block).toContain(`User stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
     }, 600_000);

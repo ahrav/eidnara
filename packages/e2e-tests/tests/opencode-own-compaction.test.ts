@@ -271,7 +271,7 @@ describe.skipIf(!rustPrereqs.ok)(
             const offered = (h.mock.requests() as Request[]).flatMap(({ body }) =>
                 ((body.tools ?? []) as { name: string }[]).map(({ name }) => name),
             );
-            expect(offered).not.toEqual([]);
+            expect(offered).toContain("bash");
             expect(offered.filter((name) => name.startsWith("eidnara"))).toEqual([]);
         }, 600_000);
 
