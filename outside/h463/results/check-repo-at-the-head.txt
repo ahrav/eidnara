@@ -1,0 +1,26 @@
+bun run check:repo at the branch's head 15f79b01db, 31 December 2026, 20:12 to 20:22 UTC (TMPDIR a directory of the seat's own):
+ 30 pass
+ 0 fail
+Ran 30 tests across 1 file. [1288.00ms]
+ 47 pass
+ 0 fail
+Ran 47 tests across 2 files. [2.94s]
+ 7825 pass
+ 2 skip
+ 0 fail
+Ran 7827 tests across 238 files. [220.26s]
+ 1835 pass
+ 0 fail
+Ran 1835 tests across 59 files. [94.36s]
+ 1082 pass
+ 3 skip
+ 0 fail
+Ran 1085 tests across 49 files. [98.38s]
+ 1290 pass
+ 18 skip
+ 0 fail
+Ran 1308 tests across 85 files. [161.47s]
+ 307 pass
+ 0 fail
+Ran 307 tests across 17 files. [17.84s]
+check:repo exit=0
