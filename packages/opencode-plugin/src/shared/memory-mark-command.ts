@@ -248,7 +248,7 @@ type MarkOutcome =
     | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
     /** The user declined the confirmation; this command wrote nothing. */
     | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
-    /** A repeat, or a mark that cites no evidence, that would leave the object as it stands; nothing was written. */
+    /** A repeat, or a mark that cites no evidence and has no earlier send open, that would leave the object as it stands; nothing was written. */
     | { kind: "unchanged"; result: DispositionResult }
     /** A relaxation without a valid approval, refused at the preview or recorded as denied by the commit; the disposition is unchanged. */
     | { kind: "denied"; result: DispositionResult; open?: "sent" }
@@ -481,9 +481,10 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         wayBack = await judgeBehind(input, intent, operation, preview.previous_disposition);
-        // Evidence that another session cites can be new to a memory that has the disposition already.
-        const addsNoEvidence = repeated || !DISPUTE_EVENTS.includes(args.event);
-        if (addsNoEvidence && preview.disposition === preview.previous_disposition) {
+        // Evidence can be new to a memory that has the disposition already, and an open earlier send is settled by its commit alone.
+        const recordsNothingNew =
+            repeated || (unsettled === undefined && !DISPUTE_EVENTS.includes(args.event));
+        if (recordsNothingNew && preview.disposition === preview.previous_disposition) {
             return { kind: "unchanged", result: preview, ...wayBack };
         }
         if (sourceKind === "assistant" && relaxes(preview)) {
@@ -622,7 +623,7 @@ export function formatMemoryMarkConfirmation(
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
         ...(delta === ""
-            ? [`${mark} changes how it is marked ${change}, and no surface that serves it.`]
+            ? [`${mark} changes how it is marked ${change}.`]
             : [`${mark} changes what is served ${change}:`, delta]),
         ...(noWayBack ? ["", NO_WAY_BACK] : []),
         ...(reach === undefined ? [] : [reach]),

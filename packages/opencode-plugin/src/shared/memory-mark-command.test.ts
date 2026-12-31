@@ -1867,6 +1867,37 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         return { answersCome, land: () => land() };
     }
 
+    // Rejects an answer that leaves the first send open: its receipt would stand for the last line.
+    test("the line given again settles its first send, also where another session has made the mark", async () => {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (rule) rule.approval_object_id = "approval-1";
+        const from = (session: string, event: MemoryMarkArgs["event"]) => {
+            const mark = args(event, "mem_labeled", true);
+            return runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(session, mark),
+                repeats: true,
+                actor: "user:test",
+                args: mark,
+            });
+        };
+        const { answersCome, land } = hold(h);
+        expect(await from("ses-one", "explicit_reject")).toMatchObject({ open: "sent" });
+        answersCome();
+        await from("ses-two", "explicit_reject");
+        await from("ses-one", "explicit_reject");
+        await land();
+        await from("ses-one", "mark_stale");
+        expect(rule?.disposition).toBe("stale");
+        expect(await from("ses-one", "explicit_reject")).toMatchObject({
+            kind: "applied",
+            replayed: false,
+        });
+        expect(rule?.disposition).toBe("rejected");
+    });
+
     for (const step of ["preview", "commit"] as const) {
         test(`a refused ${step} says that the earlier send can have been applied`, async () => {
             const h = harness();

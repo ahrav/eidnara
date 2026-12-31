@@ -224,7 +224,8 @@ disposition row.
   A user's command given again is judged anew under a fresh identity (in the same
   function), so it is written where it changes the object and answers `unchanged`
   where it does not. Another session's mark that cites no evidence answers
-  `unchanged` there too.
+  `unchanged` there too, but for a line whose own earlier send was lost, which
+  commits under that send's identity.
 
 ## Contract-versus-code disagreements preserved as leads
 

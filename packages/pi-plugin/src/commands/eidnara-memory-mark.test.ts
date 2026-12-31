@@ -384,7 +384,7 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.confirmations).toEqual([
                 {
                     title: "Apply mark_stale to mem_note",
-                    message: `The memory, as the list shows it:\n- mem_note\n  not in block (written with the memory tool; a search finds it), the project's: Use tabs.\n\nmark_stale on mem_note changes how it is marked (active -> stale), and no surface that serves it.\n${ALICE_REACH}`,
+                    message: `The memory, as the list shows it:\n- mem_note\n  not in block (written with the memory tool; a search finds it), the project's: Use tabs.\n\nmark_stale on mem_note changes how it is marked (active -> stale).\n${ALICE_REACH}`,
                 },
             ]);
             h.setAnswer(true);

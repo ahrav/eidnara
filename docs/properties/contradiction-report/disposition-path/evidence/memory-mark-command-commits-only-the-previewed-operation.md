@@ -48,8 +48,8 @@ today.
   either `visibility_changes` or `readReach` answered, which it does where the
   session names a person and its read serves the memory as the project's (#2618,
   `packages/opencode-plugin/src/shared/memory-list.ts#projectMemoryReach`), asked
-  once; ahead of it a mark that cites no evidence and would leave the
-  disposition as it is returns `unchanged`
+  once; ahead of it a mark that cites no evidence, has no lost send of its own
+  open and would leave the disposition as it is returns `unchanged`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
 - `isCancelled` is checked before the commit
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).

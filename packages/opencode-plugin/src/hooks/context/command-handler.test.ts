@@ -1535,7 +1535,7 @@ describe("createEidnaraCommandHandler", () => {
                         `- ${RULE}`,
                         "  not in block (written with the memory tool; a search finds it), the project's: Use tabs.",
                         "",
-                        `mark_stale on ${RULE} changes how it is marked (active -> stale), and no surface that serves it.`,
+                        `mark_stale on ${RULE} changes how it is marked (active -> stale).`,
                         ALICE_REACH,
                     ].join("\n"),
                 );

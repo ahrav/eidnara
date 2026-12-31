@@ -703,11 +703,11 @@ intent;
 asks confirmation at most once and only when `!confirmed`, and either
 `visibility_changes` or the session names a person and the memory is the
 project's (#2618); answers `unchanged` without a question or a commit where a
-mark that cites no evidence would leave the disposition as it is; commits
-nothing after that preview denied it, a decline, or cancellation; and reports
-`outcome_unknown` when the commit's verdict list does not answer the sent
-operation. For `explicit_reject` and `quarantine`
-it also previews that operation with `mark_stale` behind it, under a key that
+mark that cites no evidence, and has no lost send of its own open, would leave
+the disposition as it is; commits nothing after that preview denied it, a
+decline, or cancellation; and reports `outcome_unknown` when the commit's
+verdict list does not answer the sent operation. For `explicit_reject` and
+`quarantine` it also previews that operation with `mark_stale` behind it, under a key that
 no commit uses; without a verdict on both the mark goes on as if it had none.
 Check: `always` - for one invocation, with `previewBody` the preview that
 carries the commit's operation key: `previewBody.operations ==
