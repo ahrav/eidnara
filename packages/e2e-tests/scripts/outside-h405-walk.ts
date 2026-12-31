@@ -816,6 +816,22 @@ async function walk(
     await last.command("/eidnara-memory-mark list hx02");
 
     section(
+        "G. A session that names nobody marks and hides notes of the project's that named people's agents wrote",
+    );
+    const closer = await begin("nobody");
+    await closer.command(`/eidnara-memory-mark mark_stale ${idOf("noteMine2Shared")}`);
+    await closer.tool("hide tovik's note of the project, with nothing said", "eidnara_memory", {
+        action: "archive",
+        objectId: idOf("noteHisProject"),
+    });
+    await closer.read();
+    const after = await begin("first");
+    await look(
+        after,
+        "G. What mirel is shown and given behind the acts of the session that names nobody",
+    );
+
+    section(
         "I. The same project through the gateway's tool mode, as the README launches it and under version 2",
     );
     await toolMode([
