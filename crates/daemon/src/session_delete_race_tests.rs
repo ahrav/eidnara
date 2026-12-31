@@ -117,6 +117,66 @@ fn beside_the_project(project: &Path) -> PathBuf {
     other
 }
 
+/// The first pass of `ses` on `route`, whose rows go from the store as it commits. From here on the session is proven by
+/// that live route alone, and for the person that the route names: the process holds its root, and the store nothing.
+fn proven_by_its_route_alone(
+    runtime: &tokio::runtime::Runtime,
+    handler: &Handler,
+    store: &Arc<MemoryStore>,
+    route: u16,
+) {
+    let pruned = Arc::clone(store);
+    *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+        pruned.delete_session("ses", "no-notes").unwrap();
+    }));
+    first_pass(runtime, handler, route, request(vec![ck("m1", 1, "a")]));
+    runtime.block_on(passes_settled(handler));
+    assert_eq!(rows_of(store, "ses"), (None, 0, Vec::new()));
+    let bound = handler.facade_binding(test_route(route)).unwrap();
+    assert!(handler.process_serves("ses", &bound.reader(), false));
+}
+
+/// Another delete of `ses`, sent on `route` and proven there, from its sweep to its purge, under the gate that the test
+/// holds.
+fn another_delete_ends(
+    handler: &Handler,
+    store: &MemoryStore,
+    route: u16,
+    gate: &mut memory_capture::DeletedSessions,
+) {
+    let own = handler.facade_binding(test_route(route)).unwrap();
+    let asked = memory_store::memory_capture::AskedLineage {
+        is_proven: true,
+        is_marked: true,
+    };
+    let own = [own.reader().reader_key()];
+    let ended = store.delete_session_of("ses", "no-notes", &own, asked);
+    let projects = ended.unwrap().expect("its own session").projects;
+    let number = handler.source_capture.epoch() + 1;
+    gate.insert("ses", number, projects.clone());
+    handler.source_capture.count_deletion();
+    handler.purge_session_state("ses", "session_delete", &projects);
+}
+
+/// A message of `ses` that waits in `queue`.
+fn a_message_waits(store: &MemoryStore, queue: &str) {
+    let message = memory_store::memory_capture::CaptureSource {
+        project: queue,
+        harness: OPENCODE_HARNESS,
+        session_id: "ses",
+        message_id: "u1",
+        role: "user",
+        text: TUESDAY,
+    };
+    store.enqueue_memory_capture(message, now_ms()).unwrap();
+}
+
+/// The texts that wait in `queue`.
+fn waiting(store: &MemoryStore, queue: &str) -> Vec<String> {
+    let waits = store.pending_memory_captures(queue, OPENCODE_HARNESS, now_ms());
+    waits.unwrap().into_iter().map(|job| job.text).collect()
+}
+
 /// Project B's first accepted pass for a session id commits during project A's delete of its own session of that id. The
 /// delete is refused, and each row of the memory store stands as that pass left it. At the gate nothing has changed: the
 /// session's source in the Kernel is live, its message waits, and a failed command and a named file handed off ahead of
@@ -274,15 +334,7 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
             let own = canonical_root(&project);
             assert!(handler.process_proves_session("ses", &own, false), "{case}");
             let queue = capture_key(&other);
-            let theirs = memory_store::memory_capture::CaptureSource {
-                project: &queue,
-                harness: OPENCODE_HARNESS,
-                session_id: "ses",
-                message_id: "u1",
-                role: "user",
-                text: TUESDAY,
-            };
-            store.enqueue_memory_capture(theirs, now_ms()).unwrap();
+            a_message_waits(&store, &queue);
 
             let mut rows = None;
             let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
@@ -303,10 +355,88 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
                 assert_eq!(answer["ok"], json!(true), "{case}: {answer}");
                 assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
             }
-            let waits = store.pending_memory_captures(&queue, OPENCODE_HARNESS, now_ms());
-            let waits: Vec<_> = waits.unwrap().into_iter().map(|job| job.text).collect();
-            assert_eq!(waits, [TUESDAY], "{case}");
+            assert_eq!(waiting(&store, &queue), [TUESDAY], "{case}");
         }
+    }
+}
+
+/// A live route alone proves the session, and the first passes of its project and of another one both commit while the
+/// delete waits, the other's let in by a window that shows the stored message. The store then holds lineage of the
+/// session on both roots, and the delete carries no proof into its sweep: it answers `ok`, takes the shared rows and its
+/// own project's queue, and is for its own project alone. The other project's message still waits, and a later
+/// `memory.capture` names a job for the other project and none for the route's own. Fails for a delete that carries the
+/// bare proof, which takes that message, and for one that counts a project by its stored lineage though it has not
+/// taken every queue, which keeps the other project's later message out.
+#[test]
+fn a_delete_with_nothing_stored_behind_its_proof_is_for_its_own_project_beside_two_first_passes() {
+    for place in PLACES {
+        let runtime = a_runtime();
+        let producer = Arc::new(ProducerState::default());
+        let opened = handler_with_store_and_kernel(producer, default_test_config());
+        let (handler, store, _dir, project) = runtime.block_on(opened);
+        let other = beside_the_project(&project);
+        for (route, root) in [(DELETING, &project), (OTHER, &other)] {
+            let binding = SessionBinding {
+                config: capture_config(),
+                ..binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses")
+            };
+            handler.bind_route(test_route(route), binding);
+        }
+        proven_by_its_route_alone(&runtime, &handler, &store, DELETING);
+        let queue = capture_key(&other);
+        a_message_waits(&store, &queue);
+
+        let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
+            let begins = request(vec![ck("m1", 1, "a")]);
+            first_pass(&runtime, &handler, DELETING, begins);
+            let shows_it = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]);
+            first_pass(&runtime, &handler, OTHER, shows_it);
+            assert_eq!(rows_of(&store, "ses").2.len(), 2, "{place:?}");
+        });
+        assert_eq!(answer["ok"], json!(true), "{place:?}: {answer}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{place:?}");
+        assert_eq!(waiting(&store, &queue), [TUESDAY], "{place:?}");
+        let later = [("u2", "user", THURSDAY)];
+        let named = [OTHER, DELETING].map(|route| {
+            let jobs = runtime.block_on(enqueue(&handler, route, "ses", &later));
+            jobs.len()
+        });
+        assert_eq!(named, [1, 0], "{place:?}: the other project's, the route's");
+    }
+}
+
+/// Alice's live route alone proves the session, with her mark. While her delete waits, that route closes, and bob's
+/// first pass on the root commits: his pass is refused for as long as the process holds her mark. Her delete carries
+/// neither the root nor her mark into its two reads, answers `session_unresolved`, and his rows stand. Fails for a delete
+/// that carries a proof with nothing stored behind it, which takes his session.
+#[test]
+fn a_delete_with_nothing_stored_behind_its_mark_is_refused_by_another_persons_first_pass() {
+    for place in PLACES {
+        let runtime = a_runtime();
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, root) = handler_with_store(producer, default_test_config());
+        let bind = |route: u16, person: &str| {
+            let mut binding = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            binding.principal = Some(person.to_owned());
+            handler.bind_route(test_route(route), binding);
+        };
+        bind(HERS, "alice");
+        proven_by_its_route_alone(&runtime, &handler, &store, HERS);
+
+        let mut rows = None;
+        let answer = deleted_beside(&runtime, &handler, (HERS, place), |_| {
+            handler.unbind_route(test_route(HERS));
+            bind(HIS, "bob");
+            first_pass(&runtime, &handler, HIS, request(vec![ck("m1", 1, "a")]));
+            rows = Some(rows_of(&store, "ses"));
+        });
+        let rows = rows.unwrap();
+        assert_eq!(rows.2, root_values(&root, &[BOBS_TERM]), "{place:?}");
+        assert_eq!(
+            (answer, rows_of(&store, "ses")),
+            (json!(ANOTHER_ROOTS_SESSION), rows),
+            "{place:?}: the answer, and his session"
+        );
     }
 }
 
@@ -553,18 +683,7 @@ fn a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons()
                 drop(stopped);
                 assert_eq!(tool_body(first.join().unwrap())["ok"], json!(true));
             } else {
-                let hers = handler.facade_binding(test_route(HERS)).unwrap();
-                let asked = memory_store::memory_capture::AskedLineage {
-                    is_proven: true,
-                    is_marked: true,
-                };
-                let own = [hers.reader().reader_key()];
-                let first = store.delete_session_of("ses", "no-notes", &own, asked);
-                let projects = first.unwrap().expect("hers").projects;
-                let number = handler.source_capture.epoch() + 1;
-                gate.unwrap().insert("ses", number, projects.clone());
-                handler.source_capture.count_deletion();
-                handler.purge_session_state("ses", "session_delete", &projects);
+                another_delete_ends(&handler, &store, HERS, gate.unwrap());
             }
             first_pass(&runtime, &handler, HIS, stored_window());
             rows = Some(rows_of(&store, "ses"));
@@ -575,6 +694,35 @@ fn a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons()
             "in its wake: {is_in_its_wake}"
         );
     }
+}
+
+/// A delete of a stored session that is proven on its route's project waits at the gate. Another delete of the session
+/// ends, and behind it the route's own project begins a session of the id with a pass, and a message of another project
+/// under the id waits. The first delete carries no proof of the session that is gone: it answers `ok`, takes the rows
+/// that its own project has made since, and the other project's message still waits. Fails for a delete that carries its
+/// proof past another deletion's end, which takes every queue of the id.
+#[test]
+fn a_delete_behind_another_ones_end_takes_its_own_projects_queue_alone() {
+    let runtime = a_runtime();
+    let producer = Arc::new(ProducerState::default());
+    let opened = handler_with_store_and_kernel(producer, default_test_config());
+    let (handler, store, _dir, project) = runtime.block_on(opened);
+    bind_ses(&handler, DELETING, &project);
+    let window = || request(vec![ck("m1", 1, "a")]);
+    first_pass(&runtime, &handler, DELETING, window());
+    runtime.block_on(passes_settled(&handler));
+    assert!(rows_of(&store, "ses").0.is_some());
+    let queue = capture_key(&beside_the_project(&project));
+    let at_the_gate = (DELETING, Place::AtTheGate);
+    let answer = deleted_beside(&runtime, &handler, at_the_gate, |gate| {
+        another_delete_ends(&handler, &store, DELETING, gate.unwrap());
+        first_pass(&runtime, &handler, DELETING, window());
+        assert!(rows_of(&store, "ses").0.is_some());
+        a_message_waits(&store, &queue);
+    });
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    assert_eq!(waiting(&store, &queue), [TUESDAY]);
 }
 
 /// Where a read by which the delete goes on fails, the delete says so and takes no row of the session. At the gate it has
