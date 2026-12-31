@@ -1,16 +1,19 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { captureNoStands, memoryAutoCaptureEnabled } from "../shared/memory-capture";
 import vectors from "./__fixtures__/users-own-vectors.json";
 import {
-    lookOf,
+    misreadLinks,
     misreadNoes,
     misreadRefusals,
+    misreadUnseen,
     misreadWithoutAnOwner,
     OPEN_ROOT,
     OWN,
+    placeOfTheLook,
     withProject,
 } from "./__tests__/users-own";
 import {
@@ -42,9 +45,38 @@ describe("a project's file that is not the user's alone", () => {
         expect(misreadNoes(load)).toEqual([]);
     });
 
-    // Rejects a look that passes where the process has no user id.
+    // Rejects a look that passes where the process has no user id, or where the root cannot be looked at.
     it("an_owner_that_cannot_be_read_keeps_only_the_files_no", () => {
         expect(misreadWithoutAnOwner(load)).toEqual([]);
+        withProject(OWN, '{ "temporal_awareness": false }', (root) => {
+            const stat = fs.statSync;
+            const unread = spyOn(fs, "statSync").mockImplementation(((path, options) => {
+                if (path === root) throw new Error("EACCES");
+                return stat(path, options as undefined);
+            }) as typeof fs.statSync);
+            try {
+                expect(load(root).config.temporal_awareness).toBe(true);
+            } finally {
+                unread.mockRestore();
+            }
+            expect(load(root).config.temporal_awareness).toBe(false);
+        });
+    });
+
+    // Rejects a look at a linked directory itself in place of its target, and one by which a repository's link to a file
+    // that is not the user's takes the refusal away that the daemon keeps.
+    it("a link counts by its target, and one in the place of the file is refused as before", () => {
+        expect(misreadLinks(load)).toEqual([]);
+    });
+
+    // Rejects a look by which that is a "no" below the user's own root, and one that passes for it below another.
+    it("a file that cannot be looked at is refused below the user's own root alone", () => {
+        expect(misreadUnseen(load)).toEqual([]);
+    });
+
+    // Rejects a warning on the project's file behind those on the user's, past the four that the doctor prints.
+    it("the one warning stands ahead of all but the line on the user's tools", () => {
+        expect(placeOfTheLook(load)).toBe(1);
     });
 
     // Rejects a refusal that withdraws the folds or stops the start, at the load or where setup reads the admission alone.
@@ -71,14 +103,14 @@ it("the README says under which root a project's file counts, and what counts of
 function withSession(
     modes: Parameters<typeof withProject>[0],
     rootsText: string,
-    use: (sub: string, place: (text: string) => void, root: string, rootsFile: string) => void,
+    use: (sub: string, place: (text: string) => void) => void,
 ): void {
-    withProject(modes, rootsText, (root, rootsFile) => {
+    withProject(modes, rootsText, (root) => {
         const sub = join(root, "sub");
         mkdirSync(join(root, ".git"));
         mkdirSync(join(sub, ".eidnara"), { recursive: true });
         const place = (text: string) => writeFileSync(join(sub, ".eidnara", "eidnara.jsonc"), text);
-        use(sub, place, root, rootsFile);
+        use(sub, place);
     });
 }
 
@@ -102,34 +134,19 @@ describe("the file of a session's own directory below a checkout's root", () => 
         });
     });
 
-    // Rejects a warning on the root's file behind the four that the doctor prints: the line on the session's own file and the
-    // one on the user's list of tools stand ahead of it. Rejects a session's own file that turns a switch on as well.
-    it("the root's file is named in the first four warnings where the user's file and the session's own have a warning too", () => {
-        withSession(
-            OPEN_ROOT,
-            '{ "memory": { "auto_promote": false } }',
-            (sub, place, root, file) => {
-                place(
-                    '{ "memory": { "auto_capture": false, "auto_search": { "enabled": true } } }',
-                );
-                const user = join(
-                    process.env.XDG_CONFIG_HOME as string,
-                    "eidnara",
-                    "eidnara.jsonc",
-                );
-                writeFileSync(
-                    user,
-                    '{ "memory": { "auto_search": { "enabled": false } }, "retention": { "transient_tools": 1 } }',
-                );
-                const { memory, configWarnings } = loadSessionConfigDetailed(sub).config;
-                expect(memory).toMatchObject({
-                    enabled: true,
-                    auto_promote: false,
-                    auto_capture: false,
-                    auto_search: { enabled: false },
-                });
-                expect(configWarnings?.slice(0, 4)).toContain(lookOf(root, file));
-            },
-        );
+    // Rejects a session's own file that turns a switch on, and one whose no takes the place of the root's.
+    it("the noes of the root's file below an open root and of the session's own hold together", () => {
+        withSession(OPEN_ROOT, '{ "memory": { "auto_promote": false } }', (sub, place) => {
+            place('{ "memory": { "auto_capture": false, "auto_search": { "enabled": true } } }');
+            const user = join(process.env.XDG_CONFIG_HOME as string, "eidnara", "eidnara.jsonc");
+            writeFileSync(user, '{ "memory": { "auto_search": { "enabled": false } } }');
+            const { memory } = loadSessionConfigDetailed(sub).config;
+            expect(memory).toMatchObject({
+                enabled: true,
+                auto_promote: false,
+                auto_capture: false,
+                auto_search: { enabled: false },
+            });
+        });
     });
 });

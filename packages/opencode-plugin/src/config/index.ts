@@ -645,9 +645,9 @@ function loadProjectTier(directory: string): LoadedConfigFileDetailed | null {
 export function inspectPluginConfig(directory: string, ownFile?: string): LoadResultDetailed {
     const userLoaded = loadUserTier();
     const projectLoaded = loadProjectTier(directory);
-    const own = ownFile === undefined ? null : loadConfigFileDetailed(ownFile, "project");
-    const ownNoes = optOutTierOf(own).map(noesAlone);
-    const optOutTiers = [...[userLoaded, projectLoaded].flatMap(optOutTierOf), ...ownNoes];
+    const session = ownFile === undefined ? null : loadConfigFileDetailed(ownFile, "project");
+    const sessionNoes = optOutTierOf(session).map(noesAlone);
+    const optOutTiers = [...[userLoaded, projectLoaded].flatMap(optOutTierOf), ...sessionNoes];
 
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
@@ -696,7 +696,8 @@ export function inspectPluginConfig(directory: string, ownFile?: string): LoadRe
         }
     }
 
-    for (const { raw } of ownNoes) mergedRaw = deepMergeRawConfig(mergedRaw, raw);
+    // Merged as well, or `keepMemorySwitchOptOuts` tells of a recovery that there was not.
+    for (const { raw } of sessionNoes) mergedRaw = deepMergeRawConfig(mergedRaw, raw);
 
     const mergedRecoveries: ConfigRecovery[] = [];
     // When both tiers load and merged config recovery fails, `parsePluginConfig` falls back to `trustedBaseConfig`.

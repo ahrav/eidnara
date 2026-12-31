@@ -857,29 +857,32 @@ export function isUsersAlone(
     return entry.uid === user.uid && !othersCanRename({ mode, gid: entry.gid }, user, false);
 }
 
+/** The status of what stands at `path`, behind a link too, or of a link that leads nowhere. */
+const statusOf = (path: string) => (existsSync(path) ? statSync : lstatSync)(path);
+
 /**
  * Whether `root`, its `.eidnara` directory and the project's `file` there are each the user's alone. A failed look says
- * no, but for one at a `file` whose read failed as well: it gave nothing that another could have written.
+ * no, but for one at a `file` whose read failed as well: it gave nothing that another could have written. `look` judges a
+ * linked `file` by its target, and as `lstatSync` by the link.
  */
-function isProjectUsersAlone(root: string, file: string, isUnreadable: boolean): boolean {
+function isProjectUsersAlone(root: string, file: string, isUnreadable = false, look = statusOf) {
     const user = { uid: process.geteuid?.(), gid: process.getegid?.() };
-    // A link that leads nowhere is judged as the entry that it is.
-    const statusOf = (path: string) => (existsSync(path) ? statSync : lstatSync)(path);
-    const isOwn = (path: string, isOwnUnseen = false): boolean => {
+    const isOwn = (path: string, status = statusOf, isOwnUnseen = false): boolean => {
         try {
-            return isUsersAlone(statusOf(path), user);
+            return isUsersAlone(status(path), user);
         } catch {
             return isOwnUnseen;
         }
     };
-    return isOwn(root) && isOwn(dirname(file)) && isOwn(file, isUnreadable);
+    return isOwn(root) && isOwn(dirname(file)) && isOwn(file, look, isUnreadable);
 }
 
 /**
  * What a loader goes on with of the project's file at `root`, which it read as `loaded` with that `outcome`. Of a file
  * that another account can write, or put in its place, the noes to memory alone count: the rest is neither merged nor
  * judged, and it withdraws no fold authority. `onlyNoes` is then the one warning on it, in place of the load's own; a
- * file that gives no object keeps those, which say why memory is off.
+ * file that gives no object keeps those, which say why memory is off. The daemon judges a link in the place of the file by
+ * itself and refuses it, so where that is the user's own the refusal stays.
  */
 export function whatCountsOfProject<
     T extends Parameters<typeof memoryOptOutTier>[1] & {
@@ -890,13 +893,14 @@ export function whatCountsOfProject<
 >(root: string, loaded: T, outcome: LoadOutcome): T {
     const file = loaded.unreadPath ?? loaded.path;
     if (isProjectUsersAlone(root, file, outcome === "project-file-io-error")) return loaded;
+    const isRefused = isProjectUsersAlone(root, file, false, lstatSync);
     const { raw, unread } = noesAlone(memoryOptOutTier("project", loaded, outcome));
     const told = `${shownFilePath(file)} can only turn a memory switch or the review off: ${shownFilePath(root)}, its .eidnara directory or the file is not yours alone.`;
     return {
         ...loaded,
         config: raw,
         warnings: unread ? loaded.warnings : [],
-        authorityRejections: [],
+        authorityRejections: isRefused ? loaded.authorityRejections : [],
         onlyNoes: unread ? undefined : told,
     };
 }

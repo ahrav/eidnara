@@ -2,7 +2,16 @@
  * What both plugins' loaders take from a project's file whose root, `.eidnara` directory or file another account can
  * write. The daemon's tests of the same names stand in the module `users_own` of `crates/daemon/src/config.rs`.
  */
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    renameSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -23,13 +32,18 @@ type Modes = readonly [root: number, directory: number, file: number];
 
 export const OWN: Modes = [0o755, 0o755, 0o644];
 export const OPEN_ROOT: Modes = [0o777, 0o755, 0o644];
+const OPEN_FILE: Modes = [0o755, 0o755, 0o666];
 
-/** Runs `use` with a root of those modes whose file holds `text`, beside a user's file of the text `user`. */
+/**
+ * Runs `use` with a root of those modes whose file holds `text`, beside a user's file of the text `user`. What `linked`
+ * names stands outside of the root behind a link of the user's, and the mode is that of the target.
+ */
 export function withProject<T>(
     modes: Modes,
     text: string,
     use: (root: string, file: string) => T,
     user = "{}",
+    linked?: "file" | "directory",
 ): T {
     const base = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-users-own-")));
     const configHome = process.env.XDG_CONFIG_HOME;
@@ -39,6 +53,11 @@ export function withProject<T>(
         const file = join(directory, "eidnara.jsonc");
         mkdirSync(directory, { recursive: true });
         writeFileSync(file, text);
+        if (linked !== undefined) {
+            const link = linked === "file" ? file : directory;
+            renameSync(link, join(base, "target"));
+            symlinkSync(join(base, "target"), link);
+        }
         const [ofRoot, ofDirectory, ofFile] = modes;
         chmodSync(file, ofFile);
         chmodSync(directory, ofDirectory);
@@ -50,12 +69,13 @@ export function withProject<T>(
     } finally {
         if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
         else process.env.XDG_CONFIG_HOME = configHome;
+        chmodSync(join(base, "project"), 0o755);
         rmSync(base, { recursive: true, force: true });
     }
 }
 
 /** The one warning on such a file. */
-export const lookOf = (root: string, file: string) =>
+const lookOf = (root: string, file: string) =>
     `[project config] ${file} can only turn a memory switch or the review off: ${root}, its .eidnara directory or the file is not yours alone.`;
 
 interface Reading {
@@ -65,7 +85,7 @@ interface Reading {
     /** Whether older text is shortened, which a project may turn off and not on. */
     shortens: boolean;
     admission: ConfigAdmission["status"];
-    /** The warnings that name the file: the look's own, and any other. */
+    /** The warnings that name the file or speak of the project's: the look's own, and any other. */
     named: Array<"the look" | "another">;
 }
 
@@ -73,12 +93,13 @@ interface Row {
     modes: Modes;
     text: string;
     user?: string;
+    linked?: "file" | "directory";
     shouldRead: Reading;
 }
 
 /** The rows that `load` reads otherwise than they say. */
 function misreadRows(load: Load, rows: readonly Row[]) {
-    return rows.flatMap(({ modes, text, user, shouldRead }) =>
+    return rows.flatMap(({ modes, text, user, linked, shouldRead }) =>
         withProject(
             modes,
             text,
@@ -91,14 +112,17 @@ function misreadRows(load: Load, rows: readonly Row[]) {
                     shortens: config.terse_text_compression.enabled,
                     admission: admission.status,
                     named: warnings
-                        .filter((line) => line.includes(file))
+                        .filter(
+                            (line) => line.includes(file) || line.startsWith("[project config]"),
+                        )
                         .map((line) => (line === lookOf(root, file) ? "the look" : "another")),
                 };
                 if (Bun.deepEquals(reads, shouldRead)) return [];
                 const shown = modes.map((mode) => mode.toString(8));
-                return [{ modes: shown, text, reads, shouldRead, warnings }];
+                return [{ modes: shown, text, linked, reads, shouldRead, warnings }];
             },
             user,
+            linked,
         ),
     );
 }
@@ -126,9 +150,15 @@ const KEEPS_ITS_NO: readonly Row[] = [
     { modes: OPEN_ROOT, text: EACH_NO, shouldRead: NOES_ALONE },
     { modes: [0o1777, 0o755, 0o644], text: EACH_NO, shouldRead: NOES_ALONE },
     { modes: [0o755, 0o777, 0o644], text: EACH_NO, shouldRead: NOES_ALONE },
-    { modes: [0o755, 0o755, 0o666], text: EACH_NO, shouldRead: NOES_ALONE },
+    { modes: OPEN_FILE, text: EACH_NO, shouldRead: NOES_ALONE },
     { modes: OWN, text: EACH_NO, shouldRead: { ...NOES_ALONE, temporal: false, named: [] } },
     { modes: OPEN_ROOT, text: '{ "memory": "off" }', shouldRead: NOES_ALONE },
+    {
+        // A key that stands twice and one of the user's alone have a warning each in a file that counts.
+        modes: OPEN_ROOT,
+        text: '{ "smart_drops": true, "smart_drops": true, "cache_ttl": "5m" }',
+        shouldRead: { ...NOES_ALONE, switches: ON },
+    },
     {
         modes: OPEN_ROOT,
         user: '{ "memory": { "auto_search": { "enabled": false } }, "terse_text_compression": { "enabled": true } }',
@@ -138,6 +168,42 @@ const KEEPS_ITS_NO: readonly Row[] = [
 ];
 
 export const misreadNoes = (load: Load) => misreadRows(load, KEEPS_ITS_NO);
+
+/**
+ * A linked `.eidnara` counts by its target. So does the text of a linked file, whose refusal stays where the root and
+ * `.eidnara` are the user's alone, since the daemon refuses the link there and folds no new session.
+ */
+export const misreadLinks = (load: Load) =>
+    misreadRows(load, [
+        {
+            modes: [0o755, 0o777, 0o644],
+            linked: "directory",
+            text: EACH_NO,
+            shouldRead: NOES_ALONE,
+        },
+        {
+            modes: OWN,
+            linked: "directory",
+            text: EACH_NO,
+            shouldRead: { ...NOES_ALONE, temporal: false, named: [] },
+        },
+        {
+            modes: OPEN_FILE,
+            linked: "file",
+            text: EACH_NO,
+            shouldRead: {
+                ...NOES_ALONE,
+                admission: "unresolved",
+                named: ["the look", "another"],
+            },
+        },
+        {
+            modes: [0o777, 0o755, 0o666],
+            linked: "file",
+            text: EACH_NO,
+            shouldRead: NOES_ALONE,
+        },
+    ]);
 
 /** The same file under modes that are the user's alone, where the process has no user id to compare its owner with. */
 export function misreadWithoutAnOwner(load: Load) {
@@ -150,14 +216,70 @@ export function misreadWithoutAnOwner(load: Load) {
     }
 }
 
+/**
+ * A plain file in the place of `.eidnara`: the project's file can be neither looked at nor read, and has the load's lines.
+ * Then a root that nobody may search, which fails the look at `.eidnara`, and a file that nobody may read below an open
+ * root. Root searches and reads both.
+ */
+export const misreadUnseen = (load: Load) => {
+    const unread: Reading = { ...NOES_ALONE, named: ["another", "another"] };
+    const isRoot = process.geteuid?.() === 0;
+    return [
+        ...misreadRows(
+            (root) => {
+                rmSync(join(root, ".eidnara"), { recursive: true });
+                writeFileSync(join(root, ".eidnara"), "", { mode: 0o644 });
+                return load(root);
+            },
+            [
+                {
+                    modes: OWN,
+                    text: "",
+                    shouldRead: {
+                        ...unread,
+                        admission: "unresolved",
+                        named: ["another", "another", "another"],
+                    },
+                },
+                { modes: OPEN_ROOT, text: "", shouldRead: unread },
+            ],
+        ),
+        ...misreadRows(
+            load,
+            isRoot
+                ? []
+                : [
+                      { modes: [0o600, 0o755, 0o644], text: "{}", shouldRead: unread },
+                      { modes: [0o777, 0o755, 0o000], text: "{}", shouldRead: unread },
+                  ],
+        ),
+    ];
+};
+
+/**
+ * Where the look's line stands among the warnings of a load whose user's file has six of its own. The line on that file's
+ * tools alone stands ahead of it, since the doctors print the first four.
+ */
+export const placeOfTheLook = (load: Load): number =>
+    withProject(
+        OPEN_ROOT,
+        "{}",
+        (root, file) => load(root).warnings.indexOf(lookOf(root, file)),
+        MANY_WARNINGS,
+    );
+
+/** A user's file with a warning on its tools and one on each switch of memory. */
+const MANY_WARNINGS =
+    '{ "memory": { "enabled": 3, "auto_promote": 3, "auto_capture": 3, "auto_search": { "enabled": 3 } }, "retention": { "transient_tools": 1 } }';
+
 /** A file that does not parse has the load's own two lines, which say why memory is off, and the look adds none. */
 export const misreadRefusals = (load: Load) =>
     misreadRows(load, [
-        {
-            modes: OPEN_ROOT,
+        ...[OPEN_ROOT, OPEN_FILE].map((modes) => ({
+            modes,
             text: "{",
-            shouldRead: { ...NOES_ALONE, named: ["another", "another"] },
-        },
+            shouldRead: { ...NOES_ALONE, named: ["another", "another"] satisfies Reading["named"] },
+        })),
         {
             modes: OPEN_ROOT,
             text: '{ "no_such_key": 1 }',

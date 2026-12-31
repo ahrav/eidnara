@@ -2445,13 +2445,14 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
 });
 
 describe("doctor OpenCode below a checkout's root", () => {
-    // The user's list of tools and the session's own file have a line each ahead of it. Rejects a warning behind the first
-    // four, which the doctor counts and does not print.
+    // The user's file has a line on its tools and four on its switches, and the session's own file has one. Rejects a warning
+    // behind the first four, which the doctor counts and does not print.
     it("prints_and_counts_the_line_on_a_root_that_others_can_write", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
         writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+            memory: { enabled: 3, auto_promote: 3, auto_capture: 3, auto_search: { enabled: 3 } },
             retention: { transient_tools: 1 },
         });
         const repo = join(makeTempDir("eidnara-doctor-open-root-"), "repo");
@@ -2465,25 +2466,19 @@ describe("doctor OpenCode below a checkout's root", () => {
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
             warnings.push(unjudged(message));
         });
-        const summary = spyOn(log, "message").mockImplementation(() => {});
         const line = `[project config] ${join(repo, ".eidnara", "eidnara.jsonc")} can only turn a memory switch or the review off: ${repo}, its .eidnara directory or the file is not yours alone.`;
         const read = async (mode: number) => {
             chmodSync(repo, mode);
             warnings.length = 0;
             await toldBy(sub);
-            const counted = /\/ WARN (\d+) \//.exec(String(summary.mock.lastCall?.[0]))?.[1];
-            return {
-                printed: warnings.filter((warning) => warning === line).length,
-                counted: Number(counted),
-            };
+            const isPrinted = warnings.includes(line);
+            return [isPrinted, warnings.find((warning) => warning.startsWith("... and"))];
         };
         try {
-            const own = await read(0o755);
-            expect(own.printed).toBe(0);
-            expect(await read(0o777)).toEqual({ printed: 1, counted: own.counted + 1 });
+            expect(await read(0o755)).toEqual([false, "... and 3 more config warning(s)"]);
+            expect(await read(0o777)).toEqual([true, "... and 4 more config warning(s)"]);
         } finally {
             warnSpy.mockRestore();
-            summary.mockRestore();
         }
     });
 

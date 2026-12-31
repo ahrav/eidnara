@@ -89,8 +89,9 @@ the user's, and by its mode writable for no other account, where the user's priv
 and the sticky bit is no excuse. Where one is not, or the look at it fails, the reader goes on with a tier that
 holds the file's noes alone, each as a literal `false`: the four switches of memory in each reader, and in the daemon
 that of the review. Such a tier brings no rejection, so the admission is the user's tier's, and one warning
-names the file. A file that can neither be looked at nor read below a root and a `.eidnara` that are the user's alone is
-refused as before. The daemon looks again at each load, since a held tier goes by the stamp of the file, which a change of
+names the file; one that does not parse has the reader's standing lines in its place, one in the daemon and two in each
+plugin. A file that can neither be looked at nor read below a root and a `.eidnara` that are the user's alone is
+refused as before, and so is a link in the place of the file there. The daemon looks again at each load, since a held tier goes by the stamp of the file, which a change of
 the root's mode does not move. The tier of the checkout's root above a route's root
 (`crates/daemon/src/config.rs#checkout_root_above`) gets no look: it turns memory, capture or the review off and sets nothing
 else from any root. An access list is not read, and an account in the user's private group passes.
@@ -171,7 +172,7 @@ that is no object, which reads as each of the four switches off, a
 `switch_keys`, a top-level `memory.auto_promote` and a project's top-level
 `memory.auto_capture` turn a memory switch off. File admission is
 a separate verdict: an unknown key inside the `history_summarizer` or
-`compaction` block of a file-backed tier marks the configuration `Unresolved`
+`compaction` block of a file-backed tier, but for a project's file that is not the user's alone, marks the configuration `Unresolved`
 and withdraws fold authority (`authority_rejections`,
 `crates/daemon/src/config.rs#authority_rejections` in the current tree), even when a previously
 admitted copy of that tier still supplies its values, apart from each of the four

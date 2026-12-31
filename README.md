@@ -1932,7 +1932,8 @@ So a project can turn `terse_text_compression`, which shortens older messages an
 and raise the length from which on it shortens one (`min_chars`) and not lower it; it is off unless your own file turns
 it on. A project's file sets them only where you own the project's root, its `.eidnara` directory and the file and no
 other account can write them; anywhere else it can only turn `memory.enabled`, `memory.auto_promote`,
-`memory.auto_capture` and `memory.auto_search.enabled`, and the review (`memory_reviewer.enabled`), off. A file that
+`memory.auto_capture` and `memory.auto_search.enabled`, and the review (`memory_reviewer.enabled`), off. Such a file
+stops no start and no folding, no earlier version stands in for it, and a warning names it. A file that
 `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
 delete the keys you did not choose. Some keys are accepted and have no effect: the schema says so of each, and
 `eidnara doctor` names those that you have set. The keys a user is most likely to change:
@@ -2019,7 +2020,8 @@ new summary and no review where the file is your own: they wait until it is righ
 no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root. The memory tools in
-OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that one too;
+OpenCode go by the root's own file wherever the session starts, and by a no in the one of the directory where it starts, so
+there an earlier version stands in for the root's too;
 Pi goes by the root's own file as well. A file that the daemon refuses for another of its settings keeps its own `false`
 for `memory.enabled`,
 `memory.auto_promote` and `memory.auto_capture`. Once the file is repaired, start a new session. In OpenCode start the
