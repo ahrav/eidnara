@@ -28,7 +28,8 @@
  *   the first harness's session, behind its first request there, and asks again), and one of `:stale`, `:reject`,
  *   `:erase` and `:delete`: behind each run the person cleans up the rule that the run left, by the list's own
  *   `mark_stale` or `explicit_reject` with `--yes`, or by the README's `eidnara-host workspace erase-record` or
- *   `delete-memory`.
+ *   `delete-memory`; and `:early`: the first session of each run ends before its sentence is read for memory, as in
+ *   the typed walk's cells of that name, and the task, which finds nothing at its first start, begins behind the story.
  *
  * Run it from `packages/e2e-tests`, built as the header of `typed-walk.ts` says, with `TMPDIR` set to a directory of
  * the run whose real path has 41 bytes at most, and `H468_OUT` to a directory for the records:
@@ -115,7 +116,7 @@ type Sessions = "fresh" | "resumed" | "open";
  * window itself; `cure`: in each run the person says the correction once more in the first harness's session, behind
  * its first request there, and asks again.
  */
-type Flag = "unmanaged" | "cure" | Clean;
+type Flag = "unmanaged" | "cure" | "early" | Clean;
 /**
  * What the person does behind each run, with the rule that the run left: `stale` and `reject` are the list's own
  * `mark_stale` and `explicit_reject` with `--yes`, typed in the run's last session; `erase` and `delete` are the
@@ -236,8 +237,9 @@ interface Extracted {
 
 /**
  * The extractor's answer. Each sentence of a subject in a user's message is quoted. It names the stored rule of that
- * subject that holds another value under `replaces`, where one is offered with `can_replace`; a sentence that is offered
- * as the user's statement already is left out, and one offered as another's is named under `duplicate_of`.
+ * subject that holds another value under `replaces`, where one is offered with `can_replace`, the user's own statement
+ * first; a sentence that is offered as the user's statement already is left out, and one offered as another's alone,
+ * with no other value of the user's standing, is named under `duplicate_of`.
  */
 function extraction(prompt: string, record: Extracted[]): string {
     const { messages, existing_memories } = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
@@ -253,9 +255,14 @@ function extraction(prompt: string, record: Extracted[]): string {
             for (const [quote] of text.matchAll(new RegExp(`${stem} [a-z0-9]+\\.`, "g"))) {
                 const offered = existing_memories.filter(({ content }) => content.includes(stem));
                 const equal = offered.find(({ content }) => content.includes(quote));
-                const older = offered.find(
+                // The rule that the sentence changes is the user's own statement where one is offered.
+                const others = offered.filter(
                     ({ content, can_replace }) => can_replace && !content.includes(quote),
                 );
+                const older = others.find(({ user_statement }) => user_statement) ?? others[0];
+                // A sentence that is offered only as another's words and that changes the user's standing statement
+                // replaces that one, as the extractor's prompt asks ("use replaces for the older fact instead").
+                const changes = others.find(({ user_statement }) => user_statement);
                 const memory = {
                     category: "PROJECT_RULES",
                     content: quote,
@@ -264,7 +271,7 @@ function extraction(prompt: string, record: Extracted[]): string {
                 };
                 if (equal?.user_statement) {
                     record.push({ quote, offered, answered: "left out" });
-                } else if (equal) {
+                } else if (equal && !changes) {
                     memories.push({ ...memory, duplicate_of: equal.id });
                     record.push({ quote, offered, answered: `duplicate_of ${equal.id}` });
                 } else if (older) {
@@ -492,6 +499,8 @@ interface Reading {
         readonly rows: readonly string[];
     };
     readonly resumed: Start;
+    /** With the flag `early`, where the first start found nothing: the start that began the task behind the story. */
+    readonly begins?: Start;
     readonly extracted: readonly Extracted[];
     /** The ids of the run's three sessions. */
     readonly sessions: readonly string[];
@@ -880,12 +889,33 @@ async function walk(
 
             await open(run.first, dir);
             let from = await queue();
-            await say(run.decision);
-            const stood = await settle(run.decision, from, 1);
-            // A notice of Pi's comes behind the reading, with the next answer of the daemon or sooner.
-            await Bun.sleep(500);
-            const decided = { ...stood, notices: running().notices() };
-            await end();
+            const early = flags.includes("early");
+            let decided: Reading["decided"];
+            if (early) {
+                // The session ends while the extraction of its sentence is asked, and the answer comes behind its end.
+                const released = Promise.withResolvers<void>();
+                let asked = false;
+                live.holds = ({ caller, request }) => {
+                    if (caller !== "memory_capture" || fault) return undefined;
+                    if (!(request?.lastUser ?? "").includes(run.decision)) return undefined;
+                    asked = true;
+                    return released.promise;
+                };
+                await say(run.decision);
+                const wasAsked = await within(WAIT_MS, async () => asked);
+                await end();
+                live.holds = undefined;
+                released.resolve();
+                if (!wasAsked) throw new Error("no extraction of the decision was asked");
+                decided = { stored: false, rows: [], notices: [] };
+            } else {
+                await say(run.decision);
+                const stood = await settle(run.decision, from, 1);
+                // A notice of Pi's comes behind the reading, with the next answer of the daemon or sooner.
+                await Bun.sleep(500);
+                decided = { ...stood, notices: running().notices() };
+                await end();
+            }
             const begun = await startTask(args, env.dataDir);
             await restart();
 
@@ -899,6 +929,13 @@ async function walk(
             await restart();
 
             await open(run.first, dir);
+            if (early) {
+                // As the typed walk does: what waited is read behind a turn of this harness, so one more session asks.
+                await say(QUESTION);
+                await within(30_000, async () => (await queue()).pending === 0);
+                await end();
+                await open(run.first, dir);
+            }
             from = await queue();
             const after = blockOf(await say(QUESTION));
             // With the flag `cure`, the person says the correction once more in the first harness's session and asks again.
@@ -916,9 +953,9 @@ async function walk(
             );
             let cleaned: Reading["cleaned"];
             // The person cleans up once the run is whole, so the task's second start stands ahead of a mark or a reject.
-            let early: Start | undefined;
+            let marked: Start | undefined;
             if (clean === "stale" || clean === "reject") {
-                early = await startTask(args, env.dataDir);
+                marked = await startTask(args, env.dataDir);
                 const event = clean === "stale" ? "mark_stale" : "explicit_reject";
                 const answer = left
                     ? await running().command(`${event} ${left.id} --yes`)
@@ -926,7 +963,10 @@ async function walk(
                 cleaned = { way: clean, answer, rows: await rows() };
             }
             await end();
-            const resumed = early ?? (await startTask(args, env.dataDir));
+            // A task that found nothing at its first start begins here, and a further start prints what it then used.
+            const begins =
+                early && begun.did === "failed" ? await startTask(args, env.dataDir) : undefined;
+            const resumed = marked ?? (await startTask(args, env.dataDir));
             if (clean === "erase" || clean === "delete") {
                 const named = ["--workspace", "any", "--directory", dir, "--operator", "h468"];
                 const words =
@@ -951,6 +991,7 @@ async function walk(
                 read,
                 list,
                 resumed,
+                ...(begins ? { begins } : {}),
                 ...(cleaned ? { cleaned } : {}),
                 extracted: extracted.slice(mark),
                 sessions: ids.slice(opening),
@@ -1062,7 +1103,7 @@ async function main(): Promise<number> {
     const names = process.argv.length > 2 ? process.argv.slice(2) : first;
     // A name is one of `all`, then the sessions where they are not begun anew, then flags.
     const NAME =
-        /^[a-z]+:[a-z]+:[a-gl](:(fresh|resumed|open))?(:(unmanaged|cure|stale|reject|erase|delete))*$/;
+        /^[a-z]+:[a-z]+:[a-gl](:(fresh|resumed|open))?(:(unmanaged|cure|early|stale|reject|erase|delete))*$/;
     for (const name of names)
         if (!NAME.test(name) || !all.includes(name.split(":").slice(0, 3).join(":")))
             throw new Error(`no sequence ${name}`);
@@ -1096,7 +1137,7 @@ async function main(): Promise<number> {
                 ...string[],
             ];
             const sessions = (["resumed", "open"] as const).find((kind) => rest.includes(kind));
-            const flags = (["unmanaged", "cure", ...CLEANS] as const).filter((flag) =>
+            const flags = (["unmanaged", "cure", "early", ...CLEANS] as const).filter((flag) =>
                 rest.includes(flag),
             );
             console.log(`sequence ${name}`);
