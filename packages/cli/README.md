@@ -73,9 +73,9 @@ writes:
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
-Where OpenCode is another release than the pinned one, or another build of it, and
-the daemon has no copy from before, setup says so first and asks whether to go on.
-Enter means no, and setup then writes nothing. After a yes that turns OpenCode's
+Where OpenCode is another release than the pinned one, or another build of it,
+where no launcher script or shim stands before it, and the daemon has no copy from
+before, setup says so first and asks whether to go on. Enter means no, and setup then writes nothing. After a yes that turns OpenCode's
 compaction off, its closing note says who compacts a session, unless
 `host.connection_file` names the daemon.
 
