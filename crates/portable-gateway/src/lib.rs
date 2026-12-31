@@ -258,6 +258,9 @@ const REACH: &str = "reach";
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
 
+/// Prototype of the outside seat h458: the longest that a Bind waits for the store's position.
+const POSITION_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Where a gateway finds its daemon, the paths its identity rules read, and the data root that its log names.
 #[derive(Debug, Clone)]
 pub struct GatewayConfig {
@@ -566,6 +569,10 @@ pub struct Gateway<D: Daemon = Wire> {
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
+    /// Prototype of the outside seat h458: the position of the store behind the binding, read once at Bind, which the
+    /// log names on the line of the bound Bind: the store's id, its commit sequence and the digest chained over its
+    /// commits.
+    position: Option<(String, i64, String)>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -611,6 +618,7 @@ impl<D: Daemon> Gateway<D> {
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
+            position: None,
         }
     }
 
@@ -711,6 +719,9 @@ impl<D: Daemon> Gateway<D> {
                 return refused(refusal, None);
             }
         };
+        // Prototype of the outside seat h458: one read of the store's position behind the route's open. A daemon that
+        // answers none within the limit leaves the Bind as it is.
+        self.position = self.daemon.position(&route, POSITION_LIMIT).await;
         let served = (SERVED_OPERATIONS.into_iter())
             .filter(|operation| request.allows(*operation))
             .collect();

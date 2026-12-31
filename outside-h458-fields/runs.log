@@ -620,3 +620,276 @@ $ sqlite3 -readonly /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sq
 21|55009c4879c2|eidnara-daemon/claim-sources|register:claim-sources@20|claim consumer registration
 22|72ab3c9fc671|plugin|4cbca8da04dd93c1659856e64369299bd2|portable_seed
 23|b5d8a72f0592|eidnara-daemon/claim-sources|claim-retire:mem_d69b8cbc9f2e1c3cc|claim descriptor retirement
+=== P the prototype build (the position in workspace show) takes the data root over: host stop, then the prototype's start [17:29:49]
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: f73a195937c4a5bf95dffed57bbc656616a9f676293147ca5155778a278d6625
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ hostp workspace show --workspace ws-h
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ pos position /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","seq":25,"tx":"efef0959bb8e3e63f9acf948a91bbb0e0355b4e3f6067430af27ad5d890d5c00","chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8"}
+=== P1 the prototype's read with a kept position: the four words, on the store as M-R3 left it [17:30:09]
+-- the position kept at state B (seq 13): on this store's history
+$ hostp workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:13:d30c2666c0511d7874fc2a794381e66cdc57ac98a4e5cc858c401af7ea4f5e3f
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","kept":"continues"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+-- the position kept in M before the copy was put back (seq 23)
+$ hostp workspace show --workspace alpha --directory /data/tsw/tmp/h458.eGXHmV/p/alpha --kept fdaac6ec79c5a4ee38f7b0d15ac660da:23:3fbd1a2021b7456713e97e323e3bf689fb17739c8307de0614c6d50246b20f8a
+{"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h458.eGXHmV/p/alpha","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","kept":"diverged"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+-- a position of R1's store
+$ hostp workspace show --workspace ws-h --kept d999e7f0ae1785528cb1a3f1a38405d0:8:1cee537013b82562db21f4291561bc70764e7212428a5499a169acdf92e2f986
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","kept":"other_store"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+-- a position past the tip
+$ hostp workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:9999:d30c2666c0511d7874fc2a794381e66cdc57ac98a4e5cc858c401af7ea4f5e3f
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","kept":"behind"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+-- a malformed one
+$ hostp workspace show --workspace ws-h --kept nonsense
+eidnara-host: --kept requires <store>:<position>:<chain>
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit=0
+=== P2 the prototype build with the position on the gateway's line of a bound Bind (and in workspace show) [17:33:45]
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 38941181bde3c0a3e48ffb93da7979b33b4a077335674c2e351f2d84ae122ef9
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ printf '%s\n' '{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}' | hostp gateway   (standard error, the gateway's log)
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":10769,"wait_us":842,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"33c8c406f23ff496d291e779120500a2a565f5220a77e9b00cc9faa5604418aa"}
+{"event":"input_ended"}
+$ hostp workspace show --workspace ws-h
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"33c8c406f23ff496d291e779120500a2a565f5220a77e9b00cc9faa5604418aa"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ pos position /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","seq":27,"tx":"6088d4ed3178bd23a5ffeac7acfa2ce6ead9ee640e7cd32faee2b03ca1e457bc","chain":"33c8c406f23ff496d291e779120500a2a565f5220a77e9b00cc9faa5604418aa"}
+=== PH the host's flow on the prototype build: state B, the host keeps its seven pairs and the position that the bound line names [17:34:35]
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1"}
+host keeps: fdaac6ec79c5a4ee38f7b0d15ac660da:16:443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of ninety metres" | same
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of ninety metres" | same
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of forty metres" | same
+  pairs: 7 as kept, 0 told (changed or missing), 0 answered content with another text
+$ host workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:16:443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1","kept":"continues"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+=== PH-R3 copy A put back and written again as in R3; the host binds again and has the prototype hold its kept position against the store [17:35:13]
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_e518815d131f7857b81f436e25eb9ebe","revision":1},"memory":{"category":"RULE","summary":"berth 1 takes ships of sixty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_1c3cf7b046308d2b81c5f88a46cde25c","revision":2}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":1},"memory":{"category":"RULE","summary":"berth 2 takes ships of sixty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_d5ed6ffb6103b24574fc4010fb73456b","revision":2}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"put":{"name":"b7","memory":{"category":"RULE","summary":"berth 7 takes ships of thirty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":13,"chain":"d0c7d18fc6ec853a32a4fd243c479044af5a34c1be9366bb7a455b75e1dddaba"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of thirty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of thirty metres" | CONTENT, ANOTHER TEXT
+  pairs: 4 as kept, 0 told (changed or missing), 3 answered content with another text
+$ host workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:16:443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":13,"chain":"d0c7d18fc6ec853a32a4fd243c479044af5a34c1be9366bb7a455b75e1dddaba","kept":"behind"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+-- 20 seconds later, nothing sent
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":14,"chain":"44ec2b8c06feff141507336aed9a9f81b6fc50c08d46b311d473f7a17841d7cc"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of thirty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of thirty metres" | CONTENT, ANOTHER TEXT
+  pairs: 4 as kept, 0 told (changed or missing), 3 answered content with another text
+$ host workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:16:443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":14,"chain":"44ec2b8c06feff141507336aed9a9f81b6fc50c08d46b311d473f7a17841d7cc","kept":"behind"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ sqlite3 -readonly /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite select commit_seq, substr(transaction_id,1,12), producer, substr(operation_key,1,34), cause from commit_log where commit_seq>9 order by commit_seq;
+10|76b289f0dbc1|eidnara-daemon/claim-sources|register:claim-sources@9|claim consumer registration
+11|b0f6b964d362|plugin|565b45257430c961f571711d52a91f4cbd|portable_seed
+12|5b2501e7fa97|plugin|565b45257430c961f571711d52a91f4cbd|portable_seed
+13|f3de58e25932|plugin|565b45257430c961f571711d52a91f4cbd|portable_seed
+14|bffc12ea4406|eidnara-daemon/claim-sources|claim-retire:mem_e518815d131f7857b|claim descriptor retirement
+-- the put-back store is used on: two more memories written, so that it stands past the kept position
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"put":{"name":"b9","memory":{"category":"RULE","summary":"berth 9 takes ships of thirty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_f1311841a0b2f1693d797604f78a69cd","revision":1}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"put":{"name":"b10","memory":{"category":"RULE","summary":"berth 10 takes ships of thirty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_affc8e6c64b1ed00c21751131211a0a5","revision":1}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"2354ed03023e3b706f64f002d4647e00044ad96c073b6e0ccff27c3865b6870d"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of thirty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of thirty metres" | CONTENT, ANOTHER TEXT
+  pairs: 4 as kept, 0 told (changed or missing), 3 answered content with another text
+$ host workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:16:443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1
+{"memories":9,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"2354ed03023e3b706f64f002d4647e00044ad96c073b6e0ccff27c3865b6870d","kept":"diverged"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+-- the kept position of state B against a store that continued state B (copy B put back: the same history, restarted)
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of ninety metres" | same
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of ninety metres" | same
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of forty metres" | same
+  pairs: 7 as kept, 0 told (changed or missing), 0 answered content with another text
+$ host workspace show --workspace ws-h --kept fdaac6ec79c5a4ee38f7b0d15ac660da:16:443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1","kept":"continues"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+=== PD what the prototype's position tells one workspace of another: workspace show of ws-h before and behind one memory written into the mapped workspace alpha, nothing done to ws-h [17:46:04]
+{"state":"running","reason":"healthy"}
+$ hostp workspace show --workspace ws-h
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":16,"chain":"443dfd2fc85a9aa47e0ca3819baf643201eefd98d23e30ccd33bf38d3ea4e9d1"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ host gateway --seed '{"workspace":"alpha","directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true,"write":{"put":{"name":"bell","memory":{"category":"RULE","summary":"the harbor bell rings at noon","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_a07c97ed234d614462236a586b04ddb9","revision":1}
+$ hostp workspace show --workspace ws-h
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":17,"chain":"d4812214846d99ff8b73915b6fbd6d3afa7a7a351763b7ba0d32e407f0f1e022"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k

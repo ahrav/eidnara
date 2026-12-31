@@ -4,7 +4,8 @@
 # The gateway's own lines (standard error) go to the file that GWLOG names.
 . /data/tsw/tmp/h458.eGXHmV/env.sh
 log="${GWLOG:-/dev/null}"
-coproc GW { "$tip/build/payload/bin/eidnara-host" gateway 2>>"$log"; }
+bin="${GWBIN:-$tip/build/payload/bin/eidnara-host}"
+coproc GW { "$bin" gateway 2>>"$log"; }
 n=0
 send() {
   printf '%s\n' "$1" >&"${GW[1]}"

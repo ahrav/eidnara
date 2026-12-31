@@ -3,7 +3,7 @@
 //! Section 7.19 and the state in Section 7.20.
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::delete::{Archived, archived, not_opened, operator_bind};
 use crate::identity::Identity;
@@ -22,6 +22,9 @@ pub struct WorkspaceShow {
     /// A directory of an existing project, which alone then names the project. One below a checkout's root names the
     /// project at that root, as in a Bind: the read takes nothing, so none is refused for it as a delete's is.
     pub directory: Option<String>,
+    /// Prototype of the outside seat h458: a position of the store that the operator or a host kept from an earlier
+    /// read, as its id, its commit sequence and its chain; the read then says what it is to the store that stands.
+    pub kept: Option<(String, i64, String)>,
 }
 
 /// What a workspace holds and its state, with the members of the operator's line in their order.
@@ -40,6 +43,17 @@ pub struct Shown {
     /// The root that the directory resolved to, where one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     root: Option<String>,
+    /// Prototype of the outside seat h458: the store's position, as its id, its commit sequence and the digest
+    /// chained over its commits, and what the kept position is to it where one was given: `continues`, `behind`,
+    /// `diverged` or `other_store`. A daemon that answers none prints none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    store: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chain: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kept: Option<String>,
 }
 
 impl WorkspaceShow {
@@ -57,8 +71,23 @@ impl WorkspaceShow {
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
-        let answer = route.request(&route.body("kernel.project.show")).await;
+        let mut body = route.body("kernel.project.show");
+        if let Some((store, seq, chain)) = &self.kept {
+            body["kept"] = json!({"store": store, "seq": seq, "chain": chain});
+        }
+        let answer = route.request(&body).await;
         route.close().await;
+        let text = |answer: &Result<Value, Failure>, pointer: &str| {
+            let found = answer.as_ref().ok()?.pointer(pointer)?;
+            found.as_str().map(str::to_owned)
+        };
+        let (store, chain) = (
+            text(&answer, "/position/store"),
+            text(&answer, "/position/chain"),
+        );
+        let position =
+            (answer.as_ref().ok()).and_then(|answer| answer.pointer("/position/seq")?.as_i64());
+        let kept = text(&answer, "/kept");
         let (memories, kept_for_one_person, archived) =
             held(answer).map_err(|reason| worded(&reason))?;
         let (operator, at) = archived.unzip();
@@ -69,6 +98,10 @@ impl WorkspaceShow {
             operator,
             at,
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
+            store,
+            position,
+            chain,
+            kept,
         })
     }
 }

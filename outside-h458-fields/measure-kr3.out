@@ -1,0 +1,15 @@
+== root kr3: 1004 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 1005, consumer at 1005, after 0 s
+  tip   n=30 min=2373 median=2543 p90=2686 max=3013 (microseconds)
+  tip   n=30 min=2336 median=2460 p90=2541 max=2552 (microseconds)
+  tip   n=30 min=2353 median=2457 p90=2558 max=2773 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 1007, consumer at 1007, after 0 s
+  proto first Bind behind the start: n=1 min=3620 median=3620 p90=0 max=3620 (microseconds)
+  proto n=30 min=2617 median=2779 p90=2923 max=3073 (microseconds)
+  proto n=30 min=2504 median=2768 p90=2936 max=3133 (microseconds)
+  proto n=30 min=2525 median=2707 p90=2902 max=2984 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2825,"wait_us":287,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr3","store":"d5bb066107fb2fb3bf005cc759a8306b","position":1007,"chain":"d79776ae92cb11f4e2020448932312b8e1c84faedfa2ee38c1244a3ee9

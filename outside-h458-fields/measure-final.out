@@ -1,0 +1,31 @@
+prototype release (final source): sha256 421b4775e269b52467257b8b144370c7ce569c7305ed27ce118837f4273aebd1 size 80740408
+== root kr: 12 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 13, consumer at 13, after 0 s
+  tip   n=30 min=2428 median=2563 p90=2696 max=3211 (microseconds)
+  tip   n=30 min=2282 median=2505 p90=2637 max=2695 (microseconds)
+  tip   n=30 min=2374 median=2491 p90=2590 max=2618 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 15, consumer at 15, after 0 s
+  proto first Bind behind the start: n=1 min=3366 median=3366 p90=0 max=3366 (microseconds)
+  proto n=30 min=2568 median=2803 p90=2924 max=2967 (microseconds)
+  proto n=30 min=2543 median=2757 p90=2891 max=2941 (microseconds)
+  proto n=30 min=2514 median=2640 p90=2859 max=2919 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2738,"wait_us":318,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr","store":"d5bb066107fb2fb3bf005cc759a8306b","position":15,"chain":"ab5aeda383a74501d0d36f1bf957e0eff223296dcc8497e7a1b3f25acc412
+== root kr5: 100012 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100013, consumer at 100013, after 1 s
+  tip   n=30 min=2400 median=2611 p90=2700 max=3203 (microseconds)
+  tip   n=30 min=2436 median=2550 p90=2632 max=2714 (microseconds)
+  tip   n=30 min=2395 median=2587 p90=2679 max=2775 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100015, consumer at 100015, after 1 s
+  proto first Bind behind the start: n=1 min=35865 median=35865 p90=0 max=35865 (microseconds)
+  proto n=30 min=2602 median=2753 p90=2977 max=3344 (microseconds)
+  proto n=30 min=2618 median=2805 p90=2911 max=3022 (microseconds)
+  proto n=30 min=2568 median=2719 p90=2823 max=2999 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2560,"wait_us":331,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr5","store":"d5bb066107fb2fb3bf005cc759a8306b","position":100015,"chain":"c840f54aee318fdd69e4037697590f7fc0e0671df30d3af636ffe403

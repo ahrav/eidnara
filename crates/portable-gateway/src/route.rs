@@ -350,6 +350,17 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// Prototype of the outside seat h458: the position of the store behind `route`, as its id, its commit sequence
+    /// and the digest chained over its commits, or `None` where the daemon answers none within `limit`. The default,
+    /// for an implementation that keeps no store, answers none.
+    fn position(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = Option<(String, i64, String)>> + Send {
+        async { None }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -406,6 +417,20 @@ impl Daemon for Wire {
     async fn close_beside(&self, route: &Route) -> bool {
         let _ = route.client.close_route(route.route).await;
         route.client.is_live()
+    }
+
+    async fn position(&self, route: &Route, limit: Duration) -> Option<(String, i64, String)> {
+        let mut body = route.body("kernel.project.show");
+        body["only_position"] = json!(true);
+        let answer = route.send(&body, limit).await.ok()?;
+        let answer: Value = serde_json::from_slice(&answer).ok()?;
+        let position = answer.get("position")?;
+        let text = |member: &str| Some(position.get(member)?.as_str()?.to_owned());
+        Some((
+            text("store")?,
+            position.get("seq")?.as_i64()?,
+            text("chain")?,
+        ))
     }
 
     async fn read(

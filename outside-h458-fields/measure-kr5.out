@@ -1,0 +1,29 @@
+== root kr5: 100004 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100005, consumer at 100005, after 1 s
+  tip   n=30 min=2429 median=2608 p90=2781 max=3038 (microseconds)
+  tip   n=30 min=2425 median=2606 p90=2696 max=2747 (microseconds)
+  tip   n=30 min=2411 median=2554 p90=2631 max=2752 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100007, consumer at 100007, after 1 s
+  proto first Bind behind the start: n=1 min=36657 median=36657 p90=0 max=36657 (microseconds)
+  proto n=30 min=2545 median=2752 p90=2881 max=2999 (microseconds)
+  proto n=30 min=2533 median=2760 p90=2918 max=3063 (microseconds)
+  proto n=30 min=2500 median=2737 p90=2896 max=2959 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2774,"wait_us":279,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr5","store":"d5bb066107fb2fb3bf005cc759a8306b","position":100007,"chain":"974814a4a3bb8f260af83699d6f33d641f24b5c433583f4d001b94e1
+-- round 2, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100009, consumer at 100009, after 1 s
+  tip   n=30 min=2404 median=2570 p90=2710 max=3210 (microseconds)
+  tip   n=30 min=2410 median=2589 p90=2704 max=2767 (microseconds)
+  tip   n=30 min=2400 median=2541 p90=2647 max=2713 (microseconds)
+-- round 2, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100011, consumer at 100011, after 1 s
+  proto first Bind behind the start: n=1 min=34483 median=34483 p90=0 max=34483 (microseconds)
+  proto n=30 min=2553 median=2731 p90=2891 max=3095 (microseconds)
+  proto n=30 min=2428 median=2688 p90=2785 max=2886 (microseconds)
+  proto n=30 min=2611 median=2736 p90=2850 max=3186 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3000,"wait_us":357,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr5","store":"d5bb066107fb2fb3bf005cc759a8306b","position":100011,"chain":"e2b253377455fd0114c65867883ba8b1225402e67b03cb85d1e19a89

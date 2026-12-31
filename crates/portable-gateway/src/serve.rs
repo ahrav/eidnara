@@ -172,6 +172,13 @@ async fn respond<D: Daemon>(
         let mut line = Note::answered(&answered, took, waited);
         let root = gateway.config.data_root.as_deref();
         line.data_root = root.filter(|_| answered.outcome == "bound");
+        // Prototype of the outside seat h458: the store's position on the line of a bound Bind.
+        if let Some((store, seq, chain)) =
+            (gateway.position.as_ref()).filter(|_| answered.outcome == "bound")
+        {
+            (line.store, line.position, line.chain) =
+                (Some(store.as_str()), Some(*seq), Some(chain.as_str()));
+        }
         note(log, &line);
         note_another_build(gateway, log);
     }
@@ -594,6 +601,13 @@ pub(crate) struct Note<'a> {
     wait_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data_root: Option<&'a str>,
+    /// Prototype of the outside seat h458: the store's id, its commit sequence and its chain, on a bound Bind's line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    store: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chain: Option<&'a str>,
 }
 
 impl<'a> Note<'a> {
@@ -609,6 +623,9 @@ impl<'a> Note<'a> {
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
+            store: None,
+            position: None,
+            chain: None,
         }
     }
 
@@ -623,6 +640,9 @@ impl<'a> Note<'a> {
             duration_us: None,
             wait_us: None,
             data_root: None,
+            store: None,
+            position: None,
+            chain: None,
         }
     }
 }

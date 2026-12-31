@@ -661,12 +661,28 @@ fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), Strin
 
 /// The arguments of `workspace show`.
 fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> {
-    let [workspace, directory] = workspace_values(args, ["--workspace", "--directory"])?;
+    let [workspace, directory, kept] =
+        workspace_values(args, ["--workspace", "--directory", "--kept"])?;
     let workspace = workspace.ok_or("workspace show requires --workspace")?;
     check_workspace(&workspace, directory.as_deref())?;
+    // Prototype of the outside seat h458: a kept position of the store, held against the store that stands.
+    let kept = kept
+        .map(|kept| {
+            let mut parts = kept.splitn(3, ':');
+            let store = parts.next().filter(|store| !store.is_empty());
+            let seq = parts.next().and_then(|seq| seq.parse::<i64>().ok());
+            match (store, seq, parts.next()) {
+                (Some(store), Some(seq), Some(chain)) => {
+                    Ok((store.to_owned(), seq, chain.to_owned()))
+                }
+                _ => Err("--kept requires <store>:<position>:<chain>".to_owned()),
+            }
+        })
+        .transpose()?;
     Ok(portable_gateway::WorkspaceShow {
         workspace,
         directory,
+        kept,
     })
 }
 
@@ -1358,8 +1374,10 @@ usage: eidnara-host <command>
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
-  workspace show --workspace <id> [--directory <dir>]
+  workspace show --workspace <id> [--directory <dir>] [--kept <store>:<position>:<chain>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
+      (a prototype of the seat h458: also the store's id, position and chain, and with --kept what a position
+       kept from an earlier read is to this store: continues, behind, diverged or other_store)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,

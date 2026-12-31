@@ -1,0 +1,29 @@
+== root kr: 4 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 5, consumer at 5, after 0 s
+  tip   n=30 min=2382 median=2599 p90=2769 max=3076 (microseconds)
+  tip   n=30 min=2391 median=2532 p90=2609 max=2803 (microseconds)
+  tip   n=30 min=2302 median=2494 p90=2599 max=2663 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 7, consumer at 7, after 0 s
+  proto first Bind behind the start: n=1 min=3503 median=3503 p90=0 max=3503 (microseconds)
+  proto n=30 min=2518 median=2661 p90=2880 max=3041 (microseconds)
+  proto n=30 min=2470 median=2632 p90=2746 max=2852 (microseconds)
+  proto n=30 min=2503 median=2608 p90=2707 max=2756 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2567,"wait_us":274,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr","store":"d5bb066107fb2fb3bf005cc759a8306b","position":7,"chain":"5f858cbef834af7de11414b3b81677f27e9befe82b55a855f2289879714310
+-- round 2, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 9, consumer at 9, after 0 s
+  tip   n=30 min=2414 median=2565 p90=2759 max=3064 (microseconds)
+  tip   n=30 min=2409 median=2576 p90=2724 max=2870 (microseconds)
+  tip   n=30 min=2324 median=2537 p90=2650 max=2715 (microseconds)
+-- round 2, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 11, consumer at 11, after 0 s
+  proto first Bind behind the start: n=1 min=3343 median=3343 p90=0 max=3343 (microseconds)
+  proto n=30 min=2643 median=2742 p90=2914 max=3040 (microseconds)
+  proto n=30 min=2603 median=2766 p90=2875 max=2953 (microseconds)
+  proto n=30 min=2630 median=2722 p90=2877 max=2892 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2733,"wait_us":265,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr","store":"d5bb066107fb2fb3bf005cc759a8306b","position":11,"chain":"226549cdbdb98d102ce9b9cdc526f553e2b674b69892613f799dd8f5d8257

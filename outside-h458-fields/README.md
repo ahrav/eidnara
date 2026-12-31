@@ -8,16 +8,26 @@ part of the product and lands nowhere: the branch that holds it is the seat's ow
 What the seat did: it read the store's history as a database reads a replication position. A host that keeps a key
 and a revision is promised their meaning "within one store"; the seat put a copy of a store back, wrote it again,
 and asked which check tells that store from a continued one: the store's id and commit position, the same with the
-transaction id at that position, or a digest chained over the commit log's transaction ids.
+transaction id at that position, or a digest chained over the commit log's transaction ids. It then built the
+chain into the Kernel, the daemon's `kernel.project.show`, the gateway's line of a bound Bind and
+`eidnara-host workspace show`, and measured what a Bind pays.
 
 | File | Holds |
 | --- | --- |
 | `requests/` | the seat's requests to the lead as they stood when the branch was pushed |
-| `runs.log` | every scenario: the statements sent, each answer whole, the three checks; `$S` is the scratch directory |
+| `runs.log` | every scenario: the statements sent, each answer whole, the three checks, the prototype's lines; `$S` is the scratch directory |
 | `gw.sh` | one gateway, one Bind, then Reads and Finds under its handle |
-| `lib.sh`, `env.sh` | the seeding statements, the copy of `context` and its return, the kept pairs, the checks |
-| `envr.sh`, `bindtime.sh` | the release build's data root, and the time of thirty bound Binds |
+| `lib.sh`, `env.sh` | the seeding statements, the copy of `context` and its return, the kept pairs, the checks (the tip's debug build) |
+| `libp.sh`, `envp.sh` | the same on the prototype's debug build, with the bound line and the kept position |
+| `envr.sh`, `bindtime.sh`, `measure.sh` | the two release builds on one data root, and the time of thirty bound Binds a set |
+| `measure-kr.out`, `measure-kr3.out`, `measure-kr5.out`, `measure-final.out` | a Bind's time on the tip's and the prototype's release build at about 10, 1,000 and 100,000 commits |
 | `cost.out` | the three runs of `store_position_cost` at 1,000 to 1,000,000 commits |
 
-The prototype is `crates/kernel/examples/store_position.rs` (read-only; no schema change), and the timing harness
-of its cost is `crates/kernel/examples/store_position_cost.rs`; no check runs either.
+The standalone reader is `crates/kernel/examples/store_position.rs` (read-only), and the timing harness of its cost
+is `crates/kernel/examples/store_position_cost.rs`; no check runs either. The prototype in the product is
+`crates/kernel/src/position.rs` with its test `crates/kernel/tests/kernel_store_position.rs`, and the lines marked
+"Prototype of the outside seat h458" in `crates/daemon/src/kernel_routes/show.rs`,
+`crates/daemon/src/bin/eidnara-host.rs` and `crates/portable-gateway/src/` (`route.rs`, `lib.rs`, `serve.rs`,
+`show.rs`). Fourteen tests of `crates/daemon/tests/workspace_lifecycle` that hold `workspace show` to its exact
+members fail on this branch, by the prototype's added members; the request `OUTSIDE-explore-position-prototype`
+lists them.

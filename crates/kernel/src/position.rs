@@ -1,0 +1,209 @@
+//! Prototype of the outside seat h458 (explore, fields; statement O2.1): the store's position, as a database names a
+//! replication position. It says which store, how far, and by which history.
+//!
+//! ```text
+//! store   = the first 32 hexadecimal characters of SHA-256("eidnara.store.position.id.v0\0" ‖ incarnation id)
+//! chain_0 = SHA-256("eidnara.store.position.chain.v0\0" ‖ incarnation id)
+//! chain_i = SHA-256(chain_(i-1) ‖ commit_seq_i as 8 big-endian bytes ‖ the length of transaction_id_i as 8 ‖ it)
+//! ```
+//!
+//! A commit's `transaction_id` is a digest of its producer, operation key and request digest, so two stores that
+//! reach one commit sequence by two histories have two chains, where their ids and sequences are equal. The chain is
+//! a function of `kernel_format_marker` and `commit_log` as they stand: nothing is added to the schema. What was
+//! walked once is kept in memory, one value every [`STRIDE`] commits and the farthest one, so the position at the tip
+//! reads only the commits behind the farthest value and the position at an older commit at most [`STRIDE`] of them.
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use sha2::{Digest, Sha256};
+
+use super::envelope::Preview;
+use super::{CommitReadIncarnation, KernelError, map_sqlite};
+
+const ID_TAG: &[u8] = b"eidnara.store.position.id.v0\0";
+const CHAIN_TAG: &[u8] = b"eidnara.store.position.chain.v0\0";
+
+/// The commits between two kept values of the chain.
+const STRIDE: usize = 1024;
+
+/// Which store, how far, and by which history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorePosition {
+    /// A digest of the store's incarnation id, which a copy of the store's file carries along.
+    pub store: String,
+    /// The commit sequence the position stands at.
+    pub seq: i64,
+    /// The chain over every commit up to `seq`, in lower-case hexadecimal.
+    pub chain: String,
+}
+
+/// What a position that a caller kept is to the store that stands now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptPosition {
+    /// The kept position lies on this store's history: the store is the same one, as it was or written further.
+    Continues,
+    /// This store is the kept one's and holds fewer commits than the kept position names.
+    Behind,
+    /// This store has the kept store's id and another history at the kept position.
+    Diverged,
+    /// This store has another id.
+    OtherStore,
+}
+
+impl KeptPosition {
+    /// The word of the answer.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Continues => "continues",
+            Self::Behind => "behind",
+            Self::Diverged => "diverged",
+            Self::OtherStore => "other_store",
+        }
+    }
+}
+
+/// The chain's values that one history has been walked to: the start, one every [`STRIDE`] commits, and the farthest.
+struct Walked {
+    marks: Vec<(i64, [u8; 32])>,
+    farthest: (i64, [u8; 32]),
+    /// The commits walked behind the last mark.
+    since_mark: usize,
+}
+
+/// One entry a history: a store's id with the open and the restore generation that read it. `commit_log` only grows
+/// within one, so a value walked under one snapshot holds under every later one.
+static WALKED: LazyLock<Mutex<HashMap<(String, CommitReadIncarnation), Walked>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn store_id(incarnation_id: &str) -> String {
+    let digest = Sha256::new()
+        .chain_update(ID_TAG)
+        .chain_update(incarnation_id.as_bytes())
+        .finalize();
+    hex(&digest[..16])
+}
+
+fn step(previous: &[u8; 32], seq: i64, transaction_id: &str) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(previous)
+        .chain_update(seq.to_be_bytes())
+        .chain_update((transaction_id.len() as u64).to_be_bytes())
+        .chain_update(transaction_id.as_bytes())
+        .finalize()
+        .into()
+}
+
+impl Preview<'_> {
+    fn incarnation_id(&self) -> Result<String, KernelError> {
+        self.tx
+            .query_row(
+                "SELECT database_incarnation_id FROM kernel_format_marker WHERE singleton=1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
+    }
+
+    /// The chain over every commit of this snapshot at or before `through`, which is no lower than 0, and the last
+    /// commit it covers. It reads on from the farthest kept value, or from the last kept value at or before
+    /// `through` where the farthest lies past it.
+    fn chain_through(
+        &self,
+        incarnation_id: &str,
+        through: i64,
+    ) -> Result<(i64, [u8; 32]), KernelError> {
+        let mut histories = WALKED.lock().unwrap_or_else(PoisonError::into_inner);
+        let walked = histories
+            .entry((incarnation_id.to_owned(), self.incarnation))
+            .or_insert_with(|| {
+                let start: [u8; 32] = Sha256::new()
+                    .chain_update(CHAIN_TAG)
+                    .chain_update(incarnation_id.as_bytes())
+                    .finalize()
+                    .into();
+                Walked {
+                    marks: vec![(0, start)],
+                    farthest: (0, start),
+                    since_mark: 0,
+                }
+            });
+        let extends = walked.farthest.0 <= through;
+        let (mut seq, mut value) = if extends {
+            walked.farthest
+        } else {
+            let behind = walked.marks.partition_point(|(mark, _)| *mark <= through);
+            walked.marks[behind - 1]
+        };
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT commit_seq,transaction_id FROM commit_log WHERE commit_seq>?1 AND commit_seq<=?2 ORDER BY commit_seq",
+            )
+            .map_err(map_sqlite)?;
+        let mut rows = statement.query([seq, through]).map_err(map_sqlite)?;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let next: i64 = row.get(0).map_err(map_sqlite)?;
+            let transaction_id: String = row.get(1).map_err(map_sqlite)?;
+            value = step(&value, next, &transaction_id);
+            seq = next;
+            if extends {
+                walked.farthest = (seq, value);
+                walked.since_mark += 1;
+                if walked.since_mark == STRIDE {
+                    walked.marks.push((seq, value));
+                    walked.since_mark = 0;
+                }
+            }
+        }
+        Ok((seq, value))
+    }
+
+    fn tip(&self) -> Result<i64, KernelError> {
+        self.tx
+            .query_row(
+                "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
+    }
+
+    /// The store's position at this snapshot's tip.
+    pub fn store_position(&self) -> Result<StorePosition, KernelError> {
+        let incarnation_id = self.incarnation_id()?;
+        let (seq, chain) = self.chain_through(&incarnation_id, self.tip()?)?;
+        Ok(StorePosition {
+            store: store_id(&incarnation_id),
+            seq,
+            chain: hex(&chain),
+        })
+    }
+
+    /// What `kept`, a position that [`Preview::store_position`] gave at an earlier time or on another store, is to
+    /// the store of this snapshot.
+    pub fn kept_position(&self, kept: &StorePosition) -> Result<KeptPosition, KernelError> {
+        let incarnation_id = self.incarnation_id()?;
+        if store_id(&incarnation_id) != kept.store {
+            return Ok(KeptPosition::OtherStore);
+        }
+        let tip = self.tip()?;
+        if tip < kept.seq {
+            return Ok(KeptPosition::Behind);
+        }
+        if kept.seq < 0 {
+            return Ok(KeptPosition::Diverged);
+        }
+        let (seq, chain) = self.chain_through(&incarnation_id, kept.seq)?;
+        Ok(if seq == kept.seq && hex(&chain) == kept.chain {
+            KeptPosition::Continues
+        } else {
+            KeptPosition::Diverged
+        })
+    }
+}
