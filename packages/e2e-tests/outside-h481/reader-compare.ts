@@ -9,7 +9,7 @@
  * each replaced one, the sentence that a correction replaced, and the answer that each of the four readers gives from
  * that text alone (`reader.json`, and one printed line a task).
  *
- * Run: bun outside-h481/reader-compare.ts --out <dir> [--workflow invented|versions|gen:<seed>:<tier>]
+ * Run: bun outside-h481/reader-compare.ts --out <dir> [--workflow invented|versions|insession|gen:<seed>:<tier>]
  *      [--reader current] [--captures plain|replaces] [--means none,keyed,eidnara] [--harness opencode|pi]
  *      [--search last|every|never] [--keyed subject|question|never] [--keep-arms]
  */
@@ -364,8 +364,85 @@ function generated(seed: number, tier: string): Laid {
     };
 }
 
+/**
+ * A workflow of one session a project: a value is stated and corrected in the session that asks for it, by a sentence
+ * that names no old value, and one subject is never settled. The harness alone holds both sentences in its own
+ * transcript, so no means is needed for the request to show the replaced value.
+ */
+function insession(): Laid {
+    const here = { subject: "ledger shard count", now: "61427", was: "83106" };
+    const never = "chargeback grace days";
+    const first = before(here.subject, here.was);
+    const second = setTo(here.subject, here.now);
+    const asks = [asked("here", here.subject, "in_session"), asked("never", never, "cross_session")];
+    const session = [work("README.md"), said("here", first), said("here", second), ...asks];
+    const history = [work("src/billing/handler.ts"), said("other", OTHER)];
+    const ids = ["task-001", "task-002"];
+    const project = (lived: Said[][]) => ({
+        commit_date: "2026-01-02T03:04:05Z",
+        files: { ".gitignore": ".runs/\n", ...FILES },
+        sessions: lived.map((turns) =>
+            turns.map(({ probe, user, steps }) =>
+                probe
+                    ? { task: ids[probe.factId === "here" ? 0 : 1] as string }
+                    : { user, steps: steps.map(({ kind: _, ...step }) => step) },
+            ),
+        ),
+    });
+    const workflow = readWorkflow(
+        JSON.stringify({
+            invented: true,
+            schema: "eval-compare-workflow/v1",
+            id: "invented-insession-workflow",
+            outcome: { rule: "whole_word", abstain: "UNKNOWN" },
+            projects: { fresh: project([session]), aged: project([history, session]) },
+            tasks: asks.map((turn, i) => ({ id: ids[i] as string, prompt: turn.user })),
+        }),
+    );
+    const replaced = { fresh: [here.was], aged: [here.was] };
+    const labels = JSON.stringify({
+        invented: true,
+        schema: "eval-compare-labels/v1",
+        workflow: workflow.id,
+        tasks: {
+            "task-001": { stratum: "update/in_session", entry: "model_input", required: here.now, replaced },
+            "task-002": { stratum: "abstain/cross_session", entry: "model_input", required: null, replaced: { fresh: [], aged: [] } },
+        },
+    });
+    const truth: ScriptedTruth = {
+        abstain: "UNKNOWN",
+        tasks: [
+            { prompt: (asks[0] as Said).user, query: here.subject, required: here.now, replaced: [here.was] },
+            { prompt: (asks[1] as Said).user, query: never, required: null, replaced: [] },
+        ],
+        captures: capturesOf([
+            { quote: first },
+            { quote: second, replaces: wordsOf(here.subject, here.was) },
+            { quote: OTHER },
+        ]),
+    };
+    return {
+        workflow,
+        labels,
+        truth,
+        superseded: { "task-001": [first], "task-002": [] },
+        kinds: {
+            "task-001": "stated and corrected in the asking session, the old value not named",
+            "task-002": "never settled",
+        },
+        searchesAt: "",
+        searchFor: "",
+    };
+}
+
 const [, SEED, TIER] = WHICH.split(":");
-const LAID = WHICH.startsWith("gen:") ? generated(Number(SEED), TIER ?? "xs") : WHICH === "versions" ? versions() : invented();
+const LAID = WHICH.startsWith("gen:")
+    ? generated(Number(SEED), TIER ?? "xs")
+    : WHICH === "versions"
+      ? versions()
+      : WHICH === "insession"
+        ? insession()
+        : invented();
 const { workflow: WORKFLOW, labels: LABELS } = LAID;
 /** The words of a task's question up to its question mark, where the prompt asks in the seat's own form. */
 function questionOf(prompt: string, query: string): string {
