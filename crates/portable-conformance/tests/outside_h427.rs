@@ -231,7 +231,11 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
     );
     let mut bytes = String::from("fault\tdir\tthe_whole_run_twice\tverdicts_whose_bytes_differ\n");
     let mut failures = String::from("fault\tdir\tarrangement\tdetail\tfile\tverdict\n");
-    for fault in [Fault::HandlesByStore, Fault::ListsWhatBindAllows] {
+    for fault in [
+        Fault::HandlesByStore,
+        Fault::ListsWhatBindAllows,
+        Fault::BindsTheLowerVersion,
+    ] {
         for (dir, cases) in &dirs {
             let ran = |cases: &[Filed]| -> Ran {
                 let inner = ScriptedProvider::optional_operations().with_write();

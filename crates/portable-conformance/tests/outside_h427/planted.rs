@@ -21,6 +21,8 @@ pub enum Fault {
     /// The build lists a further operation of `memory` only where the Bind's `operations` name it, so two bindings that
     /// allow different operations are listed differently.
     ListsWhatBindAllows,
+    /// The build binds version 1 where a Bind offers versions 1 and 2, both of which it serves: not the highest.
+    BindsTheLowerVersion,
 }
 
 impl Fault {
@@ -28,6 +30,7 @@ impl Fault {
         match self {
             Self::HandlesByStore => "handles numbered in each store",
             Self::ListsWhatBindAllows => "lists what the Bind allows",
+            Self::BindsTheLowerVersion => "binds the lower of two versions",
         }
     }
 }
@@ -81,7 +84,16 @@ impl Provider for Planted {
         gateway: &str,
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
-        let mut answer = self.inner.bind(gateway, request)?;
+        let both = [1, 2]
+            .iter()
+            .all(|version| request.request.versions.contains(version));
+        let mut answer = if self.fault == Fault::BindsTheLowerVersion && both {
+            let mut lower = request.clone();
+            lower.request.versions = vec![1];
+            self.inner.bind(gateway, &lower)?
+        } else {
+            self.inner.bind(gateway, request)?
+        };
         if let BindBody::Bound {
             handle,
             capabilities,
@@ -95,6 +107,7 @@ impl Provider for Planted {
                     let inner = std::mem::replace(handle, given.clone());
                     self.handles.insert(given, inner);
                 }
+                Fault::BindsTheLowerVersion => {}
                 Fault::ListsWhatBindAllows => {
                     let allowed = |operation: &Operation| {
                         let word = serde_json::to_value(operation).expect("a word");
