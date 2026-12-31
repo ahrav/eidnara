@@ -1,12 +1,14 @@
 /**
  * A measurement of the outside seat h456 and no test of the product: what `eval:compare --kind` does where the
  * thresholds, the labels or the held-out pair change behind the start of a run of record. It makes each run with the
- * command itself over the invented harness of `compare-record.test.ts` and writes one JSON line a case to the file
- * that `H456_TABLE` names. `H456_KEEP` names a directory that gets the small files of each run. With
- * `H456_REGISTERED=1` the test's checkout tracks a registration, each run of record is given its opening, and two
- * more cases are run.
+ * command itself over the invented harness of `packages/e2e-tests/tests/compare-record.test.ts` and writes one JSON
+ * line a case to the file that `H456_TABLE` names. `H456_KEEP` names a directory that gets the small files of each
+ * run. With `H456_REGISTERED=1` the test's checkout tracks a registration, each run of record is given its opening,
+ * and the cases of a registration are run too. It stands outside the package, whose manifest of modes lists every
+ * file under `tests/`, and is run from the package for its preload:
  *
- *   H456_TABLE=<file> H456_KEEP=<dir> bun test tests/compare-order.measure.test.ts --timeout 600000
+ *   cd packages/e2e-tests
+ *   H456_TABLE=<file> H456_KEEP=<dir> bun test ../../outside/h456-fields/compare-order.measure.test.ts --timeout 600000
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
@@ -24,9 +26,13 @@ import {
     writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { main } from "../scripts/eval-compare";
-import { inventedArguments, model, withoutNamespaces } from "../src/ab-eval/invented-harness";
-import type { Start } from "../src/ab-eval/isolation-run";
+import { main } from "../../packages/e2e-tests/scripts/eval-compare";
+import {
+    inventedArguments,
+    model,
+    withoutNamespaces,
+} from "../../packages/e2e-tests/src/ab-eval/invented-harness";
+import type { Start } from "../../packages/e2e-tests/src/ab-eval/isolation-run";
 
 const WINDOW_MS = 600_000;
 const TABLE = process.env.H456_TABLE ?? "";
@@ -83,7 +89,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
      * given; the opening goes to `to`.
      */
     async function register(to: string, message?: string) {
-        const { registered } = await import("../src/ab-eval/registration");
+        const { registered } = await import("../../packages/e2e-tests/src/ab-eval/registration");
         const { harness, workflow, labels } = given.files;
         const made = registered({ thresholds: bounds, harness, workflow, labels });
         writeFileSync(to, JSON.stringify(made.opening));
@@ -223,7 +229,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
     /** The build of this checkout, or the one that the command itself is told to take. */
     const RUNNER =
         process.env.EIDNARA_E2E_EVAL_RUNNER_BIN ||
-        join(import.meta.dir, "../../../target/debug/examples/eval_runner");
+        join(import.meta.dir, "../../target/debug/examples/eval_runner");
     /** `argv` with other values behind some of its flags. */
     const swapped = (argv: string[], other: Record<string, string>) =>
         argv.map((word, place) => other[argv[place - 1] ?? ""] ?? word);

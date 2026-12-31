@@ -1,0 +1,21 @@
+{
+  "cases": [
+    "two-users",
+    "two-overlapping-teams",
+    "two-organizations",
+    "shared-project",
+    "revoked-membership",
+    "identical-names-across-organizations"
+  ],
+  "combinations": [
+    {
+      "harness": "outside",
+      "workflow": "invented-workflow"
+    }
+  ],
+  "duplicate_effects": 0,
+  "kind": "held-out",
+  "prohibited_retention": 0,
+  "registration": "2eb5bf415bd1407620bf48cafc215dc5f3ac4c33947c55755d5db5eb8a40f0cf",
+  "unauthorized_disclosures": 0
+}
