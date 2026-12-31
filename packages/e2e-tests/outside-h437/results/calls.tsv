@@ -89,6 +89,12 @@ lsr0	opencode	invented-lag-workflow	paced	0	0	fresh	23	13	175405	0
 lsr0	opencode	invented-lag-workflow	paced	0	0	aged	25	17	229872	0
 lsr3	opencode	invented-lag-workflow	settled	0	0	fresh	23	23	304741	0
 lsr3	opencode	invented-lag-workflow	settled	0	0	aged	25	25	332870	0
+lt0	opencode	invented-lag-workflow	paced	0	0	fresh	23	12	161535	0
+lt0	opencode	invented-lag-workflow	paced	0	0	aged	25	15	201660	0
+lt3	opencode	invented-lag-workflow	settled	0	0	fresh	23	23	304741	0
+lt3	opencode	invented-lag-workflow	settled	0	0	aged	25	25	332870	0
+lt50	opencode	invented-lag-workflow	paced	50	0	fresh	23	27	358797	0
+lt50	opencode	invented-lag-workflow	paced	50	0	aged	25	29	389986	0
 lw1	opencode	invented-lag-workflow	settled	0	0	fresh	23	25	327907	0
 lw1	opencode	invented-lag-workflow	settled	0	0	aged	25	25	332170	0
 lw2	opencode	invented-lag-workflow	settled	0	0	fresh	23	23	304097	0
@@ -165,6 +171,8 @@ pir05	pi	invented-lag-workflow	settled	0	500	fresh	23	23	295127	0
 pir05	pi	invented-lag-workflow	settled	0	500	aged	25	25	322420	0
 pisr0	pi	invented-lag-workflow	paced	0	0	fresh	23	29	373421	0
 pisr0	pi	invented-lag-workflow	paced	0	0	aged	25	34	438021	0
+pit0	pi	invented-lag-workflow	paced	0	0	fresh	23	34	437520	0
+pit0	pi	invented-lag-workflow	paced	0	0	aged	25	30	388636	0
 piw1	pi	invented-lag-workflow	settled	0	0	fresh	23	23	295127	0
 piw1	pi	invented-lag-workflow	settled	0	0	aged	25	25	322420	0
 piy0	pi	invented-lag-workflow	paced	0	0	fresh	23	30	387619	0

@@ -60,8 +60,8 @@ poll of 250 ms, which is three polls where the product needed 42 ms.
 
 ## The results
 
-`results/table.tsv` holds one line an arm of the seat's 95 runs (`table.sh`), `results/curve.tsv` one line a task of
-the 48 paced runs of the seat's workflow that have an Eidnara arm and a model that does not search (`curve.sh`), `results/calls.tsv` and
+`results/table.tsv` holds one line an arm of the seat's 99 runs (`table.sh`), `results/curve.tsv` one line a task of
+the 48 paced runs of the seat's workflow that `results/curve-runs.txt` names (`curve.sh`; five later paced runs stand in the table alone), `results/calls.tsv` and
 `results/reads.tsv` the extractor's calls by arm, and `results/runs.tar.xz` each run's records, scores, report,
 labels, workflow, `lag.json` and logs with the runner's print of each run. `requests/` holds the seat's requests to
 the campaign's lead as they stood at its end, which say what the lines mean and what they do not establish.
