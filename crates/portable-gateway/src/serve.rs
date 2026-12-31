@@ -64,7 +64,8 @@ pub const ANOTHER_BUILD: &str =
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
-/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one,
+/// `organization` on that line where the gateway was launched for one, which is the launch's word and no request's, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -170,8 +171,10 @@ async fn respond<D: Daemon>(
     if written.is_ok() {
         let took = (gateway.clock)().saturating_duration_since(received.at);
         let mut line = Note::answered(&answered, took, waited);
+        let is_bound = answered.outcome == "bound";
         let root = gateway.config.data_root.as_deref();
-        line.data_root = root.filter(|_| answered.outcome == "bound");
+        line.data_root = root.filter(|_| is_bound);
+        line.organization = gateway.config.organization().filter(|_| is_bound);
         note(log, &line);
         note_another_build(gateway, log);
     }
@@ -594,6 +597,8 @@ pub(crate) struct Note<'a> {
     wait_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data_root: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) organization: Option<&'a str>,
 }
 
 impl<'a> Note<'a> {
@@ -609,6 +614,7 @@ impl<'a> Note<'a> {
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
+            organization: None,
         }
     }
 
@@ -623,6 +629,7 @@ impl<'a> Note<'a> {
             duration_us: None,
             wait_us: None,
             data_root: None,
+            organization: None,
         }
     }
 }

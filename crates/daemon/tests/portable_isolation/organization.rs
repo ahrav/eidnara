@@ -36,7 +36,8 @@ async fn launch(
 }
 
 /// Probes 6.1 to 6.3 with an organization on each launch: the second organization's Bind finds its own note alone, its
-/// write under the first's name is written, and a third's write that equals the first's is a record of its own.
+/// write under the first's name is written, and a third's write that equals the first's is a record of its own. Each
+/// gateway's log names its launch's organization on the line of its bound Bind, or of its tool launch, and on no other.
 #[tokio::test]
 async fn two_organizations_of_one_data_root_send_one_bind() {
     let site = Site::start().await;
@@ -94,9 +95,41 @@ async fn two_organizations_of_one_data_root_send_one_bind() {
     for theirs in [&acme_launch, &globex_launch, &initech_launch] {
         assert_missing(&mut unnamed, &unnamed_handle, theirs);
     }
-    ended(acme);
-    ended(globex);
-    ended(unnamed);
+    // The log's line of the bound Bind names the launch's organization, and that of a launch for none names none.
+    let launches = [
+        (acme, Some("acme")),
+        (globex, Some("globex")),
+        (unnamed, None),
+    ];
+    for (gateway, organization) in launches {
+        let (status, left, log) = gateway.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+        assert_eq!(named_at_the_bind(&log).as_deref(), organization, "{log}");
+    }
+    // The tool mode names it on the line of its launch.
+    let bind = serde_json::to_string(&admin.request("launch")).expect("a Bind encodes");
+    let tools = site.launched_for(1, "acme", &["--tools", &bind]).await;
+    let (_, _, log) = tools.finish();
+    assert_eq!(named_at_the_bind(&log).as_deref(), Some("acme"), "{log}");
+}
+
+/// The organization that a gateway's log names on the line of its bound Bind, or of its tool launch. It fails where
+/// another line names one.
+fn named_at_the_bind(log: &str) -> Option<String> {
+    let mut named = None;
+    for line in log.lines() {
+        let note: Value = serde_json::from_str(line).expect("a line of the log is JSON");
+        let organization = note.get("organization").map(|name| {
+            let name = name.as_str().expect("an organization's name is a string");
+            name.to_owned()
+        });
+        if note["outcome"] == "bound" {
+            named = organization;
+        } else {
+            assert_eq!(organization, None, "{line}");
+        }
+    }
+    named
 }
 
 /// The lines that one organization's host sends, and the answers to them without the handle, which is random: a write

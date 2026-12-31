@@ -581,16 +581,21 @@ impl Site {
         answer
     }
 
-    /// [`Self::bound`] by a gateway process that is launched for `organization`, with `EIDNARA_ORGANIZATION` in its
-    /// environment beside the data root.
+    /// [`Self::bound`] by a gateway process that is launched for `organization`.
     pub async fn bound_for(&self, held: u64, organization: &str, who: &Who) -> (Process, String) {
-        self.settled(held).await;
-        let mut command = gateway_command(&self.root, &[]);
-        command.env("EIDNARA_ORGANIZATION", organization);
-        let mut process = Process::spawn(command);
+        let mut process = self.launched_for(held, organization, &[]).await;
         let bind = who.request("b-1");
         let handle = bound_handle(&process.exchange(&json!({"bind": bind})), &bind);
         (process, handle)
+    }
+
+    /// [`Self::gateway`] with `args`, launched for `organization`: the variable that
+    /// `portable_gateway::ORGANIZATION_VARIABLE` names stands in its environment beside the data root.
+    pub async fn launched_for(&self, held: u64, organization: &str, args: &[&str]) -> Process {
+        self.settled(held).await;
+        let mut command = gateway_command(&self.root, args);
+        command.env(portable_gateway::ORGANIZATION_VARIABLE, organization);
+        Process::spawn(command)
     }
 
     /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
