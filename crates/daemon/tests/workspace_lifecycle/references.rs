@@ -6,20 +6,25 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
+use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
     decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, read_request,
 };
 use host_runtime::RouteHandle;
+use kernel::ArtifactStorageStep;
 use serde_json::{Value, json};
 
 use super::delete::{bind_as, delete};
 use super::scene::*;
 use super::support::data_files::holding;
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, commit_request, object_ids, retire_decision, state_kind,
+    KernelDaemon, SESSION, commit_request, object_ids, retire_decision, state_kind, state_reason,
 };
 
 /// `word` in clear, in hexadecimal of either case, and in base64 at each of its three places in a group of three bytes,
@@ -139,4 +144,689 @@ async fn a_retired_decision_keeps_its_words_until_the_delete() {
     let deleted = send(&daemon, alice, "delete", delete()).await;
     assert_eq!(erased(&deleted), &done());
     assert_eq!(places(root, &words), BTreeSet::new());
+}
+
+const REFERENCES: &str = "host-references";
+
+fn refer(key: &str, revision: i64, order: i64, fields: &[&str]) -> Value {
+    json!({"op": "refer_reference", "key": key, "revision": revision, "order": order, "fields": fields})
+}
+
+fn retire(key: &str, revision: i64) -> Value {
+    json!({"op": "retire_reference", "key": key, "revision": revision})
+}
+
+/// The member `reference` of the answer to `operation` on `route`, whose other members name no row.
+async fn told(daemon: &KernelDaemon, route: RouteHandle, key: &str, operation: Value) -> Value {
+    let mut answer = send(daemon, route, key, operation).await;
+    assert_eq!(state_kind(&answer), "available", "{key}: {answer}");
+    assert_eq!(
+        (&answer["tokens"], &answer["merged"]),
+        (&json!([]), &json!([]))
+    );
+    answer["reference"].take()
+}
+
+/// A reference stands as it was handed in.
+fn taken(revision: i64, order: i64) -> Value {
+    json!({"outcome": "done", "revision": revision, "order": order})
+}
+
+fn stands(revision: i64, order: i64) -> Value {
+    json!({"outcome": "stands", "revision": revision, "order": order})
+}
+
+fn gone(order: i64) -> Value {
+    json!({"outcome": "done", "order": order})
+}
+
+fn retired(order: i64) -> Value {
+    json!({"outcome": "retired", "order": order})
+}
+
+fn invalid() -> Value {
+    json!({"state": {"kind": "invalid", "reason": "invalid_input"}})
+}
+
+/// What the page of a query serves of each reference: the key, and the stored text of the revision and the fields.
+async fn served(daemon: &KernelDaemon, route: RouteHandle, query: &str) -> Vec<(String, String)> {
+    let page = page(daemon, route, REFERENCES, query).await;
+    let rows = page["rows"].as_array().unwrap().iter().map(|row| {
+        let text = |member: &str| {
+            row["decision"]["payload"][member]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        (text("summary"), text("rationale"))
+    });
+    rows.collect()
+}
+
+/// A caller's observation in `domain`.
+fn observation(domain: &str) -> Value {
+    json!({"op": "insert_observation", "spec": {
+        "observation_id": "own", "object_id": "own", "domain_id": domain, "observation_kind": "code_present",
+        "payload": {"summary": "own", "classification": "code_present"}, "observed_at": 1,
+        "source_id": "own", "source_revision": 1,
+    }})
+}
+
+/// How many revisions of references the store holds, how many of them are live, and how many hold a text.
+fn revisions(root: &Path) -> (i64, i64, i64) {
+    let of = |more: &str| {
+        let sql =
+            "SELECT COUNT(*) FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+                   WHERE o.domain_id='host-references'";
+        count(root, &format!("{sql}{more}"))
+    };
+    let text =
+        " AND json_extract(CAST(decision_payload AS TEXT),'$.summary')<>'[redacted:operator]'";
+    (
+        of(""),
+        of(" AND d.invalidated_commit_seq IS NULL"),
+        of(text),
+    )
+}
+
+/// Counts the truncating checkpoints from here on, each of which fails where `refused` says so.
+fn count_checkpoints(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
+    let checkpoints = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&checkpoints);
+    let errno = refused.then_some(rustix::io::Errno::IO.raw_os_error());
+    daemon
+        .store()
+        .on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+            counted.fetch_add(1, SeqCst);
+            errno
+        });
+    checkpoints
+}
+
+/// Behind a retirement neither the key nor a field stands in a file, a name or a cell, a receipt and a change event among
+/// them, and the kept order still refuses a late hand-in. Rejects a retirement that leaves the text, and an id, a receipt
+/// or a change event that keeps the key.
+#[tokio::test]
+async fn a_retired_reference_leaves_its_order_and_no_word() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let words = ["lanternquay", "cobaltmooring", "ambertiller"];
+    let checkpoints = count_checkpoints(&daemon, false);
+    let first = refer(words[0], 3, 7, &["cobaltmooring", "the ambertiller chart"]);
+    assert_eq!(
+        told(&daemon, alice, "refer", first.clone()).await,
+        taken(3, 7)
+    );
+    assert_eq!(checkpoints.load(SeqCst), 0, "nothing was overwritten");
+    assert_stands(root, &words);
+    assert_eq!(
+        told(&daemon, alice, "retire", retire(words[0], 3)).await,
+        gone(7)
+    );
+    assert_eq!(checkpoints.load(SeqCst), 1);
+    assert_eq!(places(root, &words), BTreeSet::new());
+    assert_eq!(revisions(root), (1, 0, 0));
+    assert_eq!(told(&daemon, alice, "late", first).await, retired(7));
+    // Nothing is left to overwrite.
+    let again = told(&daemon, alice, "again", retire(words[0], 3)).await;
+    assert_eq!(again, gone(7));
+    assert_eq!(places(root, &words), BTreeSet::new());
+    assert_eq!(checkpoints.load(SeqCst), 1);
+}
+
+/// Behind a newer hand-in the earlier fields stand nowhere, and a page serves the new ones: the key in the summary, and
+/// the revision and the fields in the rationale, with no name of a member that a query could find. Rejects a correction
+/// that keeps the earlier text.
+#[tokio::test]
+async fn a_newer_reference_leaves_no_word_of_the_earlier_fields() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let earlier = ["cobaltmooring", "ambertiller"];
+    let checkpoints = count_checkpoints(&daemon, false);
+    told(
+        &daemon,
+        alice,
+        "first",
+        refer("lanternquay", 3, 7, &earlier),
+    )
+    .await;
+    assert_stands(root, &earlier);
+    let newer = refer("lanternquay", 4, 8, &["russethalyard", "a \"mapleoar\""]);
+    assert_eq!(told(&daemon, alice, "newer", newer).await, taken(4, 8));
+    assert_eq!(checkpoints.load(SeqCst), 1);
+    assert_eq!(places(root, &earlier), BTreeSet::new());
+    assert_eq!(revisions(root), (2, 1, 1));
+    let page = page(&daemon, alice, REFERENCES, "russethalyard").await;
+    assert_eq!(page["rows"][0]["object"]["source_revision"], 8);
+    let row = ("lanternquay", r#"[4,["russethalyard","a \"mapleoar\""]]"#);
+    let row = [(row.0.to_owned(), row.1.to_owned())];
+    for query in ["russethalyard", "mapleoar", "lanternquay"] {
+        assert_eq!(served(&daemon, alice, query).await, row, "{query}");
+    }
+    for query in ["cobaltmooring", "key revision order fields"] {
+        assert_eq!(served(&daemon, alice, query).await, [], "{query}");
+    }
+}
+
+/// Each answer of the two operations on one key, in order, with what the operation wrote: a hand-in takes effect above
+/// the row's order alone, one sent again is answered as the first, and every other answer says what stands.
+#[tokio::test]
+async fn each_operation_is_answered_by_what_stands() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let missing = json!({"outcome": "missing"});
+    let quay = |revision, order, field| refer("lanternquay", revision, order, &[field]);
+    let steps = [
+        (retire("lanternquay", 1), missing.clone(), false),
+        (quay(1, 5, "cobalt"), taken(1, 5), true),
+        (quay(1, 5, "cobalt"), taken(1, 5), false),
+        (quay(1, 5, "amber"), stands(1, 5), false),
+        (quay(2, 5, "cobalt"), stands(1, 5), false),
+        (quay(2, 4, "cobalt"), stands(1, 5), false),
+        (quay(1, 4, "cobalt"), stands(1, 5), false),
+        // A reader given back at an unchanged revision.
+        (quay(1, 6, "cobalt"), taken(1, 6), true),
+        (retire("lanternquay", 2), stands(1, 6), false),
+        (retire("lanternquay", 1), gone(6), true),
+        (retire("lanternquay", 1), gone(6), false),
+        (retire("lanternquay", 9), gone(6), false),
+        (quay(1, 6, "cobalt"), retired(6), false),
+        (quay(9, 5, "amber"), retired(6), false),
+        (quay(1, 7, "cobalt"), taken(1, 7), true),
+        (retire("another", 1), missing, false),
+        (refer("another", 0, 0, &[]), taken(0, 0), true),
+        (refer("another", 0, 0, &[]), taken(0, 0), false),
+    ];
+    let events = || count(root, "SELECT COUNT(*) FROM change_event");
+    for (step, (operation, expected, writes)) in steps.into_iter().enumerate() {
+        let (sent, before) = (operation.to_string(), events());
+        let answer = told(&daemon, alice, &format!("step-{step}"), operation).await;
+        assert_eq!(
+            (answer, events() > before),
+            (expected, writes),
+            "{step}: {sent}"
+        );
+    }
+    assert_eq!(revisions(root), (4, 2, 2));
+    // A long row: each hand-in finds the newest stored revision, and that one alone holds a text. The host's revision falls
+    // meanwhile, and the order alone decides.
+    for order in 8..=40 {
+        let key = format!("long-{order}");
+        let answer = told(&daemon, alice, &key, quay(50 - order, order, "cobalt")).await;
+        assert_eq!(answer, taken(50 - order, order));
+        assert_eq!(revisions(root), (order - 3, 2, 2));
+    }
+    assert_eq!(
+        told(&daemon, alice, "last", quay(2, 39, "cobalt")).await,
+        stands(10, 40)
+    );
+    assert_eq!(
+        told(&daemon, alice, "end", retire("lanternquay", 10)).await,
+        gone(40)
+    );
+    assert_eq!(revisions(root), (37, 1, 1));
+}
+
+/// Two routes hand one key in at orders 4 and 5 at once, a key with no row and one that stands at order 3. The store's one
+/// write lock is held until the first of them waits for it, and for a time behind the second's sending, so what either
+/// reads ahead of its transaction is old by its turn. The row ends at order 5 whichever goes first, and the fields of
+/// the lower orders stand nowhere. Rejects a read and a write in two transactions.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn of_two_hand_ins_at_once_the_higher_order_stands() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let first = alice(&daemon).await;
+    let second = bind_as(&daemon, 9, daemon.project(), "test", SESSION, Some("alice")).await;
+    let waits = async |more: usize| {
+        let until = store.writer_wait_polls_for_test() + more;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while store.writer_wait_polls_for_test() < until {
+            assert!(Instant::now() < deadline, "no commit waits for the writer");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    for round in 0..8 {
+        let key = format!("quay-{round}");
+        let orders = if round % 2 == 0 { [4, 5] } else { [5, 4] };
+        let hand_in = |route, order: i64| {
+            let field = ["cobaltmooring", "ambertiller"][usize::from(order == 5)];
+            let operation = refer(&key, order, order, &[field]);
+            let sent = format!("{key}-{order}");
+            let daemon = &daemon;
+            async move { told(daemon, route, &sent, operation).await }
+        };
+        if round >= 4 {
+            let standing = refer(&key, 3, 3, &["cobaltmooring"]);
+            told(&daemon, first, &format!("{key}-3"), standing).await;
+            assert_stands(root, &["cobaltmooring"]);
+        }
+        let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
+        writer.busy_timeout(Duration::from_secs(20)).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let (sent, both) = tokio::sync::oneshot::channel();
+        let behind = async {
+            both.await.unwrap();
+            hand_in(second, orders[1]).await
+        };
+        let release = async {
+            waits(1).await;
+            sent.send(()).unwrap();
+            waits(40).await;
+            writer.execute_batch("ROLLBACK").unwrap();
+        };
+        let (ahead, behind, ()) = tokio::join!(hand_in(first, orders[0]), behind, release);
+        let [four, five] = if orders[0] == 4 {
+            [ahead, behind]
+        } else {
+            [behind, ahead]
+        };
+        assert_eq!(five, taken(5, 5), "{key}");
+        assert!([taken(4, 4), stands(5, 5)].contains(&four), "{key}: {four}");
+        let late = refer(&key, 4, 4, &["cobaltmooring"]);
+        let late = told(&daemon, first, &format!("{key}-late"), late).await;
+        assert_eq!(late, stands(5, 5));
+    }
+    assert_eq!(served(&daemon, first, "ambertiller").await.len(), 8);
+    assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::new());
+}
+
+/// A project's delete takes a standing reference and a retired one: no word of either stands, no page serves one, and a
+/// hand-in takes effect above the kept order alone, whether an operation or the delete ended the row.
+#[tokio::test]
+async fn a_delete_takes_each_reference_and_leaves_its_order() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let words = ["lanternquay", "cobaltmooring", "russethalyard"];
+    told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
+    told(&daemon, alice, "other", refer(words[2], 1, 2, &[])).await;
+    assert_stands(root, &words);
+    told(&daemon, alice, "retire", retire("russethalyard", 1)).await;
+    assert_stands(root, &words[..2]);
+    let deleted = send(&daemon, alice, "delete", delete()).await;
+    assert_eq!(erased(&deleted), &done());
+    assert_eq!(places(root, &words), BTreeSet::new());
+    assert_eq!(
+        served(&daemon, alice, "cobaltmooring lanternquay").await,
+        []
+    );
+    for (key, order) in [(words[0], 7), ("russethalyard", 2)] {
+        let at = |order| refer(key, 3, order, &["mapleoar"]);
+        let late = told(&daemon, alice, &format!("{key}-late"), at(order)).await;
+        assert_eq!(late, retired(order), "{key}");
+        let above = told(&daemon, alice, &format!("{key}-above"), at(order + 1)).await;
+        assert_eq!(above, taken(3, order + 1), "{key}");
+    }
+    assert_eq!(served(&daemon, alice, "mapleoar").await.len(), 2);
+}
+
+/// A route of an archived project reads no reference, hands none in and retires none, and the restore gives it back.
+#[tokio::test]
+async fn a_route_of_an_archived_project_reads_no_reference() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let operator = bind_as(&daemon, 9, daemon.project(), "cli", SESSION, None).await;
+    let set = |archived: bool| json!({"op": "archive_project", "operator_id": OPERATOR, "archived": archived});
+    told(
+        &daemon,
+        alice,
+        "refer",
+        refer("lanternquay", 3, 7, &["cobaltmooring"]),
+    )
+    .await;
+    let stood = served(&daemon, alice, "cobaltmooring").await;
+    assert_eq!(stood.len(), 1);
+    send(&daemon, operator, "archive", set(true)).await;
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
+    for operation in [refer("lanternquay", 4, 8, &[]), retire("lanternquay", 3)] {
+        let refused = send(&daemon, alice, "archived", operation).await;
+        assert_eq!(state_reason(&refused), Some("admission_policy"));
+    }
+    send(&daemon, operator, "restore", set(false)).await;
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, stood);
+}
+
+/// No other operation of a caller writes the domain, writes a row under an id of a reference, or changes or erases one:
+/// each is refused and writes nothing.
+#[tokio::test]
+async fn no_other_operation_of_a_caller_reaches_a_reference() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    told(
+        &daemon,
+        alice,
+        "refer",
+        refer("lanternquay", 3, 7, &["cobaltmooring"]),
+    )
+    .await;
+    let row = page(&daemon, alice, REFERENCES, "cobaltmooring").await["rows"][0].take();
+    let id = row["object"]["object_id"].as_str().unwrap();
+    let decision = kernel(daemon.data_home()).query_row(
+        "SELECT decision_id FROM decisions WHERE object_id=?1",
+        [id],
+        |row| row.get::<_, String>(0),
+    );
+    let decision = decision.unwrap();
+    assert!(
+        id.starts_with("hrp_") && decision.starts_with("hrd_"),
+        "{row}"
+    );
+    let next = |id: &str| format!("{}2", id.strip_suffix('1').unwrap());
+    let hers = |mut operation: Value, domain: &str| {
+        operation["spec"]["principal_only"] = json!(true);
+        operation["spec"]["domain_id"] = json!(domain);
+        operation
+    };
+    let mut under_decision = hers(insert("own", "own"), "memory");
+    under_decision["spec"]["decision_id"] = json!(next(&decision));
+    let tip = daemon.tip();
+    for (what, operation) in [
+        ("the domain", hers(insert("own", "own"), REFERENCES)),
+        ("an observation of the domain", observation(REFERENCES)),
+        (
+            "the next object id",
+            hers(insert(&next(id), "own"), "memory"),
+        ),
+        ("the next decision id", under_decision),
+        (
+            "a correction",
+            hers(supersede(id, "own", 8, "own"), REFERENCES),
+        ),
+        ("a retirement", retire_decision(id)),
+        (
+            "a mark",
+            json!({"op": "disposition", "object_id": id, "event": "quarantine"}),
+        ),
+        ("an erase", erase(id)),
+    ] {
+        assert_eq!(
+            send(&daemon, alice, what, operation).await,
+            invalid(),
+            "{what}"
+        );
+    }
+    assert_eq!(daemon.tip(), tip);
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await.len(), 1);
+}
+
+/// A route of another principal and one of none read no reference, on a matching page or a plain one. The other hands the
+/// same key in for itself, at an order of its own; the operations are refused on the route of none.
+#[tokio::test]
+async fn a_reference_is_its_principals_own() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let bob = bind_as(&daemon, 9, daemon.project(), "test", SESSION, Some("bob")).await;
+    let none = bind_as(&daemon, 10, daemon.project(), "test", SESSION, None).await;
+    let quay = |order| refer("lanternquay", 3, order, &["cobaltmooring"]);
+    told(&daemon, alice, "refer", quay(7)).await;
+    let plain = read_request(daemon.project(), SESSION, "explicit_search", None);
+    assert_eq!(
+        object_ids(&daemon.call_on(alice, plain.clone()).await).len(),
+        1
+    );
+    for route in [bob, none] {
+        assert_eq!(
+            served(&daemon, route, "cobaltmooring lanternquay").await,
+            []
+        );
+        assert_eq!(
+            object_ids(&daemon.call_on(route, plain.clone()).await),
+            [""; 0]
+        );
+    }
+    let tip = daemon.tip();
+    for operation in [quay(8), retire("lanternquay", 3)] {
+        assert_eq!(send(&daemon, none, "none", operation).await, invalid());
+    }
+    assert_eq!(daemon.tip(), tip);
+    let missing = told(&daemon, bob, "bob-retire", retire("lanternquay", 3)).await;
+    assert_eq!(missing, json!({"outcome": "missing"}));
+    assert_eq!(told(&daemon, bob, "bob", quay(1)).await, taken(3, 1));
+    assert_eq!(
+        told(&daemon, bob, "bob-end", retire("lanternquay", 3)).await,
+        gone(1)
+    );
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await.len(), 1);
+}
+
+/// A key or a field in which the store's scan finds a secret is refused, since a page would serve the mask in its place:
+/// also where the escapes of the stored form hide it, and where that form joins it from two fields. Nothing is written.
+/// The secret is made up and put together here.
+#[tokio::test]
+async fn a_reference_that_the_store_would_mask_is_refused() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let secret = ["lantern", "!kq7-9"].concat();
+    let shown = format!("GPG_PASSPHRASE={secret}");
+    let escaped = json!({"password": secret}).to_string();
+    let halves = ["GPG_PASSPHRASE=", &secret, "cobaltmooring"];
+    let tip = daemon.tip();
+    for (what, operation) in [
+        ("two fields", refer("lanternquay", 3, 7, &halves)),
+        (
+            "an escape",
+            refer("lanternquay", 3, 7, &[&escaped, "cobaltmooring"]),
+        ),
+        ("a key", refer(&shown, 3, 7, &["cobaltmooring"])),
+        (
+            "a field",
+            refer("lanternquay", 3, 7, &["cobaltmooring", &shown]),
+        ),
+    ] {
+        assert_eq!(
+            send(&daemon, alice, what, operation).await,
+            invalid(),
+            "{what}"
+        );
+    }
+    assert_eq!(daemon.tip(), tip);
+    // What an earlier build kept under such a key can still be retired.
+    let unknown = told(&daemon, alice, "retire", retire(&shown, 3)).await;
+    assert_eq!(unknown, json!({"outcome": "missing"}));
+    let refused = places(root, &[&secret, "cobaltmooring"]);
+    assert_eq!(refused, BTreeSet::new());
+    let clean = refer("lanternquay", 3, 7, &["GPG_PASSPHRASE", "cobaltmooring"]);
+    assert_eq!(told(&daemon, alice, "clean", clean).await, taken(3, 7));
+    assert_stands(root, &["cobaltmooring"]);
+}
+
+/// Each member is taken up to its bound and refused past it, and an operation stands alone in its commit and in no
+/// preview. The refusals come ahead of the receipt: each is given under a key that a commit has spent.
+#[tokio::test]
+async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
+    const MOST: i64 = (1 << 53) - 1;
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let (long, half) = ("k".repeat(512), "f".repeat(256));
+    let widest = refer(&long, MOST, MOST, &[&half, &half]);
+    assert_eq!(
+        told(&daemon, alice, "spent", widest).await,
+        taken(MOST, MOST)
+    );
+    let sixteen = refer("k", 0, 0, &["f"; 16]);
+    assert_eq!(told(&daemon, alice, "sixteen", sixteen).await, taken(0, 0));
+    let tip = daemon.tip();
+    let (fits, past) = (refer("k", 1, 1, &[]), format!("{long}k"));
+    // 257 characters of two bytes each.
+    let wide = "\u{e9}".repeat(257);
+    for operations in [
+        vec![refer("", 1, 1, &[])],
+        vec![refer(&past, 1, 1, &[])],
+        vec![refer("k", -1, 1, &[])],
+        vec![refer("k", MOST + 1, 1, &[])],
+        vec![refer("k", 1, -1, &[])],
+        vec![refer("k", 1, MOST + 1, &[])],
+        vec![refer("k", 1, 1, &[""; 17])],
+        vec![refer("k", 1, 1, &[&half, &half, "f"])],
+        vec![refer(&wide, 1, 1, &[])],
+        vec![refer("k", 1, 1, &[&wide])],
+        vec![retire(&wide, 0)],
+        vec![retire("", 0)],
+        vec![retire(&past, 0)],
+        vec![retire("k", -1)],
+        vec![retire("k", MOST + 1)],
+        vec![fits.clone(), fits.clone()],
+        vec![retire("k", 0), insert("own", "own")],
+    ] {
+        let request = commit_request(daemon.project(), "spent", "spent", operations.clone());
+        let answer = daemon.call_on(alice, request).await;
+        assert_eq!(answer, invalid(), "{operations:?}");
+    }
+    for operation in [fits, retire("k", 0)] {
+        let mut preview = commit_request(daemon.project(), "spent", "spent", vec![operation]);
+        preview["preview"] = json!(true);
+        assert_eq!(daemon.call_on(alice, preview).await, invalid());
+    }
+    assert_eq!(daemon.tip(), tip);
+}
+
+/// A checkpoint that is held back changes no answer: the earlier text then stands in the log alone until the store's next
+/// truncating checkpoint. A repeat under the commit's key is answered from its receipt and runs none, and one under the
+/// key of a hand-in that was overwritten since is refused.
+#[tokio::test]
+async fn a_checkpoint_that_is_held_back_leaves_the_text_in_the_log_and_the_answer_as_it_is() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let alice = alice(&daemon).await;
+    let words = ["lanternquay", "cobaltmooring"];
+    let first = refer(words[0], 3, 7, &[words[1]]);
+    told(&daemon, alice, "refer", first.clone()).await;
+    let checkpoints = count_checkpoints(&daemon, true);
+    // The receipt alone answers so for a key with no row.
+    for operation in [retire(words[0], 3), retire("another", 9)] {
+        assert_eq!(told(&daemon, alice, "retire", operation).await, gone(7));
+        assert_eq!(checkpoints.load(SeqCst), 1);
+    }
+    let left = words.map(|word| (KERNEL_LOG.to_owned(), word.to_owned()));
+    assert_eq!(places(root, &words), BTreeSet::from(left));
+    store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, || None);
+    let wait = Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.checkpoint_truncate(wait), Ok(true));
+    assert_eq!(places(root, &words), BTreeSet::new());
+    let again = send(&daemon, alice, "refer", first).await;
+    assert_eq!(state_reason(&again), Some("operation_key_reused"));
+}
+
+/// A deadline that passes behind the commit does not take the checkpoint, since it bounds the commit's admission alone and
+/// no repeat would run the checkpoint. The step ahead of it waits here until the request's deadline has passed.
+#[tokio::test]
+async fn a_deadline_that_passes_behind_the_commit_leaves_no_word() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let words = ["lanternquay", "cobaltmooring"];
+    told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
+    assert_stands(root, &words);
+    let passed = Instant::now() + Duration::from_secs(4);
+    let step = ArtifactStorageStep::LogTruncate;
+    daemon.store().on_storage_step_for_test(step, move || {
+        std::thread::sleep(passed.saturating_duration_since(Instant::now()));
+        None
+    });
+    let operation = vec![retire(words[0], 3)];
+    let mut request = commit_request(daemon.project(), "retire", "retire", operation);
+    request["deadline_ms"] = json!(3_000);
+    let answer = daemon.call_on(alice, request).await;
+    assert!(Instant::now() > passed, "no checkpoint ran");
+    assert_eq!(answer["reference"], gone(7), "{answer}");
+    assert_eq!(places(root, &words), BTreeSet::new());
+}
+
+/// A commit that stands can answer an error, here as the record of the commits that were answered refuses a write. The
+/// checkpoint has run behind it all the same, since a repeat is answered from the receipt and runs none.
+#[tokio::test]
+async fn a_commit_that_stands_behind_an_error_leaves_no_word() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let alice = alice(&daemon).await;
+    let words = ["lanternquay", "cobaltmooring"];
+    told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
+    assert_stands(root, &words);
+    store.fail_commit_record_writes_for_test(true);
+    let answer = send(&daemon, alice, "retire", retire(words[0], 3)).await;
+    assert_eq!(state_kind(&answer), "unavailable", "{answer}");
+    assert_eq!(places(root, &words), BTreeSet::new());
+    store.fail_commit_record_writes_for_test(false);
+    let checkpoints = count_checkpoints(&daemon, false);
+    assert_eq!(
+        told(&daemon, alice, "retire", retire(words[0], 3)).await,
+        gone(7)
+    );
+    assert_eq!(checkpoints.load(SeqCst), 0);
+}
+
+/// A build that knows no reference can retire one with its text, since the store's schema is the same: a retirement and a
+/// newer hand-in on this build overwrite it then. The retirement is written past the daemon here.
+#[tokio::test]
+async fn a_text_that_another_build_left_in_a_retired_row_goes() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let rows = [
+        ("lanternquay", "cobaltmooring"),
+        ("russethalyard", "mapleoar"),
+    ];
+    for (row, (key, field)) in rows.into_iter().enumerate() {
+        told(
+            &daemon,
+            alice,
+            &format!("first-{row}"),
+            refer(key, 3, 7, &[field]),
+        )
+        .await;
+        let served = page(&daemon, alice, REFERENCES, field).await["rows"][0].take();
+        let id = served["object"]["object_id"].as_str().unwrap();
+        let left = daemon
+            .store()
+            .commit(intent(&format!("past-{row}")), |envelope| {
+                envelope.retire_decision(id)?;
+                Ok(String::new())
+            });
+        left.unwrap();
+        assert_stands(root, &[key, field]);
+    }
+    let checkpoints = count_checkpoints(&daemon, false);
+    assert_eq!(
+        told(&daemon, alice, "retire", retire("lanternquay", 3)).await,
+        gone(7)
+    );
+    let newer = refer("russethalyard", 3, 8, &["ambertiller"]);
+    assert_eq!(told(&daemon, alice, "newer", newer).await, taken(3, 8));
+    let left = places(root, &["lanternquay", "cobaltmooring", "mapleoar"]);
+    assert_eq!((left, checkpoints.load(SeqCst)), (BTreeSet::new(), 2));
+    assert_eq!(served(&daemon, alice, "ambertiller").await.len(), 1);
+}
+
+/// One principal's references in two projects are two rows under one key, and a member that an operation does not take is
+/// refused as a body that does not parse, with nothing written.
+#[tokio::test]
+async fn a_reference_is_its_projects_own_and_takes_no_other_member() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let elsewhere = tempfile::tempdir().unwrap();
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let there = bind_as(&daemon, 9, &elsewhere, "test", SESSION, Some("alice")).await;
+    let quay = |order| refer("lanternquay", 3, order, &["cobaltmooring"]);
+    told(&daemon, alice, "refer", quay(7)).await;
+    for (key, operation, expected) in [
+        (
+            "retire",
+            retire("lanternquay", 3),
+            json!({"outcome": "missing"}),
+        ),
+        ("refer", quay(1), taken(3, 1)),
+        ("end", retire("lanternquay", 3), gone(1)),
+    ] {
+        let request = commit_request(&elsewhere, key, key, vec![operation]);
+        let answer = daemon.call_on(there, request).await;
+        assert_eq!(answer["reference"], expected, "{key}: {answer}");
+    }
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await.len(), 1);
+    let tip = daemon.tip();
+    for (mut operation, member) in [(quay(8), "label"), (retire("lanternquay", 3), "order")] {
+        operation[member] = json!(8);
+        let request = commit_request(daemon.project(), member, member, vec![operation]);
+        let PreparedOutcome::Error { code, .. } = daemon.outcome_on(alice, request).await else {
+            panic!("a {member} is taken");
+        };
+        assert_eq!(code, "invalid_params");
+    }
+    assert_eq!(daemon.tip(), tip);
 }

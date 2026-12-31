@@ -121,7 +121,7 @@ pub(crate) fn is_reserved_id(id: &str) -> bool {
 }
 
 /// SHA-256 over `parts`, each framed by its length.
-fn digest(parts: &[&str]) -> String {
+pub(crate) fn digest(parts: &[&str]) -> String {
     let mut hasher = Sha256::new();
     for part in parts {
         hasher.update((part.len() as u64).to_le_bytes());

@@ -4114,8 +4114,8 @@ has a reserved `object_id` or `observation_id`. It answers
 nor resumes an upload. The reserved id prefixes for these checks are
 `project:`, `domain:`, `verattest:`, `verattestdec:`, `verwitness:`,
 `verwitnessobj:`, `nfu_`, `dnf_`, `nfd_`, `bom_`, `bod_`, `bor_`,
-`srcev-object:`, `anchorobj_`, `curcapobj:` and `memory-classification:`. If
-an `insert_decision` or `insert_observation` attempts to insert a nonreserved
+`hrp_`, `hrd_`, `hrr_`, `srcev-object:`, `anchorobj_`, `curcapobj:` and
+`memory-classification:`. If an `insert_decision` or `insert_observation` attempts to insert a nonreserved
 `object_id` that the store already holds, the commit answers
 `invalid:already_exists` and writes nothing, whether the holder is live or
 retired, in the bound project or outside it. This reservation does not rewrite
