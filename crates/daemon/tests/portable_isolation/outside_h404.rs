@@ -685,3 +685,25 @@ async fn h404_a_route_that_names_nobody_under_a_named_persons_session_id() {
         }
     }
 }
+
+/// The History Summarizer names the model session of a fold by the project's slug, the 64-bit FNV-1a of the session id
+/// and the firing's number (`history_summarizer_producer_session_id`). FNV-1a has no key and each of its steps can be
+/// undone, so a second session id with the hash of a given one is found by meeting in the middle: the program under
+/// `outside/h404/fnv-alias` found seven for `84b85b9f` in 81.8 s on this seat's host. The probe holds two of them
+/// against the given id: one name for the three, at each firing.
+#[test]
+fn h404_two_session_ids_have_one_history_summarizer_session_name() {
+    use daemon::history_summarizer::history_summarizer_producer_session_id as named;
+    let given = "84b85b9f";
+    for alias in ["s-wOl-h6EIDeb", "s-Tig9nqi34EA"] {
+        assert_ne!(alias, given);
+        for firing in [1, 2] {
+            let (first, second) = (
+                named("spice-app", given, firing),
+                named("spice-app", alias, firing),
+            );
+            println!("h404-alias\t{given}\t{first}\t{alias}\t{second}");
+            assert_eq!(first, second);
+        }
+    }
+}

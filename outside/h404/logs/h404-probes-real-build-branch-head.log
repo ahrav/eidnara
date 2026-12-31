@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID 4fdcb575-c024-45b7-bae1-b22cf0f8e7ac with nextest profile: ci
+    Starting 2 tests across 1 binary (38 tests skipped)
+        PASS [   0.590s] (1/2) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+        PASS [   0.610s] (2/2) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
+────────────
+     Summary [   0.610s] 2 tests run: 2 passed, 38 skipped
+        PASS [   0.590s] (1/2) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+  stdout ───
+
+    running 1 test
+    h404-surfaceanother project, no personguidance text holds ["walnut"]tool manifest holds ["walnut"]
+    h404-surfaceanother project, no personthe second's bytes: "## Eidnara\n\nbob wants walnut answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceanother project, no personthe second's eidnara_note: ["\"Notes. bob wants walnut answers.\""]
+    h404-surfaceone project, another personguidance text holds ["walnut"]tool manifest holds ["walnut"]
+    h404-surfaceone project, another personthe second's bytes: "## Eidnara\n\nbob wants walnut answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceone project, another personthe second's eidnara_note: ["\"Notes. bob wants walnut answers.\""]
+    h404-surfaceanother project and personguidance text holds ["walnut"]tool manifest holds ["walnut"]
+    h404-surfaceanother project and personthe second's bytes: "## Eidnara\n\nbob wants walnut answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceanother project and personthe second's eidnara_note: ["\"Notes. bob wants walnut answers.\""]
+    h404-surfacecontrol: a session id of its ownholds ["walnut"]
+    h404-surfacecontrol: behind the first's passhost.session_unresolved
+    h404-surfacethe first's route closed ahead of the second's openholds ["walnut"]
+    test outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.58s
+
+
+        PASS [   0.610s] (2/2) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
+  stdout ───
+
+    running 1 test
+    h404-nobodyanother personsession.status: host.session_unresolvedtransform.boundary: served, alice's mark falsepass: host.session_unresolvedsession.delete: host.session_unresolvedalice's rows stand: true
+    h404-nobodynobodysession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsealice's rows stand: false
+    test outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.60s
+
+

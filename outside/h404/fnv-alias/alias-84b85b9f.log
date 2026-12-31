@@ -1,0 +1,4 @@
+forward table of 2^30 states: 12.0s
+backward walk of 2^36 states: 76.2s, 7 met
+done: 81.8s
+exit=0
