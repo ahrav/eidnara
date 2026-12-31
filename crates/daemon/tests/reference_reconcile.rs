@@ -41,6 +41,8 @@ struct Sent {
     searches: u64,
     read_bytes: u64,
     read_micros: u64,
+    /// The bytes of what a listing of the contract would hold of the rows read: the key, the revision and the order.
+    entry_bytes: u64,
     bytes: u64,
 }
 
@@ -152,6 +154,8 @@ impl<'a> Copy<'a> {
                 let (revision, fields): (i64, Vec<String>) =
                     serde_json::from_str(payload["rationale"].as_str().unwrap()).unwrap();
                 let order = row["object"]["source_revision"].as_i64().unwrap();
+                let entry = json!({"key": key, "revision": revision, "order": order});
+                self.sent.entry_bytes += serde_json::to_vec(&entry).unwrap().len() as u64;
                 let standing = Standing {
                     revision,
                     order,
@@ -568,11 +572,16 @@ async fn start_and_reconcile(
     let file = daemon.store().db_path_for_test().to_path_buf();
     let log = daemon.kernel_log();
     let data = daemon.shutdown_keeping_data().await;
+    // `H472_KEEP` names a directory that keeps a copy of the data directory behind each row, for a look at its tables.
+    if let Ok(keep) = std::env::var("H472_KEEP") {
+        let name = format!("{}-{strategy:?}-{case}", host.records.len());
+        copy_tree(data.path(), &Path::new(&keep).join(name));
+    }
     let size = |path: &Path| std::fs::metadata(path).map_or(0, |held| held.len());
     // Behind the shutdown: the store's file with what is left of its log.
     let closed = size(&file) + size(&log);
     println!(
-        "ROW records={} strategy={strategy:?} case={case} batch={} commits={} searches={} reads={} read_bytes={} read_seconds={:.3} bytes={} seconds={seconds:.3} \
+        "ROW records={} strategy={strategy:?} case={case} batch={} commits={} searches={} reads={} read_bytes={} entry_bytes={} read_seconds={:.3} bytes={} seconds={seconds:.3} \
          open_bytes={:+} closed_bytes={:+} stored_rows={:+} live_rows={live_rows} dead={dead} outdated={outdated} \
          missing={missing} audit_seconds={scan:.3} did=\"{did}\"",
         host.records.len(),
@@ -581,6 +590,7 @@ async fn start_and_reconcile(
         sent.searches,
         sent.reads,
         sent.read_bytes,
+        sent.entry_bytes,
         sent.read_micros as f64 / 1e6,
         sent.bytes,
         after.0 as i64 - before.0 as i64,
