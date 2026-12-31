@@ -5067,3 +5067,56 @@ that it is for. The harness files that this repository keeps stand in
 | `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
 | `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
 | `capabilities` | `tool_access`, `memory_writes`, `automatic_capture` and `history_editing`: each a `state` of `yes`, `no` or `waits`, an optional `reason`, and under `default` the configuration member that sets its default, where one does. |
+
+### The driver `command`
+
+The driver starts the file's `executable` as one process for each command line,
+in the project's directory: `versionCheck.argv` once at an arm's start, whose
+output is `versionCheck.stdout`, white space at its ends aside; `tools.register`
+once, where the arm's means is `keyed`; and for each prompt the words of
+`prompt.first`, or of `prompt.next` once the harness has named a session, with
+those of `model.argv` behind them and, for `keyed`, those of `tools.allow`. The
+process's environment is the file's `env` and the two variables that `model`
+names, which hold the address of the arm's gateway and a placeholder key.
+
+In this build the driver runs such a file with the means `none` and `keyed`
+alone. It refuses a means that runs Eidnara for a file with a `command`, and for
+one whose `eidnara` is `tools`, with "is given no tool mode of `eidnara-host`":
+`register` and `allow` register and allow the keyed log's server, and no arm
+registers the product's tool mode.
+
+A word of a command line can hold places, which the driver fills:
+
+| Place | Filled with | Where it may stand |
+| --- | --- | --- |
+| `{home}` | The harness's home, a directory of the arm's own. | Every line, and `env`. |
+| `{project}` | The project's directory. | Every line, and `env`. |
+| `{path}` | The `PATH` of the driver's own process. | `env`. |
+| `{model}` | The model's identifier, as the inputs state it. | `model.argv` and both `prompt` lines. |
+| `{prompt}` | The turn's text. Each `prompt` line holds it. | Both `prompt` lines. |
+| `{session}` | The session that the harness's output named last. | `prompt.next`. |
+| `{server}` | The name of the keyed log's server. | `tools.name`, `tools.register`, `tools.allow`. |
+| `{tool}` | A tool's own name, `lookup` or `search`. `tools.name` holds it. | `tools.name`. |
+| `{names}` | The two tools' names as `tools.name` gives them, joined by a comma. | `tools.register`, `tools.allow`. |
+| `{data_root}` | The arm's data root. | `tools.register`. |
+| `{launch}` | The words that start the keyed log's server. It is a word of its own. | `tools.register`, `tools.allow`. |
+
+`model.api` is `bedrock-converse-stream`, and the driver refuses another. The
+harness sends each request of the model as a POST to
+`<address>/model/<model>/converse-stream` with the body of Amazon Bedrock's
+ConverseStream (`messages`, and `toolConfig` with the tools it offers), and reads
+the answer in Amazon's event-stream encoding. A request counts as the agent's own
+where one of the tools that it offers is named `bash`: a harness whose requests
+offer no tool of that name ends its arm at the first turn of history with
+"reached no request of the agent".
+
+`answer.lines` says that the output is one JSON value a line, and else it is one
+value. `textAt`, `sessionAt` and `callsAt` each join member names with dots, and
+a list on the way is read item by item: the last text at `textAt` is the answer,
+the last one at `sessionAt` that is not blank is the session, and each text at
+`callsAt` is the name of a tool that the harness called. An output of which a
+part is no JSON has no answer.
+
+The file of inputs states under `permissions.tools`, for the harness's `name` and
+each means, the names of the tools that the harness offers to the model with that
+means. A task whose request offers other names ends the run.
