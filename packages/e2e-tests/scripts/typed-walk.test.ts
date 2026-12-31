@@ -660,7 +660,7 @@ describe("the typed walk's refusals", () => {
     // A data root adds 41 bytes to `TMPDIR`: `/tw-` and 6, `/opencode-e2e-` and 12, `/data`.
     it.each<[string, Parameters<typeof start>, string]>([
         ["without TMPDIR", [], "TMPDIR must name a directory"],
-        ["with a data root of 83 bytes", [42], "has 83 bytes, and the fixture takes 82"],
+        ["with a data root of 83 bytes", [42], "has 83 bytes, over the 82"],
         ["where its group can swap it", [41, undefined, 0o770], "is writable by others"],
         ...[".git", ".opencode", "opencode.json", "opencode.jsonc", "AGENTS.md", "CONTEXT.md"].map(
             (name): [string, [number, string], string] => [

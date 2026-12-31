@@ -53,6 +53,7 @@ import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-run
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
+import { requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import {
@@ -386,12 +387,6 @@ export function extraction(prompt: string, record: string[]): string {
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
 const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
 const WAIT_MS = 180_000;
-/**
- * The fixture binds `direct-host-control.sock` in the data root: 25 bytes with its slash, of the 107 that a socket's path
- * has at most.
- */
-const DATA_ROOT_BYTES = 82;
-
 /** Makes the place in `workdir` and returns the name by which a harness enters it. */
 export function makePlace(place: Place, workdir: string): string {
     if (place === "bare") return workdir;
@@ -751,11 +746,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
 /** Throws where the cells could not stand below `own`, before anything is started. */
 function refuseUnfit(own: string): void {
     // The data root of each cell has a name of this one's length.
-    const bytes = Buffer.byteLength(createIsolatedEnv().dataDir);
-    if (bytes > DATA_ROOT_BYTES)
-        throw new Error(
-            `a data root below TMPDIR has ${bytes} bytes, and the fixture takes ${DATA_ROOT_BYTES}: name a shorter TMPDIR`,
-        );
+    requireShortRoot(createIsolatedEnv().dataDir);
     requireTrustedAncestors(own);
     // Four cells want no repository above them, and the harnesses would go by a person's own files there.
     const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];

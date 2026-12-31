@@ -41,6 +41,7 @@ import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore, memoryId, occurrences, textOf, untagged } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { parseRustPassLine, RustTestHarness, requestSessionId } from "../src/rust-harness";
+import { requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
@@ -182,8 +183,6 @@ const CATEGORY = "PROJECT_RULES";
 const CONTEXT_LIMIT = 60_000;
 /** The longest that a typed turn takes, where the caller names no other limit. */
 const TURN_LIMIT_MS = 180_000;
-/** A Unix socket's address takes 107 bytes, and the fixture binds `direct-host-control.sock` in its data root. */
-const ROOT_LIMIT = 107 - "/direct-host-control.sock".length;
 const USAGE: MockUsage = { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 };
 /** Two thirds of the window, past the threshold at which a session's history folds. */
 const FOLD_USAGE: MockUsage = { ...USAGE, input_tokens: 40_000 };
@@ -379,17 +378,6 @@ async function retireRule(run: Run, actor: Session, withdrawn: Word): Promise<vo
     const result = await typeTurn(run, actor, "eidnara_memory", input);
     if (!result.includes('"outcome":"applied"')) throw new Error(`archive failed: ${result}`);
     recordChange(run, actor, { withdrawn });
-}
-
-/** Throws where the fixture cannot bind its control socket in `dataDir`: it would end before it is ready. */
-export function requireShortRoot(dataDir: string): void {
-    const bytes = Buffer.byteLength(dataDir);
-    if (bytes > ROOT_LIMIT) {
-        const limit = `over the ${ROOT_LIMIT} at which the fixture's control socket binds`;
-        throw new Error(
-            `the data root ${dataDir} has ${bytes} bytes, ${limit}: name a shorter TMPDIR`,
-        );
-    }
 }
 
 async function startStack(dataDir: string): Promise<HermeticHostStack> {
