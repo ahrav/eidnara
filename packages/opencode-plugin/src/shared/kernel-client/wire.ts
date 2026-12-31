@@ -200,6 +200,8 @@ export function parseKernelState(raw: unknown): MemoryState {
                 ? { kind: "conflict", reason: raw.reason as ConflictReason }
                 : UNRECOGNIZED;
         case "invalid":
+            if (raw.reason === "unsupported_retention" && raw.path === "memory_write")
+                return { kind: "invalid", reason: raw.reason, path: raw.path };
             return oneOf(INVALID_REASONS, raw.reason)
                 ? { kind: "invalid", reason: raw.reason as DaemonInvalidReason }
                 : UNRECOGNIZED;
@@ -287,7 +289,7 @@ function parseReadDecision(raw: unknown): ReadDecision | undefined | null {
     const payload = raw.payload;
     if (!isRecord(payload)) return null;
     if (typeof payload.summary !== "string" || typeof payload.rationale !== "string") return null;
-    // A name that is present is a string: read as absent, a broken `applies_to` would say the whole workspace.
+    // A name that is present is a string: read as absent, a broken `applies_to` would say that the store names no principal the record applies to.
     const { author, applies_to } = payload;
     if (author !== undefined && typeof author !== "string") return null;
     if (applies_to !== undefined && typeof applies_to !== "string") return null;
@@ -856,4 +858,20 @@ export function parseChainHeads(
         if (typeof chain.head_id === "string") heads.set(id, chain.head_id);
     }
     return { state, payload: { heads } };
+}
+
+/** Where the chain of an id ends, and whether that head lives. */
+export type ChainEnds = ReadonlyMap<string, { head: string; live: boolean }>;
+
+/** The head of the chain of each of `ids` that a `kernel.chain` answer resolves, live or not. An id that is its own head and does not live was retired with no version in its place. Each entry stands apart, as in `parseChainHeads`. */
+export function parseChainEnds(raw: unknown, ids: readonly string[]): Parsed<{ ends: ChainEnds }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const ends = new Map<string, { head: string; live: boolean }>();
+    for (const [at, id] of ids.entries()) {
+        const { state: entry, head_id: head, head_live: live } = chains[at] ?? {};
+        if (entry !== "resolved" || typeof head !== "string" || typeof live !== "boolean") continue;
+        ends.set(id, { head, live });
+    }
+    return { state, payload: { ends } };
 }

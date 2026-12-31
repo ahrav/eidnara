@@ -8,8 +8,8 @@
 
 import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import type { ScriptedCapture } from "./bedrock-peer/answers";
-import { waitFor } from "./bedrock-peer/scenario";
 import type { BedrockPeer, CapturedBedrockRequest } from "./bedrock-peer/server";
+import { waitFor } from "./harness-primitives";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 
 export interface Rule {
@@ -96,8 +96,8 @@ export function foldHeading(request: CapturedBedrockRequest): string | undefined
     return heading && !isServedAsTyped ? `${heading[1]}-${heading[2]}` : undefined;
 }
 
-/** The session's requests for an answer to `prompt`. OpenCode's call for a title is none. */
-export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockRequest[] {
+/** The session's requests for an answer, to `prompt` where one is given. OpenCode's call for a title is none. */
+export function requestsFor(peer: BedrockPeer, prompt = ""): CapturedBedrockRequest[] {
     return peer.requests.filter(
         ({ caller, request }) =>
             caller === "conversation" &&
@@ -107,35 +107,137 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** The tool with which the agent drops spent output that a tag names. */
+export const EIDNARA_REDUCE = "eidnara_reduce";
+
+/**
+ * Whether one of the requests offers that tool, and whether one holds a tag in the text of a message. Neither the
+ * system text, whose guidance shows tags as examples, nor a tool's result is read for one.
+ */
+export const dropsIn = (
+    requests: readonly CapturedBedrockRequest[],
+): { tool: boolean; tag: boolean } => ({
+    tool: requests.some(({ toolNames }) => toolNames.includes(EIDNARA_REDUCE)),
+    tag: requests.some(({ request }) => /§\d+§/.test(request?.messages ?? "")),
+});
+
+/** What one answer of the daemon's says of the project's memory. */
+interface StoredMemory {
+    /** Each text once, with the row's `visibility`. */
+    readonly statements: Map<string, unknown>;
+    /** The text of each row by the row's id. Two rows can hold one text. */
+    readonly texts: Map<string, string>;
+    /** The ids of the rows that a new session's block has no room for, where the answer names them. */
+    readonly leftOut: readonly string[] | undefined;
+}
+
+/** A `StoredMemory` that was read with the question for `leftOut`, and how often it was asked. */
+export interface AskedMemory extends StoredMemory {
+    readonly asks: number;
+}
+
+/** A read left rows out. `held` counts the texts of memory on the page that came. */
+export class CutPageError extends Error {
+    constructor(readonly held: number) {
+        super("memory was not read whole: the page was cut");
+    }
+}
+
+export interface StoredRow {
+    readonly id: string;
+    readonly summary: string;
+    /** `visible`, or `labeled` where only the search may find it. */
+    readonly visibility: unknown;
+}
+
+/** The rows that memory holds of the project. A read that was refused or cut throws. */
+export async function storedRows(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<StoredRow[]> {
+    return (await readRows(host, identity)).rows;
+}
+
 /** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
 ): Promise<Map<string, unknown>> {
+    return (await readMemory(host, identity)).statements;
+}
+
+/** As often as the daemon's own test of this answer asks. */
+const MAX_ASKS = 20;
+
+/**
+ * What memory holds of the project, as `storedStatements` reads it, with the ids of the rows that a new session's block
+ * has no room for. An answer can lack these ids with nothing wrong, as where the daemon commits between its two reads,
+ * so it is asked again, up to `MAX_ASKS` times in all, and the last answer can lack them too. All that is returned is of
+ * that answer. A read that was refused or cut throws, and so does a `block_left_out` that is no list of ids.
+ */
+export async function storedAndLeftOut(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<AskedMemory> {
+    for (let asks = 1; ; asks += 1) {
+        const memory = await readMemory(host, identity, { block_room: true });
+        if (memory.leftOut || asks === MAX_ASKS) return { ...memory, asks };
+    }
+}
+
+async function readMemory(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<StoredMemory> {
+    const { rows, leftOut } = await readRows(host, identity, question);
+    const statements = new Map<string, unknown>();
+    const texts = new Map<string, string>();
+    for (const { id, summary, visibility } of rows) {
+        statements.set(summary, visibility);
+        texts.set(id, summary);
+    }
+    return { statements, texts, leftOut };
+}
+
+/** One answer's rows of memory, and the ids that it names as left out of a new session's block. */
+async function readRows(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<{ rows: StoredRow[]; leftOut: readonly string[] | undefined }> {
     const read = await host.contextRequest(identity, {
         method: "kernel.read",
         session_id: identity.session,
         project_root: identity.project_root,
         surface: "explicit_search",
         gated: false,
+        ...question,
     });
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
-    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
+    const leftOut = read.block_left_out as string[] | undefined;
+    if (
+        leftOut !== undefined &&
+        !(Array.isArray(leftOut) && leftOut.every((id) => typeof id === "string"))
+    )
+        throw new Error("memory was not read: block_left_out is no list of ids");
     const rows = read.rows as {
-        object?: { domain_id?: unknown };
+        object?: { domain_id?: unknown; object_id: string };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    return new Map(
-        rows.flatMap(({ object, visibility, decision }) => {
-            const summary = decision?.payload?.summary;
-            return object?.domain_id === "memory" && typeof summary === "string"
-                ? [[summary, visibility] as const]
-                : [];
-        }),
-    );
+    const stored = rows.flatMap(({ object, visibility, decision }) => {
+        const summary = decision?.payload?.summary;
+        return object?.domain_id === "memory" && typeof summary === "string"
+            ? [{ id: object.object_id, summary, visibility }]
+            : [];
+    });
+    if (read.truncated === true) {
+        throw new CutPageError(new Set(stored.map(({ summary }) => summary)).size);
+    }
+    return { rows: stored, leftOut };
 }
 
 /** The lines of the block's element on the rules of the session itself that changed. */
@@ -203,6 +305,8 @@ const MAX_REQUESTS_BEHIND = 8;
 
 export interface LaterSession {
     readonly first: CapturedBedrockRequest;
+    /** Each request of the session for an answer. */
+    readonly requests: readonly CapturedBedrockRequest[];
     /** The requests that show a fold, two of them at least, each with a message of its own at the end. */
     readonly behindFold: readonly CapturedBedrockRequest[];
 }
@@ -214,9 +318,13 @@ export interface LaterSession {
  */
 export async function laterSession(talk: Talk): Promise<LaterSession> {
     const sessionId = await talk.open();
+    // An earlier session on the same peer was asked the same.
+    const earlier = new Set(talk.peer.requests);
     talk.peer.conversationInputTokens = 3_000;
     const first = await ask(talk, "What is left to do here?");
-    return { first, behindFold: await fold(talk, sessionId) };
+    const behindFold = await fold(talk, sessionId);
+    const requests = requestsFor(talk.peer).filter((request) => !earlier.has(request));
+    return { first, requests, behindFold };
 }
 
 /**

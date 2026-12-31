@@ -280,6 +280,7 @@ fn workspace(
         directory: directory.map(str::to_owned),
         existing_project,
         unresolved,
+        without_repository: false,
     })
 }
 
@@ -699,6 +700,7 @@ impl Side<'_> {
                     directory,
                     existing_project: statement.existing_project,
                     resolves: !statement.unresolved,
+                    has_repository: !statement.without_repository,
                 })
             }
             Step::Put(put) => {
@@ -755,6 +757,7 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
+            Step::Erase(_) | Step::Delete(_) => unreachable!("no sequence draws an operator's act"),
             Step::Reach(_) | Step::End(_) | Step::Write(_) | Step::Capture(_) => {
                 unreachable!("no sequence draws a `reach`, an `end`, a `write` or a `capture`")
             }
@@ -877,6 +880,7 @@ impl Side<'_> {
                     .collect();
                 (key, ahead_revision(revision, &held))
             }
+            KeyRef::Host(_) => panic!("no sequence sends a key of the host's"),
         };
         let request_id = self.request_id();
         let request = ReadRequest {

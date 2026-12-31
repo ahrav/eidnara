@@ -39,7 +39,7 @@ pub const SETTLEMENT_VERSION: u32 = 1;
 /// `source_kind` of a decision an accepted create inserts; its `source_id` is the proposal id.
 pub const ACCEPTED_SOURCE_KIND: &str = "memory_reviewer_proposal";
 /// Object ids an accepted create or revise writes; commit validation admits them only from the acceptance writer.
-const ACCEPTED_OBJECT_ID_PREFIX: &str = "memreview-decision-";
+pub const ACCEPTED_OBJECT_ID_PREFIX: &str = "memreview-decision-";
 /// The decision id of an accepted decision is its object id with this suffix.
 const ACCEPTED_DECISION_ID_SUFFIX: &str = "-decision";
 /// `decision_kind` of a decision an accepted create inserts.
@@ -240,7 +240,7 @@ impl KernelStore {
         Ok(erased)
     }
 
-    /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded, also behind an erase of the memory it wrote. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded.
+    /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded, also behind an erase of the memory it wrote. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded. `admits` is asked in the envelope ahead of the first write, and its error is the store's.
     ///
     /// # Errors
     ///
@@ -248,6 +248,7 @@ impl KernelStore {
     pub fn accept_review_proposal(
         &self,
         acceptance: &ProposalAcceptance,
+        admits: impl FnOnce(&Envelope<'_>) -> Result<(), KernelError>,
     ) -> Result<AcceptanceOutcome, AcceptanceError> {
         acceptance
             .intent
@@ -299,6 +300,7 @@ impl KernelStore {
             self,
             caller,
             |envelope| {
+                admits(envelope)?;
                 let (recorded, encoded) = apply(envelope, acceptance, &settlement_key, &settlement)
                     .map_err(|error| {
                         // Every refusal is classified inside `apply`; a store conflict there is a moved row, never the caller's key.

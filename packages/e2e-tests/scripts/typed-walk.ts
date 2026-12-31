@@ -2,7 +2,10 @@
 /**
  * Shows whether a decision that a person types in one harness stands in the other behind a restart of the daemon,
  * and whether the correction typed there is what the first harness and the gateway's tool mode find behind the next
- * restart. Each cell walks this in Pi and OpenCode over the fixture daemon, from a data root and a home of its own.
+ * restart. Each cell walks this in Pi and OpenCode over the fixture daemon, from a data root and a home of its own. In the
+ * cells whose row states its reading, a host's task uses the decision, is stopped half way, and goes on behind the last
+ * restart.
+ *
  * Run it from `packages/e2e-tests`, with `TMPDIR` set to a directory of the run. Its real path has 41 bytes at most, and
  * no directory above it holds a repository or what Pi or OpenCode would read:
  *
@@ -12,6 +15,7 @@
  * built last, in Cargo's default target directory. From the repository's root:
  *
  *     cargo +1.98 build -p daemon --bin eidnara-host --locked
+ *     cargo +1.98 build --locked -p portable-conformance --example resumed_task
  *     bun run --cwd packages/shm-native build
  *     bun run --cwd packages/opencode-plugin build
  *     bun run --cwd packages/e2e-tests ensure:pi-dist
@@ -35,6 +39,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 import { requireTrustedAncestors } from "../src/atomic-publish";
 import { captureAnswer } from "../src/bedrock-peer/answers";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
@@ -88,8 +93,13 @@ type Place = keyof typeof PLACES;
  * left.
  */
 type Shown = string;
-/** The block of the second harness's first request, that of the first harness behind the correction, and the Read. */
-type Reading = readonly [before: Shown, after: Shown, read: Shown];
+/** What the host's task printed once it was started again, and what the gateway told it of the record that it had used. */
+type Used = readonly [printed: Shown, told: string];
+/**
+ * The block of the second harness's first request, that of the first harness behind the correction, the Read, and the
+ * host's task, which runs in a cell whose row states what it reads.
+ */
+type Reading = readonly [before: Shown, after: Shown, read: Shown, task?: Used];
 
 export interface Cell {
     readonly first: Harness;
@@ -101,7 +111,8 @@ export interface Cell {
     readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
 }
 
-const RETRIEVED: Reading = ["the decision", "the correction", "the correction"];
+const RETRIEVED = ["the decision", "the correction", "the correction"] as const;
+const USED: Reading = [...RETRIEVED, ["the correction", "changed"]];
 /** The clause of the two cells below a root, where Pi and the tool mode go by the checkout and OpenCode does not. */
 const OWN_PROJECT = "below a checkout's root OpenCode keeps another project";
 
@@ -109,9 +120,9 @@ const inBothOrders = (cell: Omit<Cell, "first">): Cell[] =>
     (["Pi", "OpenCode"] as const).map((first) => ({ first, ...cell }));
 
 export const CELLS: readonly Cell[] = [
-    ...inBothOrders({ place: "root", expects: RETRIEVED }),
-    ...inBothOrders({ place: "bare", expects: RETRIEVED }),
-    ...inBothOrders({ place: "link", expects: RETRIEVED }),
+    ...inBothOrders({ place: "root", expects: USED }),
+    ...inBothOrders({ place: "bare", expects: USED }),
+    ...inBothOrders({ place: "link", expects: USED }),
     {
         first: "Pi",
         place: "below",
@@ -151,6 +162,14 @@ export interface Memory {
     readonly rationale: string;
 }
 
+/** The host's task, which keeps what it used between its two starts. */
+export interface HostTask {
+    /** Starts the task, reads what it says up to its half-way line, and stops it there. */
+    begin(): Promise<void>;
+    /** Starts it again and returns what it was told of the record that it had used, and the memory that it printed. */
+    resume(): Promise<{ readonly told: string; readonly content: Memory }>;
+}
+
 /** A data root with its daemon, a place, and the two harnesses that a cell opens there, one at a time. */
 export interface World {
     /** What the world saw of an answer that is held, as it came about, and of a decision that is read late. */
@@ -173,6 +192,7 @@ export interface World {
     end(): Promise<void>;
     /** What the tool mode, bound to the place, gives of each result of one Find. */
     read(query: string): Promise<Memory[]>;
+    readonly task: HostTask;
     close(): Promise<void>;
 }
 
@@ -187,6 +207,13 @@ function shown(text: string, rules: readonly string[]): Shown {
         ...held(CORRECTION, NEW_VALUE, "the correction"),
     ];
     return all.join(" and ") || "nothing";
+}
+
+/** What memories show: a rule by a summary, and an old value by either text. */
+function shownIn(memories: readonly Memory[]): Shown {
+    const texts = memories.flatMap(({ summary, rationale }) => [summary, rationale]).join("\n");
+    const summaries = memories.map(({ summary }) => summary);
+    return shown(texts, summaries);
 }
 
 /**
@@ -226,9 +253,14 @@ async function decide({ first, endsEarly }: Cell, world: World): Promise<void> {
     if (record !== EARLY_END) throw new Error(`the order "${record}"`);
 }
 
+/** What the row that the cell is held to reads: its limit's while one stands. */
+const heldTo = ({ expects, limit }: Cell): Reading => limit?.shows ?? expects;
+
 /** Walks the cell, each act once. */
 async function walk(cell: Cell, world: World): Promise<Reading> {
     await decide(cell, world);
+    const [, , , runsTask] = heldTo(cell);
+    if (runsTask) await world.task.begin();
     await restart(world);
 
     await world.open(other(cell.first));
@@ -253,17 +285,24 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
         await world.open(cell.first);
     }
     const after = shownFirst(await world.say(QUESTION));
-    const read = await world.read(SEARCH);
+    const read = shownIn(await world.read(SEARCH));
     await world.end();
-    const texts = read.flatMap(({ summary, rationale }) => [summary, rationale]).join("\n");
-    const summaries = read.map(({ summary }) => summary);
-    return [before, after, shown(texts, summaries)];
+    if (!runsTask) return [before, after, read];
+    const { told, content } = await world.task.resume();
+    return [before, after, read, [shownIn([content]), told]];
 }
 
-const spelled = ([before, after, read]: Reading): string =>
-    `${before}, then ${after}, and ${read} by the tool mode's Read`;
+function spelled([before, after, read, task]: Reading): string {
+    const harnesses = `${before}, then ${after}, and ${read} by the tool mode's Read`;
+    if (!task) return harnesses;
+    const [printed, told] = task;
+    return `${harnesses}, and ${printed} by the host's task, told \`${told}\``;
+}
 
-/** Runs the cells one behind another, prints a line for each and one with the counts, and returns the exit status. */
+/**
+ * Runs the cells one behind another, prints a line on the host's task, one for each cell and one with the counts, and
+ * returns the exit status.
+ */
 export async function runCells(
     cells: readonly Cell[],
     openWorld: (cell: Cell) => Promise<World>,
@@ -271,9 +310,13 @@ export async function runCells(
 ): Promise<number> {
     let expected = 0;
     let limits = 0;
+    print(
+        "The host's task is the example `resumed_task`; it stands in the place of another system's host.",
+    );
     for (const cell of cells) {
         const { limit } = cell;
-        const wanted = spelled(limit?.shows ?? cell.expects);
+        const [, , , task] = heldTo(cell);
+        const wanted = spelled(heldTo(cell));
         // A cell with an error fails by it, whatever the error says and also where it comes at the close.
         const errors: unknown[] = [];
         const note = (error: unknown) => {
@@ -296,7 +339,9 @@ export async function runCells(
         expected += 1;
         if (limit) limits += 1;
         const known = `known limit${limit?.ticket ? `, ticket #${limit.ticket}` : ""}`;
-        print(`${nameOf(cell)}: ${limit ? `${known}: ${limit.clause}` : "retrieved, retrieved"}`);
+        const used = task ? `, and used by the host's task, resumed and told \`${task[1]}\`` : "";
+        const passed = limit ? `${known}: ${limit.clause}` : `retrieved, retrieved${used}`;
+        print(`${nameOf(cell)}: ${passed}`);
     }
     print(`${expected} cells as expected, ${limits} of them known limits`);
     return expected === cells.length ? 0 : 1;
@@ -339,6 +384,7 @@ export function extraction(prompt: string, record: string[]): string {
 }
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
+const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
 const WAIT_MS = 180_000;
 /**
  * The fixture binds `direct-host-control.sock` in the data root: 25 bytes with its slash, of the 107 that a socket's path
@@ -414,13 +460,13 @@ async function readByTools(dataDir: string, directory: string, query: string): P
         timeout: WAIT_MS,
         killSignal: "SIGKILL",
     });
+    await once(server, "spawn");
     let log = "";
     server.stderr.on("data", (chunk: Buffer) => {
         log = `${log}${chunk}`.slice(-16_384);
     });
     // A server that is gone shows itself by the reply that does not come.
     server.stdin.on("error", () => undefined);
-    await once(server, "spawn");
     try {
         const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
         let id = 0;
@@ -440,6 +486,87 @@ async function readByTools(dataDir: string, directory: string, query: string): P
     } finally {
         await stopChild(server);
     }
+}
+
+/** The most that is read of a task's output, which is more than a result at the contract's bounds. */
+const MAX_OUTPUT = 16 * 1024 * 1024;
+
+/** What `stream` gives until `isDone` of its last lines, its end, the bound, or the end of the wait for it, which can cut it. */
+async function read(stream: Readable, isDone = (_: string) => false): Promise<string> {
+    const chunks: string[] = [];
+    // Each look is at what is new and at the longest line that it can end, so the work stays linear in the output.
+    let tail = "";
+    let length = 0;
+    stream.setEncoding("utf8");
+    try {
+        for await (const chunk of stream) {
+            chunks.push(chunk);
+            tail = tail.slice(-8_192) + chunk;
+            length += chunk.length;
+            if (isDone(tail) || length > MAX_OUTPUT) break;
+        }
+    } catch (error) {
+        chunks.push(`\n${error}`);
+    }
+    return chunks.join("");
+}
+
+const isHalfWay = (said: string): boolean => /^resumed_task: half way; .*\n/m.test(said);
+
+/**
+ * The task that `program` with `args` runs, the same at both starts, of which none comes behind `stop`. Its output is read
+ * for `drainMs` behind its end at most, since a gateway that it left could hold that open.
+ */
+export function hostTask(
+    program: string,
+    args: readonly string[],
+    env: NodeJS.ProcessEnv,
+    { stop, drainMs = 10_000 }: { stop?: AbortSignal; drainMs?: number } = {},
+): HostTask {
+    const start = async () => {
+        stop?.throwIfAborted();
+        const task = spawn(program, args, {
+            env,
+            stdio: "pipe",
+            timeout: WAIT_MS,
+            killSignal: "SIGKILL",
+        });
+        const pipes = [task.stdout, task.stderr];
+        const drop = () => pipes.map((pipe) => pipe.destroy());
+        task.once("exit", () => setTimeout(drop, drainMs).unref());
+        // Without its pipes a task that did not start would throw ahead of its error, which nobody would then take.
+        await once(task, "spawn");
+        return task;
+    };
+    return {
+        async begin() {
+            const task = await start();
+            let said = "";
+            try {
+                said = await read(task.stderr, isHalfWay);
+            } finally {
+                await stopChild(task);
+            }
+            if (!isHalfWay(said))
+                throw new Error(
+                    `the host's task ended with no half-way line\n${said.slice(-16_384)}`,
+                );
+            if (task.signalCode === null)
+                throw new Error("the host's task ended by itself half way");
+        },
+        async resume() {
+            const task = await start();
+            task.stdin.end();
+            const [printed, said, [status]] = await Promise.all([
+                read(task.stdout),
+                read(task.stderr),
+                once(task, "close"),
+            ]);
+            if (status !== 0)
+                throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+            return JSON.parse(printed);
+        },
+    };
 }
 
 /**
@@ -607,6 +734,12 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
             },
             end,
             read: (query) => readByTools(env.dataDir, place, query),
+            task: hostTask(
+                TASK_BIN,
+                [join(home, "task.json"), place, SEARCH, HOST_BIN, "gateway"],
+                { XDG_DATA_HOME: env.dataDir },
+                { stop },
+            ),
             close,
         };
     } catch (error) {
@@ -655,7 +788,8 @@ async function main(): Promise<number> {
         const started = realpathSync(Bun.which("opencode") ?? "");
         if (started !== join(sources.sources.opencodeRoot, "opencode.exe"))
             throw new Error(`${started} is not the pinned OpenCode beside it`);
-        if (!isExecutableFile(HOST_BIN)) throw new Error(`${HOST_BIN} is not built`);
+        for (const built of [HOST_BIN, TASK_BIN])
+            if (!isExecutableFile(built)) throw new Error(`${built} is not built`);
         // Ahead of `isolate`, which keeps npm from the registry.
         ensurePiInstall();
         isolate(own);

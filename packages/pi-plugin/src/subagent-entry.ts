@@ -63,10 +63,15 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             environment: started,
         });
         try {
-            const { config: cfg, registrationPromptSurface } = loadPiConfig({
+            const {
+                config: cfg,
+                person,
+                registrationPromptSurface,
+                withholdsResults,
+            } = loadPiConfig({
                 cwd: resolveProjectRootDirectory(process.cwd()),
             });
-            configurePrincipal(cfg.principal);
+            configurePrincipal(person);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(
@@ -82,6 +87,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 todowriteEnabled: cfg.todowrite.enabled !== false,
                 todowriteCommandEnabled: false,
                 promptSurface: registrationPromptSurface,
+                withholdsResults: () => withholdsResults,
             });
 
             log(

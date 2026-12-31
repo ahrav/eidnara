@@ -249,7 +249,7 @@ const server: Plugin = async (ctx) => {
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
-        configurePrincipal(pluginConfig.principal);
+        configurePrincipal(loadedPluginConfig.person);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
@@ -381,12 +381,15 @@ const server: Plugin = async (ctx) => {
     const eidnara = hooks.eidnara;
 
     const tools = createToolRegistry({
+        directory: ctx.directory,
+        named: liveSessionState.namedDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
+        withholdsResults: loadedPluginConfig.withholdsResults,
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
