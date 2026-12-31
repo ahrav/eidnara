@@ -1778,6 +1778,7 @@ impl HandlerCore {
             gate: Arc::clone(&self.capture_commit_gate),
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
+            slices: self.lifecycle_owner(),
         };
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();

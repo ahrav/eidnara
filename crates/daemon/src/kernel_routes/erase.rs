@@ -243,6 +243,7 @@ pub(super) fn settle(
     waiting.drop_starts(project, |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
+    waiting.wake_consumer();
     let behind = consumer_behind(store, commit_seq, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
@@ -356,15 +357,25 @@ fn await_consumer(
 }
 
 /// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
-/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
+/// the messages for the sessions they came from, the routes, which hold those that no pass has shown, and the owner of
+/// the loop that runs the claim consumer, where one stands.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
     pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
+    pub(super) slices: Option<Arc<crate::search_lifecycle_owner::SearchLifecycleOwner>>,
 }
 
 impl WaitingMessages {
+    /// Ends the idle wait of the loop that runs the claim consumer. An erase waits for that consumer to pass its commit,
+    /// and an idle loop reads the commit log again only at its next tick, up to `SLICE_IDLE` later.
+    fn wake_consumer(&self) {
+        if let Some(slices) = &self.slices {
+            slices.wake_slices();
+        }
+    }
+
     /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row.
     fn drop_starts(&self, project: &ProjectBinding, is_erased: impl Fn(&str) -> bool) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
@@ -510,6 +521,7 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         retired.chain(newest).fold(commit_seq, i64::max)
     };
+    waiting.wake_consumer();
     let behind = consumer_behind(store, ended, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     answer(left_outside(
@@ -1048,6 +1060,7 @@ mod tests {
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
                 routes: Arc::default(),
+                slices: None,
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1248,6 +1261,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
+            slices: None,
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {

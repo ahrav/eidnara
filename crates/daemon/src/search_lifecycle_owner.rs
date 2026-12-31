@@ -351,10 +351,16 @@ impl SearchLifecycleOwner {
         *self.slice_tap.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(tap));
     }
 
+    /// Ends the slice loop's idle wait as a recorded request does, so that the next slice, and with it the claim consumer's
+    /// next read of the commit log, begins at once. An erase calls it ahead of its wait for that consumer.
+    pub(crate) fn wake_slices(&self) {
+        self.requested.notify_one();
+    }
+
     /// Ends the slice loop's idle wait as a recorded request does, so a test meets the next slice at once.
     #[cfg(feature = "test-support")]
     pub fn wake_slices_for_test(&self) {
-        self.requested.notify_one();
+        self.wake_slices();
     }
 
     /// The directory sync after the next authorized recovery's record rename fails once, leaving that record's durability unknown for a replay to reconcile.
