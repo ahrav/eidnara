@@ -169,7 +169,7 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`] or [`WireBlock::typed_line_bytes`] reaches the wire.
+/// [`WireBlock::not_typed`], [`WireBlock::typed_line_bytes`] or [`WireBlock::shell_output`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -239,6 +239,9 @@ pub struct WireBlock {
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
+    /// Set where the text is a shell line that the user ran, with its output in it: where in the text that output stands, an empty range where the line gave none. The codec that decodes the row sets it. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] takes it away: a reader that withholds the output asks ahead of any edit. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub shell_output: Option<std::ops::Range<usize>>,
 }
 
 impl PartialEq for WireBlock {
@@ -248,6 +251,7 @@ impl PartialEq for WireBlock {
             provider_extras,
             not_typed: _,
             typed_line_bytes: _,
+            shell_output: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
     }
@@ -266,6 +270,7 @@ impl WireBlock {
             provider_extras,
             not_typed: false,
             typed_line_bytes: 0,
+            shell_output: None,
         }
     }
 
@@ -274,9 +279,10 @@ impl WireBlock {
         &self.kind
     }
 
-    /// The payload to change. The block then names no typed line, whose length is of the decoded text.
+    /// The payload to change. The block then names no typed line and no shell output, whose places are of the decoded text.
     pub fn kind_mut(&mut self) -> &mut BlockKind {
         self.typed_line_bytes = 0;
+        self.shell_output = None;
         &mut self.kind
     }
 }
@@ -551,7 +557,7 @@ pub struct DeletedSession {
     /// nobody: what it took of another person or project is not told.
     pub rows: usize,
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
-    /// is proven each on which it had lineage and each whose pending sources it took.
+    /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
     pub projects: BTreeSet<String>,
 }
 
@@ -8589,7 +8595,8 @@ pub struct MemoryStore {
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
-    /// table's own highest and not this one, so no rowid names two rows.
+    /// table's own highest and not this one, so no rowid names two sources. The mark of a deletion can take the number of
+    /// a source that went.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
     /// See [`MemoryStore::hold_unread_captures`].
     pub(crate) memory_capture_unread: Mutex<()>,
@@ -9667,8 +9674,8 @@ impl MemoryStore {
     }
 
     /// Resolve a facade-supplied identity while it is module-owned or draining. DRAINING remains
-    /// visible so callers can return a retryable transition error instead of falling back to a
-    /// filesystem route.
+    /// visible so that the caller decides what a draining project means for the write: a refusal
+    /// that can be retried, or a write under the route's own scope.
     pub fn facade_authority_for_project(
         &self,
         project: &str,
@@ -10049,9 +10056,14 @@ impl MemoryStore {
     /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
-    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row where the
+    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row but the marks where the
     /// store holds lineage of the session and `asked` has it proven, the host's word that some is on the project of the route that
-    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. All of
+    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. In
+    /// their place stands a mark of the deletion at `now_ms` for each project it is for, those of `ended_for` among them,
+    /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one
+    /// under nobody and, where `queues` name a person, one under that person, and none under another person. A mark keeps
+    /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
+    /// as a secret gets none. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
     /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
@@ -10064,6 +10076,8 @@ impl MemoryStore {
         project_path: &str,
         queues: &[String],
         asked: memory_capture::AskedLineage,
+        ended_for: BTreeSet<String>,
+        now_ms: i64,
     ) -> Result<Option<DeletedSession>, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
         let deletion = self.with_note_conn_fenced(project_path, |tx| {
@@ -10093,9 +10107,11 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            let taken =
+            let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
             memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
+            taken.projects.extend(ended_for);
+            memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -10117,7 +10133,7 @@ impl MemoryStore {
                     .collect::<Result<Vec<_>, _>>()?
             };
             let mut deleted = taken.own;
-            // What stands in the capture queue still is another route's, and stays.
+            // What stands in the capture queue still is another route's or a mark, and stays.
             for table in tables.iter().filter(|table| *table != "memory_capture_jobs") {
                 let quoted = format!("\"{}\"", table.replace('"', "\"\""));
                 // Not prepare_cached: the SQL text is one-shot per table.
@@ -10191,7 +10207,7 @@ impl MemoryStore {
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
         let queues = self.with_conn_for_test(|conn| {
-            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1")?
+            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1 AND message_id <> ''")?
                 .query_map(params![session_id], |row| row.get(0))?
                 .collect::<Result<Vec<String>, _>>()
         })?;
@@ -10199,7 +10215,14 @@ impl MemoryStore {
             is_proven: true,
             is_marked: true,
         };
-        let deleted = self.delete_session_of(session_id, project_path, &queues, proven)?;
+        let deleted = self.delete_session_of(
+            session_id,
+            project_path,
+            &queues,
+            proven,
+            BTreeSet::new(),
+            current_time_ms(),
+        )?;
         Ok(deleted.expect("nothing refuses a proven deletion").rows)
     }
 
@@ -24236,11 +24259,17 @@ mod tests {
                     "{table}: another project's session note must survive"
                 );
             } else {
-                assert_eq!(
-                    count(table, "session_id = 'ses_delete'"),
-                    0,
-                    "{table} after teardown"
-                );
+                // Of the capture queue the deletion leaves two marks and no message: one for the project, one for the lineage's root.
+                let is_queue = *table == "memory_capture_jobs";
+                let of_the_session = "session_id = 'ses_delete'";
+                let marks = if is_queue {
+                    count(table, &format!("{of_the_session} AND message_id = ''"))
+                } else {
+                    0
+                };
+                assert_eq!(marks, 2 * i64::from(is_queue), "{table}");
+                let left = count(table, of_the_session);
+                assert_eq!(left, marks, "{table} after teardown");
             }
             assert_eq!(
                 count(table, "session_id = 'ses_keep'"),

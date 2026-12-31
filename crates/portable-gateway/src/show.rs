@@ -74,7 +74,7 @@ impl WorkspaceShow {
 }
 
 /// The two numbers of an `available` answer and who archived the workspace when, or why there is no answer.
-fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
+pub(crate) fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
     let answer = answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| code)?;
     let state = &answer["state"];
     let number = |member: &str| answer[member].as_u64();
