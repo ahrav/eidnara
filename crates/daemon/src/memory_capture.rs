@@ -2894,8 +2894,12 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
-            // A state that cannot be read counts as one that has withheld something.
-            if !tools.is_empty() || store.load_has_withheld(&queue.session).unwrap_or(true) {
+            let withholds = !tools.is_empty()
+                || match store.load_meta(&queue.session) {
+                    Ok(meta) => meta.has_withheld,
+                    Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
+                };
+            if withholds {
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();

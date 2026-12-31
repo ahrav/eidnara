@@ -8399,20 +8399,20 @@ impl HandlerCore {
     /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
     /// cannot be read counts as such a step on a route that lists one.
     pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
-        let lists_any;
-        let session = {
-            let bindings = self.bindings.lock().expect("bindings mutex");
-            let Some(binding) = bindings.get(&channel) else {
-                return false;
-            };
-            lists_any = !binding.config.transient_tools.is_empty();
-            binding.session.clone()
+        let Ok(binding) = self.facade_binding(channel) else {
+            return false;
         };
-        let store = self.store();
+        let (session, store) = (binding.session.clone(), self.store());
+        if binding.config.transient_tools.is_empty() {
+            let waits = (store.as_ref()).map(|store| store.load_transient_wait(&session));
+            let is_told = matches!(waits, Some(Ok(true)));
+            if !is_told || self.ask_lineage(&session, &binding).await.is_err() {
+                return false;
+            }
+        }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
             Ok(Some(Ok(meta))) => transient::step_answers(&meta),
-            _ if !lists_any => false,
             unread => {
                 if let Ok(Some(Err(error))) = unread {
                     reportln!(
@@ -11151,7 +11151,7 @@ impl HandlerCore {
         let pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
-            || pass_load.as_ref().is_ok_and(|meta| meta.has_withheld);
+            || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
         if withholds {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
@@ -15464,15 +15464,8 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        let refusal = || {
-            let (path, words) = (transient::NOTE_WRITE, transient::REFUSED_WRITE);
-            tool_error_result(format!("Error: unsupported_retention ({path}). {words}"))
-        };
-        let lists_a_tool = is_mutation
-            && (self.facade_binding(channel))
-                .is_ok_and(|binding| !binding.config.transient_tools.is_empty());
         // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
-        if lists_a_tool && self.transient_result_waits(channel).await {
+        if is_mutation && self.transient_result_waits(channel).await {
             // Of a session of another root the answer tells nothing but that.
             if let Ok(binding) = self.facade_binding(channel)
                 && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
@@ -15480,7 +15473,11 @@ impl HandlerCore {
             {
                 return outcome;
             }
-            return refusal();
+            return tool_error_result(format!(
+                "Error: unsupported_retention ({}). {}",
+                transient::NOTE_WRITE,
+                transient::REFUSED_WRITE
+            ));
         }
         if let Err(error) = validate_string_cap(args, "content", MAX_NOTE_CONTENT_BYTES)
             .and_then(|_| validate_string_cap(args, "surface_condition", MAX_SHORT_FIELD_BYTES))
@@ -15497,10 +15494,6 @@ impl HandlerCore {
             Ok(scope) => scope,
             Err(outcome) => return outcome,
         };
-        // Where the list is empty by now the session is asked once the route has proven it, and still ahead of the receipt.
-        if is_mutation && !lists_a_tool && self.transient_result_waits(channel).await {
-            return refusal();
-        }
         let store = match self.store() {
             Some(store) => store,
             None => return store_unavailable_error(),
@@ -54402,6 +54395,15 @@ mod tests {
             },
         );
         summarizer.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        let block = memory_store::BlockIdentity {
+            unread_list: true,
+            ..Default::default()
+        };
+        summarizer.selected_range_identities =
+            vec![memory_store::HistorySummarizerSelectedMessageIdentity {
+                mid: "m1".to_string(),
+                block_identities: vec![block],
+            }];
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
@@ -54423,8 +54425,10 @@ mod tests {
                 "{answer}"
             );
             assert!(!answer.to_string().contains("words of hers"), "{answer}");
+            assert!(!answer.to_string().contains("unread_list"), "{answer}");
         }
         let stored = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(stored.selected_range_identities[0].block_identities[0].unread_list);
         assert_eq!(
             stored.recent_firings[0].refused_answer.as_deref(),
             Some("words of hers")

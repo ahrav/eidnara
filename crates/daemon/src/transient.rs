@@ -119,11 +119,10 @@ impl TransientTools {
         }
     }
 
-    /// Whether `block`, which is withheld, is so for want of a readable list alone, as far as the block itself tells: one of an
-    /// answer does not say whose result it answers.
-    pub(crate) fn marks_unread(&self, block: &WireBlock) -> bool {
-        let read = || self.names.iter().filter(|name| *name != EVERY).cloned();
-        self.is_unread() && !Self::of(read().collect::<Vec<_>>()).marks(block)
+    /// The list without what [`Self::every`] leaves in it.
+    fn as_read(&self) -> Self {
+        let read = self.names.iter().filter(|name| *name != EVERY).cloned();
+        Self::of(read.collect::<Vec<_>>())
     }
 
     /// Lists the tools of `other` too.
@@ -225,8 +224,18 @@ pub(crate) struct TransientAnswers {
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
     pub(crate) waits_behind: Option<String>,
-    /// What earlier passes have stored of the window's messages, where the user's list cannot be read ([`Self::keep_stored`]).
-    stored: Arc<BTreeMap<String, Vec<BlockIdentity>>>,
+    /// Set where the user's list cannot be read.
+    unread: Option<Arc<Unread>>,
+}
+
+/// What tells, under a list that cannot be read, what is withheld for want of one alone.
+#[derive(Debug, PartialEq)]
+struct Unread {
+    /// The list as far as it was read, and what stays withheld under that.
+    read: TransientTools,
+    staying: TransientAnswers,
+    /// What earlier passes have stored of the window's messages.
+    stored: BTreeMap<String, Vec<BlockIdentity>>,
 }
 
 impl TransientAnswers {
@@ -242,7 +251,7 @@ impl TransientAnswers {
         Self::walk(messages, native, tools, known, last, &|_| false)
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of, unless something else withholds it, and the answers behind it are.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     fn walk(
@@ -273,23 +282,22 @@ impl TransientAnswers {
         let mut bringing: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
         let (mut copies, mut naming) = (Vec::new(), BTreeMap::new());
-        // Whether a result so far was let go of behind the repair. It holds from there on: each result that such an answer can be to stands in the window then.
-        let mut is_repaired = false;
+        // Whether a result was let go of behind the repair, and whether the model has said anything so far. A fold and a compaction take the front of a window. So the results that an answer can be to all stand in it once the model has said something ahead of them, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
+        let (mut is_repaired, mut has_said) = (false, false);
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
             let row = rows.get(&*message.mid).copied();
+            has_said |= is_the_models && !is_broken_off;
             let is_unread = |index: usize| stored.get(index).is_some_and(|block| block.unread_list);
-            let lets_go = |index, block: &WireBlock| is_unread(index) && !tools.marks(block);
+            let lets_go = |index, block| has_said && is_unread(index) && !tools.marks(block);
             // The word is read here of an assistant's message alone: a shell line goes by the list.
-            let said_before = |is_one: &dyn Fn(&BlockIdentity) -> bool| match &*message.ck.role {
-                "assistant" => withheld_before(content, stored, is_one),
+            let mut withheld = match &*message.ck.role {
+                "assistant" => withheld_before(content, stored),
                 _ => BTreeSet::new(),
             };
-            let mut withheld = said_before(&|block| is_of_an_answer(block) && !block.unread_list);
-            let unless_repaired = said_before(&is_of_an_answer);
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
@@ -322,7 +330,8 @@ impl TransientAnswers {
                         Some(is_withheld) => *is_withheld,
                         // A fold has taken its call.
                         None => {
-                            repeats_its_call(tool_name) && stored.get(index).is_some_and(is_held)
+                            repeats_its_call(tool_name)
+                                && stored.get(index).is_some_and(is_the_word)
                         }
                     };
                     let call = execution_id(block, id);
@@ -356,7 +365,10 @@ impl TransientAnswers {
                     is_withheld = is_the_models && is_awaited;
                     (opens_the_next, says) = (false, false);
                 }
-                if is_withheld || (!is_repaired && unless_repaired.contains(&index)) {
+                if is_repaired && is_unread(index) {
+                    withheld.remove(&index);
+                }
+                if is_withheld {
                     withheld.insert(index);
                 }
                 if let BlockKind::ToolCall { id, name, .. } = kind
@@ -387,36 +399,42 @@ impl TransientAnswers {
             bringing: Arc::new(bringing),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
-            stored: match tools.is_unread() {
-                true => Arc::new(known.clone()),
-                false => Arc::default(),
-            },
+            unread: tools.is_unread().then(|| {
+                let (read, stored) = (tools.as_read(), known.clone());
+                let staying = Self::walk(messages, native, &read, known, last, waits);
+                Arc::new(Unread {
+                    read,
+                    staying,
+                    stored,
+                })
+            }),
         }
     }
 
-    /// Gives those of `identities`, of the blocks in `content` of the message `mid`, that are withheld for want of a readable
-    /// list alone what earlier passes have stored of them: the word as it stands there, or the digest where that is still the
-    /// block's `own`, so that no word is written over what was kept. Where a block was taken out or put in since, a word that
-    /// stays whatever the list names can be of each.
-    pub(crate) fn keep_stored(
+    /// Marks those words of `identities`, of the blocks in `content` of the message `mid`, that stand for want of a readable list
+    /// alone. Where an earlier pass has stored the block's `own` digest, that stands beside the mark: no word is written over it.
+    pub(crate) fn mark_unread(
         &self,
         mid: &str,
         content: &[WireBlock],
         identities: &mut [BlockIdentity],
-        own: impl Fn(usize) -> String,
+        own: impl Fn(usize) -> Option<String>,
     ) {
-        let Some(stored) = self.stored.get(mid) else {
+        let Some(unread) = &self.unread else {
             return;
         };
-        let lines_up = line_up(content, stored);
-        let unread = identities.iter_mut().enumerate();
-        for (index, identity) in unread.filter(|(_, identity)| identity.unread_list) {
-            match stored.get(index) {
-                _ if !lines_up => identity.unread_list = !stored.iter().any(is_held),
-                Some(stored) if is_the_word(stored) || stored.byte_fingerprint == own(index) => {
-                    identity.clone_from(stored);
-                }
-                _ => {}
+        let stored = unread.stored.get(mid).map_or(&[][..], Vec::as_slice);
+        for (index, identity) in identities.iter_mut().enumerate() {
+            let stays = match content.get(index) {
+                Some(block) => unread.read.marks(block) || unread.staying.hold(mid, index),
+                None => unread.staying.include(mid),
+            };
+            identity.unread_list = is_the_word(identity) && !stays;
+            let kept = stored.get(index).filter(|_| identity.unread_list);
+            if let Some(kept) =
+                kept.and_then(|kept| own(index).filter(|own| *own == kept.byte_fingerprint))
+            {
+                identity.byte_fingerprint = kept;
             }
         }
     }
@@ -525,16 +543,18 @@ impl TransientAnswers {
         let of_message = |(mid, blocks): (&String, &BTreeSet<usize>)| {
             mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
+        let of_stored = |block: &BlockIdentity| {
+            size_of_val(block) + block.kind_tag.capacity() + block.byte_fingerprint.capacity()
+        };
+        let of_unread = |unread: &Arc<Unread>| {
+            let mids = unread.stored.keys().map(String::capacity).sum::<usize>();
+            let blocks = unread.stored.values().flatten().map(of_stored);
+            unread.staying.heap_bytes() + mids + blocks.sum::<usize>()
+        };
         let calls = self.bringing.values().flatten();
         let ids = self.bringing.keys().chain(calls.clone());
-        let stored = self.stored.iter().map(|(mid, blocks)| {
-            let texts = (blocks.iter())
-                .map(|block| block.kind_tag.capacity() + block.byte_fingerprint.capacity());
-            mid.capacity() + blocks.capacity() * size_of::<BlockIdentity>() + texts.sum::<usize>()
-        });
-        4 * ARC_ALLOCATION_OVERHEAD_BYTES
-            + btree_map_allocation_bytes::<String, Vec<BlockIdentity>>(self.stored.len())
-            + stored.sum::<usize>()
+        3 * ARC_ALLOCATION_OVERHEAD_BYTES
+            + self.unread.as_ref().map_or(0, of_unread)
             + btree_map_allocation_bytes::<String, BTreeSet<String>>(self.bringing.len())
             + btree_map_allocation_bytes::<String, ()>(calls.count())
             + ids.map(String::capacity).sum::<usize>()
@@ -689,20 +709,16 @@ fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -
     }
 }
 
-/// The blocks of `content` that stand in an answer by the words that an earlier pass has `stored` of it, of which `is_word` tells one: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
-fn withheld_before(
-    content: &[WireBlock],
-    stored: &[BlockIdentity],
-    is_word: &dyn Fn(&BlockIdentity) -> bool,
-) -> BTreeSet<usize> {
-    if !stored.iter().any(is_word) {
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
+fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
+    if !stored.iter().any(is_of_an_answer) {
         return BTreeSet::new();
     }
     let lines_up = line_up(content, stored);
     let mut is_behind = false;
     let said = content.iter().enumerate().filter(|(index, block)| {
         is_behind &= !is_mark(block.kind(), "step-start");
-        is_behind |= stored.get(*index).is_some_and(is_word);
+        is_behind |= stored.get(*index).is_some_and(is_of_an_answer);
         (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
     });
     said.map(|(index, _)| index).collect()

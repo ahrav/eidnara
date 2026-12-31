@@ -508,10 +508,11 @@ Open questions:
   alone has a mark beside it (`unread_list`), in the stored row and in the
   selected range alike. The first pass under a list that can be read and that does
   not name the tool puts the digest in its place, and one that names it takes the
-  mark away, so a run that read the message under the unreadable list is rejected at
-  its commit. Under a list that cannot be read a digest that stands stays, in both
-  places, while the summarizer is shown the result as a transient one, and such a run
-  publishes (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`).
+  mark away, so by the comparison of whole identities a run that read the message
+  under the unreadable list is rejected at its commit; no test fires a run between
+  two such lists. Under a list that cannot be read a digest that stands stays, with
+  the mark beside it in both places, while the summarizer is shown the result as a
+  transient one, and such a run publishes (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`).
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

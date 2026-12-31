@@ -4454,8 +4454,7 @@ fn apply_additive_only(
     // Native adoption clears the identity rows a legacy compaction-off row
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
-    let (withheld, clears) = (meta.has_withheld, clear_identities);
-    let identities = new_answer_identities(store, req, &projection, withheld, clears)?;
+    let identities = new_answer_identities(store, req, &meta, &projection, clear_identities)?;
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -7369,10 +7368,9 @@ fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
 /// `stored` with this pass's entry for each block that the user's list took up or let go since, or that it names since it can
 /// be read again, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
-    let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if is_withheld(stored) || is_withheld(block) {
+        if stored != block {
             stored.clone_from(block);
         }
     }
@@ -7763,13 +7761,13 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
+    meta: &ModuleMeta,
     projection: &FlatProjection,
-    has_withheld: bool,
     clears: bool,
 ) -> Result<BlockIdentityDelta, MemoryStoreError> {
     let mut rows = BlockIdentityDelta::default();
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
-    if !has_withheld {
+    if !meta.has_withheld {
         return Ok(rows);
     }
     let own = &projection.identity_by_mid;
@@ -25804,6 +25802,12 @@ pub(crate) mod tests {
                 "{step}"
             );
         }
+        // A list that names the tool again behind one that could not be read takes the mark away beside a late blank too.
+        let named = &s.all_block_identities_for_test("ses")["a1"];
+        let mut unread = named.clone();
+        unread[2].unread_list = true;
+        assert_eq!(relisted(&unread, named).as_ref(), Some(named));
+        assert_eq!(relisted(named, named), None);
     }
 
     /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of

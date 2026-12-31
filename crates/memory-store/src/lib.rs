@@ -1396,11 +1396,15 @@ impl HistorySummarizerDurableState {
     }
 
     /// The state as an answer to a client carries it: how a refused answer began stays in the store,
-    /// since it can hold words of the conversation.
+    /// since it can hold words of the conversation, and so does why a block was withheld.
     pub fn without_refused_answers(&self) -> Self {
         let mut shown = self.clone();
         for firing in &mut shown.recent_firings {
             firing.refused_answer = None;
+        }
+        for selected in &mut shown.selected_range_identities {
+            let blocks = selected.block_identities.iter_mut();
+            blocks.for_each(|block| block.unread_list = false);
         }
         shown
     }
@@ -2179,8 +2183,9 @@ pub struct PendingRewriteState {
 pub struct BlockIdentity {
     pub kind_tag: String,
     pub byte_fingerprint: String,
-    /// Stands beside the word of a block that was withheld for want of a readable list alone. A pass under a list that can be
-    /// read takes a result with it up again, unless the list names its tool.
+    /// Stands beside the word of a block that was withheld for want of a readable list alone, and beside the digest of one that
+    /// an earlier pass had kept. The first pass under a list that can be read takes the mark away, and a result with it is taken
+    /// up again unless the list names its tool or something else withholds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread_list: bool,
 }
@@ -10387,7 +10392,7 @@ impl MemoryStore {
     /// A scalar read is per field where the full load is per row: a row whose other fields
     /// the full load refuses, or whose `core_state` is corrupt, still answers here. Every
     /// caller either follows a full load of the same row in the same request or is about
-    /// to fail on that row itself, but for the look at another session's wait.
+    /// to fail on that row itself, but for the looks at the wait of another session and of a session whose list is empty.
     fn load_meta_scalar<T>(
         &self,
         session_id: &str,
@@ -10426,13 +10431,6 @@ impl MemoryStore {
     pub fn load_transient_wait(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
         self.load_meta_scalar(session_id, "$.transient_behind", |field| {
             Ok(field.is_some_and(|(kind, _)| kind != "null"))
-        })
-    }
-
-    /// `meta.has_withheld` without deserializing the row.
-    pub fn load_has_withheld(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
-        self.load_meta_scalar(session_id, "$.has_withheld", |field| {
-            Ok(field.is_some_and(|(kind, _)| kind == "true"))
         })
     }
 

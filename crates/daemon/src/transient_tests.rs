@@ -2309,6 +2309,131 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         answers(&listed(&[VAULT])).mids().collect::<Vec<_>>(),
         ["a2"]
     );
+    // Where both were withheld for want of a readable list alone, the answer goes by the repaired list as the line does.
+    let unread = words.clone().map(|(mid, mut word)| {
+        word[0].unread_list = true;
+        (mid, word)
+    });
+    for (tools, expected) in [(&[VAULT], &[][..]), (&["bash"], &["a2", "b1"])] {
+        let (last, known) = (Default::default(), BTreeMap::from(unread.clone()));
+        let answers = TransientAnswers::of(&messages, &[], &listed(tools), &known, last);
+        assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
+    }
+}
+
+/// Under a list that cannot be read each word has the mark that no readable entry and nothing else withholds its block, and
+/// it is written over no digest that still is the block's. Each case names what the mark is not to go by: the name of the
+/// result's tool alone, or the place of a block in a message to which one came since.
+#[test]
+fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
+    let every = TransientTools::every;
+    let mut beside = listed(&[VAULT]);
+    beside.add(&every());
+    let known = |mid: &str, blocks: Value| -> BTreeMap<String, Vec<memory_store::BlockIdentity>> {
+        serde_json::from_value(json!({ mid: blocks })).unwrap()
+    };
+    let block = |kind: &str, digest: &str| json!({ "kind_tag": kind, "byte_fingerprint": digest });
+    let copy = copy_turn("a command that ended");
+    let plain = pi_turn();
+    let own = hex(&plain.digests()[1]);
+    let mut two = opencode_turn();
+    two.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
+    let held = [block("text", "a digest"), block("tool_result", "transient")];
+    for (case, turn, tools, known, id, digest, is_marked) in [
+        (
+            "new",
+            &plain,
+            every(),
+            BTreeMap::new(),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "the readable part names it",
+            &plain,
+            beside.clone(),
+            BTreeMap::new(),
+            ("r1", 0),
+            "transient",
+            false,
+        ),
+        (
+            "the readable part names another",
+            &plain,
+            beside,
+            BTreeMap::new(),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "withheld ahead of that",
+            &plain,
+            every(),
+            known("r2", json!([held[1]])),
+            ("r2", 0),
+            "transient",
+            false,
+        ),
+        (
+            "kept ahead of that",
+            &plain,
+            every(),
+            known("r2", json!([block("tool_result", &own)])),
+            ("r2", 0),
+            &own,
+            true,
+        ),
+        (
+            "kept, and changed since",
+            &plain,
+            every(),
+            known("r2", json!([block("tool_result", "other")])),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "a part was put in ahead of a withheld one",
+            &two,
+            every(),
+            known("a1", json!(held)),
+            ("a1", 2),
+            "transient",
+            false,
+        ),
+        (
+            "it was read from the copy of a new one",
+            &copy,
+            every(),
+            BTreeMap::new(),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "it was read from the copy of a withheld one",
+            &copy,
+            every(),
+            known("r1", json!([held[1]])),
+            ("r2", 0),
+            "transient",
+            false,
+        ),
+    ] {
+        let rows: Vec<_> = turn.rows.iter().cloned().map(Arc::new).collect();
+        let messages = turn.messages();
+        let answers = TransientAnswers::of(&messages, &rows, &tools, &known, Default::default());
+        let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+        let stored = projection.project(&tools).unwrap().identity_by_mid;
+        let block = &stored[id.0][id.1];
+        assert_eq!(
+            (&*block.byte_fingerprint, block.unread_list),
+            (digest, is_marked),
+            "{case}"
+        );
+    }
 }
 
 /// The answer behind the line, in each form that Pi can give it, is withheld whole and ends the wait, and it is known again
@@ -3000,6 +3125,10 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
         pass_over(&handler, &turn, &turn.rows).await;
         assert_eq!(sources(&dir), expected, "{tools:?}");
     }
+    // Where the tool was never listed both are sources.
+    let (handler, _store, dir, _project) = handler_for(&turn, &[], false).await;
+    pass_over(&handler, &turn, &turn.rows).await;
+    assert_eq!(sources(&dir), [true, true]);
 }
 
 /// OpenCode holds a call and its result in one message, which is the turn's newest while the model answers. A listed result
@@ -3265,7 +3394,7 @@ async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
 
 /// An empty list costs a session that withheld nothing no statement and no byte: a pass asks for the stored identities twice
 /// where Eidnara folds and never where the harness does, as it did before a session had the mark, and no row holds the mark.
-/// The same passes of a session that withheld something ask more often, which shows that the count sees the walk. It rejects
+/// Its statements on the session's state are as many as they were. The same passes of a session that withheld something ask more often, which shows that the count sees the walk. It rejects
 /// a walk on every pass.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
@@ -3275,8 +3404,9 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
             let case = format!("native: {is_native}, {tools:?}");
             let (handler, store, dir, project) = handler_for(&turn, tools, is_native).await;
             pass_over(&handler, &turn, &turn.rows).await;
-            bind_list(&handler, &turn, &project, &[], is_native);
-            pass_over(&handler, &turn, &turn.rows).await;
+            if !tools.is_empty() {
+                bind_list(&handler, &turn, &project, &[], is_native);
+            }
             store.start_statement_work_ledger();
             source_capture_tests::pass(&handler, turn.request(1, 1_000)).await;
             let work = store.take_statement_work();
@@ -3284,9 +3414,17 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
                 .iter()
                 .filter(|work| work.sql.contains("SELECT mid, identities"));
             assert_eq!(reads.count(), expected, "{case}");
+            if tools.is_empty() {
+                let of_the_state = work.iter().filter(|work| work.sql.contains("cache_state"));
+                assert_eq!(
+                    of_the_state.count(),
+                    if is_native { 12 } else { 13 },
+                    "{case}"
+                );
+            }
             settled(&handler).await;
-            let mark = [("the mark".to_owned(), b"has_withheld".to_vec())];
-            let found = found_below(&dir.path().join("data"), &mark);
+            let marks = ["has_withheld", "unread_list"].map(|mark| (mark.to_owned(), mark.into()));
+            let found = found_below(&dir.path().join("data"), &marks);
             assert_eq!(found.is_empty(), tools.is_empty(), "{case}: {found:#?}");
         }
     }
@@ -3366,12 +3504,17 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
                 pass_over(handler, &turn, &turn.rows).await;
                 assert_eq!(rows(), stored, "{case}, {at}, again");
                 // Where Eidnara folds, the digests of a list that names no tool stand under one that cannot be read.
+                let of_the_blocks = stored
+                    .values()
+                    .flatten()
+                    .map(|block| block.byte_fingerprint.clone());
+                let digests: Vec<_> = of_the_blocks.collect();
                 if let Some((true, earlier)) = &earlier
                     && !is_native
                 {
-                    assert_eq!(&stored, earlier, "{case}, {at}: a digest stands");
+                    assert_eq!(&digests, earlier, "{case}, {at}: a digest stands");
                 }
-                earlier = Some((*tools == none() && !is_out, stored));
+                earlier = Some((*tools == none() && !is_out, digests));
             }
             let is_unread = lists.last() == Some(&unread());
             let words = |is_word: &dyn Fn(&memory_store::BlockIdentity) -> bool| -> Vec<String> {
@@ -3390,7 +3533,8 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
                 let expected = if *is_out { of_the_vault } else { &[] };
                 let stored = words(&|block| block.byte_fingerprint == TRANSIENT_DIGEST);
                 assert_eq!(stored, expected, "{case}");
-                assert_eq!(words(&|block| block.unread_list), [""; 0], "{case}");
+                let has_a_mark = !words(&|block| block.unread_list).is_empty();
+                assert_eq!(has_a_mark, is_unread, "{case}");
                 let digest = hex(&turn.digests()[1]);
                 let has_its_digest = words(&|block| block.byte_fingerprint == digest).len() == 1;
                 assert_eq!(
@@ -3417,6 +3561,9 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
                 let prompts = producer.prompts.lock().unwrap().concat();
                 assert_eq!(prompts.contains(ledger), !is_unread, "{case}: {prompts}");
                 let is_shown = !is_out && !is_unread;
+                // The turn ends on a result of the listed tool, which the model answers in the first later exchange.
+                let is_answer = rows()["la1"][0].byte_fingerprint == TRANSIENT_DIGEST;
+                assert_eq!(is_answer, !is_shown, "{case}");
                 assert_eq!(
                     prompts.contains(turn.results[0]),
                     is_shown,

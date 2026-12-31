@@ -203,7 +203,8 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
         let known = projection.project(&tools).unwrap().identity_by_mid;
         assert_eq!(walk(&known, &tools), answers, "{case}, again");
-        let emptied = walk(&known, &listed(&[]));
+        let none = listed(&[]);
+        let emptied = walk(&known, &none);
         let words = messages.iter().flat_map(|message| {
             let blocks = known.get(&message.mid).into_iter().flatten();
             let blocks = blocks.take(message.ck.content().len());
@@ -223,6 +224,32 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
             emptied.waits_behind, answers.waits_behind,
             "{case}, no list"
         );
+        // What a list that cannot be read leaves of the window comes back whole where the repaired list names no tool, and
+        // what the table withholds stays out where it names these.
+        let every = transient::TransientTools::every();
+        let all = walk(&BTreeMap::new(), &every);
+        let projection = wire::MessageProjection::new(&messages).with_answers(&all);
+        let left = projection.project(&every).unwrap().identity_by_mid;
+        assert_eq!(walk(&left, &every).waits_behind, all.waits_behind, "{case}");
+        for (repaired, expected, is_awaited) in
+            [(&none, "", "false"), (&tools, expected, is_awaited)]
+        {
+            let last = LastWindow {
+                waits_behind: all.waits_behind.as_deref(),
+                ..LastWindow::default()
+            };
+            let answers = TransientAnswers::of(&messages, &native, repaired, &left, last);
+            assert_eq!(
+                withheld(&answers, &messages).join(" "),
+                expected,
+                "{case}, repaired: {repaired:?}"
+            );
+            assert_eq!(
+                answers.waits_behind.is_some(),
+                is_awaited == "true",
+                "{case}, repaired: {repaired:?}"
+            );
+        }
         // A message that the harness or the daemon made in the model's place answers nothing.
         if case == "pi: two listed results and one answer" {
             for is_marked in [true, false] {
@@ -248,11 +275,14 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     let tools = listed(&[VAULT]);
     let stored = |rows: &[[&str; 3]]| -> BTreeMap<String, Vec<BlockIdentity>> {
         let row = |[mid, kind_tag, word]: &[&str; 3]| {
-            let (kind_tag, byte_fingerprint) = (kind_tag.to_string(), word.to_string());
+            let (word, unread_list) = match word.strip_suffix(", unread") {
+                Some(word) => (word, true),
+                None => (*word, false),
+            };
             let block = BlockIdentity {
-                kind_tag,
-                byte_fingerprint,
-                ..Default::default()
+                kind_tag: kind_tag.to_string(),
+                byte_fingerprint: word.to_string(),
+                unread_list,
             };
             (mid.to_string(), block)
         };
@@ -450,6 +480,57 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             ]),
             None,
             "m3#0 m3#1",
+            false,
+        ),
+        (
+            "the list was repaired once the result of a listed tool had left the window",
+            ["pi", "m0"],
+            "ask | say | say",
+            &stored(&[["m4", "text", "transient, unread"]]),
+            None,
+            "m4#0",
+            false,
+        ),
+        (
+            "the list was repaired once a fold had taken the first of two results",
+            ["pi", "m0"],
+            "result lathe | say | ask | say",
+            &stored(&[
+                ["m3", "tool_result", "transient, unread"],
+                ["m4", "text", "transient, unread"],
+            ]),
+            None,
+            "m4#0",
+            false,
+        ),
+        (
+            "the list was repaired, and the window shows the result of a tool that it does not name",
+            ["pi", "m0"],
+            "ask | call lathe | result lathe | say",
+            &stored(&[
+                ["m5", "tool_result", "transient, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            Some("m5"),
+            "",
+            false,
+        ),
+        (
+            "the list was repaired, and the digest of the result had stood",
+            ["pi", "m0"],
+            "ask | call lathe | result lathe",
+            &stored(&[["m5", "tool_result", "a digest, unread"]]),
+            Some("m5"),
+            "",
+            false,
+        ),
+        (
+            "the list was repaired once the call of a to-do result had left the window",
+            ["pi", "m0"],
+            "result todowrite | say",
+            &stored(&[["m3", "tool_result", "transient, unread"]]),
+            None,
+            "m3#0",
             false,
         ),
         (
@@ -1823,7 +1904,7 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
         ["m9"],
         "the session has withheld something"
     );
-    let (handler, ..) = bound(Arc::default(), "opencode", &[]).await;
+    let (handler, _store, _dir, _project) = bound(Arc::default(), "opencode", &[]).await;
     assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 1);
 }
 
@@ -2511,6 +2592,12 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let write = json!({ "name": "eidnara_note", "arguments": { "content": VALUE } });
     let refused = handler.dispatch_value(test_route(11), write).await;
     assert_eq!(error_code(refused), "session_unresolved");
+    // Nor does a write there where the list is empty by now, and the memory tool's is taken as in any session.
+    bind(&handler, 11, &elsewhere, "pi", &[]);
+    let write = json!({ "name": "eidnara_note", "arguments": { "content": VALUE } });
+    let refused = handler.dispatch_value(test_route(11), write).await;
+    assert_eq!(error_code(refused), "session_unresolved");
+    assert!(!handler.transient_result_waits(test_route(11)).await);
     handler.unbind_route(test_route(11));
     // Where later messages followed the window, the step under way answers one of those.
     let mut capped = window(&shown[..3]);
@@ -2595,6 +2682,19 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let plain = create("seven", "plain words");
     let taken = commit_of(test_route(8), SESSION, "seven", "assistant", plain).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
+    // It may hide that the session has withheld something too, so nothing of it is queued: not by an offer, which comes
+    // again, and not by a pass.
+    let before = queued(&dir);
+    let offered = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("m5", "say")] });
+    let answer = handler.handle_memory_capture(test_route(8), &offered).await;
+    assert_eq!(
+        tool_body(answer),
+        json!({ "state": "store_failed", "accepted": [] })
+    );
+    let asked = handler.handle_transform_for_test(test_route(8), window(&shown));
+    assert_eq!(error_code(asked.await), "transform_failed");
+    settled(&handler).await;
+    assert_eq!(queued(&dir), before);
 }
 
 /// On a plugin's route of an archived project whose newest committed window ends on a transient result, a commit and a
@@ -2832,6 +2932,21 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
     let rows = reported("task", Some(CHILD));
     pass(&handler, request("opencode", &rows, 0, 1_000)).await;
     assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
+    // Under a list that cannot be read the report is withheld for its subagent's wait too, so the repair does not bring it back.
+    let (handler, _store, dir) = with_a_child(false).await;
+    child_pass(&handler, WAITING).await;
+    let root = dir.path().join("project");
+    for tools in [
+        transient::TransientTools::every(),
+        listed(&[VAULT]),
+        listed(&[]),
+    ] {
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(tools);
+        handler.bind_route(test_route(7), bound);
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
+    }
 }
 
 /// The class of a report is the one that its first stored row has, whatever its subagent's session does later. A kept one
