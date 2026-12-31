@@ -2496,23 +2496,31 @@ impl CaptureWork {
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
         let read = |index: usize| plan.read.get(index).cloned().unwrap_or_default();
-        // Outside seat h379, prototype: an answer that ends ahead of its document's end is read for its whole
-        // decisions, and a whole answer as ever.
+        let parse = |text: &str| {
+            plan.reference_ids.parse(
+                text,
+                &plan.messages,
+                &plan.existing,
+                &states,
+                &read,
+                &|index| plan.last_attempt.get(index).copied().unwrap_or(false),
+            )
+        };
+        // Outside seat h379, prototype: an answer that the tip's reader refuses is read for the decisions that
+        // closed ahead of its end, where its end is the cause. A whole answer is parsed once, as ever.
         let keeps_cut = (self.native.lock())
             .expect("native capture leases mutex")
             .keeps_cut();
-        let kept = keeps_cut
-            .then(|| super::whole_decisions_of_cut(output))
-            .flatten();
-        let output = kept.as_deref().unwrap_or(output);
-        let mut decisions = match plan.reference_ids.parse(
-            output,
-            &plan.messages,
-            &plan.existing,
-            &states,
-            &read,
-            &|index| plan.last_attempt.get(index).copied().unwrap_or(false),
-        ) {
+        let mut parsed = parse(output);
+        let mut kept = None;
+        if parsed.is_err()
+            && keeps_cut
+            && let Some(document) = super::whole_decisions_of_cut(output)
+        {
+            parsed = parse(&document);
+            kept = Some(document);
+        }
+        let mut decisions = match parsed {
             Ok(decisions) => decisions,
             Err(reason) => {
                 refuse(counted);

@@ -39,3 +39,12 @@ table-h.txt                  one run of `h379_table_h`, 00:52 UTC on 31 December
                              adds it: the product's own count where the host sends the counts of the call's opening
                              with a cut. The plugin's side: `bun test src/outside-h379-cut-answer.test.ts` in
                              packages/pi-plugin, 10 pass, 0 fail, 28 expectations.
+the last change              the reader is called only behind the refusal of the default branch's own parse, so a whole
+                             answer is parsed once. Behind it, `H379_STEP=5 cargo test --locked -p daemon --lib
+                             h379_table -- --ignored --nocapture --test-threads=1` (00:59 to 01:07 UTC on 31
+                             December, 435.52 s): the tables A, B, D, E, F, G and H equal the records of this directory
+                             in every count column, and table C at every fifth place (244 places an arm) counts 0
+                             places that differ from the uncut answer, 0 torn decisions taken, 0 sources left, 0
+                             failures behind a kept cut. `cargo clippy --locked -p daemon --all-targets
+                             --all-features -- -D warnings` exit 0; `cargo test --locked -p daemon --lib h379_` 4
+                             passed.
