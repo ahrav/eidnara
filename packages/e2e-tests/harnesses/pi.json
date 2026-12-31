@@ -14,7 +14,7 @@
         },
         "memory_writes": {
             "state": "yes",
-            "reason": "through the plugin's own tool; a later session is given such a memory by a search alone, never in the block"
+            "reason": "through the plugin's own tool; such a memory has no line of its own in a later session's block and is found by a search, but the line of a statement of yours that it contradicts can quote its summary"
         },
         "automatic_capture": {
             "state": "yes",
