@@ -1,0 +1,4 @@
+9	capture_extraction	A	harness	answered	200	16:40:12.367	1	-	rules:1
+11	capture_extraction	A	harness	answered	200	16:40:12.536	1	-	rules:
+14	capture_extraction	A	harness	answered	200	16:40:15.536	1	-	rules:
+12	history_summarizer_fold	A	daemon_child	cut_by_caller_before_answer	200	16:40:14.556	5238	5238	rules:

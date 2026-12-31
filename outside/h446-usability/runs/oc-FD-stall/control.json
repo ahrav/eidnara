@@ -1,0 +1,1 @@
+{"run":"oc-FD-stall","harnessTurnInputTokens":500,"byModel":{"us.anthropic.claude-haiku-4-5-20251001-v1:0":{"holdMs":3600000,"purposes":["history_summarizer_fold"]}}}

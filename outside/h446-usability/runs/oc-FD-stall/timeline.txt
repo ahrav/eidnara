@@ -1,0 +1,13 @@
+16:40:10.150 cell oc-FD-stall up; list of models: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","fallback_models":["amazon-bedrock/us.anthropic.claude-sonnet-4-6"]},"context_researcher":{"disable":false,"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","fallback_models":["amazon-bedrock/us.anthropic.claude-sonnet-4-6"]}}; supplier's rule: {"byModel":{"us.anthropic.claude-haiku-4-5-20251001-v1:0":{"holdMs":3600000,"purposes":["history_summarizer_fold"]}}}; opencode serve, pid 237699; session ses_d3306d963ffeKmO0dVRw3SlKX5
+16:40:14.723 the fold's request to the list's first model stands at the supplier
+16:40:19.739 DELETE /session/<the person's>: true HTTP 200
+16:41:19.747 the fold's requests: - arrived 16:40:14.556 - -|A cut_by_caller_before_answer 16:40:14.556 5238 5238|
+16:41:19.754 the product's requests at the supplier (seq purpose model caller outcome status start ms callerGoneMs): 9 capture_extraction A harness answered 200 16:40:12.367 1 - rules:1|11 capture_extraction A harness answered 200 16:40:12.536 1 - rules:|14 capture_extraction A harness answered 200 16:40:15.536 1 - rules:|12 history_summarizer_fold A daemon_child cut_by_caller_before_answer 200 16:40:14.556 5238 5238 rules:|
+16:41:22.572 toasts on /global/event, 1 records: "properties":{"title":"Eidnara memory","message":"Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 27,030 tokens, and the model can use 22,500, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or s 
+16:41:22.578 session errors on /global/event, 0 records: 
+16:41:23.448 books (end): person's session {"id":null,"title":null,"cost":null,"tokens":null}; all sessions of the server: []; opencode stats --models:  Sessions 0 ; Messages 0 ; Total Cost $0.00 ; Input 0 ; Output 0 ;
+16:41:23.462 /eidnara-status (end) through POST /session/<id>/command: HTTP 404, 95 bytes; lines that name a model, a call or a failure: 
+16:41:23.481 the daemon's own account (model_usage of each session): []
+16:41:23.486 the daemon's status lines: []
+16:41:23.494 cell ends
+down oc-FD-stall

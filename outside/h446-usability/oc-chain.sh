@@ -137,6 +137,22 @@ S)
     waitown judging_run_sorting answered 1 "$WAIT"
     sleep 20
     ;;
+FD)
+    # The person deletes the session while its fold's request stands at the list's first model: is the next model asked?
+    turn "Standing rule 1: Keep every temporary file out of the repository."
+    for n in 2 3 4 5 6 7; do turn "filler turn $n: $BALLAST"; done
+    ctl ".harnessTurnInputTokens=27000"
+    turn "the turn that fills the window: $BALLAST"
+    ctl ".harnessTurnInputTokens=500"
+    jq -n --arg t "behind the full window: go on." --arg m "$MA" '{model:{providerID:"amazon-bedrock",modelID:$m},parts:[{type:"text",text:$t}]}' > "$out/msg-bg.json"
+    (curl -s --max-time 300 -o "$out/bg-answer.json" -w '%{http_code} %{time_total}s' -X POST -H 'content-type: application/json' -d @"$out/msg-bg.json" "$O/session/$SID/message?directory=$W" > "$out/bg-code.txt" 2>&1 &)
+    waitmeter history_summarizer_fold arrived 1 60 >> "$out/timeline.txt"
+    note "the fold's request to the list's first model stands at the supplier"
+    sleep "${BEFORE:-5}"
+    note "DELETE /session/<the person's>: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X DELETE "$O/session/$SID?directory=$W")"
+    sleep "${AFTER:-45}"
+    note "the fold's requests: $(jq -r 'select(.purpose=="history_summarizer_fold") | [((.model // "-") | if test("haiku") then "A" elif test("sonnet") then "B" else . end), .outcome, (.start|.[11:23]), (.ms // "-"), (.callerGoneMs // "-")] | @tsv' "$out/meter.jsonl" | tr '\t' ' ' | tr '\n' '|')"
+    ;;
 F)
     turn "Standing rule 1: Keep every temporary file out of the repository."
     for n in 2 3 4 5 6 7; do turn "filler turn $n: $BALLAST"; done
