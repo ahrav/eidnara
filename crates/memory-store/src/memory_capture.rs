@@ -2216,6 +2216,18 @@ impl MemoryStore {
         })
     }
 
+    /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
+    /// rows ahead of its question and this read expires none, so it can still say yes where the last such row is due to go.
+    pub fn refuses_capture_of(
+        &self,
+        session_id: &str,
+        project: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| is_held_elsewhere(conn, session_id, project))
+            .map_err(Into::into)
+    }
+
     pub fn memory_capture_status(
         &self,
         project: &str,

@@ -327,22 +327,27 @@ Reachability: default-production
 Status: active
 Exercised: partial - the integration test asserts `known_as_of` equals the tip
 at the read of a store at rest, and at the read behind a served pass, whose
-record can move the tip, that it is no older than the tip ahead of that pass;
-no test binds the read to an earlier tip while a later commit lands (R8)
+record can move the tip, that it is no older than the tip ahead of that pass.
+`crates/daemon/src/kernel_routes/kept_lists.rs#a_list_kept_behind_a_change_answers_no_pass_that_captured_ahead_of_it`
+and
+`crates/daemon/src/kernel_routes/kept_lists.rs#a_change_that_commits_while_a_pass_asks_leaves_the_pass_its_own_commit`
+bind the read of the rows to an earlier tip behind a later commit (R8), below
+the composition
 Guarantee: The composition's `known_as_of` is the Kernel tip captured before the
-visible-row read, and the read is bound at that tip.
-Check: `always` - `known_as_of` equals the tip the read was bound at, and every
-admission event at or below it is reflected in the read.
+rows are taken, and the rows are those of that tip: of a read bound at it, or of
+a kept list that no change event separates from it.
+Check: `always` - `known_as_of` equals the captured tip, and every admission
+event at or below it is reflected in the rows.
 Fault/timing angle: A commit that lands between the tip capture and the
 visible-row read.
 Required faults and enabling state: A Canonical read with a concurrent Kernel
 commit.
 Confidence: high -
 [evidence](evidence/uo-known-as-of-is-the-tip-bound-read-sequence.md).
-`read_project_memory_with` captures the tip and passes it as the requested snapshot
-(`read_at_tip` (`crates/daemon/src/canonical_memory.rs#read_at_tip`)); the route
-returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:635`).
+`read_at_tip` (`crates/daemon/src/canonical_memory.rs#read_at_tip`) captures the
+tip and asks for the rows at it
+(`crates/daemon/src/kernel_routes/kept_lists.rs#decisions`), and `deliver`
+(`crates/daemon/src/canonical_memory.rs#deliver`) sets `known_as_of` to it.
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`) (assertions
