@@ -595,7 +595,14 @@ slow hand-over, a hand-in of another session during a hand-over, the size of a
 page, and the session's waiting messages at a refusal, at a stop between the
 stores, at a refused later page, at a failed first write and at a failed sweep,
 three of them with the evidence of the session's captures; two delivery tests
-cover an answer that was out and a memory that was committed already; the
+cover an answer that was out and a memory that was committed already; two race
+tests cover another project's first pass at the gate and behind the Kernel step,
+and another person's first pass at the gate and ahead of the Memory Store's
+delete with no Kernel, and two more a delete that another delete overtook; two
+cover what the write ahead of the Kernel step spares, at a refusal for another
+person's pass and at a stop between the stores; one
+lays a proof with no stored row behind it, one a live use-outcome record, and one
+a lineage read that fails at the gate and in the Memory Store's delete; the
 use-outcome step runs in the same Kernel step. Four more reach what the
 maintenance pass asks for again: the state that a stop between a page's commit
 and the hand-over leaves, laid with no stop of a process; a capture under a live
@@ -607,7 +614,11 @@ panic: under the gate it makes no hand-over, and behind the gated block the
 hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
 waiting messages in the Memory Store ahead of whatever the Kernel step commits
-first, retires the session's Kernel sources in pages, each source with its
+first, with one exception: where the route names a person and the proof carried
+into the deletion did not establish an accepted transform of theirs on the
+route's root, that write ends only the messages of the route's own project and
+person and those of that project that name nobody, and the others that the
+deletion takes go with the Memory Store rows. It then retires the session's Kernel sources in pages, each source with its
 evidence where no other live row cites it, then the uncited evidence of sources
 that ended earlier, then marks the use-outcome records, then deletes the Memory
 Store rows. A Kernel that is not Ready and an inventory read that fails, each
@@ -627,10 +638,23 @@ names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 session's memory rows are in place, those of its waiting messages untouched where
 the refusal came ahead of the first page and of the mark, and else ended with no
-text and no prepared answer. After a stop between the stores no session is handed
-a message of the deleted session that waited when the delete began, no answer
-that was out stores anything of such a message, and another session's own
-messages wait as before. Evidence whose descriptor's
+text and no prepared answer, under the same exception. After a stop between the stores no session is handed
+a message that the write ahead of the Kernel step ended, no answer
+that was out stores anything of such a message, one that it spared can still be
+handed out and stored, and another session's own
+messages wait as before. A delete whose lineage check did not prove the root, or
+proved it with no cache row of the session in the store, or whose proof another
+deletion of the session has followed, answers `session_unresolved` where another
+project's first pass for the session id has committed meanwhile and the session
+has no lineage on the route's root. A delete on a route that names a person whose
+mark the lineage check had not seen on that root, or saw under the same two
+conditions, answers it where another person's first pass has marked the session,
+on whatever root, and no mark of the person's own is on any. Ahead of the Kernel step nothing has changed
+then. Behind it the refused delete writes nothing in the Memory Store: the step's
+own earlier write has ended the waiting messages that it took, with the scan rows of their
+text and prepared answers, the sources are retired and the use-outcome records
+marked. A repeat on that route is refused ahead of either step while the other
+lineage or mark stands. Evidence whose descriptor's
 commit failed has none and stays until its retention ends. In one open store
 whose pass has read the commit that ended an artifact, with no other file
 waiting, no writer in the way and its shard readable, the first pass behind the
@@ -640,13 +664,18 @@ Fault/timing angle: A stop between the stores or between two pages, then a
 retry; a Kernel that is starting. A stop between a page's commit and the
 hand-over leaves the artifacts to the maintenance pass,
 since a retry lists no retired evidence. A capture of another session that
-waits for the gate while the deletion hands over.
+waits for the gate while the deletion hands over. A pass that commits lineage of
+the session id, which takes no gate, while the deletion waits for the gate or
+between its two stores.
 Required faults and enabling state: A session with captured sources, a tool call
 of it that ran again, and one capture that a live memory cites; the
 `stop_after_retirement` hook. For the waiting messages: a typed one, one with a
 prepared answer, one behind a failed reading, one that a claim holds, one whose
 memory the Kernel has committed, one of another session of the project and
-harness, and a refused update and a refused sweep of the queue. For the hand-over: a registered consumer that has
+harness, and a refused update and a refused sweep of the queue. For the lineage:
+a first pass of another project, and one of another person, that commits while
+the delete waits for the gate or between its two stores. For the hand-over: a
+registered consumer that has
 passed the descriptors, an unlink that is refused, slowed or held
 (`ArtifactStorageStep::Unlink`), and a bound route of another session. For the
 pass: a page committed with no hand-over, a consumer that lags, a search
@@ -695,6 +724,28 @@ whose record is not marked where its waiting message cannot be ended;
 `gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`
 (`crates/daemon/tests/portable_gateway_thread_shortage.rs#gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`),
 whose waiting messages stand behind a listing that did not start;
+`a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it`);
+`a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it`);
+`a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`);
+`a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`
+(`crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`);
+`a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`);
+`a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`);
+`a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`
+(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`);
+`a_delete_whose_read_fails_takes_no_row_of_the_session`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`);
+`a_delete_that_nothing_overtakes_is_served_as_before`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`);
+`a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`
+(`crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`);
+`a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`
+(`crates/daemon/src/lib.rs#a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`);
 `a_pass_takes_the_files_that_a_stopped_delete_left`

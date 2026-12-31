@@ -3590,6 +3590,136 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
     }
 }
 
+/// How many of the served messages are the user's prompt of turn `turn`, which says its rule.
+fn prompts_of(pass: &Value, turn: usize) -> usize {
+    let rows = pass["native_messages"].as_array().unwrap().iter();
+    let rows = rows.filter(|row| row["message"]["role"] == "user");
+    let words = OwnSession::rule(turn);
+    rows.filter(|row| {
+        texts("pi", &json!([row]))
+            .concat()
+            .concat()
+            .ends_with(&words)
+    })
+    .count()
+}
+
+/// Whether the rule of turn `turn` stands in the block of the memory that the first message holds.
+fn is_in_m0(pass: &Value, turn: usize) -> bool {
+    let m0 = texts("pi", &json!([pass["native_messages"][0]]));
+    is_in_block(&m0.concat().concat(), &OwnSession::rule(turn))
+}
+
+/// The user's newest message states a rule, and a summary ends on it, then behind it. The block has the rule each time, and
+/// the answer has the message beside the summary. Rejects a block that takes such a message for one that is sent behind the
+/// summary, and an answer without it. The look has no time here: a host that is held up gives another block.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_of_the_message_served_beside_a_summary_stands_in_the_block_too() {
+    for end in [5, 6] {
+        let mut s = OwnSession::new().await;
+        canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+        for turn in 1..=3 {
+            s.turn(turn, turn == 3).await;
+        }
+        // The answer behind the message is made of the rows that stand where the agent has this tool.
+        let pass = || s.pass_of(0..6, json!({ "tool_present": true }));
+        pass().await;
+        assert_eq!(OwnSession::shown(&pass().await, 3), IN_MESSAGE);
+        s.summarize(1, (1, end));
+        s.flush().await;
+        for pass in [pass().await, pass().await] {
+            assert_eq!(pass["boundary"]["mid"], format!("{end:08x}"), "{pass}");
+            assert!(is_in_m0(&pass, 3), "{end}: {pass}");
+            assert_eq!(prompts_of(&pass, 3), 1, "{end}: {pass}");
+        }
+    }
+}
+
+/// The look of a real fold gets no reader in its time, and the three rules that stand are read by their ids. The one whose
+/// message stands behind the summary's end goes. The one whose message is served beside the summary stays, and so does the
+/// one whose message the user undid. Only the walk that finds no reader has a time: the walk ahead of it and the read by the
+/// ids behind it go on for as long as they take.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alone() {
+    use crate::transform::tests::{item, pctx, req};
+    let s = OwnSession::new().await;
+    let project = s.0.bound.kernel_project.clone();
+    canonical_memory::untime_looks_for_test(&project);
+    let [beside, behind, undone, unread] = [3, 4, 9, 10];
+    let ask = |common: &_, stood: &[String], joins: Option<&canonical_memory::MayJoin<'_>>| {
+        let project = &s.0.bound.kernel_project;
+        let kernel = &s.0.handler.kernel;
+        let own = canonical_memory::with_own_statements(
+            kernel, project, "ses", 4_000.0, common, stood, joins,
+        );
+        own.map_or_else(
+            canonical_memory::CanonicalMemoryRead::Withheld,
+            canonical_memory::CanonicalMemoryRead::Available,
+        )
+    };
+    let turn = |turn: usize, text: &str| {
+        let number = 2 * turn as u64;
+        let prompt = item(&format!("{:08x}", number - 1), number - 1, text);
+        let mut answer = item(&format!("{number:08x}"), number, "Done.");
+        answer.ck.role = "assistant".to_owned();
+        [prompt, answer]
+    };
+    let pass = |messages: Vec<wire::IngressMessage>| {
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.project_memory = Some(s.common());
+        ctx.own_statements = Some(&ask);
+        crate::transform::transform(&s.0.store, &req("ses", "cfg", messages), &ctx).unwrap()
+    };
+    let in_block = |pass: &crate::transform::TransformResponse, turn: usize| {
+        let m0 = pass.messages()[0]
+            .content()
+            .iter()
+            .find_map(|block| match block.kind() {
+                wire::BlockKind::Text { text } => Some(text.as_str()),
+                _ => None,
+            });
+        is_in_block(m0.unwrap(), &OwnSession::rule(turn))
+    };
+
+    // Each has a line behind the first summary, since no message of these turns is there yet.
+    for turn in [beside, behind, undone] {
+        s.state(turn, OwnSession::said_in(turn));
+    }
+    let mut messages = [turn(1, "Begin."), turn(2, "Go on.")].concat();
+    s.publish(1, (1, 3), "00000003", &OwnSession::summary());
+    let first = pass(messages.clone());
+    assert_eq!(
+        [beside, behind, undone].map(|turn| in_block(&first, turn)),
+        [true; 3]
+    );
+
+    // The user sent nothing of the last message, so the one ahead of it is the newest that she typed.
+    s.state(unread, OwnSession::said_in(unread));
+    let reminder = "<system-reminder>The list has a new line.</system-reminder>";
+    messages.extend(turn(beside, &OwnSession::rule(beside)));
+    messages.extend(turn(behind, reminder));
+    s.publish(2, (4, 5), "00000005", &OwnSession::summary());
+    s.0.store.arm_soft_refresh("ses").unwrap();
+    // The look at the lines that stand comes ahead of the fold's own, whose walk finds no reader until it has ended.
+    let kernel = Arc::clone(&s.0.kernel);
+    canonical_memory::cut_read_for_test("own rows", move || {
+        canonical_memory::time_looks_for_test(&project);
+        let give_back = hold_readers(&kernel);
+        // The cut comes ahead of the time that the read by the ids is given.
+        canonical_memory::cut_read_for_test("walked", move || {
+            give_back();
+            canonical_memory::untime_looks_for_test(&project);
+        });
+    });
+    let folded = pass(messages);
+    assert_eq!(folded.boundary_id, "00000005#0");
+    let shown = [beside, behind, undone, unread].map(|turn| in_block(&folded, turn));
+    // The walk alone would find the line of the last one.
+    assert_eq!(shown, [true, false, true, false]);
+    let kept = serde_json::to_string(&folded.messages()[1..]).unwrap();
+    assert_eq!(kept.matches(&OwnSession::rule(beside)).count(), 1, "{kept}");
+}
+
 /// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
 #[tokio::test(flavor = "current_thread")]
 async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {

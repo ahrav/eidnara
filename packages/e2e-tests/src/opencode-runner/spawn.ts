@@ -125,14 +125,25 @@ export interface SpawnOptions {
     bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
+/** The ports to pick from. By default Linux gives a listener on port 0 one from 32768 on, and macOS one from 49152 on. */
+const SERVE_PORTS = { from: 20_000, count: 12_000 };
+
+/**
+ * A free port for an `opencode serve`, which binds it seconds later. A peer that listens on port 0 in between does not
+ * get it, where the system has its default range, and `waitForReady` would take that peer's 404 for a server that is up.
+ */
 async function pickFreePort(): Promise<number> {
-    for (;;) {
-        const server = Bun.serve({ port: 0, fetch: () => new Response() });
-        const port: number = server.port ?? 0;
-        server.stop(true);
-        if (!port) throw new Error("could not allocate a free port");
+    for (let tries = 0; tries < SERVE_PORTS.count; tries++) {
+        const port = SERVE_PORTS.from + Math.floor(Math.random() * SERVE_PORTS.count);
+        try {
+            Bun.serve({ port, fetch: () => new Response() }).stop(true);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") continue;
+            throw error;
+        }
         if (claimPort(port)) return port;
     }
+    throw new Error("could not allocate a free port");
 }
 
 /**
@@ -737,6 +748,7 @@ export const __spawnOpencodeTest = {
     assertSecretsBoundToLoopback,
     canonicalizeSpawnConfigs,
     isInheritableEnvKey,
+    pickFreePort,
     rejectOnSpawnError,
     spawnOpencodeWithProvision,
     writeConfigs,

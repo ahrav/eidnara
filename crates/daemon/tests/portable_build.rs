@@ -57,9 +57,10 @@ use gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
 };
 use portable_conformance::{
-    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
-    Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture, Statement, Step,
-    StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
+    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseReport, CaseResult, Caution, Launch,
+    Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
+    Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, comparison, fixtures_dir,
+    fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
@@ -3944,6 +3945,51 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// Version 2's cases through a program on this build: `env` in the client's place hands every line on unchanged, and
+/// each case has the result of the run at the interface, those among them that this build does not serve. Rejects a road
+/// that refuses a request which the build answers or denies.
+///
+/// Three files are left out. Each sends a Find or a Read directly behind an answer that may have found the daemon lost.
+/// There the provider waits up to 6 s for its gateway's exit, and the road 3.25 s for the answer, with no client in `env`
+/// that answers in between, so a slow exit would fail them with no defect present. `reach-refused-sets-nothing.json`
+/// stays: ahead of its Find a second `reach` takes that wait of 6 s, within the 120 s that the road gives a `reach`, and
+/// this build's gateway has exited behind it.
+#[test]
+fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
+    let dir = fixtures_version_2_dir();
+    let left_out = [
+        "coverage-of-each-source",
+        "end-of-a-binding",
+        "end-of-an-alias",
+    ];
+    let left_out = left_out.map(|file| {
+        let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+        let case: Case = serde_json::from_str(&text).expect("a case");
+        case.name
+    });
+    let mut cases = load_cases(&dir).expect("the case files load");
+    cases.retain(|case| !left_out.contains(&case.name));
+    let build = Build::new();
+    let mut provider = build.provider();
+    let direct = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(direct.passed, "the run at the interface passes");
+    let build = Build::new();
+    let pipes = build.scratch.path().to_owned();
+    let mut road = ThroughProgram::new(build.provider(), vec!["env".into()], Vec::new(), pipes);
+    let through = run(&mut road, &cases, HOST_REVISION);
+    let mut provider = road.into_inner().expect("each program ends");
+    provider.stop().expect("the daemon stops");
+    let differ = comparison(&direct, &through);
+    let of = |case: &&CaseReport| differ.contains(&case.name);
+    let reports: Vec<_> = through.cases.iter().filter(of).collect();
+    assert_eq!(differ, Vec::<String>::new(), "{reports:#?}");
+    assert_eq!(through.not_served, direct.not_served);
+    assert_eq!(through.bound_versions, direct.bound_versions);
+    assert_eq!(through.passed_over, direct.passed_over);
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
