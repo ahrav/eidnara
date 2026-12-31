@@ -25,15 +25,36 @@ stands at the supplier.
 - `rpc-door.ts` (Bun): holds one `pi --mode rpc` process, writes every record of its output with the time, and
   serves a local door for a shell script: send a command, wait for a record, close the input, send a signal.
 - `lib.sh`: the helpers of a cell.
-- `pi-cell.sh <X|A|F> <act> <base-port> [suffix]`: Pi over RPC. Moments: X the extraction, A `/eidnara-aug`'s
+- `pi-cell.sh <X|A|F|S> <act> <base-port> [suffix]`: Pi over RPC. Moments: X the extraction, A `/eidnara-aug`'s
   researcher, F a fold's summary. Acts: `stats` (read the accounts), `abort` (RPC `abort`), `eof` (close stdin),
   `eofhandled` (close stdin on the answer `handled`), `term` (SIGTERM), `newsession` (RPC `new_session`).
 - `pi-oneshot.sh <base-port> [suffix]`: the program that runs Pi once a prompt, N times, then one session left open.
-- `oc-cell.sh <X|A|F> <act> <base-port> [suffix]`: OpenCode behind `opencode serve`. Acts: `stats`, `abort` (the
+- `oc-cell.sh <X|A|F|S> <act> <base-port> [suffix]`: OpenCode behind `opencode serve`. Acts: `stats`, `abort` (the
   person's session), `abortown` (the session the product made for its call), `term` (SIGTERM to the server).
 - `oc-abortown3.sh <base-port> [suffix]`: the harness's cancel sent to each extraction session for three turns, then
   two turns without it. With `KEEP=1` the cell is left standing for a reading of the store by hand.
 - `pack.sh`: the small records copied into `runs/`.
+- `pi-print.sh <base-port> [suffix]`: `pi -p` and `pi --mode json` for the README's sentences on them.
+- `pi-hostlimit.sh`, `oc-hostlimit.sh <base-port> [suffix]`: the person's own limit on a request, set in the
+  harness's own configuration, and which of the product's calls it bounds. Pi's cell is void for that question: the
+  limit did not bound Pi's own turn.
+- `oc-oneshot.sh <base-port> [suffix]`: the program that runs `opencode run` once a prompt.
+- `sig.sh <cell>...`: a cell's outcome as one line, to hold two runs against each other.
+- `test-at-tip.txt`, `test-with-prototype.txt`: the output of
+  `bun test src/hooks/context/memory-capture-native.test.ts` in `packages/opencode-plugin` with the seat's two test
+  cases, at `97144c3e11` (141 pass, 2 fail) and with the prototype (143 pass).
+
+Moment `S` (the sorting) is in both cell scripts, and `oc-cell.sh` has the act `deleteown` (`DELETE` of the product's
+session). `oc-abortown3.sh` with `NOWATCH=1 LIMIT=5000 HOLD=60000` sends no cancel and lets the person's limit end
+each extraction.
+
+## The two product commits on this branch
+
+`1ab5a19d69` adds two cases to `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts` that fail
+at the default branch's tip, and `3ff9afd2fc` is a prototype in `memory-capture-native.ts` under which they pass.
+They belong to the findings `OUTSIDE-use-host-cancel-booked-as-model-failure` and
+`OUTSIDE-use-host-deadline-booked-as-model-failure`. The cells with the suffix `-proto` ran on the prototype's build;
+every other cell ran on the tip's.
 
 Take base ports below 32768: a port in the kernel's own range was taken once under a cell (`void-oc-F-stats-port-in-use`).
 

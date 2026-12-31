@@ -4,7 +4,7 @@
 # `opencode stats`, `opencode session list`), sends the harness's own cancel (`POST /session/<id>/abort`, to the
 # person's session or to the session the product made for its call) or ends the server, and the records say what
 # the harness told it and what the supplier saw.
-#   S=<scratch> RUNS=<dir> outside/h403-ergonomics/oc-cell.sh <X|A|F> <act> <base-port> [name-suffix]
+#   S=<scratch> RUNS=<dir> outside/h403-ergonomics/oc-cell.sh <X|A|F|S> <act> <base-port> [name-suffix]
 # Moments: X capture's extraction stands at the supplier; A `/eidnara-aug`'s researcher stands there; F a fold's
 # summary stands there. Acts: stats (nothing), abort (the person's session), abortown (the product's own session
 # for the call), term (SIGTERM to the server).
@@ -84,6 +84,22 @@ A)
     settle=$((PH / 1000 + 12))
     [ "$settle" -gt 75 ] && settle=75
     ;;
+S)
+    # The sorting, by seat h280's road: long typed rules until the daemon asks its own model to sort them.
+    product=judging_run_sorting
+    ctl ".hold={judging_run_sorting:{ms:$PH,times:1}}"
+    i=0
+    for what in "Keep every temporary file out of the repository" "Run the linter before every commit" "Keep every migration reversible" "Write one test for every bug that is fixed" "Keep module boundaries free of global state" "Log no customer text at any level" "Pin every dependency to an exact version" "Review every schema change with a second person" "Keep the changelog in the present tense" "Prefer plain functions to classes in new code" "Deploy from tagged commits alone" "Document every public function"; do
+        i=$((i + 1))
+        turn "Standing rule $i: $what, and name every file of that work with the prefix zq$i so that a later reader of the tree can tell at a glance which rule a file was written under."
+        sleep 1
+        [ "$(jq -c 'select(.purpose=="judging_run_sorting" and .outcome=="arrived")' "$out/meter.jsonl" | wc -l)" -ge 1 ] && break
+    done
+    waitmeter judging_run_sorting arrived 1 180 >> "$out/timeline.txt"
+    note "the sorting's request stands at the supplier, behind $i typed rules"
+    books before
+    settle=$((PH / 1000 + 12))
+    ;;
 F)
     product=history_summarizer_fold
     turn "$RULE"
@@ -118,6 +134,9 @@ abort)
     ;;
 abortown)
     note "POST /session/<the product's>/abort: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST "$O/session/$CAP/abort?directory=$CAPDIR")"
+    ;;
+deleteown)
+    note "DELETE /session/<the product's>: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X DELETE "$O/session/$CAP?directory=$CAPDIR")"
     ;;
 term)
     kill -TERM "$(servepid)"

@@ -1,0 +1,14 @@
+05:36:22.170 cell pi-S-abort up; data root /data/tsw/tmp/h403-d-ZG2FCy; pi --mode rpc, pid 67448
+05:36:26.593 the sorting's request stands at the supplier, behind 4 typed rules
+05:36:26.612 get_session_stats (before): {"sessionId":"01a2ca99-6be4-71c2-b57c-8f648a34b2e6","userMessages":4,"assistantMessages":4,"toolCalls":0,"toolResults":0,"totalMessages":9,"tokens":{"input":12000,"output":28,"cacheRead":0,"cacheWrite":0,"total":12028},"cost":0.013354,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:36:28.629 ACT abort
+05:36:28.647 abort's answer: ["2026-12-31T05:36:28.640Z",{"id":"abort-1","type":"response","command":"abort","success":true}]
+05:36:28.665 get_state (after-abort): {"isStreaming":false,"isCompacting":false,"messageCount":9,"pendingMessageCount":0,"sessionId":"01a2ca99-6be4-71c2-b57c-8f648a34b2e6"}
+05:36:31.677 3 s behind the act: process {"alive":true,"code":null,"pid":67448}; the product's call at the supplier: [9,"arrived",null,null] 
+05:37:43.720 settled, 72 s later: process {"alive":true,"code":null,"pid":67448}; the product's call: [9,"arrived",null,null] [9,"answered",60009,null] 
+05:37:43.726 the process's end, if it ended: 
+05:37:43.773 get_session_stats (settled): {"sessionId":"01a2ca99-6be4-71c2-b57c-8f648a34b2e6","userMessages":4,"assistantMessages":4,"toolCalls":0,"toolResults":0,"totalMessages":9,"tokens":{"input":12000,"output":28,"cacheRead":0,"cacheWrite":0,"total":12028},"cost":0.013354,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:38:08.859 get_session_stats (later): {"sessionId":"01a2ca99-6be4-71c2-b57c-8f648a34b2e6","userMessages":5,"assistantMessages":5,"toolCalls":0,"toolResults":0,"totalMessages":11,"tokens":{"input":12500,"output":35,"cacheRead":0,"cacheWrite":0,"total":12535},"cost":0.0139425,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+05:38:08.904 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:36 AM|- Sorting of memories, for the whole project: 1 call, 654 tokens read, 11 output tokens, with the model's reasoning.|- Reading of messages for memory, as reported by harnesses, for the whole project: 5 calls, 15,296 tokens read, 609 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:38:08.937 later read; cell ends
+down pi-S-abort

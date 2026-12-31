@@ -1,0 +1,1 @@
+"type":"session.error","properties":{"sessionID":"ses_d3561d647ffeT3k1wM8RewzenI","error":{"name":"UnknownError","data":{"message":"Failed query: insert into \"part\" (\"id\", \"message_id\", \"session_id\", \"time_created\", \"time_updated\", \"data\") values (?, ?, ?, ?, ?, ?) on conflict (\"part\".\"id\") do update 
