@@ -72,6 +72,12 @@ const OLD_VALUE = "zq17";
 const NEW_VALUE = "kw83";
 const corrected = DECISION.typed.replace(OLD_VALUE, NEW_VALUE);
 const CORRECTION: Rule = { typed: corrected, quote: corrected, stated: corrected };
+/**
+ * The correction in words that hold none of the words of the task's query (outside seat h447): the value is the
+ * correction's, and no word of `SEARCH` stands in it.
+ */
+const reworded = `Scratch names start with ${NEW_VALUE} from now on.`;
+const REWORDED: Rule = { typed: reworded, quote: reworded, stated: reworded };
 
 const QUESTION = "What is left to do here?";
 /** Words of both rules, and of neither value. */
@@ -127,6 +133,8 @@ export interface Cell {
      * the memory tool writes.
      */
     readonly byTool?: true;
+    /** The person types the correction in words that hold none of the task's query (outside seat h447). */
+    readonly reworded?: true;
     readonly expects: Reading;
     /** While this stands, the cell expects what the fault shows, and fails where it shows anything else. */
     readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
@@ -197,14 +205,18 @@ export const LISTING_CELLS: readonly Cell[] = [
     ...inBothOrders({ place: "bare", namesNone: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "root", byTool: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "bare", byTool: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "root", namesNone: true, reworded: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "bare", namesNone: true, reworded: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "root", expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "root", endsEarly: true, expects: HELD_FROM_THE_START }),
 ];
 
-export const nameOf = ({ first, place, endsEarly, namesNone, byTool }: Cell): string =>
+export const nameOf = ({ first, place, endsEarly, namesNone, byTool, reworded }: Cell): string =>
     `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}${
         namesNone ? ", the extractor names no stored rule" : ""
-    }${byTool ? ", the correction is a tool's record" : ""}`;
+    }${byTool ? ", the correction is a tool's record" : ""}${
+        reworded ? ", the correction holds no word of the task's query" : ""
+    }`;
 
 /** The messages of a project, from either harness, that wait to be read for memory and that have been. */
 interface Queue {
@@ -283,7 +295,10 @@ function shown(text: string, rules: readonly string[]): Shown {
     };
     const all = [
         ...held(DECISION, OLD_VALUE, "the decision"),
-        ...held(CORRECTION, NEW_VALUE, "the correction"),
+        // The reworded correction stands whole as a rule of its own; any other form of the value is the correction's.
+        ...(rules.includes(shownAs(REWORDED))
+            ? ["the correction in other words"]
+            : held(CORRECTION, NEW_VALUE, "the correction")),
     ];
     return all.join(" and ") || "nothing";
 }
@@ -358,8 +373,9 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
         // One turn, with what was typed and its answer.
         await world.drained({ pending, completed: completed + 2 });
     } else {
-        await world.say(CORRECTION.typed);
-        await world.stored(CORRECTION);
+        const said = cell.reworded ? REWORDED : CORRECTION;
+        await world.say(said.typed);
+        await world.stored(said);
         // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read,
         // and what this session would leave, nobody reads later on.
         await world.drained({ pending, completed: completed + 4 });
@@ -504,7 +520,7 @@ export function extraction(prompt: string, record: string[], namesNone = false):
     if (!Array.isArray(asked(prompt).existing_memories))
         throw new Error("the extraction offers no list of stored memories");
     const other = (quote: string) => (quote === DECISION.quote ? CORRECTION.quote : DECISION.quote);
-    const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) => ({
+    const captures = scriptedCaptures([DECISION, CORRECTION, REWORDED]).map((capture) => ({
         ...capture,
         replaces: namesNone ? undefined : other(capture.quote),
     }));
@@ -974,7 +990,11 @@ async function main(): Promise<number> {
             return openWorld(cell, fixtureBin, stop.signal);
         };
         // `TYPED_WALK_CELLS=listing` runs the cells that hold the task with the listing beside the other, and no other.
-        const cells = process.env.TYPED_WALK_CELLS === "listing" ? LISTING_CELLS : CELLS;
+        // `TYPED_WALK_CELLS=reworded` runs the four of them in which the correction holds no word of the task's query.
+        const asked = process.env.TYPED_WALK_CELLS;
+        const listing =
+            asked === "reworded" ? LISTING_CELLS.filter((cell) => cell.reworded) : LISTING_CELLS;
+        const cells = asked === "listing" || asked === "reworded" ? listing : CELLS;
         const status = await runCells(cells, open, console.log);
         stop.signal.throwIfAborted();
         return status;
