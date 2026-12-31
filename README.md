@@ -81,7 +81,10 @@ sessions, and a long session keeps working inside its context window where the h
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
-  stored path goes only when all of the store is deleted. When a rule no longer applies, run
+  record of the path goes when that project's memory is deleted, as
+  [Deleting one project's memory](#deleting-one-projects-memory) says, or with all of the store; the prompt text of a
+  session that was given the list keeps the path until a later request of that session replaces that text, what is
+  stored of that session is deleted, or all of the store is. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer only
   names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that the
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
@@ -534,7 +537,8 @@ The packages are at version 0.1.0 and are installed from tarballs built from thi
 npm registry.
 
 Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
-tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
+tag with `git checkout`. `main` holds changes that no release has yet. This page describes `main`: for a release,
+read this file at the release's tag. Eidnara asks no server for news of itself. To
 hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, and
@@ -1015,7 +1019,11 @@ What a fresh install does:
   The daemon does not try again by itself. Once the cause is repaired, such as a disk without
   room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
   `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
-  again. Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
+  again. AWS keys that the daemon had from its environment (`AWS_ACCESS_KEY_ID` and the variables beside it) are not
+  compared, since they are renewed: a restart from a shell without them is made where nothing else differs, and the
+  command says so where the daemon's status told it of these keys. Stop that daemon with `eidnara daemon stop` then, and
+  start it from a terminal or a harness that has the keys.
+  Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
   from an earlier baseline: all projects' stored messages, summaries, prompts, notes and queued capture move aside;
   Kernel statements stay.
 
@@ -1506,6 +1514,12 @@ session file holds the summaries.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
+**Turning it on again.** Take `"enabled": false` out of the file first: while it stands, `eidnara setup` and
+`eidnara doctor --force` leave OpenCode's compaction as they find it. Where you restored OpenCode's own compaction in
+step 3, run `eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: until it is
+turned off again, Eidnara stays off in OpenCode and `eidnara doctor --harness opencode` reports the conflict. Then start
+the harness processes again.
+
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
 Pi's own went off at the opening without Eidnara; the first one in a Pi names them in a notice. One of these four that
@@ -1542,7 +1556,8 @@ Disabling or removing Eidnara restores no native setting it changed, so the host
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
 conflict dialog made these changes:
 
-- OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
+- OpenCode: `compaction.auto` set to `false` while Eidnara compaction was on, and `compaction.prune` with it: by setup
+  always, by `eidnara doctor --force` and the conflict dialog only where it was `true`;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
@@ -2094,8 +2109,9 @@ that project. The file is looked at ahead of each memory, so here a project's no
 capture; a review that is under way runs to its end. The memories stay, and their reviews go on once memory is on again.
 
 `"enabled": false` in your own file reaches an open session too: nothing that you say from then on is taken into memory,
-and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has, and the status
-names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
+and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has. The status
+says that automatic capture is off, and in OpenCode, where a summary was due, it names `enabled` as the cause.
+The rest of Eidnara goes on in that session until you start the harness anew.
 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
 models that `context_researcher` names. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
@@ -2307,7 +2323,7 @@ tool call: a `permission` rule in OpenCode's configuration, or an extension that
 
 ```bash
 bun run check:repo                                   # typecheck, lint, tests, and build of every package
-cargo test --locked -p daemon                        # the daemon's suite
+cargo +1.98 nextest run --profile ci -p daemon --all-features --locked   # the daemon's suite, under CI's nextest profile and features (needs cargo-nextest)
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 ```
 
