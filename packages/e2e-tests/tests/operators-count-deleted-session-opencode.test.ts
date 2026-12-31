@@ -31,7 +31,7 @@ describe.skipIf(!prereqs.ok)("a project whose one OpenCode session the person de
 
     /** `eidnara projects` from a process of its own with the daemon's data home: its lines on standard output. */
     function projects(label: string): string[] {
-        const run = spawnSync(process.execPath, [CLI, "projects"], {
+        const run = spawnSync("node", [CLI, "projects"], {
             env: {
                 PATH: process.env.PATH ?? "",
                 HOME: h.env.cacheDir,

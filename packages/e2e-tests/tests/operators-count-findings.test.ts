@@ -4,8 +4,9 @@
  * `4a6ff1b9eb`. It stands on the seat's own branch and belongs to no pull request.
  *
  * Real Pi in RPC mode over the fixture daemon, with the suite's mock provider in the model's place; the operator's
- * commands are `packages/cli/dist/index.js` and `eidnara-host` (a release build, or the file that `H422_EIDNARA_HOST`
- * names), each in a process of its own with the daemon's data home.
+ * commands are `packages/cli/dist/index.js` under the `node` of the path, as its own first line asks, and `eidnara-host`
+ * (a release build, or the file that `H422_EIDNARA_HOST` names), each in a process of its own with the daemon's data
+ * home.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -64,7 +65,7 @@ describe.skipIf(!active)("what the operator cannot read from eidnara projects", 
     });
     /** `eidnara projects`: its lines on standard output. */
     function projects(): string[] {
-        const run = spawnSync(process.execPath, [CLI, "projects"], {
+        const run = spawnSync("node", [CLI, "projects"], {
             env: shell(),
             encoding: "utf8",
         });
@@ -255,7 +256,7 @@ describe.skipIf(!active)("what the operator cannot read from eidnara projects", 
         // The write named the directory, and the store's own `workspace show` prints it as the root. The operator finds
         // the project by that path: in a line of the list, or in the line that the command prints for the directory.
         const lines = projects();
-        const asked = spawnSync(process.execPath, [CLI, "projects", "--directory", project], {
+        const asked = spawnSync("node", [CLI, "projects", "--directory", project], {
             env: shell(),
             encoding: "utf8",
         });
