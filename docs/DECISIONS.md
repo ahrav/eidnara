@@ -2924,3 +2924,29 @@ exception and no precedent.
   `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
+
+### D135. A memory or note write whose request the daemon was not shown whole is refused where that can hide a listed result
+
+- State: in force with the pull request that adds this entry. The member is described in Section 7.21 of
+  `docs/host-wire-protocol.md`.
+- Choice: on a route whose user lists a transient tool, both plugins name with each memory and note write what they have
+  shown the daemon of the request that the writing step answers. The daemon refuses the write unless it holds that very
+  end and nothing listed waits there or stands behind it. What it was not shown counts against the write.
+- Reason: the daemon knew the step by the newest window that a pass had shown it. In every history of three requests with
+  a pass that commits, fails or is cut, 96 beginnings end in a transient answer, and 60 of those writes were taken. Now
+  none is. Of four requests it was 744 of 1,230, and now none.
+- Cost: of the 218 other writes at three requests 18 are refused, where 4 were, and of the 2,540 at four 342, where 84
+  were. Each stands in a request with a listed result that waited at the shown end or came behind it. The next request
+  that a pass shows whole ends the refusal.
+- What the plugin reads behind a failed pass: the window that it had captured for that pass, and no message anew. To name
+  nothing there refused 61 more writes of the 218. A pass that failed ahead of its capture leaves one unknown result, so
+  each write of its step is refused.
+- The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
+  sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
+- Rejected: to refuse a write that names nothing. A client that does not know the member would lose writes that it has.
+- Known limits: a result that the provider brought inside the step, a session that never reaches the daemon, and two
+  processes on one session file.
+- Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the two tests behind
+  it in `crates/daemon/src/transient_write_tests.rs`, `packages/opencode-plugin/src/shared/request-shown.test.ts`, and
+  `transient-write-pi.test.ts` and `transient-write-opencode.test.ts` in `packages/e2e-tests/tests`. The counts of four
+  requests are of a run outside the repository.
