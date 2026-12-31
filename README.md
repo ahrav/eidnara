@@ -1724,7 +1724,10 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. It ends with `data root:` and the data root that the
 command used: where two data roots hold a memory under the same key, these words alone tell which of them the erase
-reached, and `workspace show` ends its line with them too, so read them there first. The command exits 0 for `"state":"done"` alone, which
+reached, and `workspace show` ends its line with them too, so read them there first. A build from this checkout's
+source takes `--data-root <directory>` on every `workspace` command: write the data root that you mean there, and where
+the command resolves another one, as with another root in `XDG_DATA_HOME` or with the variable left out, it is refused
+ahead of its act, with status 1 and a line that says `nothing was written`. The command exits 0 for `"state":"done"` alone, which
 says that the log of the store that holds your memories was written back behind this run, that this log's file is empty, and that no search file
 stands that may have been built before the erase, and that no copy made for search stands, unless something else in
 the store holds the same words. With `"state":"pending"` it exits 1:

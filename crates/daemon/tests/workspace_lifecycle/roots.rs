@@ -20,6 +20,11 @@ const WORKSPACE: [&str; 2] = ["--workspace", "ws-1"];
 /// The status of each command under `root`, its line on standard output, less the time of an archive, and its line on
 /// standard error, less the root.
 fn each_command(root: &Path) -> Vec<(i32, Value, String)> {
+    each_command_with(root, &[])
+}
+
+/// [`each_command`] with `more` behind the arguments of each.
+fn each_command_with(root: &Path, more: &[&str]) -> Vec<(i32, Value, String)> {
     let commands: [(&str, &[&str]); 5] = [
         ("show", &[]),
         ("erase-record", &["--key", "note", "--operator", OPERATOR]),
@@ -28,7 +33,7 @@ fn each_command(root: &Path) -> Vec<(i32, Value, String)> {
         ("restore", &["--operator", OPERATOR]),
     ];
     let run = |(name, rest): (&str, &[&str])| {
-        let args = [&WORKSPACE[..], rest].concat();
+        let args = [&WORKSPACE[..], rest, more].concat();
         let (status, stdout, line) = ended_under(root, workspace_command(root, name, &args));
         let mut answer = printed(&stdout);
         if let Some(answer) = answer.as_object_mut() {
@@ -83,6 +88,58 @@ async fn two_data_roots_with_one_workspace_id_are_told_apart_by_the_root_of_each
         told.push((line, applied, refused));
     }
     assert_eq!(told[0], told[1], "a line differs in more than its root");
+}
+
+/// A command that states its data root with `--data-root` is held to it. Two organizations chose one workspace id, and
+/// an operator sends the first one's line, which states the first one's root, with the second one's root in the
+/// variable: each of the five commands is refused with status 1 and nothing on standard output, in one line that names
+/// the root that the command resolved, and the second one's memory is counted as before. The same lines with the
+/// second one's root stated run as lines that state none, and a root stated through a link is the directory behind it.
+///
+/// Rejects a command that takes the statement and compares nothing, one that acts and then refuses, one that lets
+/// `show` through because it writes nothing, and one that compares the spelling of the two paths.
+#[tokio::test]
+async fn a_stated_data_root_holds_each_command_to_it() {
+    let homes = [private_dir(), private_dir()];
+    let [first, second] = [&homes[0], &homes[1]]
+        .map(|home| std::fs::canonicalize(home.path()).expect("the root resolves"));
+    let mut daemons = Vec::new();
+    for root in [&first, &second] {
+        let daemon = start(root);
+        let project = unmapped_root("ws-1");
+        let request = commit(&project, "note", vec![insert("note", "note")]);
+        let answer = send(&daemon, &project, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        daemons.push(daemon);
+    }
+    let counted = |root: &Path| {
+        let (status, stdout, _) = ended_under(root, show_command(root, &WORKSPACE));
+        assert_eq!(status, 0, "{stdout}");
+        printed(&stdout)["memories"].clone()
+    };
+
+    let stated = ["--data-root", first.to_str().expect("UTF-8")];
+    let said = "eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was \
+                written\n";
+    let refused = (1, Value::Null, said.to_owned());
+    assert_eq!(each_command_with(&second, &stated), vec![refused; 5]);
+    assert_eq!(counted(&second), 1, "a refused command took the memory");
+    assert_eq!(
+        counted(&first),
+        1,
+        "a refused command reached the stated root"
+    );
+
+    // The second one's own root, stated through a link to it.
+    let linked = homes[0].path().join("second");
+    std::os::unix::fs::symlink(&second, &linked).expect("a link to the root");
+    let own = ["--data-root", linked.to_str().expect("UTF-8")];
+    let (stated, plain) = (each_command_with(&second, &own), each_command(&first));
+    assert_eq!(stated, plain, "a stated root of its own changes an answer");
+    assert_eq!(stated.iter().map(|run| run.0).collect::<Vec<_>>(), [0; 5]);
+    for daemon in daemons {
+        daemon.shutdown();
+    }
 }
 
 /// Makes `directory` and what is missing above it, closed to other users.

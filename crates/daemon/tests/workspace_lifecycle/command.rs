@@ -996,6 +996,20 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
             vec!["--reason", "zebrine"],
             "unknown workspace argument: --reason",
         ),
+        // The data root that is meant: a path that is not absolute, none, an option in its place, and one stated twice.
+        (
+            vec!["--data-root", "zebrine"],
+            "--data-root requires an absolute path",
+        ),
+        (vec!["--data-root"], "--data-root requires an absolute path"),
+        (
+            marked("--key", "--data-root"),
+            "--data-root requires an absolute path",
+        ),
+        (
+            vec!["--data-root", "/zebrine", "--data-root", "/zebrine"],
+            "duplicate --data-root",
+        ),
     ];
     for left_out in ["--workspace", "--key", "--operator"] {
         let mut args = marked("", "");

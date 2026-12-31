@@ -438,6 +438,9 @@ enum Command {
     ShowWorkspace(portable_gateway::WorkspaceShow),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
+    /// A `workspace` command that states its data root with `--data-root`: it runs where the root that the command
+    /// resolves is that directory, and else is refused with nothing written.
+    UnderRoot(PathBuf, Box<Command>),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -569,7 +572,26 @@ const ERASE_NAMES: [&str; 5] = [
 ];
 
 /// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
+/// `--data-root <dir>` behind the act's word is taken off first and holds the act to that root.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
+    const STATED: &str = "--data-root";
+    let stated = args.iter().skip(1).position(|arg| *arg == STATED);
+    let Some(at) = stated.map(|at| at + 1) else {
+        return parse_workspace_act(args);
+    };
+    let root = (args.get(at + 1))
+        .filter(|root| root.starts_with('/'))
+        .ok_or("--data-root requires an absolute path")?;
+    let rest = [&args[..at], &args[at + 2..]].concat();
+    if rest.contains(&STATED) {
+        return Err("duplicate --data-root".to_owned());
+    }
+    let command = parse_workspace_act(&rest)?;
+    Ok(Command::UnderRoot(PathBuf::from(root), Box::new(command)))
+}
+
+/// Parses one act of `workspace` and its arguments, less `--data-root`.
+fn parse_workspace_act(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
         ["erase-record", rest @ ..] => rest,
         ["delete-memory", rest @ ..] => {
@@ -1372,6 +1394,8 @@ usage: eidnara-host <command>
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
+      (each workspace command also takes --data-root <dir>, the data root that is meant: where the
+       command resolves another one it is refused, and nothing is written)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1381,7 +1405,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1396,6 +1420,7 @@ const OPTIONS: [&str; 17] = [
     "--key",
     "--principal",
     "--to",
+    "--data-root",
     "--version",
     "--help",
     "-h",
@@ -3940,7 +3965,32 @@ fn real_main() -> i32 {
             return 2;
         }
     };
+    run(command)
+}
+
+/// Why a `workspace` command that states its data root does not run: the root that it resolves is another directory
+/// than `stated`, behind the links of both. `None` where they are one, and where no root resolves, which the command's
+/// own refusal says.
+fn another_root(stated: &Path) -> Option<&'static str> {
+    let resolved = host_runtime::data_dir_path(None).ok()?;
+    let stated = host_runtime::data_dir_path(Some(stated));
+    let same = stated.is_ok_and(|stated| stated.components().eq(resolved.components()));
+    (!same).then_some(
+        "refused: the data root is not the one that --data-root names; nothing was written",
+    )
+}
+
+/// Runs `command` and gives its exit status.
+fn run(command: Command) -> i32 {
     match command {
+        // The operator wrote the root twice, in the variable and here: where the two differ the act is not begun.
+        Command::UnderRoot(stated, command) => match another_root(&stated) {
+            Some(refusal) => {
+                workspace_line(refusal);
+                1
+            }
+            None => run(*command),
+        },
         Command::Version => {
             let (sum, status) = program_sum();
             // One write, so a reader that takes the first line alone breaks no pipe under the second.
