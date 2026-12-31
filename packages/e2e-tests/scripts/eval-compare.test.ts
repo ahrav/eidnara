@@ -92,6 +92,7 @@ describe("eval:compare", () => {
         }
         return 0;
     };
+    const isScoring = ({ argv }: Start) => argv[1] === "compare-score";
     /** Runs the command over the test's checkout. */
     const command = (more: string[] = [], change: Partial<Given> = {}) =>
         main([...given.argv, "--out", out, ...more], {
@@ -198,7 +199,7 @@ describe("eval:compare", () => {
 
     it("runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon", async () => {
         expect(await command()).toBe(0);
-        const [build, fixture, score, report, ...more] = started;
+        const [first, build, fixture, score, report, ...more] = started;
         expect(more).toEqual([]);
         const filter = (names: (string | undefined)[]) =>
             names.map((name) => `test(=${name})`).join(" | ");
@@ -224,6 +225,10 @@ describe("eval:compare", () => {
                 scores,
             ),
         );
+        // The scoring over the manifest alone, ahead of the arms, takes the same files and writes to a place of its own.
+        expect(first?.argv.slice(0, -1)).toEqual(score?.argv.slice(0, -1) as string[]);
+        expect(first?.argv.at(-1)).toStartWith(`${out}/`);
+        expect(first?.argv.at(-1)).not.toBe(scores);
         expect(report?.argv).toEqual(
             [runner, "compare-report", "--run", out].concat(
                 "--scores",
@@ -243,8 +248,11 @@ describe("eval:compare", () => {
         for (const path of [thresholds, given.files.labels])
             writeFileSync(path, "An invented value, kept from the arms.");
         expect(await command(["--thresholds", thresholds])).toBe(0);
-        const { argv = [] } = started[2] ?? {};
-        expect(argv.slice(argv.indexOf("--thresholds"))[1]).toBe(thresholds);
+        const handed = started.filter(isScoring).map(({ argv }) => argv);
+        expect(handed.map((argv) => argv[argv.indexOf("--thresholds") + 1])).toEqual([
+            thresholds,
+            thresholds,
+        ]);
         // The command says nothing of them, and no file of the run holds what they hold.
         expect(heard).toEqual([]);
         const left = readdirSync(out, { recursive: true, withFileTypes: true })
@@ -693,10 +701,91 @@ describe("eval:compare", () => {
     });
 
     it("ends at the scoring step's refusal with its status, and starts no report", async () => {
-        const start = (of: Start) => planting(of) || (of.argv[1] === "compare-score" ? 2 : 0);
+        const start = (of: Start) =>
+            planting(of) || (of.argv.at(-1) === join(out, "scores.json") ? 2 : 0);
         expect(await command([], { start })).toBe(2);
-        expect(started.map(({ argv }) => argv[1])).toEqual(["+1.98", "+1.98", "compare-score"]);
+        const steps = started.map(({ argv }) => argv[1]).join(" ");
+        expect(steps).toBe("compare-score +1.98 +1.98 compare-score");
         expect(existsSync(join(out, "report"))).toBe(false);
+    });
+
+    it("ends at the first scoring's refusal with its status, starts nothing more and leaves --out empty", async () => {
+        const start = (of: Start) => planting(of) || (isScoring(of) ? 3 : 0);
+        expect(await command([], { start })).toBe(3);
+        expect(heard).toEqual([]);
+        expect(started.length).toBe(1);
+        expect(readdirSync(out)).toEqual([]);
+        expect(await command()).toBe(0);
+    });
+
+    it("leaves nothing of the first scoring for an arm to find", async () => {
+        const start = (of: Start) => {
+            if (isScoring(of)) {
+                const scores = of.argv.at(-1) as string;
+                mkdirSync(dirname(scores), { recursive: true });
+                writeFileSync(scores, "Invented scores.");
+            }
+            return planting(of);
+        };
+        let found: unknown;
+        const live = async ({ onManifest }: Comparison) => {
+            mkdirSync(join(out, "records"), { recursive: true });
+            onManifest?.();
+            found = { started: started.length, left: readdirSync(out) };
+            return [];
+        };
+        expect(await command([], { start, live })).toBe(0);
+        expect(found).toEqual({ started: 1, left: ["records"] });
+    });
+
+    /** A driver whose first arm breaks behind what `then` does. */
+    const breaking = (then: () => void) => async (of: Comparison) => {
+        mkdirSync(join(out, "records"), { recursive: true });
+        of.onManifest?.();
+        then();
+        throw new Error("an invented end");
+    };
+
+    it("starts the scoring alone behind a broken arm, looks for no change, and says the arm last where the scorer refuses", async () => {
+        const release = ["--release-fixture", given.fixture];
+        const more = [...ofRecord(), ...release, "--release-pi-plugin", releasePlugin()];
+        const live = breaking(() => writeFileSync(join(given.repo, "an edit"), ""));
+        const start = (of: Start) =>
+            planting(of) || (of.argv.at(-1) === join(out, "scores.json") ? 2 : 0);
+        expect(await command(more, { live, start })).toBe(2);
+        expect(started.map(({ argv }) => argv[1])).toEqual(["compare-score", "compare-score"]);
+        expect(heard).toEqual(["eval:compare: an invented end"]);
+    });
+
+    it("says the arm last and writes the report where the files of a broken run cannot be written, and ends a whole run there", async () => {
+        const block = (name: string) => mkdirSync(join(out, name), { recursive: true });
+        const live = breaking(() => ["broken-arm.txt", "fault-cases.tsv"].forEach(block));
+        expect(await command([], { live })).toBe(1);
+        expect(heard.length).toBe(2);
+        expect(heard[0]).toContain("broken-arm.txt");
+        expect(heard[1]).toBe("eval:compare: an invented end");
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        out = join(root, "runs/two");
+        const whole = async () => {
+            block("fault-cases.tsv");
+            return [];
+        };
+        expect(await command([], { live: whole })).toBe(1);
+        expect(heard.length).toBe(3);
+    });
+
+    it("starts and writes nothing where the driver throws ahead of its own manifest", async () => {
+        // The directory is another run's by then, with a manifest in it.
+        const live = async () => {
+            mkdirSync(join(out, "records"), { recursive: true });
+            writeFileSync(join(out, "records/manifest.json"), "{}");
+            throw new Error("an invented claim");
+        };
+        expect(await command([], { live })).toBe(1);
+        expect(heard).toEqual(["eval:compare: an invented claim"]);
+        expect(started).toEqual([]);
+        expect(readdirSync(out)).toEqual(["records"]);
+        expect(readdirSync(join(out, "records"))).toEqual(["manifest.json"]);
     });
 
     it("takes a directory once", async () => {
@@ -773,7 +862,8 @@ describe("eval:compare", () => {
     it("starts the scorer that it hashed, where its path is the caller's own", async () => {
         const near = relative(process.cwd(), runner);
         expect(await command([], { runner: async () => near })).toBe(0);
-        expect(started.slice(2).map(({ argv }) => argv[0])).toEqual([runner, runner]);
+        const own = started.filter(({ argv }) => argv[1]?.startsWith("compare-"));
+        expect(own.map(({ argv }) => argv[0])).toEqual([runner, runner, runner]);
     });
 
     it("goes by the files and the directory that it checked, where a link to one changes during the run", async () => {
@@ -803,8 +893,12 @@ describe("eval:compare", () => {
             return planting(of);
         };
         expect(await command([], { upstream, start })).toBe(0);
-        expect(started[2]?.argv).toContain(given.files.labels);
-        expect(started[2]?.argv).toContain(join(real, "records"));
+        const scorings = started.filter(isScoring);
+        expect(scorings.length).toBe(2);
+        for (const { argv } of scorings) {
+            expect(argv).toContain(given.files.labels);
+            expect(argv).toContain(join(real, "records"));
+        }
         expect(readdirSync(real)).toContain("fault-cases.tsv");
         expect(readdirSync(second)).toEqual([]);
     });
@@ -818,9 +912,9 @@ describe("eval:compare", () => {
         };
         expect(await command([], { start })).toBe(0);
         const steps = started.map(({ argv }) => argv[1]).join(" ");
-        expect(steps).toBe("+1.98 +1.98 compare-score compare-report");
+        expect(steps).toBe("compare-score +1.98 +1.98 compare-score compare-report");
         // What the record says cannot be known, so its case is not run on the fixture daemon either.
-        expect(started[1]?.argv.at(-1)).not.toContain("case3");
+        expect(started[2]?.argv.at(-1)).not.toContain("case3");
     });
 
     /**
@@ -958,7 +1052,7 @@ describe("eval:compare", () => {
         await refused("--kind needs a value", ["--kind", "--plan"]);
         await refused("--kind given twice", ["--kind", "held_out", "--kind", "held_out"]);
         await refused("is absent", ["--thresholds", join(root, "absent.json")]);
-        // The scorer opens both files behind the last arm, so one that is no file or is not read is refused here.
+        // The scorer opens both files ahead of the first arm, behind the builds, so one that is no file or is not read is refused here.
         await refused(`${root} is no file`, ["--thresholds", root]);
         chmodSync(given.files.labels, 0o000);
         if (process.getuid?.() !== 0) await refused("permission denied", []);

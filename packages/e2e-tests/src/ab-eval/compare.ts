@@ -92,6 +92,8 @@ export interface Comparison {
     productionSearchManifest?: string;
     /** What the manifest says of the run beside what it was asked to hold. */
     stated?: RunStated;
+    /** Called once behind the manifest and ahead of the first arm. What it throws ends the comparison there. */
+    onManifest?: () => void;
 }
 
 export const KINDS = ["development", "held_out"] as const;
@@ -1063,7 +1065,7 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
  * manifest and a record an arm, `results/<arm>/marks.json` with the arm's marks, and `work.json` beside them, which
  * holds the reports of the arms that have ended, their marks among them. A mark ends no comparison; whether the run
  * counts is decided behind it. It returns the reports. It throws ahead of the first arm where the model does not
- * answer, and at the first arm that does not live its sessions.
+ * answer or `onManifest` throws, and at the first arm that does not live its sessions.
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
@@ -1091,6 +1093,7 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     };
     const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
     writeFileSync(join(armRoot(dir, "records"), "manifest.json"), manifestText, { flag: "wx" });
+    comparison.onManifest?.();
     const reports: ArmReport[] = [];
     for (const cell of cells) {
         for (const means of meansOf(comparison, cell.harness)) {
