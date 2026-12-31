@@ -3,12 +3,16 @@
 Outside seat h461 (explore, fields; statement O1.6). Host x86_64 (`uname -m`), 96 cores, Linux; Rust 1.98.1 debug
 builds; Bun 1.3.14 for the three seats' clients. The default branch at `decead2c2a` (17:12 UTC on 31 December 2026);
 the pinned build of release 1 unpacked from `release/contract-build-linux-x64-gnu.tar.xz.b32` of that commit. Every
-figure here is from a run on this host between 18:00 and 20:30 UTC on 31 December. The tables and logs stand in
+figure here is from a run on this host between 18:00 and 20:30 UTC on 31 December. The timed tester of the run of
+record is the source at `5d1889a826`; `--version-2` came with `5c28d9fabe` and changes no other schedule. The tables
+and logs stand in
 `results/`.
 
 ## The programs
 
 - `reference`: the example `client_filter` of `crates/portable-conformance` over the contract crate's client.
+- `release-1-client_filter`: the same example built from the tag `contract-release-1` (`9e3cff10a6`), release 1's
+  own client; it ran through the timed tester alone.
 - `planted-none`: the same from the planted copy with no fault switched on.
 - `planted-<fault>`: the planted copy with one fault (`planted/contract.patch`, `planted/filter.patch`).
 - `passthrough`: `env` in the program's place. It starts the gateway command in its own place and is no client.
@@ -42,7 +46,7 @@ build behind a launcher (`BuildProvider::new`).
 | indep-h133 | 51/0/0 | **0/51/0** | 39/0/12 | **0/51/0** | 39/0/12 |
 | indep-h325 | 51/0/0 | 51/0/0 | 39/0/12 | 39/0/12 | 39/0/12 |
 | indep-h414 | 51/0/0 | 51/0/0 | 39/0/12 | 39/0/12 | 39/0/12 |
-| indep-h414-ends-with-gateway | | | | | 39/0/12 |
+| indep-h414-ends-with-gateway | 51/0/0 | 51/0/0 | 39/0/12 | 39/0/12 | 39/0/12 |
 
 Over the five roads the suite shows three of the eleven planted faults: `any_id` behind varied far ends, and
 `drops_lines_behind_end` and `dies_behind_end` in a gateway's place, one case each. Eight pass every road. The
@@ -59,6 +63,7 @@ run passing (`reports/runs.summary`: `varied exit=0 pass=31 notserved=6 fail=0`)
 | program | schedules failed | by which part of the model | ended behind its gateway's end | seconds |
 | --- | --- | --- | --- | --- |
 | reference | 0 | | 0 | 43.8 |
+| release-1-client_filter | 0 | | 0 | 43.9 |
 | planted-none | 0 | | 0 | 43.8 |
 | planted-no_own_unavailable | 1,115 | the first request's own `unavailable` | 0 | 257.0 |
 | planted-no_grace | 1,303 | the first request's own `unavailable`, 250 ms early | 0 | 117.4 |
@@ -119,7 +124,9 @@ at 48 at a time differ in the cell of a request in 2 rows, the two lines of 16 M
 150 ms behind, and the schedule's instants stand 100 ms apart or more. The three seats' clients, under Bun, gave their
 own `unavailable` between 549 and 552 ms in each of the same 1,080 schedules.
 
-The suite's table was made twice (`results/suite/`, `results/suite-second-run.log`).
+The suite's table was made twice (`results/suite/`, `results/suite-second-run.log`): the 86 cells of the first making
+read the same in the second, and the four cells of `indep-h414-ends-with-gateway` outside the gateway's place were
+run in the second alone.
 
 ## The model's clauses and the contract's sentences (`docs/portable-contract.md` at `decead2c2a`)
 

@@ -54,7 +54,8 @@ times. `summarize.sh <out dir>` counts the tables and names a smallest set of sc
 and of the example `client_filter`; `planted/make.sh` makes the copy, and `H461_FAULT=<name>` switches one fault on.
 `run-timed.sh` runs the tester against the reference client's filter, the planted filter with no fault, each fault
 and `env`, which hands every line on and is no client. `run-indep.sh` runs it against the clients that seats h133,
-h325 and h414 wrote from the published documents. `run-suite.sh` runs the published case files through the same
+h325 and h414 wrote from the published documents; `--version-2 --only write:` plays the same schedules with a `put`
+of version 2 for a client that binds it. `run-suite.sh` and `run-suite-indep.sh` run the published case files through the same
 programs with `suite-run`, on the suite's five roads.
 
 ## Two readings that the tester takes
