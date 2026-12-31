@@ -1,0 +1,22 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/reads-say-whose-opencode.test.ts:
+76 |             /** The line of the result that names `id`, which holds what the search says of the row. */
+77 |             const lineOf = (id: string) =>
+78 |                 found.split("\n").find((line) => line.includes(`id=${id}`));
+79 |             expect(lineOf(sharedId)).toContain("(kept for search;");
+80 |             // The README's other kind: "for you alone".
+81 |             expect(lineOf(ownId)).not.toContain("(kept for search;");
+                                           ^
+error: expect(received).not.toContain(expected)
+
+Expected to not contain: "(kept for search;"
+Received: "[2] [memory] score=1.00 id=mem_865e8bbcce4886195a5b2fbfafe07787 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/reads-say-whose-opencode.test.ts:81:39)
+(fail) whom a memory is kept for, as the agent's reads say it in OpenCode > a search's line and a get tell a note of the person's own from one of the project's [3482.06ms]
+
+ 0 pass
+ 1 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [7.43s]

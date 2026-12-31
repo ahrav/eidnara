@@ -1,0 +1,9 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/reads-say-whose-opencode.test.ts:
+(pass) whom a memory is kept for, as the agent's reads say it in OpenCode > a search's line and a get tell a note of the person's own from one of the project's [3691.12ms]
+
+ 1 pass
+ 0 fail
+ 6 expect() calls
+Ran 1 test across 1 file. [7.68s]
