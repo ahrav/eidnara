@@ -156,8 +156,8 @@ default prompt-surface preset is `Full` (`prompt_surface.rs:112-122`), so all fi
    a `tempdir` whose final component is a known marker string.
 2. An authority binding for that route naming a project that is NOT the path, so
    the vocabulary check can fail. `crates/daemon/src/lib.rs#bind_facade_route_for_write`
-   binds a route to a project that it has already, that is its own path, or that no other
-   root is bound to, and the existing tests build
+   binds a route to a project that it has already, to its own path, or to a project of another
+   form that no other root is bound to, and the existing tests build
    authority state directly.
 3. Drive the mismatch both ways: a `eidnara_note` write with a disagreeing
    `memory_project` (site 1) and a write that reaches

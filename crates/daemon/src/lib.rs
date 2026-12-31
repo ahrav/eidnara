@@ -45229,7 +45229,7 @@ mod tests {
             let bound = binding_with_harness(root, PI_HARNESS, "ses");
             handler.bind_route(test_route(channel), bound);
         }
-        for project in [IDENTITY, LOOSE, "/named", "git:split"] {
+        for project in [IDENTITY, LOOSE, "/named", "/free", "git:split"] {
             activate_module_authority(&store, "ctx", project, root, "notes");
         }
         let sql = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
@@ -45250,7 +45250,7 @@ mod tests {
             (7, IDENTITY, "Weigh."),
             (8, IDENTITY, "Pack."),
             (9, IDENTITY, "Count."),
-            (8, "/named", "Tape."),
+            (8, "/free", "Tape."),
             (11, "/named", "Name."),
             (12, "git:split", "Halve."),
         ] {
@@ -45304,6 +45304,7 @@ mod tests {
         for (project, roots) in [
             (IDENTITY, vec![root, link]),
             (LOOSE, vec![]),
+            ("/free", vec![]),
             ("/reviewed", vec!["/reviewed"]),
             ("/named", vec!["/named", "/stale"]),
         ] {
