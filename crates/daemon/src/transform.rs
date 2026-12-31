@@ -6718,8 +6718,9 @@ fn apply_once(
 
     // A pass that sees a withheld call takes the stored list for superseded. It forgets the list, or a pass behind a fold
     // of that call would show it to the model as the newest. A window that a suffix follows can end ahead of a newer list,
-    // whose message no fold covers.
-    let is_superseded = newest_todo_call_is_withheld(&live, loaded.meta.coverage_ordinal);
+    // whose message no fold covers. A segment that moves back can uncover the call.
+    let is_superseded = newest_todo_call_is_withheld(&live, loaded.meta.coverage_ordinal)
+        || newest_todo_call_is_withheld(&live, meta.coverage_ordinal);
     let place = meta.last_todo_state_place.as_ref();
     let fold_takes_the_list = is_superseded
         && coverage_advanced(loaded.meta.coverage_ordinal, meta.coverage_ordinal)
