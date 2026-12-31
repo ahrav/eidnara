@@ -1546,6 +1546,62 @@ async fn a_refused_request_names_what_stands_ahead_of_its_first_refusal() {
     }
 }
 
+/// A message whose masked text is over the store's bound is refused as any other one. It ends no request, so the message
+/// behind it leaves its record too and is a replay in the session's own queue.
+#[tokio::test]
+async fn a_refused_message_that_grows_past_the_bound_leaves_the_one_behind_it_its_record() {
+    let rig = Rig::new().await;
+    rig.offer(ALICE, "m1", RULE).await;
+    let bob = (41, ALICE.1, BOB.2);
+    rig.open(bob);
+    // The placeholder of Google's shortest token is four bytes longer than the token.
+    let token = ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat();
+    let mut grows = format!("{token} ").repeat(20);
+    let room = 64 * 1024 - PNPM.len() - grows.len();
+    grows.push_str(&"A line of a log. ".repeat(room)[..room]);
+    let messages = [("grows", "user", grows.as_str()), ("m2", "user", PNPM)];
+    let refused = rig.offer_all(bob, &messages).await;
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    assert_eq!(refused, mismatch);
+    for id in ["grows", "m2"] {
+        assert_eq!(rig.stored::<String>(ALICE, id, "text"), "", "{id}");
+    }
+    assert_eq!(rig.offer(ALICE, "m2", PNPM).await["state"], "accepted");
+    assert_eq!(rig.status(ALICE)["pending"], 1, "m1 alone");
+}
+
+/// An edit of an old message that is refused while its correction waits stands in no order with the two: the correction
+/// takes the old rule's place. A record that counts as an arrival has the old message read as said last.
+#[tokio::test]
+async fn a_refused_edit_keeps_no_correction_from_the_rule_that_it_corrects() {
+    let rig = Rig::new().await;
+    let old = ("m1", "user", THURSDAY);
+    rig.state(ALICE, old, |_| classed(THURSDAY, "lasting"))
+        .await;
+    let (channel, session, _) = ALICE;
+    let correction = [("m2", "user", TUESDAY)];
+    enqueue(&rig.handler, channel, session, &correction).await;
+    let bob = (41, session, BOB.2);
+    rig.open(bob);
+    let edit = rig
+        .offer(bob, "m1", "Release branches are cut on Friday.")
+        .await;
+    assert_eq!(edit["state"], "project_mismatch");
+    drain(
+        &rig.handler,
+        channel,
+        session,
+        &correction,
+        |_, existing| vec![replacing(TUESDAY, &ids_containing(existing, THURSDAY)[0])],
+    )
+    .await;
+    let block = rig.block(ALICE_LATER).await.unwrap();
+    assert!(
+        block.contains(TUESDAY) && !block.contains(THURSDAY),
+        "{block}"
+    );
+}
+
 /// What a person types in a session under a name that the session is not captured under is captured under neither name,
 /// also once the earlier one is set again and the plugin offers the session's messages anew. The answer to it is not
 /// either, and the line typed last is.
