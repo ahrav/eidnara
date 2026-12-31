@@ -7550,12 +7550,13 @@ mod tests {
         assert_eq!(lineage_of(&store), []);
     }
 
-    /// A route goes by the root that its bind resolved, also where another project's directory stands in for that root during
-    /// the look: a link that is there as the look begins and gone at its end. Fails for a look that resolves the route's own
-    /// root, by which the other project's session is taken for the route's.
+    /// The route's own root is compared by the name that its bind gave it and never asked for anew, also where a link to
+    /// another project's directory stands there as the look begins and is gone behind two questions of that name. Fails for a
+    /// look that resolves the route's root by the names it is bound by: these are the other project's then, and the root is
+    /// itself again as the look ends.
     #[cfg(unix)]
     #[test]
-    fn a_root_that_is_another_ones_during_the_look_leaves_the_session_to_its_owner() {
+    fn a_root_that_is_another_ones_for_a_part_of_the_look_leaves_the_session_to_its_owner() {
         let dir = tempfile::tempdir().unwrap();
         let above = canonical_root(dir.path());
         let at = |name: &str| above.join(name).to_str().unwrap().to_owned();
@@ -7563,12 +7564,13 @@ mod tests {
         std::fs::create_dir(&other).unwrap();
         std::os::unix::fs::symlink(&other, &app).unwrap();
         let (_dir, store) = session_of(&[&other], &[]);
-        // The look ends with the one question of what the root's name leads to.
-        let (root, asked) = (app.clone(), std::cell::Cell::new(false));
+        let (root, mut asked) = (app.clone(), 0);
         crate::BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |path: &Path| {
-            if path == Path::new(&root) && !asked.replace(true) {
+            asked += usize::from(path == Path::new(&root));
+            if asked == 3 {
                 std::fs::remove_file(&root).unwrap();
                 std::fs::create_dir(&root).unwrap();
+                asked += 1;
             }
         })));
         let answer = hand_in_on(&store, route_of(&app, None), "typed", 5, || {});

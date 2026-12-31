@@ -82,7 +82,7 @@ which resolve in the current tree.
   can commit between the two; the first message that one of them typed under it takes the gate, and can land ahead of the
   first of the two. The lineage check's proof of the root lifts the first
   refusal alone, and a person's mark that it saw lifts the second alone, each where
-  the store held a cache row of the session then and no other deletion of it has
+  a lineage row in the store proved the session then and no other deletion of it has
   ended since. A delete that these rows refuse behind the Kernel step answers
   `session_unresolved` and writes nothing itself: the step's own earlier write has
   ended the waiting messages that it took, with the scan rows of their text and

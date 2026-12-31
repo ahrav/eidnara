@@ -293,35 +293,50 @@ fn a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records() 
     assert_eq!((answer, is_marked()), (json!(ANOTHER_ROOTS_SESSION), true));
 }
 
-/// A session that a live route alone proves, with nothing stored, and in which another project's user has typed meanwhile, is
-/// that project's: the delete on the live route is refused, and the message and its lineage stand. Fails for a delete that
-/// takes the lineage row of the message for what is stored behind its own proof.
+/// A session that a live route alone proves, with nothing stored, and in which another project's or another person's user has
+/// typed meanwhile, also with a pass behind it, is that one's: the delete on the live route is refused, and what the other
+/// has stands. Fails for a delete that takes the other's lineage row or stored state for what is stored behind its own proof,
+/// and for one that asks for the root alone.
 #[test]
-fn a_delete_let_in_by_its_live_route_alone_takes_no_message_that_gave_the_session_its_owner() {
-    let runtime = a_runtime();
-    let producer = Arc::new(ProducerState::default());
-    let opened = handler_with_store_and_kernel(producer, default_test_config());
-    let (handler, store, _dir, project) = runtime.block_on(opened);
-    let other = beside_the_project(&project);
-    bind_ses(&handler, DELETING, &project);
-    let pruned = Arc::clone(&store);
-    *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
-        pruned.delete_session("ses", "no-notes").unwrap();
-    }));
-    let window = request(vec![ck("m1", 1, "a")]);
-    first_pass(&runtime, &handler, DELETING, window);
-    runtime.block_on(passes_settled(&handler));
-    handler.bind_route(test_route(OTHER), failure_binding(&other, "pi", "ses"));
-    let typed = [("u1", "user", TUESDAY)];
-    runtime.block_on(enqueue(&handler, OTHER, "ses", &typed));
-    let owner = vec![canonical_root(&other).to_str().unwrap().to_owned()];
-    assert_eq!(rows_of(&store, "ses"), (None, 0, owner.clone()));
+fn a_delete_let_in_by_its_live_route_alone_takes_nothing_of_the_sessions_later_owner() {
+    for (is_another_project, has_passed) in
+        [(true, false), (true, true), (false, false), (false, true)]
+    {
+        let case = format!("another project: {is_another_project}, with a pass: {has_passed}");
+        let runtime = a_runtime();
+        let producer = Arc::new(ProducerState::default());
+        let opened = handler_with_store_and_kernel(producer, default_test_config());
+        let (handler, store, _dir, project) = runtime.block_on(opened);
+        let bind = |route: u16, root: &Path, person: &str| {
+            let binding = SessionBinding {
+                principal: Some(person.to_owned()),
+                ..failure_binding(root, "pi", "ses")
+            };
+            handler.bind_route(test_route(route), binding.clone());
+            binding.reader().reader_key()
+        };
+        bind(DELETING, &project, "alice");
+        proven_by_its_route_alone(&runtime, &handler, &store, DELETING);
+        let theirs = if is_another_project {
+            bind(OTHER, &beside_the_project(&project), "alice")
+        } else {
+            bind(OTHER, &project, "bob")
+        };
+        let typed = [("u1", "user", TUESDAY)];
+        runtime.block_on(enqueue(&handler, OTHER, "ses", &typed));
+        if has_passed {
+            first_pass(&runtime, &handler, OTHER, request(vec![ck("x1", 1, "b")]));
+            runtime.block_on(passes_settled(&handler));
+        }
+        let rows = rows_of(&store, "ses");
+        assert_eq!((rows.0.is_some(), rows.2.len()), (has_passed, 2), "{case}");
 
-    let answer = runtime.block_on(answer_on(&handler, DELETING, delete_ses()));
-    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-    assert_eq!(rows_of(&store, "ses"), (None, 0, owner));
-    let status = store.memory_capture_status(&capture_key(&other));
-    assert_eq!(status.unwrap().pending, 1);
+        let answer = runtime.block_on(answer_on(&handler, DELETING, delete_ses()));
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
+        assert_eq!(rows_of(&store, "ses"), rows, "{case}");
+        let waits = store.memory_capture_status(&theirs).unwrap().pending;
+        assert_eq!(waits, 1, "{case}");
+    }
 }
 
 /// A delete is let in by its live route alone: of a session whose rows have gone from the store, and of one whose last

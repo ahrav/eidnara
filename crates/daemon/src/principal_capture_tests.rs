@@ -1882,6 +1882,33 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
     }
 }
 
+/// A session in which she alone has typed is proven on the root as one with her pass is. So a route of the root that names
+/// nobody, which no mark refuses, deletes it whole with what waits of hers, and so does her own route once the directory has
+/// moved and left a link. Fails for a deletion that takes such a proof for one with nothing stored behind it: it leaves her
+/// message and takes the session's owner, and refuses her where the directory moved.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_session_that_was_only_typed_in_is_deleted_whole_on_its_own_root() {
+    for has_moved in [false, true] {
+        let rig = Rig::new().await;
+        assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+        let deleting = (41, ALICE.1, if has_moved { ALICE.2 } else { None });
+        if has_moved {
+            let moved = rig.project.with_file_name("moved");
+            std::fs::rename(&rig.project, &moved).unwrap();
+            std::os::unix::fs::symlink(&moved, &rig.project).unwrap();
+            rig.open_at(deleting, &moved);
+        } else {
+            rig.open(deleting);
+        }
+        let delete = json!({"method": "session.delete", "session_id": ALICE.1});
+        let deleted = answer_on(&rig.handler, deleting.0, delete).await;
+        assert!(deleted.contains("\"ok\":true"), "{has_moved}: {deleted}");
+        assert_eq!(rig.queue(), [""; 0], "{has_moved}");
+        assert!(!rig.store.knows_session(ALICE.1).unwrap(), "{has_moved}");
+    }
+}
+
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
 /// that names nobody, gets none of it.
 #[tokio::test]
@@ -1939,7 +1966,8 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
 /// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
-/// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session had no pass,
+/// of it opens, and the deletion of its session on a route of that queue removes one that stands. An earlier build queued the
+/// session's messages and gave it no lineage,
 /// so a deletion on a route that names nobody takes the row that names nobody and leaves hers. Fails for a deletion that
 /// takes each person's rows of the project.
 #[tokio::test]
@@ -1954,6 +1982,8 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     for (id, text) in [("m1", RULE), ("m2", PNPM)] {
         assert_eq!(rig.offer(ALICE, id, text).await["state"], "accepted");
     }
+    let earlier = "DELETE FROM transform_session_roots";
+    rig.store.execute_tag_sql_for_test(earlier).unwrap();
     for (channel, ..) in [ALICE, ALICE_LATER, ALICE_LAST] {
         rig.handler.unbind_route(test_route(channel));
     }

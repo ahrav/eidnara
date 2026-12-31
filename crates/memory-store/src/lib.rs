@@ -13347,7 +13347,8 @@ impl MemoryStore {
             last_todo_state,
         } = prepare_state_sync(&mut write, &request)?;
         let session_id_flagged = write.recorded_detections(&["session_id"]);
-        let own = made_by.map(|route| [route.bound, Path::new(route.root)]);
+        let made_first = made_by.filter(|_| request.expected_shadow_seq == 0);
+        let own = made_first.map(|route| [route.bound, Path::new(route.root)]);
         let own = own.map(|roots| self.names_of(request.session_id, roots));
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
@@ -14541,7 +14542,8 @@ impl MemoryStore {
         if let Some(root) = &project_root {
             write.identity("project_root", root)?;
         }
-        let own = project_root.as_deref();
+        let is_first = request.expected_target_row_version.is_none();
+        let own = project_root.as_deref().filter(|_| is_first);
         let own = own
             .map(|root| self.names_of(request.target_key, [Path::new(root), &lineage_root(root)]));
         let note_caller_project = Arc::clone(&self.note_caller_project);
@@ -25995,7 +25997,7 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// Each lookup resolves the names it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `knows_session`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the last stored root by its own name, and resolves neither.
+    /// Each lookup resolves the names it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the last stored root by its own name, and resolves neither.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
@@ -39277,7 +39279,7 @@ mod lineage_descent_tests {
         }
         let hops = direct_hop("A", "B", 2);
         let anchor = anchor();
-        let descend = |root: &Path, expected_target_row_version| {
+        let descend_in = |store: &MemoryStore, root: &Path, expected_target_row_version| {
             store.descend_lineage(LineageDescentRequest {
                 person: Some("principal:hers"),
                 project_root: root.to_str(),
@@ -39294,6 +39296,7 @@ mod lineage_descent_tests {
                 knows_shape: &|_| true,
             })
         };
+        let descend = |root: &Path, expected| descend_in(&store, root, expected);
         let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
         let execute = |sql: &str| raw.execute(sql, []).unwrap();
         let prior = store.load("A").unwrap().row_version;
@@ -39357,6 +39360,18 @@ mod lineage_descent_tests {
         descend(&link, Some(version)).unwrap();
         assert!(store.has_history_segments("B").unwrap());
         assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
+
+        // A typed message's root under the link's spelling is the descent's own root.
+        let typed = tempfile::tempdir().unwrap();
+        let typed = self::store(typed.path());
+        seed_lineage(&typed, "A", 10);
+        let row = format!(
+            "INSERT INTO transform_session_roots(session_id, project_root, observed_at) VALUES ('B', '{}', 1)",
+            link.display()
+        );
+        typed.execute_tag_sql_for_test(&row).unwrap();
+        descend_in(&typed, &root, None).unwrap();
+        assert!(typed.has_history_segments("B").unwrap());
     }
 
     /// A descendant adopts the source's identity rows, and a full-session recomp clears them.

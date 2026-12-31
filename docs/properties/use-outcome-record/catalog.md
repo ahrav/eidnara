@@ -644,7 +644,7 @@ a message that the write ahead of the Kernel step ended, no answer
 that was out stores anything of such a message, one that it spared can still be
 handed out and stored, and another session's own
 messages wait as before. A delete whose lineage check did not prove the root, or
-proved it with no cache row of the session in the store, or whose proof another
+proved it where no lineage row in the store did, or whose proof another
 deletion of the session has followed, answers `session_unresolved` where another
 project's first pass for the session id, or ahead of the gate its first typed
 message, has committed meanwhile and the session
