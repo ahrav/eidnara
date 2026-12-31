@@ -2485,7 +2485,7 @@ mod tests {
         component.inner.tracker.wait().await;
     }
 
-    /// A job whose worker ends with its runtime while the job is queued settles as failed, so a thread that waits for it wakes and a poll answers. It rejects a worker that settles only a job it has started: the job of a worker that the runtime dropped at its wait for the lane's slot, or before its first poll, would stay queued for nobody, and a waiter would sleep to its own deadline.
+    /// A job whose worker ends with its runtime while the job is queued fails with the retryable code, so a thread that waits for it wakes and a poll answers. It rejects a worker that settles only a job it has started, whose job would stay queued for nobody, and one that arms its guard at its first poll, which a runtime that has ended never makes.
     #[test]
     fn a_queued_job_settles_as_failed_when_its_worker_ends_with_the_runtime() {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -2510,23 +2510,69 @@ mod tests {
         let admitted = component
             .preflight_embedding_for_lane(&lane(), "alpha beta")
             .unwrap();
-        let job_id = {
-            let _context = runtime.enter();
+        let handle = runtime.handle().clone();
+        let submit = |item: &str| {
+            let _context = handle.enter();
             let SubmitOutcome::Queued { job_id } =
-                component.submit_admitted(&admitted, "item").unwrap()
+                component.submit_admitted(&admitted, item).unwrap()
             else {
                 panic!("the submit must queue")
             };
             job_id
         };
-        assert_eq!(component.job_status(&job_id), Some("queued"));
+        let assert_failed = |job_id: &str, item: &str| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            component.wait_for_job(job_id, until);
+            assert_eq!(component.job_status(job_id), Some("failed"), "{item}");
+            let PollOutcome::Failed { code, .. } =
+                component.poll_admitted(&lane(), job_id, item, "alpha beta")
+            else {
+                panic!("a failed job answers a poll with its failure")
+            };
+            assert_eq!(code, "internal_error", "{item}");
+        };
+        let waiting = submit("waiting");
+        runtime.block_on(yield_until(|| {
+            component.inner.scheduler.waiting() == (0, 1)
+        }));
+        assert_eq!(component.job_status(&waiting), Some("queued"));
 
         runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+        assert_failed(&waiting, "waiting");
 
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        component.wait_for_job(&job_id, until);
-        assert_eq!(component.job_status(&job_id), Some("failed"));
+        // A blocking thread outlives its runtime and can still submit; that worker is dropped at its spawn.
+        let unpolled = submit("unpolled");
+        assert_failed(&unpolled, "unpolled");
         drop(slot);
+    }
+
+    /// A worker that sees the lane's shutdown leaves its queued job to the shutdown, which removes it. It rejects a worker whose guard fails the job there, for which a dispatcher would record a retry behind an orderly stop.
+    #[tokio::test]
+    async fn a_worker_that_sees_the_shutdown_leaves_its_queued_job_to_it() {
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_queued_request_bytes: 8 * 1024 * 1024,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        component.inner.closing.cancel();
+        let SubmitOutcome::Queued { job_id } =
+            component.submit_admitted(&admitted, "item").unwrap()
+        else {
+            panic!("admission is open until the shutdown closes it")
+        };
+        component.inner.tracker.close();
+        component.inner.tracker.wait().await;
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        component.shutdown().await.unwrap();
+        assert_eq!(component.job_status(&job_id), None);
     }
 
     #[test]
