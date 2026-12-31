@@ -411,6 +411,8 @@ describe("eval:compare", () => {
                     ["--labels", "labels"],
                     ["--workflow", "workflow"],
                     ["--thresholds", "labels"],
+                    // The opening holds the salt of the registration, which no arm is to read.
+                    ["--opening", "opening"],
                 ] as const)
                     for (const place of ["kept", "beside", "linked"]) {
                         const dir = place === "kept" ? join(root, "bin") : beside;
@@ -421,7 +423,7 @@ describe("eval:compare", () => {
                         if (place === "linked") symlinkSync(file, moved);
                         const own = [...given.argv];
                         const more = ofRecord();
-                        if (flag === "--thresholds") more[more.indexOf(flag) + 1] = moved;
+                        if (more.includes(flag)) more[more.indexOf(flag) + 1] = moved;
                         else given.argv[given.argv.indexOf(flag) + 1] = moved;
                         heard.length = 0;
                         expect(await command(more)).toBe(1);

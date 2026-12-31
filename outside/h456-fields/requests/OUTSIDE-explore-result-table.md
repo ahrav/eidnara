@@ -85,12 +85,14 @@ commitment_at_the_commit=df2fe00ffea9faa8b3c1bdf7a0b7789475257a037956070fd4a5e47
 | `cargo test -p daemon --example eval_runner --features eval-runner --locked` | the same | 29 passed |
 | `tsc --noEmit` in `packages/e2e-tests`; `biome check` on the changed files | f7e8482caf | clean |
 | `bun test scripts src` in `packages/e2e-tests` | f7e8482caf | 1,296 pass, 18 skipped, 0 fail, 86 files, 165 s |
+| `bun test scripts/eval-compare.test.ts` | head, which adds the opening to one test | 39 pass, 0 fail |
 | `bun test tests/compare-record.test.ts tests/compare-command.test.ts` | f7e8482caf | 20 pass, 0 fail, 108 s |
 | `bun test src/ab-eval/harness-file.test.ts src/ab-eval/sandbox.test.ts tests/compare-scripted.test.ts` | b652c714d5 | 56 pass, 15 skipped (no `sudo` namespaces; a Pi asked for by a variable), 0 fail, 294 s |
 | `bun test ./scripts` at the root | f6cf48a49c | 307 pass, 0 fail |
 | `scripts/forbid-comment-markers.sh` | head | exit 0 |
 | the new refusal test with the rule for `development` switched off | 73a0ac9d23 | fails, as it should |
 | the two new rows of the table of changes with the end's look blind to the four files | 73a0ac9d23 | fail, as they should |
+| the standing test of hidden places, which now holds the opening too, with the opening left out of the command's check | head | fails, as it should |
 | GitHub's checks on the branch | after each push | none ran (`gh run list --branch` is empty) |
 
 Not run: the workspace's other Rust suites, the real isolation target, a real harness, a daemon behind an arm.
