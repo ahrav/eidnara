@@ -46,3 +46,13 @@ the sizes are 600, 3,000 and 1,500 of 4,084 bytes, and the four tests of the fir
 
 The planted build: `git apply outside-h475/planted-set-dependent-order.patch`, the same build and the same tests, then
 `git checkout -- crates/portable-gateway/src/find.rs`.
+
+## The case file
+
+`cases/host-records-beside-another-principals-own.json` is the release's `host-records-beside-hidden.json` with the
+hidden record made another principal's own under version 2. The release's file needs the cautioned source, which the
+scripted provider alone serves, so no case file holds a hidden record beside a host's records on a real build. This one
+passes on the scripted provider (`ScriptedProvider::both_versions()`) and on a real build
+(`another_principals_own_record_takes_no_place_among_the_hosts_records_on_a_real_build`). Its last step is the control:
+the record's author is answered it first. A provider that ranked the record and took it out behind the cut would answer
+one result at limit 2 and none at limit 1; no such provider was built here.

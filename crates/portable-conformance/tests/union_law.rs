@@ -10,7 +10,9 @@
 //! The scripted provider runs the lane here. The daemon crate's `portable_build` tests include this file and run
 //! [`parts_from_the_whole`] on a real build.
 
-use portable_conformance::{Memory, Provider, ScriptedProvider, Sent, Statement};
+use portable_conformance::{
+    CaseResult, Memory, Provider, ScriptedProvider, Sent, Statement, run_dir,
+};
 use portable_contract::{
     BindBody, BindRequest, Candidate, Coverage, FindBody, FindRequest, Freshness, MemoryContent,
 };
@@ -209,4 +211,30 @@ pub fn parts_from_the_whole<P: Provider>(provider: &mut P) -> (u64, u64) {
 fn the_scripted_provider_answers_a_set_in_parts_as_it_answers_it_whole() {
     let mut provider = ScriptedProvider::new();
     assert_eq!(parts_from_the_whole(&mut provider), (96, 0));
+}
+
+/// The seat's case files, which no file of the release holds: `host-records-beside-another-principals-own.json` is
+/// `host-records-beside-hidden.json` with the hidden record made another principal's own under version 2, so a build
+/// that serves no caution and no hide runs it. Its last step is the control: the record's author is answered it first.
+#[must_use]
+pub fn cases_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside-h475/cases")
+}
+
+/// Runs the seat's case files on `provider` and holds each to a pass.
+///
+/// # Panics
+///
+/// Where a file does not load, none is run, or a case does not pass.
+pub fn passes_the_seats_cases(provider: &mut dyn Provider) {
+    let report = run_dir(provider, &cases_dir(), "outside-h475").expect("the case files load");
+    assert!(!report.cases.is_empty());
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+}
+
+#[test]
+fn another_principals_own_record_takes_no_place_among_the_hosts_records_on_the_scripted_provider() {
+    passes_the_seats_cases(&mut ScriptedProvider::both_versions());
 }

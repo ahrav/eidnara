@@ -923,3 +923,12 @@ fn a_real_build_answers_a_set_in_parts_as_it_answers_it_whole() {
     provider.stop().expect("the daemon stops");
     assert_eq!(ran, (96, 0));
 }
+
+/// The seat's case file of a record that another principal keeps for itself beside the host's records, on a real build.
+#[test]
+fn another_principals_own_record_takes_no_place_among_the_hosts_records_on_a_real_build() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    super::parts_law::passes_the_seats_cases(&mut provider);
+    provider.stop().expect("the daemon stops");
+}
