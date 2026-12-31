@@ -619,6 +619,92 @@
    "history_summarizer": 14
   }
  },
+ "oc196x-w": {
+  "what": "OpenCode 1.19.6 whose file is another one than the release's (one byte of the ELF header's padding changed): another build of the same release",
+  "harness": "1.19.6",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+  "capture": {
+   "extractionRequests": 41,
+   "s2Block": "586b[ostrava,zq17]",
+   "s4Block": "693b[plovdiv,zq17,quillcheck]",
+   "rows": "assistant stored 75 0 0 1 ; user stored 38 0 0 1"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 586,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "firstSummaryAtLongTurn": -1,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 1,
+   "refusedTooLong": 2,
+   "largestRequest": 786010,
+   "longTurns": 20
+  },
+  "edit": {
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "toolOffered": true,
+   "called": true,
+   "reply": [
+    "tool eidnara_reduce {\"drop\":\"5\"}",
+    "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop."
+   ],
+   "requestsBehindTheMarkThatStillHoldTheOutput": 18,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [
+   "retrieval 1: tamarisk",
+   "retrieval 2: ostrava",
+   "retrieval 3: wolfsbane",
+   "retrieval 4: quillcheck"
+  ],
+  "explicit": [
+   "applied",
+   "applied"
+  ],
+  "toldAtOpen": [
+   "S1 opened: [toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S2 opened: ",
+   "S3 opened: ",
+   "S4 opened: "
+  ],
+  "toldAtWall": [
+   "[toast warning] Eidnara: The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a short one behind that, such as \"go on\"."
+  ],
+  "wall": {
+   "atLongTurn": 19,
+   "compactSaid": "POST /session/<id>/summarize -> 200 true",
+   "compactCalls": [
+    "oc_compaction:713656",
+    "memory_capture:53737"
+   ],
+   "goOnAnswered": "The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps i [cut at 300 of 40963]",
+   "goOnRequests": [
+    "94385b block=586[ostrava,zq17] has[ostrava,zq17,OCCOMPACT-H410]"
+   ],
+   "allCallsBehindTheWall": [
+    "oc_compaction:713656",
+    "memory_capture:53737"
+   ],
+   "toldBehindTheWall": []
+  },
+  "statusS1": "- HistorySummarizer publish health: ok (0 consecutive publish failures) | ### Fold Authority | - Daemon applied (session.status): Eidnara folds | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "statusS3": "- Usage: 23,597 / 150,000 tokens | - HistorySegments: 0 | - Pending: 1 drop, 51 tags, m1 delta none | - ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again. | - Daemon applied (session.status): Eidnara folds | - Last summary #1 (pressure path): abandoned (producer_failed) | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│  Summary: PASS 10 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "▲  WARN The last try to summarize a session of OpenCode failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again. | │  Summary: PASS 11 / WARN 1 / FAIL 0 | └  Nothing failed, but 1 warning stands above. Look for WARN.",
+  "callsByCaller": {
+   "refused-host": 8,
+   "title": 4,
+   "conversation": 46,
+   "memory_capture": 41,
+   "refused-too-long": 2,
+   "oc_compaction": 1
+  }
+ },
  "pi10": {
   "what": "Pi 1.10.0 under Node.js 24.24.0: a pinned release",
   "harness": "1.10.0",

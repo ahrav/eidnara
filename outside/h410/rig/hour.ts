@@ -16,6 +16,7 @@ export const CELLS: Record<string, { harness: "pi" | "opencode"; bins: string[];
     "pi91-yes": { harness: "pi", bins: ["p91"], setup: "steps-pi-yes.json", what: "Pi 1.9.1; setup's fetch answered yes behind a proxy that refuses the registry" },
     "pi80-no": { harness: "pi", bins: ["p80"], setup: "steps-pi-no.json", what: "Pi 1.8.0: the README's lowest release; setup's fetch answered no" },
     "oc196": { harness: "opencode", bins: ["o196"], setup: "oc-choose.json", what: "OpenCode 1.19.6: the pinned release (the control)" },
+    "oc196x": { harness: "opencode", bins: ["o196x"], setup: "oc-choose.json", what: "OpenCode 1.19.6 whose file is another one than the release's (one byte of the ELF header's padding changed): another build of the same release" },
     "oc195": { harness: "opencode", bins: ["o195"], setup: "oc-other.json", what: "OpenCode 1.19.5: another release; setup's first question (Continue with setup anyway?) answered yes" },
     "oc195-stop": { harness: "opencode", bins: ["o195"], setup: "oc-stop.json", what: "OpenCode 1.19.5; setup's first question answered with Enter, its default no" },
     "pi12-off": { harness: "pi", bins: ["p12"], setup: "steps-pi-no.json", own: { compaction: { enabled: false, edits: true } }, what: "Pi 1.12.0 (pinned), with compaction.enabled false and compaction.edits true in the person's file: the control of pi91-off" },
