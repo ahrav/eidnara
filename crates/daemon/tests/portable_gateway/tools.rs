@@ -277,16 +277,35 @@ async fn a_launch_with_the_hosts_reach_serves_one_find_over_both_workspaces() {
     let (results, reports) = found(&result(&mut reaching, &find));
     let both = [
         ("\"memory\"".to_owned(), mine.clone()),
-        ("\"shelf\"".to_owned(), theirs),
+        ("\"shelf\"".to_owned(), theirs.clone()),
     ];
     assert_eq!(results, both);
     assert_eq!(
         reports,
         [r#""memory": "complete""#, r#""shelf": "complete""#]
     );
+    // A Find of the reached source alone has its result, and what it asks of the caller is no row of `denied`, which a
+    // mode that judged it by the report of `memory` would give beside the result.
+    let alone = call(
+        2,
+        "memory_find",
+        r#"{"query":"lantern","sources":["shelf"],"limit":8}"#,
+    );
+    let answer = result(&mut reaching, &alone);
+    let (results, reports) = found(&answer);
+    assert_eq!(results, [("\"shelf\"".to_owned(), theirs)]);
+    assert_eq!(reports, [r#""shelf": "complete""#]);
+    let next = answer["content"][1]["text"]
+        .as_str()
+        .expect("a second block");
+    assert!(!next.contains("Do not resend"), "{next}");
     let (status, _, log) = reaching.finish();
     assert_eq!(status, 0, "{log}");
-    assert_eq!(outcomes(&log), ["bound", "reached", "complete"], "{log}");
+    assert_eq!(
+        outcomes(&log),
+        ["bound", "reached", "complete", "complete"],
+        "{log}"
+    );
 
     let mut plain = started(&daemon, &["--tools", &allowed]).await;
     let (results, reports) = found(&result(&mut plain, &find));

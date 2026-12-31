@@ -147,7 +147,8 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            let reaches = !reached.is_empty();
+                            Ok(result(worked.insert(answered), call.tool, reaches)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -474,14 +475,23 @@ impl<'a> Call<'a> {
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+/// [`label_step`], with what the label asks. On a launch that `reaches` further workspaces a Find's sentence goes by
+/// every source it asked.
+fn result(answered: &Answered, tool: &Tool, reaches: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
+    // Where the launch reached others, it follows the first report that is not `complete`.
     let of_memory = answer["sources"].as_array().map(|reports| {
+        let outcome = |it: &Value| it["outcome"].as_str().unwrap_or_default().to_owned();
+        if reaches {
+            let mut outcomes = reports.iter().map(outcome);
+            return outcomes
+                .find(|word| word != "complete")
+                .unwrap_or_else(|| "complete".to_owned());
+        }
         let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
-        memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
+        memory.map_or("denied".to_owned(), outcome)
     });
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
@@ -491,8 +501,8 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
     } else {
-        let word = of_memory.unwrap_or(&answered.outcome);
-        next_step(word, !of_results.is_empty()).to_owned()
+        let word = of_memory.as_deref().unwrap_or(&answered.outcome);
+        next_step(word, !of_results.is_empty(), reaches).to_owned()
     };
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -554,9 +564,20 @@ fn label_step(label: &str) -> (u8, &'static str) {
 /// caller's action for each word" in `docs/portable-contract.md` as one sentence, for `changed` with the client rule's
 /// bound on follows in the place of the rule's name, for `denied` and `unavailable` less the acts of a host, and for
 /// each less what it says of a `reach`, an `end`, a `write` or a `capture`, which no tool sends. A word without a row
-/// reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
-fn next_step(word: &str, has_results: bool) -> &'static str {
+/// reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`. A launch that `reaches`
+/// further workspaces has a sentence of its own for `complete`, since the other names one workspace.
+fn next_step(word: &str, has_results: bool, reaches: bool) -> &'static str {
     match word {
+        "complete" if has_results && reaches => {
+            "Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results \
+             than `limit` means that no other unexpired record of the sources asked that this server can read matched."
+        }
+        "complete" if reaches => {
+            "Nothing matched in the sources asked: no searched word of the query matched the `summary` or `rationale` \
+             of an unexpired record that this server can read, or the query holds no word that is searched. This \
+             server reads the workspace that its launch bound, as `memory`, and each workspace that its launch \
+             reached, under the source name that the launch gave it."
+        }
         "complete" if has_results => {
             "Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results \
              than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
@@ -760,7 +781,7 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, false).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
     }
