@@ -161,15 +161,20 @@ impl Host {
         daemon.verified(&last, NIGHT_KEY, NIGHT);
         let own = note("own", BENS, "ben");
         let own = state(&daemon, "ben", &own, SeedStanding::Own).await;
-        let memory = |key: &str, text| json!({"source": "memory", "key": key, "revision": 1, "told": "content", "text": text, "label": "inferred"});
+        let memory = |key: &str, text| json!({"source": "memory", "key": key, "revision": 1, "told": "content", "text": text, "label": "inferred", "scope": "workspace"});
         let mut night = memory(NIGHT_KEY, NIGHT);
         night.as_object_mut().expect("a memory").remove("label");
+        // Ben's own note is his alone: written in his name, for him.
+        let mut of_ben = memory(&own.expect("ben's note").object_id, BENS);
+        of_ben["scope"] = "principal".into();
+        of_ben["author"] = "ben".into();
+        of_ben["applies_to"] = "ben".into();
         Self {
             daemon,
             program: example_of(&PACKAGE, "live_question"),
             night: [night],
             last: [memory(&last, "harbor")],
-            of_ben: [memory(&own.expect("ben's note").object_id, BENS)],
+            of_ben: [of_ben],
             scan_bound: "1000",
         }
     }
@@ -381,7 +386,7 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current"}]),
         json!({"outcome": "content", "revision": 1, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
             "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"}}),
-        json!({"source": "memory", "key": "m", "revision": 1, "told": "changed", "text": "harbor"}),
+        json!({"source": "memory", "key": "m", "revision": 1, "told": "changed", "text": "harbor", "scope": "workspace"}),
     );
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, Vec<Value>, End, usize);

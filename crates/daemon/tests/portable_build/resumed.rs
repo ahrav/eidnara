@@ -53,11 +53,18 @@ fn put(provider: &mut BuildProvider, name: &str, summary: &str, author: Option<&
     stored.expect("the memory is seeded").expect("a pair")
 }
 
-/// The task's result for the memory of `key` with `summary`, which this build serves as `inferred`.
-fn result(told: &str, key: &str, revision: u64, summary: &str) -> Value {
+/// The task's result for the memory of `key` with `summary`, which this build serves as `inferred`: of scope
+/// `principal`, written by and for `own`, where a person is given, and else the workspace's, with no author.
+fn result(told: &str, key: &str, revision: u64, summary: &str, own: Option<&str>) -> Value {
     let content = json!({"category": "DECISION", "summary": summary, "rationale": RATIONALE});
-    json!({"told": told, "source": "memory", "key": key, "revision": revision, "label": "inferred",
-        "content": content})
+    let mut result = json!({"told": told, "source": "memory", "key": key, "revision": revision, "label": "inferred",
+        "scope": "workspace", "content": content});
+    if let Some(own) = own {
+        result["scope"] = "principal".into();
+        result["author"] = own.into();
+        result["applies_to"] = own.into();
+    }
+    result
 }
 
 /// The reference client binds a workspace of its own and maps no project: for a decision stated in a project that a
@@ -117,7 +124,7 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
             query: "zulu",
             ..task
         };
-        let unchanged = result("content", &stored.key, 1, SUMMARY);
+        let unchanged = result("content", &stored.key, 1, SUMMARY, None);
         assert_eq!(again.ended(), (0, vec![unchanged], vec![]), "{name}");
         let correct = Statement::Correct {
             key: stored.key.clone(),
@@ -126,7 +133,7 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
             rationale: RATIONALE.to_owned(),
         };
         let corrected = provider.seed(&correct).expect("the memory is corrected");
-        let changed = result("changed", &stored.key, 2, CORRECTED);
+        let changed = result("changed", &stored.key, 2, CORRECTED, None);
         assert_eq!(
             again.ended(),
             (0, vec![changed], said(&[CHANGED])),
@@ -169,7 +176,7 @@ fn a_task_reaches_a_persons_own_record_under_her_name_alone() {
         data_root: &data_root,
     };
     task.stopped_half_way();
-    let used = result("content", &own.key, 1, SUMMARY);
+    let used = result("content", &own.key, 1, SUMMARY, Some("alice"));
     assert_eq!(task.ended(), (0, vec![used], vec![]));
     for (principal, name) in [(Some("bob"), "his"), (None, "nobodys")] {
         let state_file = &build.scratch.path().join(name);
@@ -301,7 +308,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     assert_eq!((beside.as_str(), entries.count()), ("another file", 3));
 
     let answers = [bound("b"), changed(2, "last", 3), content(3, 3, None)];
-    let used = json!({"told": "changed", "source": "memory", "key": "last", "revision": 3, "content": text()});
+    let used = json!({"told": "changed", "source": "memory", "key": "last", "revision": 3, "scope": "workspace", "content": text()});
     let (printed, sent) = start(&["--principal", "alice"], &second, &answers);
     assert_eq!(printed, [used]);
     let reads = [read("c2", "b", "other", 2), read("c3", "b", "last", 3)];
@@ -409,7 +416,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (vec![content(2, 1, Some("disputed"))], "content", "k", 1, &[]),
     ];
     for (answers, told, key, revision, phrases) in used {
-        let mut used = json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text()});
+        let mut used = json!({"told": told, "source": "memory", "key": key, "revision": revision, "scope": "workspace", "content": text()});
         if phrases.is_empty() {
             used["label"] = "disputed".into();
         }

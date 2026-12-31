@@ -20,7 +20,10 @@
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
-//! key or revision than the ranking. What is gone is left out, and nothing takes its place.
+//! key or revision than the ranking. A memory holds its `scope` as well, `workspace` or `principal`, or `unknown` for a
+//! word that this client does not know, under which a host shares the record no further than this binding, and the
+//! `author` and `applies_to` that its Read named. A record of the service holds none of the three, since the gateway
+//! states nothing of it. What is gone is left out, and nothing takes its place.
 //!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
@@ -50,7 +53,7 @@ use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION_2, Candidate, Capability, Client, Coverage,
     DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, KEY_BYTES,
     LIMIT, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_CHANGED_FOLLOWS, MAX_REVISION,
-    ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
+    ReadBody, ReadOutcome, ReadRequest, Reply, Scope, SourceReport,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -322,12 +325,23 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
                 content,
                 provenance,
             }) => {
+                let scope = match provenance.scope {
+                    Scope::Workspace => "workspace",
+                    Scope::Principal => "principal",
+                    _ => "unknown",
+                };
                 let mut shown = json!({
-                    "source": read.source, "key": read.key, "revision": revision,
+                    "source": read.source, "key": read.key, "revision": revision, "scope": scope,
                     "told": if follow == 0 { "content" } else { "changed" }, "text": content.summary,
                 });
                 if let Some(label) = provenance.label {
                     shown["label"] = json!(label);
+                }
+                if let Some(author) = provenance.author {
+                    shown["author"] = json!(author);
+                }
+                if let Some(applies_to) = provenance.applies_to {
+                    shown["applies_to"] = json!(applies_to);
                 }
                 return Ok(Some(shown));
             }

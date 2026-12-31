@@ -16,8 +16,10 @@
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
 //! one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
-//! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
-//! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
+//! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, its `label` where it has one,
+//! which a host shows with the content, its `scope`, `workspace` or `principal`, or `unknown` for a word that this
+//! client does not know, under which a host shares the record no further than this binding, and the `author` and
+//! `applies_to` that the Read named. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
@@ -50,7 +52,7 @@ use std::time::Duration;
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Client, Coverage,
     DEADLINE_MS, FindBody, FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS,
-    MemoryContent, ReadBody, ReadOutcome, ReadRequest, Reply,
+    MemoryContent, ReadBody, ReadOutcome, ReadRequest, Reply, Scope,
 };
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +83,11 @@ struct Used {
     revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<Label>,
+    scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applies_to: Option<String>,
     content: MemoryContent,
 }
 
@@ -336,6 +343,13 @@ impl Gateway {
                         key: read.key,
                         revision,
                         label: provenance.label,
+                        scope: match provenance.scope {
+                            Scope::Workspace => "workspace",
+                            Scope::Principal => "principal",
+                            _ => "unknown",
+                        },
+                        author: provenance.author,
+                        applies_to: provenance.applies_to,
                         content,
                     };
                     return Ok((told, Some(used)));
