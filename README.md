@@ -152,7 +152,8 @@ sessions, and a long session keeps working inside its context window where the h
   session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
-  already holds a memory or a message of yours, as an earlier release left them, goes on by that, and says so: its
+  already holds a memory or a message of yours, a conditional note, or a note of your session, as an earlier release
+  left them, goes on by that, and says so: its
   memory stays apart from the checkout's. A folder for which it holds neither a memory, a message, a conditional note
   nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
