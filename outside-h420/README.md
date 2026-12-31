@@ -47,7 +47,8 @@ Paths in the scripts are those of the seat's scratch directory.
 One directory a run, named as the findings name it: `s1`, `s2`, `s3` (tip), `s1q`, `s2q` (second prototype commit),
 `s3r` (third) and `s2s`, `s3s` (fourth) for the neighbour's table; `ct1`, `ct2` (tip), `cp1`, `cp2` (first commit),
 `cq1`, `cq2` (second), `cr1`, `cr2` (third), `cs0` to `cs2` (fourth) for the comparison; `ft1`, `fq1`, `fr1`, `fs1`
-for the delete right behind a creation; `c1` (tip), `c1r` (third commit) and `c1s` (fourth) for two deletes at once;
+for the delete right behind a creation; `c1`, `c1b` (tip), `c1r` (third commit) and `c1s` (fourth) for two deletes at once; `e6` (tip) and `e6s` (fourth) for a
+delete beside a creation by eight writers;
 `p1` (tip), `pp1` (first commit) and `pq8` (fourth, 8,000 memories) for the phases of one delete; `n500` to
 `n16000`, `e2`, `e2c`, `e2p`, `e4`, `e5`, `pr1`, `pr2`, `x1`, `big1` for the rest. `acts.jsonl`, `cmp.jsonl`, `fresh.jsonl`, `delete*.jsonl`, `erase.jsonl`,
 `big.jsonl` and `x1.jsonl` hold each command's time, exit status and output; `sizes.jsonl` the store's files in bytes;

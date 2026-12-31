@@ -11,7 +11,7 @@ export PATH=/opt/node/line-24/bin:$PATH
 mkdir -p "$OUT"; rm -f "$OUT"/*
 mkdir -m 700 "$S/$ROOT" || exit 1
 cd "$S" || exit 1
-./host.sh "$ROOT" start --payload-dir "$S/payload" --payload-manifest-digest "$DIGEST" < /dev/null > "$OUT/start.json" 2>&1 || { echo "start failed"; exit 1; }
+"${HOSTSH:-./host.sh}" "$ROOT" start --payload-dir "${PAYLOAD:-$S/payload}" --payload-manifest-digest "${PDIGEST:-$DIGEST}" < /dev/null > "$OUT/start.json" 2>&1 || { echo "start failed"; exit 1; }
 touch "$S/$ROOT/eidnara/portable-seeding.marker"
 K="$S/$ROOT/eidnara/context/kernel/kernel.sqlite"
 mark() { printf '{"mark":"%s","at":%s}\n' "$1" "$(date +%s%3N)" >> "$OUT/marks.jsonl"; }
@@ -38,8 +38,8 @@ else
   mark "delete ended"
 fi
 [ -n "$BP" ] && wait "$BP"
-./host.sh "$ROOT" workspace show --workspace ws-a > "$OUT/show-a.json" 2>&1
-./host.sh "$ROOT" workspace show --workspace ws-b > "$OUT/show-b.json" 2>&1
-./host.sh "$ROOT" stop > "$OUT/stop.json" 2>&1
+"${HOSTSH:-./host.sh}" "$ROOT" workspace show --workspace ws-a > "$OUT/show-a.json" 2>&1
+"${HOSTSH:-./host.sh}" "$ROOT" workspace show --workspace ws-b > "$OUT/show-b.json" 2>&1
+"${HOSTSH:-./host.sh}" "$ROOT" stop > "$OUT/stop.json" 2>&1
 rm -rf "$S/$ROOT/eidnara/lifecycle/generations"
 echo "e2 $ROOT done"
