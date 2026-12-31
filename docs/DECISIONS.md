@@ -2977,11 +2977,15 @@ exception and no precedent.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test that reads a clock, prints what it measured and asserts nothing on it,** unless a check
     runs it or a record names it. By D24 ten timing probes left and seven stay; four more measurements left with #2552.
-    Two ignored tests that read a clock stay by the rule and are named here. `threshold_size_restore_rto`
-    (`crates/kernel/tests/kernel_backup.rs`) asserts a bound on the time that the restore of a store of 1 GiB or more
-    takes, so it has a verdict. `passes_under_answers_of_no_text` (`crates/daemon/tests/fold_faults.rs`) sends passes
-    while the model answers with no text, and each pass asserts that every message is either kept or summarized; the
-    time and the counts that it prints are beside that.
+    The ignored tests that read a clock stay by the rule, since each ends in a verdict, and they are named here by
+    their kind. `threshold_size_restore_rto` (`crates/kernel/tests/kernel_backup.rs`) asserts a bound on the time that
+    the restore of a store of 1 GiB or more takes, and
+    `a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller` (`crates/daemon/src/lib.rs`) asserts that
+    every other caller is served within eight seconds beside a lookup that is held. The ignored tests of
+    `crates/daemon/tests/fold_faults.rs` drive a fault for minutes, and several print the seconds that a run took:
+    each asserts what the product did, that no message is lost and that the session ends as the fault asks, and the
+    time that it prints is beside that. `passes_under_answers_of_no_text` is one of them; it also prints its counts
+    of model calls and of notes.
   - **What a person types under one name, in a session that is captured under another name or under none, is captured
     under neither for at least 30 days,** also once the earlier name is set again. The store keeps a record of the
     refused message with none of its text, and no queue of the project takes the same message while that record stands.
