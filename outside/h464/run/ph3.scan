@@ -1,0 +1,31 @@
+== case ph3 at 19:10:03 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["read", "bash", "grep", "find", "ls", "edit", "write"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[0.6s] PI-UI notify(warning): "Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest."
+[54.1s] PI-UI notify(info): "## Eidnara Memory: Unavailable\n\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfirmed)"
+[63.9s] PI-UI notify(warning): "Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest."
+[67.3s] PI-UI notify(info): "## Eidnara Memory: Unavailable\n\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfirmed)"
+== lines of the session that hold 'transient', 'retention', 'withheld', 'not kept', 'unsupported' (first 20):
+== tool calls run: 1
+== the doctor before the start / behind the day: lines with transient|retention|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: FAIL No daemon can start (incompatible_daemon). The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the
+   1: │  Summary: PASS 8 / WARN 0 / FAIL 1
+   1: └  Doctor found failures
+== daemon status: lines with transient|retention
+== the daemon's log: lines with transient|retention|withheld|warning (first 12)
+TEXT zqph3i
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqph3i: 0
+  model requests:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 

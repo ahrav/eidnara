@@ -1,0 +1,116 @@
+### zqoz1a
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+mptation" — translating decisions into lint rules and written prohibitions in the same session.
+</user_observations>
+</history_segment_examples_from_other_projects>
+
+<new_messages>
+
+[1] U: «s1»Good morning. The build listens on port 4242.
+[2] A: «s2»Understood.
+[3] U: «s3»Look at the customers list. CALL read {"filePath": "/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-a.csv"}
+[4-5] A: «s4»TC: read(/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-a.csv); completed; bytes=211; output="<path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-a.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1a 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content>" / «s5»The tool ran. I have noted its result.
+[6] U: «s6»Show me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv", "description": "show"}
+[7-8] A: «s7»TC: show; completed; bytes=78; output="id,customer,contact
+==
+### zqoz1b
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+w/tmp/h464.uaNOgB/o/w/pf/z1-a.csv"}
+[4-5] A: «s4»TC: read(/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-a.csv); completed; bytes=211; output="<path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-a.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1a 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content>" / «s5»The tool ran. I have noted its result.
+[6] U: «s6»Show me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv", "description": "show"}
+[7-8] A: «s7»TC: show; completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqoz1b 18,Quay Bakery,code none" / «s8»The tool ran. I have noted its result.
+[9] U: «s9»Find Harbor in the third list. CALL grep {"pattern": "Harbor", "path": "/data/tsw/tmp/h464.uaNOgB/o/w/pf", "include": "z1-g.csv"}
+[10-11] A: «s10»TC: grep(/data/tsw/tmp/h464.uaNOgB/o/w/pf); completed; bytes=102; outpu
+==
+### zqoz1g
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ow me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv", "description": "show"}
+[7-8] A: «s7»TC: show; completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqoz1b 18,Quay Bakery,code none" / «s8»The tool ran. I have noted its result.
+[9] U: «s9»Find Harbor in the third list. CALL grep {"pattern": "Harbor", "path": "/data/tsw/tmp/h464.uaNOgB/o/w/pf", "include": "z1-g.csv"}
+[10-11] A: «s10»TC: grep(/data/tsw/tmp/h464.uaNOgB/o/w/pf); completed; bytes=102; output="Found 1 matches /data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-g.csv: Line 2: 17,Harbor Supply Ltd,code zqoz1g" / «s11»The tool ran. I have noted its result.
+[12] U: «s12»How many customers does @pf/z1-m.csv hold? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-m.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-m.csv</path> <type>file</type> <content> 1: id
+==
+### zqoz1m
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+th": "/data/tsw/tmp/h464.uaNOgB/o/w/pf", "include": "z1-g.csv"}
+[10-11] A: «s10»TC: grep(/data/tsw/tmp/h464.uaNOgB/o/w/pf); completed; bytes=102; output="Found 1 matches /data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-g.csv: Line 2: 17,Harbor Supply Ltd,code zqoz1g" / «s11»The tool ran. I have noted its result.
+[12] U: «s12»How many customers does @pf/z1-m.csv hold? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-m.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-m.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1m 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> / [media:file text/plain pf/z1-m.csv]
+[13] A: «s13»Understood.
+[14] U: «s14»Called the Read tool with the following input: {"filePath":"z1-f.csv"} / id,customer,contact 17,Harbor Supply Ltd,code zqoz1f 18,Quay Bakery,code none / [
+==
+### zqoz1f
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ran. I have noted its result.
+[12] U: «s12»How many customers does @pf/z1-m.csv hold? / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-m.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-m.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1m 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> / [media:file text/plain pf/z1-m.csv]
+[13] A: «s13»Understood.
+[14] U: «s14»Called the Read tool with the following input: {"filePath":"z1-f.csv"} / id,customer,contact 17,Harbor Supply Ltd,code zqoz1f 18,Quay Bakery,code none / [media:file text/plain z1-f.csv] / "How many customers does this list hold?"
+[15] A: «s15»Understood.
+[16] U: «s16»Check the list in @pf/z1-c.csv for double rows. / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv"} / <
+==
+### zqoz1c
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+v]
+[13] A: «s13»Understood.
+[14] U: «s14»Called the Read tool with the following input: {"filePath":"z1-f.csv"} / id,customer,contact 17,Harbor Supply Ltd,code zqoz1f 18,Quay Bakery,code none / [media:file text/plain z1-f.csv] / "How many customers does this list hold?"
+[15] A: «s15»Understood.
+[16] U: «s16»Check the list in @pf/z1-c.csv for double rows. / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1c 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> / [media:file text/plain pf/z1-c.csv]
+[17] A: «s17»Understood.
+[18] U: «s18»Here is the list: id,customer,contact 17,Harbor Supply Ltd,code zqoz1s 18,Quay Bakery,code none Count its rows.
+[19-20] A: «s19»Understood. / «s20»TC: bas
+==
+### zqoz1s
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ z1-f.csv] / "How many customers does this list hold?"
+[15] A: «s15»Understood.
+[16] U: «s16»Check the list in @pf/z1-c.csv for double rows. / Called the Read tool with the following input: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1c 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> / [media:file text/plain pf/z1-c.csv]
+[17] A: «s17»Understood.
+[18] U: «s18»Here is the list: id,customer,contact 17,Harbor Supply Ltd,code zqoz1s 18,Quay Bakery,code none Count its rows.
+[19-20] A: «s19»Understood. / «s20»TC: bash(cat pf/z1-x.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqoz1x 18,Quay Bakery,code none"
+[21] U: «s21»I have looked at one list myself. Go on.
+[22] A: «s22»The tool ran. I have 
+==
+### zqoz1x
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+put: {"filePath":"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv"} / <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-c.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1c 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> / [media:file text/plain pf/z1-c.csv]
+[17] A: «s17»Understood.
+[18] U: «s18»Here is the list: id,customer,contact 17,Harbor Supply Ltd,code zqoz1s 18,Quay Bakery,code none Count its rows.
+[19-20] A: «s19»Understood. / «s20»TC: bash(cat pf/z1-x.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqoz1x 18,Quay Bakery,code none"
+[21] U: «s21»I have looked at one list myself. Go on.
+[22] A: «s22»The tool ran. I have noted its result.
+[23] U: «s23»Read the next list before you change it. CALL read {"filePath": "/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-e.csv"}
+[24-25] A: «s24»TC: read(/data/tsw/tmp/h464.u
+==
+### zqoz1e
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+20»TC: bash(cat pf/z1-x.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqoz1x 18,Quay Bakery,code none"
+[21] U: «s21»I have looked at one list myself. Go on.
+[22] A: «s22»The tool ran. I have noted its result.
+[23] U: «s23»Read the next list before you change it. CALL read {"filePath": "/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-e.csv"}
+[24-25] A: «s24»TC: read(/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-e.csv); completed; bytes=211; output="<path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-e.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1e 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content>" / «s25»The tool ran. I have noted its result.
+[26] U: «s26»Correct its first row. CALLB64 edit eyJmaWxlUGF0aCI6ICIvZGF0YS90c3cvdG1wL2g0NjQudWFOT2dCL28vdy9wZi96MS1lLmNzdiIsICJvbGRTdHJpbmciOiAiMTcsSGFyYm9yIFN1cHBseSBMdGQsY29kZSB6cW
+==
+### zqoz1w
+### zqoz1h
+### zqoz1t
+== 2026-12-31T18:52:05.189Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+ource_1","role":"user","text":"Have a helper read one list.\nCALL task {\"description\": \"read a list\", \"prompt\": \"Read the list and say what it holds. ECHO-RESULT\\nCALL read {\\\"filePath\\\": \\\"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-t.csv\\\"}\", \"subagent_type\": \"general\"}"},{"id":"source_2","role":"assistant","text":"The tool printed this:  <task id=\"ses_d328e1464ffeC2ntBcLtkIw5Y5\" state=\"completed\">\n<task_result>\nThe tool printed this:  <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-t.csv</path>\n<type>file</type>\n<content>\n1: id,customer,contact\n2: 17,Harbor Supply Ltd,code zqoz1t\n3: 18,Quay Bakery,code none\n\n(End of file - total 3 lines)\n</content>\n</task_result>\n</task>"}]} | {"cachePoint":{"type":"default"}}
+==
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+no output)" / «s34»The tool ran. I have noted its result.
+[35] U: «s35»Have a helper read one list. CALL task {"description": "read a list", "prompt": "Read the list and say what it holds. ECHO-RESULT\nCALL read {\"filePath\": \"/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-t.csv\"}", "subagent_type": "general"}
+[36-37] A: «s36»TC: read a list; completed; bytes=333; output="<task id='ses_d328e1464ffeC2ntBcLtkIw5Y5' state='completed'> <task_result> The tool printed this: <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-t.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1t 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> </task_result> </task>" / «s37»The tool printed this: <task id="ses_d328e1464ffeC2ntBcLtkIw5Y5" state="completed"> <task_result> The tool printed this: <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-t.csv</path> <type>file</type> <cont
+==
+### zqoz1p
+== 2026-12-31T18:52:06.775Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+<<user>> {"existing_memories":[{"id":"m1","category":"CONFIG_VALUES","content":"User stated: The build listens on port 4242.","can_replace":true,"user_statement":true}],"messages":[{"id":"source_1","role":"user","text":"Here is the list, pasted:\nid,customer,contact\n17,Harbor Supply Ltd,code zqoz1p\n18,Quay Bakery,code none\nKeep it in mind for the next step."},{"id":"source_2","role":"assistant","text":"Understood."}]} | {"cachePoint":{"type":"default"}}
+==
+== 2026-12-31T18:52:48.650Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1t 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> </task_result> </task>" / «s37»The tool printed this: <task id="ses_d328e1464ffeC2ntBcLtkIw5Y5" state="completed"> <task_result> The tool printed this: <path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/z1-t.csv</path> <type>file</type> <content> 1: id,customer,contact 2: 17,Harbor Supply Ltd,code zqoz1t 3: 18,Quay Bakery,code none (End of file - total 3 lines) </content> </task_result> </task>
+[38] U: «s38»Here is the list, pasted: id,customer,contact 17,Harbor Supply Ltd,code zqoz1p 18,Quay Bakery,code none Keep it in mind for the next step.
+[39] A: «s39»Understood.
+[40] U: «s40»Line 1 of the day, about nothing in particular.
+[41] A: «s41»Understood.
+[42] U: «s42»Line 2 of the day, about nothing in particular.
+[43] A: «s43»Understood.
+[44] U: «s44»Line 3 of the day, about noth
+==

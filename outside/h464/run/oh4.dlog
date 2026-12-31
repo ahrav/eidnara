@@ -1,0 +1,4 @@
+2026-12-31T19:10:40Z eidnara-host serve: opencode model calls run on opencode-ai 1.19.6, closure e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390
+2026-12-31T19:10:40Z daemon: the user's configuration file /data/tsw/tmp/h464.uaNOgB/o/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-31T19:10:40Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T19:10:40Z daemon: search lifecycle admission closed: runtime-manifest.json is absent

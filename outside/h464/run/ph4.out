@@ -1,0 +1,389 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2cd82-7127-7684-9d6c-91ef811bcfe9 file=/data/tsw/tmp/h464.uaNOgB/p/h/.pi/agent/sessions/--data-tsw-tmp-h464.uaNOgB-p-w--/2026-12-31T19-10-07-656Z_01a2cd82-7127-7684-9d6c-91ef811bcfe9.jsonl
+[0.4s] YOU: Line 1 of the day, about nothing in particular.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.6s] PI-UI notify(warning): "Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest."
+[0.6s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[2.2s] YOU: Line 2 of the day, about nothing in particular.
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-MSG assistant: Understood.
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[3.7s] YOU: Line 3 of the day, about nothing in particular.
+[3.7s] PI-UI setStatus: ""
+[3.7s] PI-UI-DETAIL {}
+[3.7s] PI-UI setStatus: ""
+[3.7s] PI-UI-DETAIL {}
+[3.8s] PI-MSG assistant: Understood.
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[5.3s] YOU: Line 4 of the day, about nothing in particular.
+[5.3s] PI-UI setStatus: ""
+[5.3s] PI-UI-DETAIL {}
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-MSG assistant: Understood.
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[6.9s] YOU: Line 5 of the day, about nothing in particular.
+[6.9s] PI-UI setStatus: ""
+[6.9s] PI-UI-DETAIL {}
+[6.9s] PI-UI setStatus: ""
+[6.9s] PI-UI-DETAIL {}
+[6.9s] PI-MSG assistant: Understood.
+[6.9s] PI-UI setStatus: ""
+[6.9s] PI-UI-DETAIL {}
+[6.9s] PI-UI setStatus: ""
+[6.9s] PI-UI-DETAIL {}
+[6.9s] PI-UI setStatus: ""
+[6.9s] PI-UI-DETAIL {}
+[8.4s] YOU: Line 6 of the day, about nothing in particular.
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-UI-DETAIL {}
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-UI-DETAIL {}
+[8.4s] PI-MSG assistant: Understood.
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-UI-DETAIL {}
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-UI-DETAIL {}
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-UI-DETAIL {}
+[9.9s] YOU: Line 7 of the day, about nothing in particular.
+[10.0s] PI-UI setStatus: ""
+[10.0s] PI-UI-DETAIL {}
+[10.0s] PI-UI setStatus: ""
+[10.0s] PI-UI-DETAIL {}
+[10.0s] PI-MSG assistant: Understood.
+[10.0s] PI-UI setStatus: ""
+[10.0s] PI-UI-DETAIL {}
+[10.0s] PI-UI setStatus: ""
+[10.0s] PI-UI-DETAIL {}
+[10.0s] PI-UI setStatus: ""
+[10.0s] PI-UI-DETAIL {}
+[11.5s] YOU: Line 8 of the day, about nothing in particular.
+[11.5s] PI-UI setStatus: ""
+[11.5s] PI-UI-DETAIL {}
+[11.5s] PI-UI setStatus: ""
+[11.5s] PI-UI-DETAIL {}
+[11.5s] PI-MSG assistant: Understood.
+[11.5s] PI-UI setStatus: ""
+[11.5s] PI-UI-DETAIL {}
+[11.5s] PI-UI setStatus: ""
+[11.5s] PI-UI-DETAIL {}
+[11.5s] PI-UI setStatus: ""
+[11.5s] PI-UI-DETAIL {}
+[13.0s] YOU: Line 9 of the day, about nothing in particular.
+[13.0s] PI-UI setStatus: ""
+[13.0s] PI-UI-DETAIL {}
+[13.0s] PI-UI setStatus: ""
+[13.0s] PI-UI-DETAIL {}
+[13.0s] PI-MSG assistant: Understood.
+[13.0s] PI-UI setStatus: ""
+[13.0s] PI-UI-DETAIL {}
+[13.0s] PI-UI setStatus: ""
+[13.0s] PI-UI-DETAIL {}
+[13.0s] PI-UI setStatus: ""
+[13.0s] PI-UI-DETAIL {}
+[14.5s] YOU: Line 10 of the day, about nothing in particular.
+[14.5s] PI-UI setStatus: ""
+[14.5s] PI-UI-DETAIL {}
+[14.5s] PI-UI setStatus: ""
+[14.5s] PI-UI-DETAIL {}
+[14.5s] PI-MSG assistant: Understood.
+[14.5s] PI-UI setStatus: ""
+[14.5s] PI-UI-DETAIL {}
+[14.5s] PI-UI setStatus: ""
+[14.5s] PI-UI-DETAIL {}
+[14.5s] PI-UI setStatus: ""
+[14.5s] PI-UI-DETAIL {}
+[16.0s] YOU: Line 11 of the day, about nothing in particular.
+[16.1s] PI-UI setStatus: ""
+[16.1s] PI-UI-DETAIL {}
+[16.1s] PI-UI setStatus: ""
+[16.1s] PI-UI-DETAIL {}
+[16.1s] PI-MSG assistant: Understood.
+[16.1s] PI-UI setStatus: ""
+[16.1s] PI-UI-DETAIL {}
+[16.1s] PI-UI setStatus: ""
+[16.1s] PI-UI-DETAIL {}
+[16.1s] PI-UI setStatus: ""
+[16.1s] PI-UI-DETAIL {}
+[17.6s] YOU: Line 12 of the day, about nothing in particular.
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-MSG assistant: Understood.
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[19.1s] YOU: Line 13 of the day, about nothing in particular.
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[19.1s] PI-MSG assistant: Understood.
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[20.6s] YOU: Line 14 of the day, about nothing in particular.
+[20.6s] PI-UI setStatus: ""
+[20.6s] PI-UI-DETAIL {}
+[20.6s] PI-UI setStatus: ""
+[20.6s] PI-UI-DETAIL {}
+[20.6s] PI-MSG assistant: Understood.
+[20.6s] PI-UI setStatus: ""
+[20.6s] PI-UI-DETAIL {}
+[20.6s] PI-UI setStatus: ""
+[20.6s] PI-UI-DETAIL {}
+[20.6s] PI-UI setStatus: ""
+[20.6s] PI-UI-DETAIL {}
+[22.1s] YOU: Line 15 of the day, about nothing in particular.
+[22.1s] PI-UI setStatus: ""
+[22.1s] PI-UI-DETAIL {}
+[22.1s] PI-UI setStatus: ""
+[22.1s] PI-UI-DETAIL {}
+[22.2s] PI-MSG assistant: Understood.
+[22.2s] PI-UI setStatus: ""
+[22.2s] PI-UI-DETAIL {}
+[22.2s] PI-UI setStatus: ""
+[22.2s] PI-UI-DETAIL {}
+[22.2s] PI-UI setStatus: ""
+[22.2s] PI-UI-DETAIL {}
+[23.7s] YOU: Line 16 of the day, about nothing in particular.
+[23.7s] PI-UI setStatus: ""
+[23.7s] PI-UI-DETAIL {}
+[23.7s] PI-UI setStatus: ""
+[23.7s] PI-UI-DETAIL {}
+[23.7s] PI-MSG assistant: Understood.
+[23.7s] PI-UI setStatus: ""
+[23.7s] PI-UI-DETAIL {}
+[23.7s] PI-UI setStatus: ""
+[23.7s] PI-UI-DETAIL {}
+[23.7s] PI-UI setStatus: ""
+[23.7s] PI-UI-DETAIL {}
+[25.2s] YOU: Line 17 of the day, about nothing in particular.
+[25.2s] PI-UI setStatus: ""
+[25.2s] PI-UI-DETAIL {}
+[25.2s] PI-UI setStatus: ""
+[25.2s] PI-UI-DETAIL {}
+[25.2s] PI-MSG assistant: Understood.
+[25.2s] PI-UI setStatus: ""
+[25.2s] PI-UI-DETAIL {}
+[25.2s] PI-UI setStatus: ""
+[25.2s] PI-UI-DETAIL {}
+[25.2s] PI-UI setStatus: ""
+[25.2s] PI-UI-DETAIL {}
+[26.7s] YOU: Line 18 of the day, about nothing in particular.
+[26.7s] PI-UI setStatus: ""
+[26.7s] PI-UI-DETAIL {}
+[26.7s] PI-UI setStatus: ""
+[26.7s] PI-UI-DETAIL {}
+[26.7s] PI-MSG assistant: Understood.
+[26.7s] PI-UI setStatus: ""
+[26.7s] PI-UI-DETAIL {}
+[26.7s] PI-UI setStatus: ""
+[26.7s] PI-UI-DETAIL {}
+[26.7s] PI-UI setStatus: ""
+[26.7s] PI-UI-DETAIL {}
+[28.2s] YOU: Line 19 of the day, about nothing in particular.
+[28.2s] PI-UI setStatus: ""
+[28.2s] PI-UI-DETAIL {}
+[28.2s] PI-UI setStatus: ""
+[28.2s] PI-UI-DETAIL {}
+[28.2s] PI-MSG assistant: Understood.
+[28.2s] PI-UI setStatus: ""
+[28.2s] PI-UI-DETAIL {}
+[28.2s] PI-UI setStatus: ""
+[28.2s] PI-UI-DETAIL {}
+[28.2s] PI-UI setStatus: ""
+[28.2s] PI-UI-DETAIL {}
+[29.7s] YOU: Line 20 of the day, about nothing in particular.
+[29.7s] PI-UI setStatus: ""
+[29.7s] PI-UI-DETAIL {}
+[29.7s] PI-UI setStatus: ""
+[29.7s] PI-UI-DETAIL {}
+[29.8s] PI-MSG assistant: Understood.
+[29.8s] PI-UI setStatus: ""
+[29.8s] PI-UI-DETAIL {}
+[29.8s] PI-UI setStatus: ""
+[29.8s] PI-UI-DETAIL {}
+[29.8s] PI-UI setStatus: ""
+[29.8s] PI-UI-DETAIL {}
+[31.3s] YOU: Line 21 of the day, about nothing in particular.
+[31.3s] PI-UI setStatus: ""
+[31.3s] PI-UI-DETAIL {}
+[31.3s] PI-UI setStatus: ""
+[31.3s] PI-UI-DETAIL {}
+[31.3s] PI-MSG assistant: Understood.
+[31.3s] PI-UI setStatus: ""
+[31.3s] PI-UI-DETAIL {}
+[31.3s] PI-UI setStatus: ""
+[31.3s] PI-UI-DETAIL {}
+[31.3s] PI-UI setStatus: ""
+[31.3s] PI-UI-DETAIL {}
+[32.8s] YOU: Line 22 of the day, about nothing in particular.
+[32.8s] PI-UI setStatus: ""
+[32.8s] PI-UI-DETAIL {}
+[32.8s] PI-UI setStatus: ""
+[32.8s] PI-UI-DETAIL {}
+[32.8s] PI-MSG assistant: Understood.
+[32.8s] PI-UI setStatus: ""
+[32.8s] PI-UI-DETAIL {}
+[32.8s] PI-UI setStatus: ""
+[32.8s] PI-UI-DETAIL {}
+[32.8s] PI-UI setStatus: ""
+[32.8s] PI-UI-DETAIL {}
+[34.3s] YOU: Line 23 of the day, about nothing in particular.
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[34.3s] PI-MSG assistant: Understood.
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[35.8s] YOU: Line 24 of the day, about nothing in particular.
+[35.8s] PI-UI setStatus: ""
+[35.8s] PI-UI-DETAIL {}
+[35.9s] PI-UI setStatus: ""
+[35.9s] PI-UI-DETAIL {}
+[36.0s] PI-MSG assistant: Understood.
+[36.0s] PI-UI setStatus: ""
+[36.0s] PI-UI-DETAIL {}
+[36.0s] PI-UI setStatus: ""
+[36.0s] PI-UI-DETAIL {}
+[36.0s] PI-UI setStatus: ""
+[36.0s] PI-UI-DETAIL {}
+[37.5s] YOU: /eidnara-wrapup
+[37.5s] PI-UI setStatus: ""
+[37.5s] PI-UI-DETAIL {}
+[37.5s] PI-UI setStatus: ""
+[37.5s] PI-UI-DETAIL {}
+[37.5s] PI-CMD disposition="handled"
+[52.5s] YOU: A line behind the wrapup.
+[52.5s] PI-UI setStatus: ""
+[52.5s] PI-UI-DETAIL {}
+[52.5s] PI-UI setStatus: ""
+[52.5s] PI-UI-DETAIL {}
+[52.5s] PI-MSG assistant: Understood.
+[52.5s] PI-UI setStatus: ""
+[52.5s] PI-UI-DETAIL {}
+[52.5s] PI-UI setStatus: ""
+[52.5s] PI-UI-DETAIL {}
+[52.5s] PI-UI setStatus: ""
+[52.5s] PI-UI-DETAIL {}
+[54.0s] YOU: /eidnara-memory-mark list
+[54.1s] PI-UI notify(info): "## Eidnara Memory: Unavailable\n\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfirmed)"
+[54.1s] PI-UI-DETAIL {}
+[54.1s] PI-CMD disposition="handled"
+[59.1s] YOU: /eidnara-status
+[59.1s] PI-UI notify(info): "## Eidnara Status\n\nSession status is unavailable: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, …\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h464.uaNOgB/p/w"
+[59.1s] PI-UI-DETAIL {}
+[59.1s] PI-CMD disposition="handled"
+[63.1s] PI-UI setWidget: ""
+[63.1s] PI-UI-DETAIL {}
+[63.1s] PI-UI setStatus: ""
+[63.1s] PI-UI-DETAIL {}
+[63.1s] PI-UI setStatus: ""
+[63.1s] PI-UI-DETAIL {}
+[63.2s] PI-UI setStatus: ""
+[63.2s] PI-UI-DETAIL {}
+[63.3s] PI-EXIT code=0 signal=null
+[63.7s] PI-UI setStatus: ""
+[63.7s] PI-UI-DETAIL {}
+[63.7s] PI-UI setStatus: ""
+[63.7s] PI-UI-DETAIL {}
+[63.7s] PI-OPEN session=01a2cd83-d9b1-7605-8862-e4a8d5509101 file=/data/tsw/tmp/h464.uaNOgB/p/h/.pi/agent/sessions/--data-tsw-tmp-h464.uaNOgB-p-w--/2026-12-31T19-11-39-954Z_01a2cd83-d9b1-7605-8862-e4a8d5509101.jsonl
+[63.7s] YOU: Good afternoon, a second session.
+[63.8s] PI-UI setStatus: ""
+[63.8s] PI-UI-DETAIL {}
+[63.8s] PI-MSG system: 
+[63.9s] PI-UI notify(warning): "Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest."
+[63.9s] PI-UI-DETAIL {}
+[63.9s] PI-UI setStatus: ""
+[63.9s] PI-UI-DETAIL {}
+[63.9s] PI-UI setStatus: ""
+[63.9s] PI-UI-DETAIL {}
+[64.0s] PI-UI setStatus: ""
+[64.0s] PI-UI-DETAIL {}
+[64.0s] PI-MSG assistant: Understood.
+[64.0s] PI-UI setStatus: ""
+[64.0s] PI-UI-DETAIL {}
+[64.0s] PI-UI setStatus: ""
+[64.0s] PI-UI-DETAIL {}
+[64.0s] PI-UI setStatus: ""
+[64.0s] PI-UI-DETAIL {}
+[65.5s] YOU: What do we know about Harbor Supply?
+CALL eidnara_search {"query": "Harbor Supply pays"}
+[65.5s] PI-UI setStatus: ""
+[65.5s] PI-UI-DETAIL {}
+[65.5s] PI-UI setStatus: ""
+[65.5s] PI-UI-DETAIL {}
+[65.5s] PI-MSG assistant: <toolCall eidnara_search>
+[65.6s] PI-TOOL eidnara_search isError=true result={"content":[{"type":"text","text":"Error: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; i
+[65.6s] PI-MSG assistant: The tool ran. I have noted its result.
+[65.6s] PI-UI setStatus: ""
+[65.6s] PI-UI-DETAIL {}
+[65.6s] PI-UI setStatus: ""
+[65.6s] PI-UI-DETAIL {}
+[65.6s] PI-UI setStatus: ""
+[65.6s] PI-UI-DETAIL {}
+[67.1s] YOU: /eidnara-memory-mark list
+[67.2s] PI-UI notify(info): "## Eidnara Memory: Unavailable\n\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfirmed)"
+[67.2s] PI-UI-DETAIL {}
+[67.2s] PI-CMD disposition="handled"
+[72.3s] YOU: /eidnara-status
+[72.4s] PI-UI notify(info): "## Eidnara Status\n\nSession status is unavailable: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, …\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h464.uaNOgB/p/w"
+[72.4s] PI-UI-DETAIL {}
+[72.4s] PI-CMD disposition="handled"
+[98.4s] PI-UI setWidget: ""
+[98.4s] PI-UI-DETAIL {}
+[98.4s] PI-UI setStatus: ""
+[98.4s] PI-UI-DETAIL {}
+[98.4s] PI-UI setStatus: ""
+[98.4s] PI-UI-DETAIL {}
+[98.5s] PI-UI setStatus: ""
+[98.5s] PI-UI-DETAIL {}
+[98.5s] PI-EXIT code=0 signal=null
+[98.5s] DONE

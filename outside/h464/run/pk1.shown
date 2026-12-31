@@ -1,0 +1,4 @@
+### zqpk1i
+== 2026-12-31T18:44:11.733Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+<<user>> {"existing_memories":[],"messages":[{"id":"source_1","role":"user","text":"<file name=\"/data/tsw/tmp/h464.uaNOgB/p/w/pf/k1-i.csv\">\nid,customer,contact\n17,Harbor Supply Ltd,code zqpk1i\n18,Quay Bakery,code none\n\n</file>\nHow many customers does this list hold?"}]}
+==

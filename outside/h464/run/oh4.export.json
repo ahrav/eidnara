@@ -1,0 +1,169 @@
+{
+  "info": {
+    "id": "ses_d327d19dbffeBaUoBs4aGradHH",
+    "slug": "witty-mountain",
+    "projectID": "global",
+    "directory": "/data/tsw/tmp/h464.uaNOgB/o/w",
+    "path": "",
+    "title": "walk session",
+    "agent": "build",
+    "model": {
+      "id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "providerID": "amazon-bedrock"
+    },
+    "version": "1.19.6",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.003355,
+    "tokens": {
+      "input": 3000,
+      "output": 10,
+      "reasoning": 0,
+      "cache": {
+        "read": 0,
+        "write": 0
+      }
+    },
+    "time": {
+      "created": 1798744237604,
+      "updated": 1798744240885
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1798744237755
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "amazon-bedrock",
+          "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        },
+        "summary": {
+          "diffs": []
+        },
+        "id": "msg_2cd82e6bb001rwhsjGXKTHm9xL",
+        "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "What do we know from @pf/h4-i.md  so far?",
+          "id": "prt_2cd82e6d20015acXOvn03HO64I",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6bb001rwhsjGXKTHm9xL"
+        },
+        {
+          "type": "text",
+          "synthetic": true,
+          "text": "Called the Read tool with the following input: {\"filePath\":\"/data/tsw/tmp/h464.uaNOgB/o/w/pf/h4-i.md\"}",
+          "id": "prt_2cd82e6d2002KAXzAHz5lU8mYE",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6bb001rwhsjGXKTHm9xL"
+        },
+        {
+          "type": "text",
+          "synthetic": true,
+          "text": "<path>/data/tsw/tmp/h464.uaNOgB/o/w/pf/h4-i.md</path>\n<type>file</type>\n<content>\n1: # Customers\n2: \n3: Harbor Supply pays within 38 days.\n4: \n5: Their contact code is zqoh4i.\n\n(End of file - total 5 lines)\n</content>",
+          "id": "prt_2cd82e6d2003ooE1SksBymWCqn",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6bb001rwhsjGXKTHm9xL"
+        },
+        {
+          "type": "file",
+          "mime": "text/plain",
+          "filename": "pf/h4-i.md",
+          "url": "file:///data/tsw/tmp/h464.uaNOgB/o/w/pf/h4-i.md",
+          "source": {
+            "text": {
+              "value": "@pf/h4-i.md",
+              "start": 21,
+              "end": 32
+            },
+            "type": "file",
+            "path": "pf/h4-i.md"
+          },
+          "id": "prt_2cd82e6d2004TNQpJLXJ2b0LLw",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6bb001rwhsjGXKTHm9xL"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_2cd82e6bb001rwhsjGXKTHm9xL",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/data/tsw/tmp/h464.uaNOgB/o/w",
+          "root": "/data/tsw/tmp/h464.uaNOgB/o/w"
+        },
+        "cost": 0.003355,
+        "tokens": {
+          "total": 3010,
+          "input": 3000,
+          "output": 10,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "providerID": "amazon-bedrock",
+        "time": {
+          "created": 1798744237797,
+          "completed": 1798744240874
+        },
+        "finish": "stop",
+        "id": "msg_2cd82e6e5001Pf9MgrTY3y7qJX",
+        "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH"
+      },
+      "parts": [
+        {
+          "snapshot": "50ad9dc8d64b0557178b9b5d9d21d2320844fd76",
+          "type": "step-start",
+          "id": "prt_2cd82f2bc001d4prN3sDAsrbZF",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6e5001Pf9MgrTY3y7qJX"
+        },
+        {
+          "type": "text",
+          "text": "Understood.",
+          "time": {
+            "start": 1798744240831,
+            "end": 1798744240832
+          },
+          "id": "prt_2cd82f2be001dDXIRaXHVb97pg",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6e5001Pf9MgrTY3y7qJX"
+        },
+        {
+          "reason": "stop",
+          "snapshot": "50ad9dc8d64b0557178b9b5d9d21d2320844fd76",
+          "type": "step-finish",
+          "tokens": {
+            "total": 3010,
+            "input": 3000,
+            "output": 10,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.003355,
+          "id": "prt_2cd82f2cc001Qvo8JvgEU1iC26",
+          "sessionID": "ses_d327d19dbffeBaUoBs4aGradHH",
+          "messageID": "msg_2cd82e6e5001Pf9MgrTY3y7qJX"
+        }
+      ]
+    }
+  ]
+}

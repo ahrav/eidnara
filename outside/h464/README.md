@@ -41,11 +41,21 @@ The roads: `a` the agent's read, `b` its `cat` in the shell, `g` its grep (OpenC
 @file` in Pi; the terminal's parts through the SDK in OpenCode), `i` the same at the real terminal, `f` `opencode run
 -f`, `c` a command whose text names `@file`, `s` a command whose text holds a shell line in backquotes behind `!`,
 `x` the person's own `!` line, `y` the person's own `!!` line (Pi), `e` an edit and `w` a write whose call holds the
-line, `t` a subagent that reads the file (OpenCode), `p` the lines pasted into a message.
+line, `t` a subagent that reads the file (OpenCode), `p` the lines pasted into a message, `h` a shell command of the agent
+whose own text holds the line (from the case `q2` on).
 
-The cases: `f1`, `f2` the day under the full list; `n1`, `n2` under no list; `r1` under `["read"]`; `g1` the terminal
-under the full list, `g0` under none; `h1`, `h2` the notes file at the terminal under the full list; `t0` a short
-first trial (OpenCode's ran with Eidnara off, since setup had not yet turned OpenCode's own compaction off).
+The cases on the default branch's build: `f1`, `f2` the day under the full list; `n1`, `n2` under no list; `r1` under
+`["read"]`; `g1` the terminal under the full list, `g0` under none; `h1`, `h2` the notes file at the terminal under the
+full list; `t0` a short first trial (OpenCode's ran with Eidnara off, since setup had not yet turned OpenCode's own
+compaction off).
+
+The cases on the prototype's builds (the branch's commits "Prototype: ..."), each installed from its tarballs over the
+same install directory: on the first commit `q1`, `q2` the day under the full list (from `q2` on with the road `h`),
+`k1`, `k2` the terminal under the full list, `z1` the day under no list, `u1` the day under the full list with
+`source_capture.enabled`; on the second commit `h5`, `h6` the notes file at the terminal, `k5` the terminal and `q5`
+the day, all under the full list. `h3`, `h4`, `k3`, `q3` ran on an install whose daemon and plugins were built from
+two texts of `docs/host-wire-protocol.md` (the seat's own slip between two builds): Eidnara was off in them
+(`incompatible_daemon`), and their records show what a person is told then and nothing of the prototype.
 
 ## The records
 

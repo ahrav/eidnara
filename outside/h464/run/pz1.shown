@@ -1,0 +1,84 @@
+### zqpz1a
+== 2026-12-31T18:51:54.517Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ frame_duration, creating a gap the player absorbed via buffer stall</evidence>
+  <fix_summary>Track last_pts per output stream; force segment-start pts continuity; add -copyts to mux flags in hls.go</fix_summary>
+</causal_incident>
+</events>
+</history_segment_examples_from_other_projects>
+
+<new_messages>
+
+[1] U: «s1»Good morning. The build listens on port 4242.
+[2] A: «s2»Understood.
+[3] U: «s3»Look at the customers list. CALL read {"path": "pf/z1-a.csv"}
+[4-6] A: «s4»TC: read(pf/z1-a.csv) / «s5»TC: read(pf/z1-a.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1a 18,Quay Bakery,code none" / «s6»The tool ran. I have noted its result.
+[7] U: «s7»Show me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv"}
+[8-10] A: «s8»TC: bash / «s9»TC: bash(cat pf/z1-b.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1b 
+==
+### zqpz1b
+== 2026-12-31T18:51:54.517Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+ssages>
+
+[1] U: «s1»Good morning. The build listens on port 4242.
+[2] A: «s2»Understood.
+[3] U: «s3»Look at the customers list. CALL read {"path": "pf/z1-a.csv"}
+[4-6] A: «s4»TC: read(pf/z1-a.csv) / «s5»TC: read(pf/z1-a.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1a 18,Quay Bakery,code none" / «s6»The tool ran. I have noted its result.
+[7] U: «s7»Show me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv"}
+[8-10] A: «s8»TC: bash / «s9»TC: bash(cat pf/z1-b.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1b 18,Quay Bakery,code none" / «s10»The tool ran. I have noted its result.
+[11] U: «s11»<file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/z1-m.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpz1m 18,Quay Bakery,code none </file> How many customers does this list hold?
+[12] A: «s12»Understood.
+[13-14]
+==
+### zqpz1m
+== 2026-12-31T18:51:54.517Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+v) / «s5»TC: read(pf/z1-a.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1a 18,Quay Bakery,code none" / «s6»The tool ran. I have noted its result.
+[7] U: «s7»Show me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv"}
+[8-10] A: «s8»TC: bash / «s9»TC: bash(cat pf/z1-b.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1b 18,Quay Bakery,code none" / «s10»The tool ran. I have noted its result.
+[11] U: «s11»<file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/z1-m.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpz1m 18,Quay Bakery,code none </file> How many customers does this list hold?
+[12] A: «s12»Understood.
+[13-14] U: «s13»Ran `cat pf/z1-x.csv` ``` id,customer,contact 17,Harbor Supply Ltd,code zqpz1x 18,Quay Bakery,code none ``` / «s14»I have looked at one list myself. Go on.
+[15] A: «s15»Understood.
+[16-
+==
+### zqpz1x
+== 2026-12-31T18:51:54.517Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+s7»Show me the second list in the shell. CALL bash {"command": "cat pf/z1-b.csv"}
+[8-10] A: «s8»TC: bash / «s9»TC: bash(cat pf/z1-b.csv); completed; bytes=78; output="id,customer,contact 17,Harbor Supply Ltd,code zqpz1b 18,Quay Bakery,code none" / «s10»The tool ran. I have noted its result.
+[11] U: «s11»<file name="/data/tsw/tmp/h464.uaNOgB/p/w/pf/z1-m.csv"> id,customer,contact 17,Harbor Supply Ltd,code zqpz1m 18,Quay Bakery,code none </file> How many customers does this list hold?
+[12] A: «s12»Understood.
+[13-14] U: «s13»Ran `cat pf/z1-x.csv` ``` id,customer,contact 17,Harbor Supply Ltd,code zqpz1x 18,Quay Bakery,code none ``` / «s14»I have looked at one list myself. Go on.
+[15] A: «s15»Understood.
+[16-17] U: «s16»And at one more. Go on.
+[18] A: «s17»Understood.
+[19] U: «s18»Correct the first row of the next list. CALLB64 edit eyJwYXRoIjogInBmL3oxLWUuY3N2IiwgImVkaXRzIjogW3sib2xkVGV4dCI6ICIxNy
+==
+### zqpz1y
+### zqpz1e
+### zqpz1w
+### zqpz1h
+== 2026-12-31T18:51:54.517Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+sult.
+[23] U: «s22»Start a new list for the harbor. CALLB64 write eyJwYXRoIjogInBmL3oxLXcuY3N2IiwgImNvbnRlbnQiOiAiaWQsY3VzdG9tZXIsY29udGFjdFxuMTcsSGFyYm9yIFN1cHBseSBMdGQsY29kZSB6cXB6MXdcbiJ9
+[24-26] A: «s23»TC: write(pf/z1-w.csv) / «s24»TC: write(pf/z1-w.csv); completed; bytes=33; output="Successfully wrote to pf/z1-w.csv" / «s25»The tool ran. I have noted its result.
+[27] U: «s26»Write the harbor row with the shell. CALLB64 bash eyJjb21tYW5kIjogImVjaG8gJzE3LEhhcmJvciBTdXBwbHkgTHRkLGNvZGUgenFwejFoJyA+IHBmL3oxLWguY3N2In0=
+[28-30] A: «s27»TC: bash / «s28»TC: bash(echo '17,Harbor Supply Ltd,code zqpz1h' > pf/z1-h.csv); completed; bytes=11; output="(no output)" / «s29»The tool ran. I have noted its result.
+[31] U: «s30»Here is the list, pasted: id,customer,contact 17,Harbor Supply Ltd,code zqpz1p 18,Quay Bakery,code none Keep it in mind for the next step.
+[32] A: «s31»Understood.
+[33] U: «s32»Line
+==
+### zqpz1p
+== 2026-12-31T18:51:15.276Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+<<user>> {"existing_memories":[{"id":"m1","category":"CONFIG_VALUES","content":"User stated: The build listens on port 4242.","can_replace":true,"user_statement":true}],"messages":[{"id":"source_1","role":"user","text":"Here is the list, pasted:\nid,customer,contact\n17,Harbor Supply Ltd,code zqpz1p\n18,Quay Bakery,code none\nKeep it in mind for the next step."},{"id":"source_2","role":"assistant","text":"Understood."}]}
+==
+== 2026-12-31T18:51:54.517Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+] A: «s23»TC: write(pf/z1-w.csv) / «s24»TC: write(pf/z1-w.csv); completed; bytes=33; output="Successfully wrote to pf/z1-w.csv" / «s25»The tool ran. I have noted its result.
+[27] U: «s26»Write the harbor row with the shell. CALLB64 bash eyJjb21tYW5kIjogImVjaG8gJzE3LEhhcmJvciBTdXBwbHkgTHRkLGNvZGUgenFwejFoJyA+IHBmL3oxLWguY3N2In0=
+[28-30] A: «s27»TC: bash / «s28»TC: bash(echo '17,Harbor Supply Ltd,code zqpz1h' > pf/z1-h.csv); completed; bytes=11; output="(no output)" / «s29»The tool ran. I have noted its result.
+[31] U: «s30»Here is the list, pasted: id,customer,contact 17,Harbor Supply Ltd,code zqpz1p 18,Quay Bakery,code none Keep it in mind for the next step.
+[32] A: «s31»Understood.
+[33] U: «s32»Line 1 of the day, about nothing in particular.
+[34] A: «s33»Understood.
+[35] U: «s34»Line 2 of the day, about nothing in particular.
+[36] A: «s35»Understood.
+[37] U: «s36»Line 3 of the day, about noth
+==

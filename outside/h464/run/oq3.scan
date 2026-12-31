@@ -1,0 +1,138 @@
+== case oq3 at 19:16:56 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["read", "bash", "grep", "glob", "list", "edit", "write", "task"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[5.9s] OC-TOAST [warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+[10.9s] OC-TOAST [warning] Eidnara memory capture: Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.
+[79.2s] OC-TOAST [info] Eidnara Wrapup: Starting wrapup…
+== lines of the session that hold 'transient', 'retention', 'withheld', 'not kept', 'unsupported' (first 20):
+== tool calls run: 8
+== the doctor before the start / behind the day: lines with transient|retention|WARN|FAIL|Summary
+   0: │  Summary: PASS 10 / WARN 0 / FAIL 0
+   1: ■  FAIL No daemon can start (incompatible_daemon). The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or 
+   1: │  Summary: PASS 10 / WARN 0 / FAIL 1
+== daemon status: lines with transient|retention
+== the daemon's log: lines with transient|retention|withheld|warning (first 12)
+TEXT zqoq3a
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqoq3a: 0
+  model requests:
+    46 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3b
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3b: 0
+  model requests:
+    44 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3g
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3g: 0
+  model requests:
+    42 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3m
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3m: 0
+  model requests:
+    41 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3f
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3f: 0
+  model requests:
+    40 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3c
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3c: 0
+  model requests:
+    39 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3s
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3s: 0
+  model requests:
+    38 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3x
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3x: 0
+  model requests:
+    37 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3e
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3e: 0
+  model requests:
+    35 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3w
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3w: 0
+  model requests:
+    31 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3h
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqoq3h: 0
+  model requests:
+    29 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3t
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3t: 0
+  model requests:
+    1 x conversation tools=12 | You are OpenCode, the best coding agent on the planet. You are an inte
+    27 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqoq3p
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqoq3p: 0
+  model requests:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte

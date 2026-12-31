@@ -23,11 +23,11 @@ and starts the harness anew. Then the file's lines reach the session by the road
 | the agent's `cat` in `bash` | Pi | 0 / 0 / 0 | 1 / 5 / 1 |
 | the person's `!cat file` | Pi | 0 / 0 / 0 | 1 / 5 / 1 |
 | **`pi -p @file "question"` at the shell** | Pi | **1 / 5 / 1** (summarizer) | 1 / 5 / 1 |
-| **`pi @file "question"` at a real terminal** | Pi | **1 / 5 / 2** (summarizer, capture) | (second run) |
+| **`pi @file "question"` at a real terminal** | Pi | **1 / 5 / 2** (summarizer, capture) | 1 / 5 / 2 (case g0) |
 | the agent's `read`, `cat`, `grep` | OpenCode | 0 / 0 / 0 each | 1 / 5 / 1 each |
 | the person's `!cat file` | OpenCode | 0 / 0 / 0 | 1 / 5 / 1 |
 | a subagent that reads it (`task`) | OpenCode | 0 / 0 / 0 | 1 / 7 / 2 |
-| **`@file` in the prompt (the terminal's own, typed at a pty: `@pf/g1-i`, Tab)** | OpenCode | **1 / 5 / 1** (summarizer) | (second run) |
+| **`@file` in the prompt (the terminal's own, typed at a pty: `@pf/g1-i`, Tab)** | OpenCode | **1 / 5 / 1** (summarizer) | 1 / 5 / 1 (case g0) |
 | **`@file` in the prompt (the same parts sent through the SDK)** | OpenCode | **1 / 5 / 1** | 1 / 5 / 1 |
 | **`opencode run -f file "question"`** | OpenCode | **1 / 5 / 1** | 1 / 5 / 1 |
 | **a command whose text names `@file`** (`.opencode/command/customers.md`) | OpenCode | **1 / 5 / 1** | 1 / 5 / 1 |
@@ -80,3 +80,5 @@ OpenCode's own record of the message that its terminal sent (`opencode export`, 
 3. Close it where the shape is known: where the list names `read`, withhold the two synthetic parts that stand beside a `file` part of an OpenCode user message as a result of `read` (the row and the summarizer get the call line and `output withheld; bytes=N`), and Pi's `<file name=...>` block of a message as the same. The command's `` !`...` `` output has no mark in the message that the plugin gets, so it can only be said (1).
 
 **Limits.** One run of each cell here, the second runs in the table request. The model is scripted: its summarizer repeats what it is shown, so the summary's text (`history_segments`) says what a summarizer was given, not what a real one would write; `tags.source_bytes` and the requests are the product's own. The files were three lines long. OpenCode's `@` for a directory, for a line range, for an MCP resource and for an image, an editor's attachment over `opencode acp`, and Pi's skills and prompt templates were not run. Records: `~/research/outside/h464/` and the branch `eid-outside/eid-1/outside-h464-usability` (`outside/h464/run/*.scan`, `*.shown`, `*.rows`, `og1.export.json`, `og1.typescript`, `pg1.typescript`).
+
+**Added at 18:58 UTC.** The third change stands as a prototype on the branch, with its measurements (each of the roads above but the command's backquoted shell line goes from 1/5/1 to 0/0/0 under the full list, twice): `OUTSIDE-use-prototype-a-given-file-counts-as-read.md`.

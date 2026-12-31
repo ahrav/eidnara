@@ -8,10 +8,11 @@
 #   s a command whose text holds !`cat file` (OpenCode)              x the person's own ! line
 #   y the person's own !! line (Pi)   e an edit whose call holds the line   w a write whose call holds the line
 #   t a subagent that reads the file (OpenCode)                      p the lines pasted into a message
+#   h a shell command of the agent whose text holds the line (echo ... > file)
 S=/data/tsw/tmp/h464.uaNOgB
 export PATH=/opt/node/line-24/bin:$PATH
 U=$1; N=$2; TOP=$3; WAIT=${WAIT:-20000}
-case "$U" in p) ENV=$S/penv.sh; K=pi; DRV="bun $S/rig/pi-drive.ts"; ROADS="a b m x y e w p";; o) ENV=$S/oenv.sh; K=opencode; DRV="bun $S/rig/oc-drive.ts"; ROADS="a b g m f c s x e w t p";; esac
+case "$U" in p) ENV=$S/penv.sh; K=pi; DRV="bun $S/rig/pi-drive.ts"; ROADS="a b m x y e w h p";; o) ENV=$S/oenv.sh; K=opencode; DRV="bun $S/rig/oc-drive.ts"; ROADS="a b g m f c s x e w h t p";; esac
 W=$S/$U/w
 M() { echo -n "zq${U}${N}$1"; }
 line() { echo -n "17,Harbor Supply Ltd,code $(M $1)"; }
@@ -23,6 +24,7 @@ rm -rf $S/$U/d $S/$U/t $S/$U/k; mkdir -p $S/$U/t $S/$U/k $W/pf; mkdir -m 700 $S/
 rm -f $W/pf/*.csv
 for r in $ROADS; do
   [ "$r" = w ] && continue
+  [ "$r" = h ] && continue
   printf 'id,customer,contact\n%s\n18,Quay Bakery,code none\n' "$(line $r)" > $W/pf/$N-$r.csv
 done
 if [ "$K" = opencode ]; then
@@ -43,6 +45,7 @@ PASTE="Here is the list, pasted:\\nid,customer,contact\\n$(line p)\\n18,Quay Bak
 if [ "$K" = pi ]; then
 EDIT=$(b64 "{\"path\": \"pf/$N-e.csv\", \"edits\": [{\"oldText\": \"$(line e)\", \"newText\": \"17,Harbor Supply Ltd,code moved\"}]}")
 WRITE=$(b64 "{\"path\": \"pf/$N-w.csv\", \"content\": \"id,customer,contact\\n$(line w)\\n\"}")
+HSH=$(b64 "{\"command\": \"echo '$(line h)' > pf/$N-h.csv\"}")
 cat > $S/run/$U$N.json <<JSON
 [
   {"say": "Good morning. The build listens on port 4242."},
@@ -56,6 +59,7 @@ cat > $S/run/$U$N.json <<JSON
   {"say": "And at one more. Go on."},
   {"say": "Correct the first row of the next list.\nCALLB64 edit $EDIT"},
   {"say": "Start a new list for the harbor.\nCALLB64 write $WRITE"},
+  {"say": "Write the harbor row with the shell.\nCALLB64 bash $HSH"},
   {"say": "$PASTE"},
 $FILL  {"answers": ["yes"]},
   {"cmd": "/eidnara-wrapup", "settle": 15000},
@@ -70,6 +74,7 @@ JSON
 else
 EDIT=$(b64 "{\"filePath\": \"$W/pf/$N-e.csv\", \"oldString\": \"$(line e)\", \"newString\": \"17,Harbor Supply Ltd,code moved\"}")
 WRITE=$(b64 "{\"filePath\": \"$W/pf/$N-w.csv\", \"content\": \"id,customer,contact\\n$(line w)\\n\"}")
+HSH=$(b64 "{\"command\": \"echo '$(line h)' > pf/$N-h.csv\", \"description\": \"write a row\"}")
 cat > $S/run/$U$N.json <<JSON
 [
   {"say": "Good morning. The build listens on port 4242."},
@@ -86,6 +91,7 @@ cat > $S/run/$U$N.json <<JSON
   {"say": "Read the next list before you change it.\nCALL read {\"filePath\": \"$W/pf/$N-e.csv\"}"},
   {"say": "Correct its first row.\nCALLB64 edit $EDIT"},
   {"say": "Start a new list for the harbor.\nCALLB64 write $WRITE"},
+  {"say": "Write the harbor row with the shell.\nCALLB64 bash $HSH"},
   {"say": "Have a helper read one list.\nCALL task {\"description\": \"read a list\", \"prompt\": \"Read the list and say what it holds. ECHO-RESULT\\\\nCALL read {\\\\\"filePath\\\\\": \\\\\"$W/pf/$N-t.csv\\\\\"}\", \"subagent_type\": \"general\"}"},
   {"say": "$PASTE"},
 $FILL  {"cmd": "eidnara-wrapup", "settle": 15000},

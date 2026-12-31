@@ -1,0 +1,26 @@
+== case pk2 at 18:50:45 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["read", "bash", "grep", "find", "ls", "edit", "write"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+== lines of the session that hold 'transient', 'retention', 'withheld', 'not kept', 'unsupported' (first 20):
+== tool calls run: 0
+== the doctor before the start / behind the day: lines with transient|retention|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|retention
+== the daemon's log: lines with transient|retention|withheld|warning (first 12)
+TEXT zqpk2i
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqpk2i: 0
+  model requests:
+    25 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

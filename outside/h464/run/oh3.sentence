@@ -1,0 +1,8 @@
+== the sentence 'Harbor Supply pays within 36 days': files under the data root
+opencode/opencode.db
+opencode/opencode.db-wal
+== rows (the store copied behind the daemon's stop):
+rows with Harbor Supply pays within 36 days: 0
+== model requests that hold it, by caller:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x conversation(title) tools=0 | You are a title generator. You output ONLY a thread title. Nothing els

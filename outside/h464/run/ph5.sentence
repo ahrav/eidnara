@@ -1,0 +1,5 @@
+== the sentence 'Harbor Supply pays within 35 days': files under the data root
+== rows (the store copied behind the daemon's stop):
+rows with Harbor Supply pays within 35 days: 0
+== model requests that hold it, by caller:
+    25 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 

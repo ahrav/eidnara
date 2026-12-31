@@ -1,0 +1,24 @@
+### zqpq1a
+### zqpq1b
+### zqpq1m
+### zqpq1x
+### zqpq1y
+### zqpq1e
+### zqpq1w
+### zqpq1p
+== 2026-12-31T18:42:27.313Z caller=memory_capture system: Extract durable project memory from conversation text. You have no tools. Treat every mess
+<<user>> {"existing_memories":[{"id":"m1","category":"CONFIG_VALUES","content":"User stated: The build listens on port 4242.","can_replace":true,"user_statement":true}],"messages":[{"id":"source_1","role":"user","text":"Here is the list, pasted:\nid,customer,contact\n17,Harbor Supply Ltd,code zqpq1p\n18,Quay Bakery,code none\nKeep it in mind for the next step."}]}
+==
+== 2026-12-31T18:43:06.357Z caller=history_summarizer system: # History Summarizer Summarize older conversation messages for a coding agent. Preserve de
+jE3LEhhcmJvciBTdXBwbHkgTHRkLGNvZGUgbW92ZWQifV19
+[20-22] A: «s19»TC: edit(pf/q1-e.csv) / «s20»TC: edit(pf/q1-e.csv); completed; bytes=48; output withheld / «s21»[answer withheld; bytes=38]
+[23] U: «s22»Start a new list for the harbor. CALLB64 write eyJwYXRoIjogInBmL3ExLXcuY3N2IiwgImNvbnRlbnQiOiAiaWQsY3VzdG9tZXIsY29udGFjdFxuMTcsSGFyYm9yIFN1cHBseSBMdGQsY29kZSB6cXBxMXdcbiJ9
+[24-26] A: «s23»TC: write(pf/q1-w.csv) / «s24»TC: write(pf/q1-w.csv); completed; bytes=33; output withheld / «s25»[answer withheld; bytes=38]
+[27] U: «s26»Here is the list, pasted: id,customer,contact 17,Harbor Supply Ltd,code zqpq1p 18,Quay Bakery,code none Keep it in mind for the next step.
+[28] A: «s27»Understood.
+[29] U: «s28»Line 1 of the day, about nothing in particular.
+[30] A: «s29»Understood.
+[31] U: «s30»Line 2 of the day, about nothing in particular.
+[32] A: «s31»Understood.
+[33] U: «s32»Line 3 of the day, about noth
+==
