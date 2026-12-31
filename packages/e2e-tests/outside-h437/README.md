@@ -17,6 +17,7 @@ where the same workflow is lived at a pace with that wait taken out?
 | `table.sh <dir>` | One line an arm of every run under `<dir>`, from `lag.json` and `scores.json`. |
 | `timeline.jq` | A run's Eidnara arms as one timeline of steps, turns and the product's calls. |
 | `lagstat.jq` | For a waited run: of each turn, the time from its end to the end of the capture call behind it. |
+| `pertask.sh <run>` | Of each task of the seat's workflow in a run's Eidnara arms: the time since the turn that stated its evidence ended, how many messages capture still held when the task began, the answer and its grade. |
 
 ```
 cd packages/e2e-tests
@@ -41,7 +42,9 @@ about two minutes in OpenCode and one in Pi; `--out` is at most 56 bytes long.
   `session_gap_ms` behind the last one's close. The member stands in the digest of `fixed.time`, so a paced record
   and a settled one are of two cells.
 - `work.json` holds for each arm `waits`: for each turn its start on the driver's clock, how long its prompt took,
-  how long the driver then waited, and whether capture took its message. No record's form changes.
+  how long the driver then waited, whether capture took its message, and how many messages capture still held when
+  the turn began (`waiting`, from the read of `memory.capture.status` that the driver makes ahead of each turn
+  anyway). No record's form changes.
 
 What the prototype does not do: a paced run reads a task's stages and upkeep at once behind the task, so `capture`
 and `retrieval` are what stood then; a call of the product that ends behind the turn that caused it stands in no row,

@@ -293,12 +293,15 @@ interface LivingArm {
 /**
  * The two times of a turn that no row holds: how long its prompt took, and how long the driver then waited for the work
  * that the turn left the product, which is 0 in a run that is `paced`. `at_ms` is the prompt's start on the driver's
- * clock, and `queued` says whether the product's capture took the turn's message.
+ * clock, and `queued` says whether the product's capture took the turn's message. `waiting` is how many messages that
+ * capture still held when the turn began, in an arm with Eidnara's memory on: one that the plugin had not handed over
+ * by then is not among them.
  */
 export interface TurnWait {
     turn: string;
     kind: Turn["kind"];
     queued: boolean;
+    waiting?: number;
     at_ms: number;
     prompt_ms: number;
     wait_ms: number;
@@ -386,7 +389,8 @@ async function indexed(arm: Arm): Promise<void> {
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
 async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: number) {
     const { arm, calls, paced, waits } = living;
-    const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
+    const before = arm.spec.memory === "eidnara" ? await captured(arm) : undefined;
+    const done = before?.done ?? 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
     const began = performance.now();
@@ -405,6 +409,7 @@ async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: numb
         turn: key,
         kind: turn.kind,
         queued: isQueued,
+        ...(before && { waiting: before.pending }),
         at_ms: Math.round(performance.timeOrigin + began),
         prompt_ms: Math.round(ended - began),
         wait_ms: Math.round(performance.now() - ended),
