@@ -1,0 +1,8 @@
+2026-12-31T02:56:50.463Z rig twice-run2: host root /data/tsw/tmp/h391.9Izomg/t/h391h-787JMJ, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685810338-t0ccn9
+2026-12-31T02:56:51.494Z s1.a: named=0 changed=0 requests=2 answer="Read."
+2026-12-31T02:56:51.549Z s1.b: named=0 changed=0 requests=2 answer="Read."
+2026-12-31T02:56:54.480Z s2.first: named=2 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:56:54.544Z s2.a: named=2 changed=0 requests=2 answer="Read."
+2026-12-31T02:56:54.597Z s2.c: named=2 changed=0 requests=2 answer="Read."
+2026-12-31T02:56:56.627Z s2.later: named=2 changed=0 requests=1 answer="As before."
+2026-12-31T02:56:57.559Z s3.first: named=3 changed=0 requests=1 answer="Nothing more."

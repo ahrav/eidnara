@@ -1,0 +1,154 @@
+[
+ {
+  "step": "s1.a",
+  "typed": "Please read src/a.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/a.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// a\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.b",
+  "typed": "Please read src/b.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/b.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// b\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s2.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s2.a",
+  "typed": "Please read src/a.rs once more.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/a.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// a\n"
+  ],
+  "named": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s2.c",
+  "typed": "Please read src/c.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/c.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// c\n"
+  ],
+  "named": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s2.later",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s3.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/a.rs (the agent used it in 2 earlier sessions, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/a.rs (the agent used it in 2 earlier sessions, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

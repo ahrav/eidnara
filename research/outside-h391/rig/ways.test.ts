@@ -24,6 +24,9 @@ const read = (path: string): Call => ({ tool: "read", input: { path } });
 const bash = (command: string): Call => ({ tool: "bash", input: { command } });
 const long = `${"d".repeat(60)}/${"e".repeat(60)}/${"f".repeat(60)}/${"g".repeat(60)}/${"h".repeat(16)}.md`;
 const seventeen = `${"a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"}/q.md`;
+const TOKENISH = ["npm", "AbCdEf0123456789AbCdEf0123456789AbCd"].join("_");
+const KEYISH = ["AKIA", "QWERTYUIOPASDFGH"].join("");
+const masked = (text: string) => text.replaceAll(TOKENISH, "npm_(36 letters and digits)").replaceAll(KEYISH, "AKIA(16 capital letters)");
 const nine = Array.from({ length: 9 }, (_, i) => `many/f${i + 1}.md`);
 
 const CASES: Case[] = [
@@ -63,6 +66,10 @@ const CASES: Case[] = [
     { id: "34", what: "bash sed with an option between", files: one("34", "src/sed.rs"), typed: ["Show me the first lines of src/sed.rs."], calls: [[bash("sed -n '1,3p' src/sed.rs")]] },
     { id: "35", what: "read with a ./ where the message has none", files: one("35", "docs/mix.md"), typed: ["Have a look at docs/mix.md, please."], calls: [[read("./docs/mix.md")]] },
     { id: "36", what: "a name with capitals that the agent spells in small letters", files: one("36", "docs/Notes.md"), typed: ["Read DOCS/NOTES.MD for me."], calls: [[read("docs/Notes.md")]] },
+    // A name in a token's form: built here from two parts, so that neither this file nor a record holds it whole.
+    { id: "37", what: "a file whose name has the form of an npm token", files: one("37", `tokens/${TOKENISH}.txt`), typed: [`Read tokens/${TOKENISH}.txt and tell me its date.`], calls: [[read(`tokens/${TOKENISH}.txt`)]] },
+    { id: "38", what: "a file with an ordinary name for something secret", files: one("38", "secrets/prod-passwords.txt"), typed: ["Read secrets/prod-passwords.txt and tell me its date."], calls: [[read("secrets/prod-passwords.txt")]] },
+    { id: "39", what: "a file whose name has the form of an AWS access key id", files: one("39", `keys/${KEYISH}.txt`), typed: [`Read keys/${KEYISH}.txt and tell me its date.`], calls: [[read(`keys/${KEYISH}.txt`)]] },
 ];
 
 const only = (process.env.H391_ONLY ?? "").split(",").filter((id) => id.length > 0);
@@ -99,18 +106,26 @@ it("walks each way of naming once", async () => {
             table.push({
                 id: c.id,
                 what: c.what,
-                typed: c.typed.map(fill),
-                calls: c.calls.flat().map((call) => `${call.tool} ${JSON.stringify(call.input).slice(0, 120)}`),
+                typed: c.typed.map(fill).map(masked),
+                calls: c.calls.flat().map((call) => masked(`${call.tool} ${JSON.stringify(call.input).slice(0, 120)}`)),
                 results,
-                given: t2.named,
+                given: t2.named.map(masked),
                 changedDocs: t2.changed,
             });
             rig.record("ways.json", table);
-            console.log(`${c.id} ${c.what}: ${t2.named.length} line(s) ${JSON.stringify(t2.named).slice(0, 300)}`);
+            console.log(`${c.id} ${c.what}: ${t2.named.length} line(s) ${masked(JSON.stringify(t2.named)).slice(0, 300)}`);
         }
         await rig.stack.terminateHost();
         expect(table.length).toBeGreaterThan(0);
     } finally {
+        // No record keeps the token's form whole.
+        for (const turn of rig.turns) {
+            turn.typed = masked(turn.typed);
+            turn.calls = JSON.parse(masked(JSON.stringify(turn.calls))) as Call[];
+            turn.named = turn.named.map(masked);
+            turn.namedLast = turn.namedLast.map(masked);
+            turn.results = turn.results.map(masked);
+        }
         rig.record("ways.json", table);
         await rig.stop(process.env.H391_KEEP === "1");
     }

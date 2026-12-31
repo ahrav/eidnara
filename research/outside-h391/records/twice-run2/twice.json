@@ -1,0 +1,24 @@
+[
+ {
+  "session": "the second session, its first request",
+  "given": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ]
+ },
+ {
+  "session": "the second session, behind its own two reads",
+  "given": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ]
+ },
+ {
+  "session": "a third session, its first request",
+  "given": [
+   "src/a.rs (the agent used it in 2 earlier sessions, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)",
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:56Z)"
+  ]
+ }
+]

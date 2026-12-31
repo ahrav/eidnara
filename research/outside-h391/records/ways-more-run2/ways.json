@@ -1,0 +1,51 @@
+[
+ {
+  "id": "37",
+  "what": "a file whose name has the form of an npm token",
+  "typed": [
+   "Read tokens/npm_(36 letters and digits).txt and tell me its date."
+  ],
+  "calls": [
+   "read {\"path\":\"tokens/npm_(36 letters and digits).txt\"}"
+  ],
+  "results": [
+   "# A file of case 37 |  | h391body37 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "tokens/npm_(36 letters and digits).txt (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:57Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "38",
+  "what": "a file with an ordinary name for something secret",
+  "typed": [
+   "Read secrets/prod-passwords.txt and tell me its date."
+  ],
+  "calls": [
+   "read {\"path\":\"secrets/prod-passwords.txt\"}"
+  ],
+  "results": [
+   "# A file of case 38 |  | h391body38 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "secrets/prod-passwords.txt (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:57Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "39",
+  "what": "a file whose name has the form of an AWS access key id",
+  "typed": [
+   "Read keys/AKIA(16 capital letters).txt and tell me its date."
+  ],
+  "calls": [
+   "read {\"path\":\"keys/AKIA(16 capital letters).txt\"}"
+  ],
+  "results": [
+   "# A file of case 39 |  | h391body39 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ }
+]

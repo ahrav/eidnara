@@ -1,0 +1,54 @@
+[
+ {
+  "case": "twelve files, one message, twelve calls in one answer of the model",
+  "results": 12,
+  "mainRequests": 2,
+  "recorded": 8,
+  "recordedPaths": [
+   "src/m01.rs",
+   "src/m02.rs",
+   "src/m03.rs",
+   "src/m04.rs",
+   "src/m05.rs",
+   "src/m06.rs",
+   "src/m07.rs",
+   "src/m08.rs"
+  ],
+  "notRecorded": [
+   "src/m09.rs",
+   "src/m10.rs",
+   "src/m11.rs",
+   "src/m12.rs"
+  ],
+  "givenLater": [
+   "src/m01.rs",
+   "src/m02.rs",
+   "src/m03.rs",
+   "src/m04.rs",
+   "src/m05.rs",
+   "src/m06.rs",
+   "src/m07.rs"
+  ]
+ },
+ {
+  "case": "seventy files over nine messages, one call each",
+  "recorded": 64,
+  "notRecorded": [
+   "lib/s65.rs",
+   "lib/s66.rs",
+   "lib/s67.rs",
+   "lib/s68.rs",
+   "lib/s69.rs",
+   "lib/s70.rs"
+  ],
+  "givenLater": [
+   "lib/s64.rs",
+   "lib/s63.rs",
+   "lib/s62.rs",
+   "lib/s61.rs",
+   "lib/s60.rs",
+   "lib/s59.rs",
+   "lib/s58.rs"
+  ]
+ }
+]
