@@ -1,0 +1,11 @@
+# Seat h379, 23:30 UTC 30 December, branch commit 06b91a7da0, bun 1.3.14, node v24.24.0 first on PATH.
+# A scratch test in packages/pi-plugin (removed again, never committed) ran Pi's capture executor under the shared pump
+# (flushMemoryCapture) over pi-ai's Anthropic adapter against a local peer whose message_start states input_tokens 4321
+# and whose message_delta, where it sends one, states output_tokens 8192. It printed the submit that the pump sent:
+H379|U|whole|{"output":"string","usage":{"input":4321,"output":8192,"cache_read":0,"cache_write":0}}
+H379|U|limit|{"error":"output_limit","output":"undefined","usage":{"input":4321,"output":8192,"cache_read":0,"cache_write":0}}
+H379|U|time|{"error":"provider_unavailable","output":"undefined"}
+H379|U|broken|{"error":"provider_unavailable","output":"undefined"}
+# whole: the peer ends the stream with stop reason end_turn. limit: with max_tokens, behind the text of a cut answer.
+# time: the peer holds the stream open behind that text, and the work's max_duration_ms of 1000 ends the call.
+# broken: the peer closes behind that text with no stop event.

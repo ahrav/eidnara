@@ -1094,3 +1094,49 @@ fn h379_the_reader_keeps_by_the_edges_of_text_that_is_not_ascii() {
     }
     assert!(places > 300, "{places}");
 }
+
+/// Table F: how far the rows of table B rest on the size of the messages. The same eight turns with replies of
+/// 200 to 8,000 bytes and one to four rules a typed message, every answer cut at half of the first answer's length.
+/// The instructions of an extraction are the same bytes in every request, so the smaller the messages, the more of a
+/// later request is paid for a second time.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_f_the_size_of_the_messages() {
+    println!(
+        "H379|F|reply_bytes|rules_a_message|sources_of_first_call|answer_bytes|limit_bytes|arm|calls|cut_calls|sources_asked|input_bytes|uncut_calls|uncut_input_bytes|stored_rules|stated|failures|last"
+    );
+    for (reply_bytes, rules) in [(200, 1), (600, 2), (3000, 2), (3000, 4), (8000, 2)] {
+        let shape = Shape {
+            turns: 8,
+            rules,
+            reply_bytes,
+        };
+        let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
+        assert_eq!(uncut.stored_rules, shape.stated());
+        let limit = layout.bytes / 2;
+        for arm in [
+            Arm::Word("provider_unavailable"),
+            Arm::Word("output_limit"),
+            Arm::Keep,
+            Arm::KeepSized,
+        ] {
+            let (tally, _) = run(arm, shape, Cut::Each(limit)).await;
+            println!(
+                "H379|F|{reply_bytes}|{rules}|{}|{}|{limit}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                layout.edges.len(),
+                layout.bytes,
+                arm.name(),
+                tally.calls,
+                tally.cut_calls,
+                tally.sources_asked,
+                tally.input_bytes,
+                uncut.calls,
+                uncut.input_bytes,
+                tally.stored_rules,
+                shape.stated(),
+                tally.failures,
+                tally.last
+            );
+        }
+    }
+}

@@ -1,0 +1,14 @@
+# The runs behind the files of this directory. Host x86_64 (uname -m), 96 cores, cargo 1.98.1, bun 1.3.14,
+# node v24.24.0 first on the PATH. Default branch at 7230f25668.
+table-a.txt to table-e.txt   one run of `cargo test --locked -p daemon --lib h379_table -- --ignored --nocapture
+                             --test-threads=1`, 23:49 to 00:02 UTC on 30 to 31 December, on the Rust sources of
+                             commit 16a9cad8b3 (722.30 s for the five tables).
+                             Earlier runs of the same tables: A, B, C, D on 1d8f3b12eb (23:00 to 23:12 UTC), B a
+                             second time, E on 06b91a7da0, 05588d57c5 and 81afec2ed6. Every count column was equal
+                             in every repeat; the column of waits reads the clock and differed by at most 10 ms.
+table-f.txt                  one run of `h379_table_f`, 00:03 UTC on 31 December, on the sources of this commit.
+usage-probe.txt              a scratch test in packages/pi-plugin, 23:30 UTC on 30 December, on 06b91a7da0.
+tree-lib-tests-*.txt         `cargo test --locked -p daemon --lib`, once with KEEPS_WHOLE_DECISIONS_OF_A_CUT set to
+                             true in the working tree (23:16 UTC, on 1d8f3b12eb) and once as committed (23:19 UTC, on
+                             06b91a7da0's Rust sources). The fifteen names of the first list passed when run by
+                             themselves with the switch on (`--test-threads=4`, 23:27 UTC).
