@@ -2666,9 +2666,10 @@ pub struct ModuleMeta {
     /// Set where the window of the newest committed pass holds the result of a tool that the user lists as transient and no
     /// assistant message that answers it: the beginning of the digest of the id of that window's last message, behind which
     /// the answer comes. The step under way is that answer, so the daemon refuses its memory and note writes. With a `+`
-    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
-    /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
-    /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
+    /// behind it later messages followed the window, nobody knows whose the step is, and a write that names nothing of its
+    /// request is taken. A reset of the folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of
+    /// it: the row names no message then, so that it proves none to another root, and the next pass still tells a turn that
+    /// was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// The end of the window of the newest committed pass on a route whose user lists a transient tool: the beginning of
