@@ -20,7 +20,9 @@ const RIG = `${HOME}/research/outside/rig`;
 const S = (await Bun.file(`${HOME}/research/outside/scratch-path.txt`).text()).trim();
 const conn = `${root}/eidnara/run/connection.json`;
 const SRC =
-    arm === "proto"
+    arm === "store"
+        ? `${S}/store/packages/opencode-plugin/src`
+        : arm === "proto"
         ? "/data/tsw/checkout/packages/opencode-plugin/src"
         : `${S}/tip/packages/opencode-plugin/src`;
 const project = `${S}/p/race-${arm}-${writers}-${stagger}`;
@@ -29,7 +31,7 @@ await Bun.$`mkdir -p ${project}`;
 function rows(word: string): string {
     const run = Bun.spawnSync(
         ["bash", "-c", `source ${RIG}/env.sh; rows_with ${root} ${word}`],
-        { env: { ...process.env, ARM: arm === "proto" ? "proto" : "tip" }, stdout: "pipe", stderr: "pipe" },
+        { env: { ...process.env, ARM: arm === "check" ? "tip" : arm }, stdout: "pipe", stderr: "pipe" },
     );
     return run.stdout.toString().trim();
 }

@@ -19,7 +19,9 @@ const conn = `${root}/eidnara/run/connection.json`;
 const SRC =
     arm === "tip"
         ? `${S}/tip/packages/opencode-plugin/src`
-        : "/data/tsw/checkout/packages/opencode-plugin/src";
+        : arm === "store"
+          ? `${S}/store/packages/opencode-plugin/src`
+          : "/data/tsw/checkout/packages/opencode-plugin/src";
 
 type Step = Record<string, unknown>;
 type Line = { answer?: string; threw?: string; outcome?: string; delivered?: number; ids?: string[] };

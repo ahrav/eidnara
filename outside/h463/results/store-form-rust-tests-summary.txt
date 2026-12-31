@@ -1,0 +1,33 @@
+     Running tests/kernel_routes.rs (target/debug/deps/kernel_routes-ab3a10172f96257c)
+test result: ok. 181 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.23s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-e24b07833a793feb)
+test result: FAILED. 360 passed; 23 failed; 0 ignored; 0 measured; 0 filtered out; finished in 156.79s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-3ddd378f77009c52)
+test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.83s
+     Running tests/principal_records.rs (target/debug/deps/principal_records-90293b2e476a3083)
+test result: FAILED. 21 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.65s
+test a_mapped_workspace_takes_the_root_a_plugin_binds ... FAILED
+test an_erase_from_a_named_route_takes_a_row_of_the_project_as_one_from_any_other ... FAILED
+test case4::case4_a_shared_project ... FAILED
+test find::a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves ... FAILED
+test find::rows_of_another_workspace_do_not_move_the_scan_bound ... FAILED
+test find::writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable ... FAILED
+test host_records::a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_rows ... FAILED
+test label::each_disposition_event_labels_a_memory_or_hides_it ... FAILED
+test live_question::an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories ... FAILED
+test matching::a_first_page_asked_again_whole_reads_the_snapshot_of_its_ranked_one ... FAILED
+test matching::a_page_the_daemon_does_not_rank_answers_as_a_whole_page ... FAILED
+test matching::a_record_of_a_term_in_its_own_words_alone_is_counted_last_and_no_result ... FAILED
+test matching::a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds ... FAILED
+test matching::a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass ... FAILED
+test matching::heads_of_one_plan_come_in_the_order_of_their_keys ... FAILED
+test matching::hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound ... FAILED
+test matching::rows_no_scan_counts_move_no_stop_of_a_ranked_scan ... FAILED
+test own::a_correction_that_would_change_a_records_reader_is_refused ... FAILED
+test own::a_record_with_a_stored_name_out_of_its_bounds_is_served_by_version_1_alone ... FAILED
+test own::stored_names_are_answered_unmasked_beside_a_masked_text ... FAILED
+test reserved_rows::a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest ... FAILED
+test reserved_rows::an_insert_under_a_held_id_answers_already_exists_for_an_own_and_a_foreign_holder ... FAILED
+test seed_keys::a_statement_that_an_earlier_build_applied_writes_at_most_one_second_memory ... FAILED
+test seeder::a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none ... FAILED
+test seeding_puts_corrects_and_retires_under_the_binding_scope ... FAILED

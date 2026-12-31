@@ -1,0 +1,5 @@
+{"size":"store10k-pass1","round":0,"arm":"store","n":20,"first_p50":10.108,"first_p90":11.58,"again_p50":8.022,"again_p90":8.457}
+{"size":"store10k-pass1","round":1,"arm":"store","n":20,"first_p50":10.022,"first_p90":11.556,"again_p50":8.25,"again_p90":8.78}
+{"size":"store10k-pass1","round":2,"arm":"store","n":20,"first_p50":10.245,"first_p90":11.658,"again_p50":7.949,"again_p90":8.352}
+{"size":"store10k-pass1","round":3,"arm":"store","n":20,"first_p50":10.18,"first_p90":12.666,"again_p50":8.134,"again_p90":8.583}
+{"size":"store10k-pass1","arm":"store","samples":80,"first_p50":10.148,"first_p90":11.58,"again_p50":8.096,"again_p90":8.562,"answers":["again:already stored","first:applied"]}

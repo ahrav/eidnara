@@ -1,0 +1,4 @@
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-e24b07833a793feb)
+test result: ok. 383 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 72.71s
+     Running tests/principal_records.rs (target/debug/deps/principal_records-90293b2e476a3083)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.93s

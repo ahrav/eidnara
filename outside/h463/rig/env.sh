@@ -5,15 +5,17 @@ S=$(cat "$HOME/research/outside/scratch-path.txt")
 REPO=/data/tsw/checkout
 RIG=$HOME/research/outside/rig
 OUT=$HOME/research/outside/results
-# One build tree: the release binaries of the checkout's own target directory.
-HOSTBIN=$REPO/target/release/eidnara-host
-FIXTURE=$REPO/target/release/examples/direct_host_fixture
+# One build tree: the release binaries of the checkout's own target directory, copied by arm: the default branch's
+# daemon for `tip` and `proto`, and for `store` the daemon with the seat's patch (store-form.patch).
+HOSTBIN=$S/bin/tip/eidnara-host
+FIXTURE=$S/bin/tip/direct_host_fixture
 # The plugin's source that a driver process loads: the checkout's (the prototype, once the branch holds it), or the
 # copy of the default branch's tip under the scratch directory (ARM=tip).
 ARM=${ARM:-tip}
 case "$ARM" in
   tip) PLUGIN_SRC=$S/tip/packages/opencode-plugin/src ;;
   proto) PLUGIN_SRC=$REPO/packages/opencode-plugin/src ;;
+  store) PLUGIN_SRC=$S/store/packages/opencode-plugin/src; HOSTBIN=$S/bin/store/eidnara-host; FIXTURE=$S/bin/store/direct_host_fixture ;;
   *) echo "unknown ARM $ARM" >&2 ;;
 esac
 

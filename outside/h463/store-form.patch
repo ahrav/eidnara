@@ -1,0 +1,131 @@
+diff --git a/crates/daemon/src/kernel_routes/commit.rs b/crates/daemon/src/kernel_routes/commit.rs
+index bdc535a5c4..dd3dcc0954 100644
+--- a/crates/daemon/src/kernel_routes/commit.rs
++++ b/crates/daemon/src/kernel_routes/commit.rs
+@@ -1284,6 +1284,50 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
+         })
+ }
+ 
++/// The oldest memory of `spec`'s scope and category that holds its summary and rationale and stands: one that the
++/// explicit-search surface serves and that is not marked stale. `None` for a decision outside the memory domain or the
++/// memory tool's lineage, and where none stands. The look is the envelope's, so it and the insert that follows are one
++/// transaction.
++fn standing_memory_of_words(
++    envelope: &Envelope<'_>,
++    spec: &DecisionSpec,
++) -> Result<Option<String>, KernelError> {
++    if spec.domain_id != crate::canonical_memory::MEMORY_DOMAIN_ID
++        || spec.source_id != "eidnara_memory"
++        || spec.source_revision != 1
++    {
++        return Ok(None);
++    }
++    let Some(scope_id) = spec.scope_id.as_deref() else {
++        return Ok(None);
++    };
++    let held = envelope.live_decisions_of_words(
++        scope_id,
++        &spec.decision_kind,
++        &spec.payload.summary,
++        &spec.payload.rationale,
++    )?;
++    for id in held {
++        let Some(row) = envelope.served_rows_for(&[&id], None)?.remove(&id) else {
++            continue;
++        };
++        let served = row.visibility(Surface::ExplicitSearch);
++        if served == SurfaceVisibility::Hidden {
++            continue;
++        }
++        // The way back from a stale mark is the rule stated again, which is stored under a new id.
++        let stale = served == SurfaceVisibility::Labeled
++            && matches!(
++                envelope.subject_admission(&id),
++                Ok(Some((own, _))) if own.disposition == Disposition::Stale
++            );
++        if !stale {
++            return Ok(Some(id));
++        }
++    }
++    Ok(None)
++}
++
+ /// `refused` records why `apply` returns `KernelError::Conflict`, since the
+ /// kernel raises that same error for storage constraints.
+ fn apply(
+@@ -1316,6 +1360,12 @@ fn apply(
+                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
+                 hide_citations_outside(envelope, filter, cited)?;
+                 let spec = spec.into_spec(&plan.source_kind, &scope_id);
++                // A memory of the tool's lineage whose words a standing memory of the same scope holds: that memory
++                // answers for the write, and nothing is written.
++                if let Some(standing) = standing_memory_of_words(envelope, &spec)? {
++                    result.touched.push(standing);
++                    continue;
++                }
+                 let outcome = envelope.insert_attributed_decision(spec, attribution)?;
+                 admit(envelope, &outcome.object_id, plan.classes)?;
+                 result.touched.push(outcome.object_id);
+diff --git a/crates/kernel/src/envelope.rs b/crates/kernel/src/envelope.rs
+index acdad162ab..717c1b627d 100644
+--- a/crates/kernel/src/envelope.rs
++++ b/crates/kernel/src/envelope.rs
+@@ -940,6 +940,36 @@ impl Envelope<'_> {
+         load_object_state(self.tx, object_id)
+     }
+ 
++    /// The live decisions of the scope `scope_id` and the kind `decision_kind` whose stored summary and rationale are
++    /// `summary` and `rationale`, the oldest first. Reads inside the envelope's transaction, as
++    /// [`Self::object_state`] does, so a look here and the insert that follows it observe one state. No index holds
++    /// the words: the statement reads every decision of the scope.
++    pub fn live_decisions_of_words(
++        &self,
++        scope_id: &str,
++        decision_kind: &str,
++        summary: &str,
++        rationale: &str,
++    ) -> Result<Vec<String>, KernelError> {
++        let mut statement = self
++            .tx
++            .prepare_cached(
++                "SELECT object_id FROM decisions
++                 WHERE scope_id=?1 AND decision_kind=?2 AND invalidated_commit_seq IS NULL
++                   AND json_extract(CAST(decision_payload AS TEXT),'$.summary')=?3
++                   AND json_extract(CAST(decision_payload AS TEXT),'$.rationale')=?4
++                 ORDER BY created_commit_seq,object_id",
++            )
++            .map_err(map_sqlite)?;
++        statement
++            .query_map(params![scope_id, decision_kind, summary, rationale], |row| {
++                row.get(0)
++            })
++            .map_err(map_sqlite)?
++            .collect::<rusqlite::Result<Vec<String>>>()
++            .map_err(map_sqlite)
++    }
++
+     /// The commit that the decision `object_id`, live or retired, is anchored to as reachable; `None` for a decision
+     /// with no such anchor.
+     pub fn anchored_commit(&self, object_id: &str) -> Result<Option<String>, KernelError> {
+--- a/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
++++ b/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
+@@ -1008,6 +1008,19 @@
+         if (isOwn) spec.principal_only = true;
+         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
+         const result = await client.create(spec, createMutation);
++        // The daemon answers a create whose words a standing memory of this project holds with that memory, and writes nothing: the token it hands back names another id than the one this call derived.
++        const standing = isAvailable(result) ? result.tokens[0]?.object_id : undefined;
++        if (isAvailable(result) && standing !== undefined && standing !== spec.object_id) {
++            return JSON.stringify({
++                action,
++                outcome: "already stored",
++                commitSeq: result.receipt.commit_seq,
++                knownAsOf: result.known_as_of,
++                ...writtenMemory(client, { ...spec, object_id: standing }),
++                stored: "A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.",
++                objects: [standing],
++            });
++        }
+         const written = writtenMemory(client, spec);
+         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
+         if (

@@ -26,11 +26,13 @@ function quantile(sorted: number[], q: number): number {
 }
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
-const ARMS = ["tip-a", "proto", "check", "tip-b"] as const;
+// H463_ARMS names other arms, as `store` alone against the daemon that holds the seat's patch.
+const ARMS = (process.env.H463_ARMS ?? "tip-a,proto,check,tip-b").split(",");
+const STORE = `${S}/store/packages/opencode-plugin/src`;
 const all = new Map<string, { first: number[]; again: number[]; rowsRead?: number; truncated?: boolean; words: Set<string> }>();
 for (let round = 0; round < rounds; round += 1) {
     // The order turns by one each round, so that no arm always follows the same one.
-    for (const arm of ARMS.map((_, at) => ARMS[(at + round) % ARMS.length] as (typeof ARMS)[number])) {
+    for (const arm of ARMS.map((_, at) => ARMS[(at + round) % ARMS.length] as string)) {
         const kind = arm === "check" ? "create-checked" : "memory";
         const text = (at: number) => ({
             category: "PROJECT_RULES",
@@ -48,7 +50,7 @@ for (let round = 0; round < rounds; round += 1) {
                 HOME: `${S}/home`,
                 XDG_CONFIG_HOME: `${S}/cfg`,
                 XDG_DATA_HOME: root,
-                H463_PLUGIN_SRC: arm === "proto" ? PROTO : TIP,
+                H463_PLUGIN_SRC: arm === "proto" ? PROTO : arm === "store" ? STORE : TIP,
             },
             stdout: "pipe",
             stderr: "pipe",

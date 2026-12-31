@@ -2,6 +2,7 @@
 
 The rig and the records behind the requests `OUTSIDE-explore-bet`, `OUTSIDE-explore-said-again-stores-twice`,
 `OUTSIDE-explore-said-again-real-harnesses`, `OUTSIDE-explore-check-then-act-loses`, `OUTSIDE-explore-words-id-limits`,
+`OUTSIDE-explore-store-form-patch`,
 `OUTSIDE-explore-result-table` and `OUTSIDE-explore-result`, for the source's statement O5.1 (explicit authorized memory
 writes and corrections work across harnesses, and a retried write takes effect once). This directory is a seat's
 measurement and belongs to no tree that a ticket lands.
@@ -36,11 +37,20 @@ The prototype is the measurement's vehicle. The request `OUTSIDE-explore-words-i
 object id, is the wrong one (an id outlives an erase and confirms a guess of the erased text) and measures the form to
 take: the same key inside the store.
 
+`store-form.patch` is that form, built: 30 lines in `crates/kernel/src/envelope.rs` (a look for a live decision of
+equal scope, category, summary and rationale, inside the envelope's transaction), 50 in
+`crates/daemon/src/kernel_routes/commit.rs` (where one stands and is not stale, the insert writes nothing and the
+commit's token names it) and 13 in the default branch's `execute.ts` (the tool reads that token). It applies to
+`decead2c2a` and is on no commit of code, since it turns 25 tests of the daemon that it does not mend. The request
+`OUTSIDE-explore-store-form-patch` holds its table: all thirteen roads store one, the seeding roads among them.
+
 ## What stands here
 
 - `rig/env.sh`: a fixture daemon under a data root of its own (after seat h411's), and the read-only look into the
   kernel store. It reads `~/research/outside/scratch-path.txt` for the scratch directory; the default branch's
-  `packages`, `docs` and `release` are unpacked under `<scratch>/tip` (`ARM=tip`), the checkout is `ARM=proto`.
+  `packages`, `docs` and `release` are unpacked under `<scratch>/tip` (`ARM=tip`), the checkout is `ARM=proto`, and
+  `ARM=store` is a copy of the tip's with the patch's 13 lines. The release binaries are copied to `<scratch>/bin/tip`
+  and, built with the patch's Rust, to `<scratch>/bin/store`.
 - `rig/tool.ts`: one process where a harness with the plugin stands (seat h411's driver, with a search, a
   read-and-compare create, a fill, a shared instant and the time of each step).
 - `rig/said-again.ts`: the table by road, 27 cells: thirteen roads of the same create, seven other writes, six cells
@@ -57,6 +67,9 @@ take: the same key inside the store.
 - `results/e2e-files-that-create-at-the-prototype.txt`: the 17 end-to-end files of the tree in which the agent creates
   a memory, run once at the prototype's bundles (80 pass, 10 skip, 0 fail).
 - `results/limits-masked.log`: a made-up value of a token's shape, which the store kept as sent in both builds.
+- `results/said-again-store.*`, `results/race-store-*`, `results/cost-store-*`, `results/real-harnesses-store-*`,
+  `results/store-form-rust-tests-*.txt`: the store form's table, races, times, end-to-end runs and the daemon's tests
+  that it turns.
 - `results/limits-erase.log`, `results/limits-builds.log`: the id of an erased memory against three guesses of its text,
   and a create across the tip's build and the prototype.
 - `results/real-harnesses-*.log`: the end-to-end test, three runs at the tip's `execute.ts`, three at `39c2a7641e`
@@ -82,9 +95,12 @@ take: the same key inside the store.
   prototype; 34 to 106 ms first with read-and-compare. The same build against itself differs by up to 3.2 percent.
 - A key of the words in the store, on a copy of a real store: a lookup of 12 to 26 ms without an index, 1.4
   microseconds with a partial index of 204 bytes a live row; nothing of an erased memory stays in it.
+- The store form as a patch: all thirteen roads store one; 1 row in 40 of 40 races; a create of 4.5 ms at 1,000 rows
+  and 10.1 ms at 10,000 with no index; 25 of 620 tests of four of the daemon's test files fail with it.
 
 ## What the runs leave unestablished
 
 The texts were equal in bytes but for blanks at their ends: nothing here measures how often a model's own retry is.
 The daemon is the fixture, with the plugins' snapshot scan as its search. The store-level key is measured as SQL and
-not built. One host, one volume; the times are of one operation and belong to no file of the tree.
+built as a patch that leaves 25 of the daemon's tests failing and has no index. One host, one volume; the times are of
+one operation and belong to no file of the tree.
