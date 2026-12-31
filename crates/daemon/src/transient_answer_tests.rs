@@ -2695,3 +2695,6 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         assert_eq!(stored.contains_key(newest), !hands_through);
     }
 }
+
+#[path = "outside_h402_tests.rs"]
+mod outside_h402;
