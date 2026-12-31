@@ -57,6 +57,7 @@ import {
     redactConfigValue,
 } from "@eidnara/opencode/config/schema/issue-path";
 import { takeUnreadTransientTools } from "@eidnara/opencode/config/transient-tools";
+import { unreadNameWarnings } from "@eidnara/opencode/config/unread-name";
 import {
     type SubstituteFailure,
     substituteConfigVariables,
@@ -645,6 +646,11 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
+    // First among the tier's own, since the start notice and the doctors show a few warnings alone.
+    if (parsed.config.principal === undefined)
+        warnings.unshift(
+            ...unreadNameWarnings(userPath).map((warning) => `[user config] ${warning}`),
+        );
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(

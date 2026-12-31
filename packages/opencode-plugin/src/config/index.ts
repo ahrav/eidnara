@@ -62,6 +62,7 @@ import {
     redactConfigValue,
 } from "./schema/issue-path";
 import { takeUnreadTransientTools } from "./transient-tools";
+import { unreadNameWarnings } from "./unread-name";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 
 export type { ConfigAdmission } from "./fold-authority";
@@ -727,6 +728,11 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
+
+    if (config.principal === undefined)
+        allWarnings.unshift(
+            ...unreadNameWarnings(userLoaded?.path).map((w) => `[user config] ${w}`),
+        );
 
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
