@@ -688,12 +688,14 @@ fn isolation(
 /// Outside seat h401's prototype. The stored manifest states the host revision `invented-revision` and the contract
 /// version 2, and its stored isolation records state no program and no version. Rejects a report step that takes the
 /// manifest's word for the version where the records say what their Binds bound, one that reports the records of two
-/// builds as one run, one that takes the fixture daemon's program for the build's, and one that leaves the three names
+/// builds as one run, one that takes the fixture daemon's program for the build's or lets the fixture daemon be another
+/// program than the manifest's `build`, and one that leaves the three names
 /// out of the gate's object.
 #[test]
 fn the_report_holds_the_manifest_to_what_the_isolation_records_say_they_ran() {
     const ONE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
-    const OTHER: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+    // The stored manifest states this digest as its `build`, the fixture that the run names.
+    const OTHER: &str = "6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e";
     let stating = |build: &str, fixture: &str, versions: &[u64]| {
         let mut run = run();
         for record in &mut run.isolation {
@@ -744,6 +746,14 @@ fn the_report_holds_the_manifest_to_what_the_isolation_records_say_they_ran() {
     last.program = Some(OTHER.to_string());
     let daemon = IsolationDaemon::Build;
     assert_eq!(refused(&two), ReportRefused::IsolationPrograms { daemon });
+
+    // A record of the fixture daemon is of the fixture that the manifest states as the run's build, or the run is refused.
+    let daemon = IsolationDaemon::Fixture;
+    let elsewhere = stating(ONE, ONE, &[2]);
+    assert_eq!(
+        refused(&elsewhere),
+        ReportRefused::IsolationPrograms { daemon }
+    );
 }
 
 /// The record's two added members are read where they stand, and a record of the earlier form reads as it did.

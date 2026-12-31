@@ -4700,7 +4700,7 @@ the report read it.
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
-| `build` | The fixture that an arm with Eidnara starts, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. It is stated also where no arm starts it, and the isolation cases run on other programs, which their records name. No reader checks this digest's form. |
+| `build` | The fixture that an arm with Eidnara starts, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. It is stated also where no arm starts it. The fixture daemon's round of the isolation cases runs it too; the real build's round runs another program, which its records name. No reader checks this digest's form. |
 | `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
 | `host_revision` | Optional: the revision of the host. |
 | `contract_version` | Optional: the version of the portable contract that the caller states for the run's bindings, a whole number; left out where they named two. The report step holds it to the versions that the isolation records bound. |
@@ -5032,11 +5032,14 @@ record also states what the case ran on: `program`, the SHA-256 of the program f
 of the daemon that the case started, a real build's as its own `--version` states it,
 and `bound_versions`, the versions of the portable contract that the case's Bind
 answers bound, each once in rising order; a record of an earlier target states
-neither. The report step refuses records of one daemon that state two programs,
-and a manifest whose `contract_version` is not the one version that the records
-bound. It prints each program and the versions bound under the cases. No reader
-checks that the program is the one that the manifest's `build` or `binaries` name:
-the command builds the target's daemons itself, behind the manifest.
+neither. The report step refuses records of one daemon that state two programs, a
+record of the fixture daemon whose program is not the manifest's `build`, and a
+manifest whose `contract_version` is not the one version that the records bound. It
+prints each program and the versions bound under the cases. The command runs the
+fixture daemon's round on the fixture that the manifest states, which it names to the
+target by `EIDNARA_DIRECT_HOST_FIXTURE_BIN`. The real build's daemon is the
+`eidnara-host` that cargo builds for the target, behind the manifest: no member of
+the manifest names it, and the gate's object states its program.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,

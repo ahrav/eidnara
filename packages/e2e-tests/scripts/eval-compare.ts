@@ -346,7 +346,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
             probes: workflow.tasks.length,
         })),
     );
-    lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
+    lacks.push(...runIsolation(out, start, fixtureBin), ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));

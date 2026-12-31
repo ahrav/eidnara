@@ -145,7 +145,8 @@ pub enum ReportRefused {
     Cell(CellDisagreement),
     /// Two records are of this case on one daemon.
     Isolation { case: usize },
-    /// Two records of this daemon state two programs, so the records are not of one build.
+    /// Two records of this daemon state two programs, or a record of the fixture daemon states another program than
+    /// the manifest's `build`: the records are not of one build, or not of the run's.
     IsolationPrograms { daemon: IsolationDaemon },
 }
 
@@ -193,6 +194,14 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     let cases = cases.map(|(place, name)| read_case(place + 1, name, &run.isolation));
     let cases = cases.collect::<Result<Vec<_>, _>>()?;
     let ran = what_isolation_ran(&run.isolation)?;
+    // The fixture daemon of a case is the fixture that the manifest states as the run's build.
+    if let Some(program) = ran.programs.get(&IsolationDaemon::Fixture)
+        && let crate::BinaryDigest::Present { sha256 } = &manifest.build
+        && program != sha256
+    {
+        let daemon = IsolationDaemon::Fixture;
+        return Err(ReportRefused::IsolationPrograms { daemon });
+    }
     // The manifest's version is the caller's word. Where the records say what their Binds bound, it has to be that.
     let claimed = manifest
         .contract_version

@@ -208,10 +208,15 @@ describe("eval:compare", () => {
             argv: [...words.split(" "), filter(CASES)],
             env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "build" },
         });
-        // The planted records of the real build say of the cases 1 and 4 that a probe did not run.
+        // The planted records of the real build say of the cases 1 and 4 that a probe did not run. The fixture daemon's
+        // round runs the fixture that the manifest states as the run's build.
         expect(fixture).toEqual({
             argv: [...words.split(" "), filter([CASES[0], CASES[3]])],
-            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "fixture" },
+            env: {
+                PORTABLE_ISOLATION_RECORD: records,
+                PORTABLE_ISOLATION_DAEMON: "fixture",
+                EIDNARA_DIRECT_HOST_FIXTURE_BIN: given.fixture,
+            },
         });
         const { labels } = given.files;
         const scores = join(out, "scores.json");
