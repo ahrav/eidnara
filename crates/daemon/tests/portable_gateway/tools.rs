@@ -1260,17 +1260,13 @@ fn sentence(word: &str) -> String {
             );
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
-            // Nor, where the row holds it, what a Find without `candidates` asks of the host: no call can carry the member.
-            let ending = "says nothing of the provider.";
-            let (kept, of_candidates) = without.split_once(ending).expect("the row's ending");
-            assert!(
-                of_candidates.is_empty()
-                    || of_candidates.starts_with(
-                        " Under version 2, where the Find named a source that takes candidates"
-                    ),
-                "{row}"
-            );
-            format!("{kept}{ending}")
+            // Nor, where the row holds it, what a Find without `candidates` asks of the host: no call can carry the
+            // member. Whatever else the row holds ahead of the host's act stays in the sentence.
+            let of_candidates = " Under version 2, where the Find named a source that takes candidates and carried no \
+                `candidates` member, resending it without the member cannot search that source: send the candidates, \
+                or send `\"candidates\":[]` if the host has no record to rank.";
+            let kept = without.strip_suffix(of_candidates).unwrap_or(&without);
+            kept.to_owned()
         }
         "missing" => {
             let (kept, of_write) = row
