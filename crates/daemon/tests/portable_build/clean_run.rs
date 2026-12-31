@@ -815,3 +815,77 @@ fn a_task_with_the_listing_names_the_record_that_was_stated_beside_the_one_it_us
     assert_eq!(printed["named_since"].as_array().map(Vec::len), Some(1));
     world.close();
 }
+
+/// A third road by which a correction is a record of its own (seat h386's): the decision is the project's, and the
+/// correction is stated under a person's name, which keeps it for her alone and leaves the project's record as it is. In
+/// a checkout and in a folder, the three tasks are run under her name, where version 2 reaches her record, and under
+/// none, where nothing does.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn a_correction_kept_under_a_name_beside_the_project_s_decision() {
+    let mut world = World::open();
+    let program = world.program.clone();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    for has_repository in [true, false] {
+        for principal in [Some("alice"), None] {
+            let name = format!("n-{has_repository}-{}", principal.is_some());
+            let (directory, _) = world.decided(&name, has_repository);
+            let [state_file, listing_state, clean_state] =
+                ["state", "listing", "clean"].map(|kind| scratch.join(format!("{name}.{kind}")));
+            let task = Task {
+                program: &program,
+                principal,
+                state_file: &state_file,
+                directory: Path::new(&directory),
+                query: QUERY,
+                data_root: &data_root,
+            };
+            let listing = Task {
+                state_file: &listing_state,
+                ..task
+            };
+            for (begun, with_listing) in [(&task, false), (&listing, true)] {
+                let ended = first_half(begun, with_listing)
+                    .err()
+                    .map(|ended| ended.said);
+                assert_eq!(ended, None, "{name}: a first half");
+            }
+            let own = Memory {
+                content: MemoryContent {
+                    category: "DECISION".to_owned(),
+                    summary: CORRECTION.to_owned(),
+                    rationale: RATIONALE.to_owned(),
+                },
+                writer: "assistant".to_owned(),
+                lineage: "test".to_owned(),
+                author: Some("alice".to_owned()),
+                own: true,
+            };
+            let workspace = name.clone();
+            let stated = world.provider.seed(&Statement::Put {
+                workspace,
+                memory: own,
+            });
+            stated.expect("her correction is seeded");
+            let resumed = second_start(&task, false);
+            let listed = second_start(&listing, true);
+            let clean = clean_run(&Task {
+                state_file: &clean_state,
+                ..task
+            });
+            let line = json!({
+                "road": "the correction is kept under a name beside the project's decision",
+                "place": if has_repository { "checkout" } else { "folder" },
+                "task_under": principal.unwrap_or("no name"),
+                "resumed": {"code": resumed.code, "told": resumed.told(), "shows": resumed.shows()},
+                "listed": {"code": listed.code, "told": listed.told(), "shows": listed.shows(),
+                    "since": listed.since(false), "since_ahead": listed.since(true), "alike": listed.alike()},
+                "clean": {"code": clean.code, "shows": clean.shows()},
+            });
+            println!("H399 {line}");
+            world.lines.push(line.to_string());
+        }
+    }
+    world.close();
+}
