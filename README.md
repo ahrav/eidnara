@@ -1913,11 +1913,13 @@ from then on goes by the name that was read last: restart the server after you a
 name when it starts, and again whenever it opens another session (`/new`, `/resume`) and at `/reload`: until then an
 open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
-correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
-under none, is not captured under another while the record of its messages is kept, a dropped message's too;
-`/eidnara-status` says so. What you type in it under the other
-name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
-type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
+correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name is
+not captured under another, or under none, while the record of its messages is kept, a dropped message's too, unless
+Eidnara has served the session in this project under that other name, and not under the first, since it was last
+deleted; a session that was captured under no name is not captured under a name while that record is kept.
+`/eidnara-status` says so. What you type in it under a name that is refused is captured under neither name for at least
+30 days, also once the earlier one is set again, unless the session is deleted or that name is no longer refused. Each
+message that is refused so keeps the session with the earlier name for 30 days more. A session that Eidnara served
 under one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In
 OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on
 that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where
