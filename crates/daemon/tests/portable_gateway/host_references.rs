@@ -129,7 +129,8 @@ impl<D: Seam> Host<D> {
 }
 
 /// KTD4, KTD14, I4: the order alone decides what a hand-in is told, and its `write_id` decides nothing: each send here has
-/// one name, and a `put` of `memory` under it is written too. The fields are compared one by one in their order. The store
+/// one name, and a `put` of `memory` under it is written too. The key and the fields are compared byte for byte, and the
+/// fields one by one in their order. The store
 /// keeps an operation key of its own for each send and a digest made of that key alone, worked here by hand, so a digest
 /// of a key or of a field stands nowhere. Rejects the key of a `write` of `memory`, under which the second send replays
 /// the first or is refused as another write, and a digest of the form.
@@ -141,6 +142,7 @@ async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key
     let steps = [
         (refer("doc-1", 7, 3, &["delta", "harbor"]), "written"),
         (refer("doc-1", 7, 3, &["harbor", "delta"]), "changed"),
+        (refer("doc-1", 7, 3, &["Delta", "harbor"]), "changed"),
         (refer("doc-1", 7, 3, &["delta", "harbor"]), "written"),
         (refer("doc-1", 8, 2, &["delta"]), "changed"),
         (retire("doc-1", 7), "written"),
@@ -154,6 +156,7 @@ async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key
     for form in [
         refer("doc-1", 7, 3, &["delta", "harbor"]),
         retire("doc-2", 1),
+        retire("DOC-1", 7),
     ] {
         assert_eq!(host.write("a-lamp", form).await, retired);
     }
@@ -173,7 +176,7 @@ async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key
     let receipts = receipts.query_map([], |row| Ok([row.get(0)?, row.get(1)?]));
     let mut receipts: Vec<[String; 2]> = receipts.unwrap().map(Result::unwrap).collect();
     receipts.pop().expect("the receipt of the `put`");
-    assert_eq!(receipts.len(), count + 2, "a send is a commit of its own");
+    assert_eq!(receipts.len(), count + 3, "a send is a commit of its own");
     let keys: std::collections::BTreeSet<_> = receipts.iter().map(|[key, _]| key).collect();
     assert_eq!(keys.len(), receipts.len());
     for [stored, digest] in &receipts {
@@ -282,7 +285,8 @@ async fn candidates_and_references_make_one_list() {
 }
 
 /// KTD13: a Find of an archived workspace names no reference, and both forms are `denied` there, on a binding made ahead of
-/// the archive. The restore gives the reference back.
+/// the archive. The restore gives the reference back, and the same binding writes again. Rejects a gateway that keeps the
+/// `denied` for the binding's life.
 #[tokio::test]
 async fn an_archived_workspace_names_no_reference_until_its_restore() {
     let daemon = Daemon::start().await;
@@ -296,6 +300,10 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     order(&daemon, MemoryAct::Restore).await;
     let restored = host.found("delta", 8).await;
     assert_eq!(restored, (vec!["doc-1".to_owned()], complete()));
+    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1)] {
+        let answer = host.write("a-lamp", form).await;
+        assert_eq!(answer, named("written", &pair("doc-1", 1)));
+    }
 }
 
 /// A page asked for its best rows holds the newest of equal ones. Of 34 references that hold one word, handed in in the

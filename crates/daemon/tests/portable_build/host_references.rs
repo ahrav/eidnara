@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use portable_conformance::{BuildProvider, Provider as _, Statement, StoreState};
+use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, StoreState, Stored};
 use serde_json::{Value, json};
 use sha2::Digest as _;
 
 use super::Build;
 use super::data_files::{holding, scan};
-use super::gateway_process::{GatewayProcess, bind, ended, erase_command, find, handle_of};
+use super::gateway_process::{GatewayProcess, bind, ended, erase_command, find, handle_of, read};
 
 const WORKSPACE: &str = "ws-pointed";
 const SOURCE: &str = "host_references";
@@ -74,8 +74,8 @@ impl Gateway {
     fn bound(root: &Path) -> Self {
         let mut request = bind("b-1", WORKSPACE);
         request["bind"]["versions"] = json!([2]);
-        request["bind"]["sources"] = json!([SOURCE]);
-        request["bind"]["operations"] = json!(["find", "write"]);
+        request["bind"]["sources"] = json!(["memory", SOURCE]);
+        request["bind"]["operations"] = json!(["find", "read", "write"]);
         let mut process = GatewayProcess::start(root, &[]);
         let handle = handle_of(&process.exchange(&request), "b-1");
         Self { process, handle }
@@ -376,8 +376,43 @@ fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
     assert_stand(&root, &[key, earlier, later], false);
 }
 
+/// An operator's erase of a memory takes no reference whose key has the same bytes. Rejects an erase that goes by the key
+/// across sources.
+#[test]
+fn an_erase_of_a_memory_leaves_the_reference_under_the_same_key() {
+    let build = Build::new();
+    let mut provider = opened(&build);
+    let stated = Statement::workspace(WORKSPACE);
+    provider.seed(&stated).expect("the workspace is stated");
+    let content = json!({"category": "FACT", "summary": "harbor", "rationale": ""});
+    let memory = Memory {
+        content: serde_json::from_value(content).unwrap(),
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+        author: None,
+        own: false,
+    };
+    let workspace = WORKSPACE.to_owned();
+    let put = provider.seed(&Statement::Put { workspace, memory });
+    let Stored { key, revision } = put.expect("the memory is seeded").expect("its pair");
+    let mut gateway = Gateway::bound(&build.data_root());
+    assert_eq!(gateway.refer(&key, 7, 1, &["harbor"]), "written");
+    let asked = read("r-1", &gateway.handle, &key, revision);
+    assert_eq!(gateway.process.exchange(&asked)["outcome"], "content");
+    let erase = Statement::Erase {
+        key: key.clone(),
+        revision,
+    };
+    provider.seed(&erase).expect("the memory is erased");
+    assert_eq!(gateway.process.exchange(&asked)["outcome"], "missing");
+    assert_eq!(gateway.find("harbor"), pairs(&[(&key, 7)]));
+    assert_eq!(gateway.process.finish().0, 0);
+    provider.stop().expect("the daemon stops");
+}
+
 /// KTD12: a `refer` whose key or whose field the store's scan reads as a secret is `denied`, and nothing of it stands under
-/// the data root. The secret is made up and put together here. Rejects an answer `written` for
+/// the data root. A reference that stands under the key stays as it was, and its order is not spent. The secret is made
+/// up and put together here. Rejects an answer `written` for
 /// what the store would mask, and an `unavailable`, which would have the host send it again.
 #[test]
 fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {
@@ -406,7 +441,11 @@ fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {
         []
     );
     assert_eq!(gateway.refer("doc-1", 1, 1, &["harbor"]), "written");
+    assert_eq!(gateway.refer("doc-1", 2, 2, &["harbor", &shown]), "denied");
     assert_eq!(gateway.find("harbor"), pairs(&[("doc-1", 1)]));
+    assert_eq!(gateway.retire("doc-1", 1), "written");
+    assert_eq!(gateway.find("harbor"), []);
+    assert_eq!(gateway.refer("doc-1", 2, 2, &["harbor"]), "written");
     assert_eq!(gateway.process.finish().0, 0);
     provider.stop().expect("the daemon stops");
     assert_stand(&root, &[&secret], false);
