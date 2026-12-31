@@ -618,7 +618,7 @@ pub enum Rule {
     /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
-    /// know the build, so a provider finds this fault behind it.
+    /// know the build, so a provider finds this fault behind it. A gateway's tool mode names a `refer` of a tool caller so.
     NotServed,
 }
 
@@ -628,6 +628,10 @@ impl Fault {
 
     /// The fault of a Find whose `candidates` the build's capabilities do not take.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
+
+    /// The fault of a `refer` in a tool caller's `write`, which the tool does not define. A `refer` of `memory` on a line of
+    /// the contract is well formed and answers `denied`.
+    pub const REFER_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("refer"));
 
     /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
     pub const MEMORY_REACHED_TWICE: Self = Self::of(Rule::OutOfRange, Some("sources"));

@@ -406,6 +406,22 @@ describe("executeEidnaraMemory", () => {
             );
         });
 
+        // Rejects a revise that keeps whatever category a record has: another writer's can be any text.
+        test("a revise of a record under a category of no list wants one of the seven names", async () => {
+            const { kernel, client } = harness();
+            const row = { object_id: "mem_a", decision_kind: "a free word", summary: FACT };
+            kernel.seedDecision(row);
+            const revise = (args: EidnaraMemoryArgs) =>
+                run(client, "revise", { objectId: "mem_a", content: CONTENT, ...args }, "call-r");
+            const names =
+                "PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH";
+            await expect(revise({})).rejects.toThrow(
+                `unknown claim category: a free word (expected one of ${names})`,
+            );
+            const applied = JSON.parse(await revise({ category: "NAMING" })) as CommitReply;
+            expect(applied.outcome).toBe("applied");
+        });
+
         // Rejects a check of every action: these two ignore a content.
         test("a get and an archive answer as before beside a stray content", async () => {
             const { kernel, client } = harness();
