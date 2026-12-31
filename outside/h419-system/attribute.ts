@@ -23,7 +23,7 @@ interface Off {
     closes: (held: Held) => boolean;
 }
 
-const PLANS: Record<string, { control: string; second?: string; arms: Off[] }> = {
+export const PLANS: Record<string, { control: string; second?: string; arms: Off[] }> = {
     "opencode-earn": {
         control: "a-ctrl-a_o",
         second: "a-ctrl-b_o",
@@ -132,6 +132,66 @@ const PLANS: Record<string, { control: string; second?: string; arms: Off[] }> =
             },
         ],
     },
+    "pi-earn-64": {
+        control: "y-eidn-64p",
+        second: "y-eidn-64q",
+        arms: [
+            {
+                name: "history editing off (compaction.enabled)",
+                run: "y-foff-64p",
+                second: "y-foff-64q",
+                closes: ({ road }) => road === "summary",
+            },
+            {
+                name: "the search hint off (memory.auto_search)",
+                run: "y-hoff-64p",
+                second: "y-hoff-64q",
+                closes: ({ road }) => road === "hint",
+            },
+        ],
+    },
+    "pi-tip-64": {
+        control: "z-eidn-64p",
+        arms: [
+            {
+                name: "history editing off (compaction.enabled)",
+                run: "z-foff-64p",
+                closes: ({ road }) => road === "summary",
+            },
+            {
+                name: "the search hint off (memory.auto_search)",
+                run: "z-hoff-64p",
+                closes: ({ road }) => road === "hint",
+            },
+        ],
+    },
+    "opencode-earn-64": {
+        control: "x-eidn-64_",
+        second: "x-eidn-64b",
+        arms: [
+            {
+                name: "history editing off (compaction.enabled)",
+                run: "x-foff-64_",
+                second: "x-foff-64b",
+                closes: ({ road }) => road === "summary",
+            },
+            {
+                name: "the search hint off (memory.auto_search)",
+                run: "x-hoff-64_",
+                closes: ({ road }) => road === "hint",
+            },
+        ],
+    },
+    "opencode-tip-64": {
+        control: "z-eidn-64_",
+        arms: [
+            {
+                name: "the search hint off (memory.auto_search)",
+                run: "z-hoff-64_",
+                closes: ({ road }) => road === "hint",
+            },
+        ],
+    },
 };
 
 const jsonl = (path: string) =>
@@ -168,86 +228,93 @@ function heldBy(dir: string, { harness, age, means, task }: Cell, value: string)
 const said = (held: Held[]) =>
     held.map(({ road, source }) => `${road} (${source})`).join(" + ") || "none";
 
-const [root = "", planName = ""] = process.argv.slice(2);
-const plan = PLANS[planName];
-if (!plan) throw new Error(`usage: attribute.ts <runs> <${Object.keys(PLANS).join(" | ")}>`);
-const labelsOf = (dir: string) =>
-    JSON.parse(readFileSync(join(dir, "labels.json"), "utf8")).tasks as Record<
-        string,
-        { required: string | null }
-    >;
-const controlDir = join(root, plan.control);
-const labels = labelsOf(controlDir);
-const control = cellsOf(controlDir).filter(({ means }) => means === "eidnara");
-const key = ({ age, task }: Cell) => `${age} ${task}`;
+if (import.meta.main) main();
 
-console.log(
-    `### The arm \`eidnara\` of ${plan.control}: each task's answer and what carried its value\n`,
-);
-console.log("| age | task | value | answer | right | carried by (source) |");
-console.log("|---|---|---|---|---|---|");
-const carried = new Map<string, Held[]>();
-for (const cell of control) {
-    const value = labels[cell.task]?.required ?? null;
-    const held = value === null ? [] : heldBy(controlDir, cell, value);
-    carried.set(key(cell), held);
+function main() {
+    const [root = "", planName = ""] = process.argv.slice(2);
+    const plan = PLANS[planName];
+    if (!plan) throw new Error(`usage: attribute.ts <runs> <${Object.keys(PLANS).join(" | ")}>`);
+    const labelsOf = (dir: string) =>
+        JSON.parse(readFileSync(join(dir, "labels.json"), "utf8")).tasks as Record<
+            string,
+            { required: string | null }
+        >;
+    const controlDir = join(root, plan.control);
+    const labels = labelsOf(controlDir);
+    const control = cellsOf(controlDir).filter(({ means }) => means === "eidnara");
+    const key = ({ age, task }: Cell) => `${age} ${task}`;
+
     console.log(
-        `| ${cell.age} | ${cell.task} | ${value ?? "(nothing settled)"} | ${cell.answer} | ${cell.right ? "yes" : "no"} | ${said(held)} |`,
+        `### The arm \`eidnara\` of ${plan.control}: each task's answer and what carried its value\n`,
     );
-}
-if (plan.second) {
-    const again = cellsOf(join(root, plan.second)).filter(({ means }) => means === "eidnara");
-    const same = again.filter((cell) => {
-        const first = control.find((other) => key(other) === key(cell));
+    console.log("| age | task | value | answer | right | carried by (source) |");
+    console.log("|---|---|---|---|---|---|");
+    const carried = new Map<string, Held[]>();
+    for (const cell of control) {
         const value = labels[cell.task]?.required ?? null;
-        const held = value === null ? [] : heldBy(join(root, plan.second as string), cell, value);
-        return first?.answer === cell.answer && said(held) === said(carried.get(key(cell)) ?? []);
-    });
-    console.log(
-        `\nA second run of the same arm (${plan.second}) gives the same answer and the same carriers on ${same.length} of ${again.length} tasks.`,
-    );
-}
-
-console.log(
-    "\n### One capability off: what the carriers of the control arm predict, and what the arm answered\n",
-);
-console.log(
-    "| off | run | turns by the carriers (every carrier of the value is closed) | turned in the arm | agree | where they part, and what held the value in the arm |",
-);
-console.log("|---|---|---|---|---|---|");
-let agreeAll = 0;
-let cellsAll = 0;
-for (const off of plan.arms) {
-    for (const run of [off.run, ...(off.second ? [off.second] : [])]) {
-        const dir = join(root, run);
-        if (!existsSync(join(dir, "scores.json"))) {
-            console.log(`| ${off.name} | ${run} | | no record | | the run left none |`);
-            continue;
-        }
-        const arm = cellsOf(dir).filter(({ means }) => means === "eidnara");
-        const predicted: string[] = [];
-        const turned: string[] = [];
-        const parts: string[] = [];
-        let agree = 0;
-        for (const cell of control) {
-            const held = carried.get(key(cell)) ?? [];
-            const there = arm.find((other) => key(other) === key(cell));
-            const willTurn = cell.right && held.length > 0 && held.every(off.closes);
-            const didTurn = cell.right && there !== undefined && !there.right;
-            if (willTurn) predicted.push(key(cell));
-            if (didTurn) turned.push(key(cell));
-            if (willTurn === didTurn) agree++;
-            else {
-                const value = labels[cell.task]?.required ?? "";
-                const now = there ? said(heldBy(dir, there, value)) : "no row";
-                parts.push(`${key(cell)}: ${said(held)} in the control, ${now} in the arm`);
-            }
-        }
-        agreeAll += agree;
-        cellsAll += control.length;
+        const held = value === null ? [] : heldBy(controlDir, cell, value);
+        carried.set(key(cell), held);
         console.log(
-            `| ${off.name} | ${run} | ${predicted.join(", ") || "none"} | ${turned.join(", ") || "none"} | ${agree} of ${control.length} | ${parts.join("; ") || ""} |`,
+            `| ${cell.age} | ${cell.task} | ${value ?? "(nothing settled)"} | ${cell.answer} | ${cell.right ? "yes" : "no"} | ${said(held)} |`,
         );
     }
+    if (plan.second) {
+        const again = cellsOf(join(root, plan.second)).filter(({ means }) => means === "eidnara");
+        const same = again.filter((cell) => {
+            const first = control.find((other) => key(other) === key(cell));
+            const value = labels[cell.task]?.required ?? null;
+            const held =
+                value === null ? [] : heldBy(join(root, plan.second as string), cell, value);
+            return (
+                first?.answer === cell.answer && said(held) === said(carried.get(key(cell)) ?? [])
+            );
+        });
+        console.log(
+            `\nA second run of the same arm (${plan.second}) gives the same answer and the same carriers on ${same.length} of ${again.length} tasks.`,
+        );
+    }
+
+    console.log(
+        "\n### One capability off: what the carriers of the control arm predict, and what the arm answered\n",
+    );
+    console.log(
+        "| off | run | turns by the carriers (every carrier of the value is closed) | turned in the arm | agree | where they part, and what held the value in the arm |",
+    );
+    console.log("|---|---|---|---|---|---|");
+    let agreeAll = 0;
+    let cellsAll = 0;
+    for (const off of plan.arms) {
+        for (const run of [off.run, ...(off.second ? [off.second] : [])]) {
+            const dir = join(root, run);
+            if (!existsSync(join(dir, "scores.json"))) {
+                console.log(`| ${off.name} | ${run} | | no record | | the run left none |`);
+                continue;
+            }
+            const arm = cellsOf(dir).filter(({ means }) => means === "eidnara");
+            const predicted: string[] = [];
+            const turned: string[] = [];
+            const parts: string[] = [];
+            let agree = 0;
+            for (const cell of control) {
+                const held = carried.get(key(cell)) ?? [];
+                const there = arm.find((other) => key(other) === key(cell));
+                const willTurn = cell.right && held.length > 0 && held.every(off.closes);
+                const didTurn = cell.right && there !== undefined && !there.right;
+                if (willTurn) predicted.push(key(cell));
+                if (didTurn) turned.push(key(cell));
+                if (willTurn === didTurn) agree++;
+                else {
+                    const value = labels[cell.task]?.required ?? "";
+                    const now = there ? said(heldBy(dir, there, value)) : "no row";
+                    parts.push(`${key(cell)}: ${said(held)} in the control, ${now} in the arm`);
+                }
+            }
+            agreeAll += agree;
+            cellsAll += control.length;
+            console.log(
+                `| ${off.name} | ${run} | ${predicted.join(", ") || "none"} | ${turned.join(", ") || "none"} | ${agree} of ${control.length} | ${parts.join("; ") || ""} |`,
+            );
+        }
+    }
+    console.log(`\nAll rows: the two agree on ${agreeAll} of ${cellsAll} task cells.`);
 }
-console.log(`\nAll rows: the two agree on ${agreeAll} of ${cellsAll} task cells.`);
