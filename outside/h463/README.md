@@ -76,6 +76,7 @@ commit's token names it) and 13 in the default branch's `execute.ts` (the tool r
 - `results/real-harnesses-*.log`: the end-to-end test, three runs at the tip's `execute.ts`, three at `39c2a7641e`
   and three at the branch's head.
 - `results/new-tests-at-the-tips-source.log`: the prototype's first five tests at the default branch's `execute.ts`.
+- `results/e2e-unit-tests-at-the-head.txt`: `bun test scripts src` of `packages/e2e-tests` at the branch's head.
 - `results/portable-isolation-at-the-branch.log`: the daemon's tests that read the vector `memory-tool-ids.json`, at the
   branch (34 passed).
 
