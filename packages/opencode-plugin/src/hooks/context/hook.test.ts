@@ -63,6 +63,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
+import { noteRequestWindow, requestShownOf } from "../../shared/request-shown";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -14128,7 +14129,7 @@ describe("rust-mode guidance fetch", () => {
             // Rejects a hook that begins the names of a request only for a session that is not held: the note waits for the
             // answer on the deletion, and the daemon was shown nothing of its request.
             it("names one unknown result in a note whose request went out while its session was held", async () => {
-                const { daemon, note, requests, writes, named } = laterProcess({
+                const { hook, daemon, note, requests, writes, named } = laterProcess({
                     withholdsResults: true,
                 });
                 await note(BACK);
@@ -14136,9 +14137,14 @@ describe("rust-mode guidance fetch", () => {
                 daemon.answers = answer.promise;
                 await requests(BACK);
                 const written = writes(BACK);
+                // A newer request that begins while the note waits says nothing of the note's own.
+                noteRequestWindow(BACK, [{ id: "newer" }], [], true);
                 answer.resolve();
                 expect(await written).toBe("Noted.");
                 expect(named).toEqual([{ end: null, results_behind: [""] }]);
+                const properties = { info: { id: BACK } };
+                await hook.event({ event: { type: "session.deleted", properties } });
+                expect(requestShownOf(BACK)).toBeUndefined();
             });
 
             // Rejects a prompt that is lost to a deletion under way, and a second one beside that.

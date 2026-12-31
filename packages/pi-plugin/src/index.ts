@@ -144,7 +144,7 @@ import {
     watchAddresses,
 } from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file";
-import { noteRequestBegun } from "@eidnara/opencode/shared/request-shown";
+import { forgetRequestShown, noteRequestBegun } from "@eidnara/opencode/shared/request-shown";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import {
     KEEPS_FAILING_NOTICE,
@@ -2893,6 +2893,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 releaseSessionResources(sessionId);
                 // A reload re-creates the extension for the same live session, and no `fork` start event follows to isolate it again, so its fork tokens must survive. Every other reason ends this runtime's use of the session.
                 if (event.reason !== "reload") forgetPiSessionKernelTokens(sessionId);
+                if (event.reason !== "reload") forgetRequestShown(sessionId);
             }
         } catch {
             // best-effort cleanup

@@ -6,7 +6,7 @@ import { isRecord } from "./record-type-guard";
  * tool's result can wait for its answer in what it was not shown.
  */
 export interface RequestShown {
-    /** The last message of the newest window that the session was served, as `<id>#<count of its parts>`. */
+    /** The last message of the newest window that the daemon has answered for, as `<id>#<count of its parts>`. */
     readonly end: string | null;
     /** The tool of each result behind that message in the request, {@link UNKNOWN} for one that this host cannot tell. */
     readonly results_behind: readonly string[];
@@ -18,7 +18,7 @@ const UNKNOWN = "";
 const MAX_RESULTS_BEHIND = 1024;
 const MAX_STRING_BYTES = 256;
 
-/** By session, for those whose user lists a tool. */
+/** By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi. */
 const kept = new Map<string, RequestShown>();
 
 const isShort = (text: string): boolean => Buffer.byteLength(text) <= MAX_STRING_BYTES;
@@ -57,21 +57,21 @@ export function noteRequestBegun(sessionId: string, withholdsResults: boolean): 
 
 /**
  * The pass of the request has captured `window`, and `behind` are the rows that follow it, `undefined` where nobody has
- * read them. Where the daemon has answered for the window, `isShown`, its last message is the end. Behind any other pass
- * the end before it stands, and the results behind that in the window are named, all of them where it is not there.
+ * read them. As the daemon answers for the window, `isShown`, its last message becomes the end. The results behind the end
+ * in the window are named, all of them where it is not there, and then those of `behind`.
  */
 export function noteRequestWindow(
     sessionId: string,
     window: readonly unknown[],
     behind: readonly unknown[] | undefined,
-    isShown: boolean,
+    isShown = false,
 ): void {
     const last = kept.get(sessionId);
     if (!last) return;
     const end = isShown ? endAt(window.at(-1)) : last.end;
-    const at = isShown || end === null ? -1 : window.findIndex((row) => endAt(row) === end);
-    const rest = isShown ? [] : window.slice(at + 1);
-    const results = [...rest.flatMap(resultsIn), ...(behind?.flatMap(resultsIn) ?? [UNKNOWN])];
+    const from = end === null ? 0 : window.findIndex((row) => endAt(row) === end) + 1;
+    // A row that is none reads as one unknown result.
+    const results = [...window.slice(from), ...(behind ?? [undefined])].flatMap(resultsIn);
     const isTooMany = results.length > MAX_RESULTS_BEHIND;
     kept.set(sessionId, { end, results_behind: isTooMany ? [UNKNOWN] : results });
 }

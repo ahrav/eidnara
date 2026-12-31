@@ -2942,7 +2942,7 @@ exception and no precedent.
   one unknown result there refused 61 more writes of the 218. A pass that failed ahead of its capture leaves just that,
   so each write of its step is refused.
 - A window that the daemon has answered for is the shown end, also where the plugin then declines the answer, as over the
-  invocation budget. The daemon holds that end by then, and a session that stays over the budget would lose every write.
+  invocation budget. The daemon holds that end by then, and a session that stays over the budget would otherwise lose every write.
 - The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
   sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
 - Rejected: to refuse a write without the member. A client that does not know it would lose writes that it has.

@@ -520,6 +520,18 @@ describe("transform session client over plain data", () => {
             expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [] });
         });
 
+        it("names one unknown result where the host's array has changed under the pass, since that goes out unread", async () => {
+            const { host, send } = session([
+                (body) => {
+                    host.values.push(result("m4", "vault"));
+                    Object.assign(host.values[0] ?? {}, { text: "edited" });
+                    return foldReply(null)(body);
+                },
+            ]);
+            expect(await send()).toEqual({ end: "m3#0", results_behind: [""] });
+            expect(host.published).toHaveLength(0);
+        });
+
         it("names one unknown result where a pass fails ahead of its capture", async () => {
             const { host, send } = session([], lost);
             // The walk for a boundary has no answer, so the host's messages are not read.
@@ -1860,6 +1872,17 @@ describe("a request that would pass the model's limit", () => {
             expect(host.published).toHaveLength(kind === "applied" ? 1 : 0);
             expect(asked()).toHaveLength(2);
         }
+    });
+
+    it("names the end that the daemon answered for first where it is asked once more and that answer is lost", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const { send, asked } = edge(host, [whole(IDLE), lost]);
+        noteRequestBegun("ses", true);
+        await send();
+        expect(asked()).toHaveLength(2);
+        const end = `${host.values.at(-1)?.id}#0`;
+        expect(requestShownOf("ses")?.end).toBe(end);
+        forgetRequestShown("ses");
     });
 
     it("gives the daemon the count where no run is alive, and waits for the one that it begins by it", async () => {

@@ -2137,10 +2137,8 @@ export function createTransformSessionClient(
             }
         };
         let sentMembers: readonly unknown[] = [];
-        /** Whether the request holds more than `sentMembers`. */
+        /** Whether the request can hold more than `sentMembers`. */
         let goesOn = true;
-        /** Whether the daemon has answered for `sentMembers` as the session's window, also where that does not go out. */
-        let isShown = false;
         /** What the last output stood for where it went out again, as the record of a request has it. */
         let servedAs: SentRequest["window"];
         let failOpenSource:
@@ -2680,7 +2678,7 @@ export function createTransformSessionClient(
             if (!verified) messageWireBytes = inspect(0);
             const captured = verified ?? captureHistory(window, lease);
             inputCount = messageWireBytes.length;
-            // Later reads use the captured window; the live array is only rechecked against it.
+            // Later reads use the captured window; the live array is only rechecked against it, and read behind it for a write's names.
             const messages = captured.members;
             sentMembers = messages;
             goesOn = end < hostLength;
@@ -2704,6 +2702,8 @@ export function createTransformSessionClient(
                 const live = source.liveWindow(boundaryIndex, end, hostLength);
                 const unchanged = live !== undefined && capturedMessagesUnchanged(live, captured);
                 logStage(sessionId, "prefixGuard", startedAt, timings, `phase=${phase}`);
+                // What the host has put there since goes out unread.
+                goesOn ||= !unchanged;
                 if (!unchanged) throw new PassDeclined(sessionId, "source_changed", phase);
             };
             // The trusted limit is resolved before the first decline a failed pass can fail open from.
@@ -2935,8 +2935,10 @@ export function createTransformSessionClient(
                     toEnd: true,
                 });
             }
-            // The daemon keeps nothing of a window that it hands through.
-            isShown = response.action !== "PASSTHROUGH";
+            // The daemon holds this end by now, whether or not the answer goes out. Of a window that it hands through it keeps
+            // nothing.
+            if (isLatest && response.action !== "PASSTHROUGH")
+                noteRequestWindow(sessionId, messages, undefined, true);
             // A missing or malformed boundary says as little as no answer.
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
@@ -3195,7 +3197,7 @@ export function createTransformSessionClient(
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
-                noteRequestWindow(sessionId, messages, behind, isShown);
+                noteRequestWindow(sessionId, messages, behind);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
                 let sentAs: SentRequest["window"];
@@ -3298,7 +3300,7 @@ export function createTransformSessionClient(
             }
             // The request of a pass that a newer one took the place of is over.
             if (!lease.signal.aborted)
-                noteRequestWindow(sessionId, sentMembers, goesOn ? undefined : [], isShown);
+                noteRequestWindow(sessionId, sentMembers, goesOn ? undefined : []);
             servedFrom = "raw";
             materializeReason = "none";
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
