@@ -1,0 +1,7 @@
+<storage_types::StorageBackend as core::fmt::Debug>::fmt
+<storage_types::StorageBackend>::label
+storage_types::fnv1a_hex
+storage_types::is_single_path_component
+storage_types::postgres_database_name
+storage_types::sqlite_store_data_home
+storage_types::sqlite_store_path

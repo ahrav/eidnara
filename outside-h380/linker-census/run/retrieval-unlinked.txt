@@ -1,0 +1,259 @@
+<retrieval::OccurrenceRecord as core::fmt::Debug>::fmt
+<retrieval::ProjectionError as core::error::Error>::cause
+<retrieval::ProjectionError as core::error::Error>::description
+<retrieval::ProjectionError as core::error::Error>::provide
+<retrieval::ProjectionError as core::error::Error>::source
+<retrieval::ProjectionError as core::error::Error>::type_id
+<retrieval::ProjectionError as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::StoredOccurrence as core::fmt::Debug>::fmt
+<retrieval::Tombstone as core::fmt::Debug>::fmt
+<retrieval::TombstoneReason as core::fmt::Debug>::fmt
+<retrieval::batch::MutationIdentity as core::fmt::Debug>::fmt
+<retrieval::batch::ProjectionBatch as core::fmt::Debug>::fmt
+<retrieval::batch::ProjectionCheckpoint as core::fmt::Debug>::fmt
+<retrieval::batch::VectorGeneration as core::fmt::Debug>::fmt
+<retrieval::claims::CandidateState as core::clone::Clone>::clone
+<retrieval::claims::CandidateState as core::cmp::PartialEq>::ne
+<retrieval::claims::ClaimCandidate as core::clone::Clone>::clone
+<retrieval::claims::ClaimCandidateBatch>::claim
+<retrieval::claims::ClaimCandidateError as core::error::Error>::source
+<retrieval::claims::ClaimCandidateError as core::fmt::Display>::fmt
+<retrieval::claims::ClaimCandidateError::Eligibility as core::ops::function::FnOnce<(kernel::open::KernelError,)>>::call_once
+<retrieval::claims::ClaimCandidateRow as core::clone::Clone>::clone
+<retrieval::claims::SurfaceValidation>::is_reusable
+<retrieval::claims::UseAccounting as core::default::Default>::default
+<retrieval::coverage::ClassCoverage>::is_known_empty
+<retrieval::dense::candidates::CandidateRefusal as core::error::Error>::source
+<retrieval::dense::candidates::CandidateRefusal as core::fmt::Display>::fmt
+<retrieval::dense::capacity::CapacityRefusal as core::fmt::Display>::fmt
+<retrieval::dense::codec::ArtifactRejection as core::fmt::Display>::fmt
+<retrieval::dense::codec::ArtifactRejection::Layout as core::ops::function::FnOnce<(retrieval::dense::codec::RowRejection,)>>::call_once
+<retrieval::dense::codec::Metric as core::cmp::PartialEq>::eq
+<retrieval::dense::codec::Metric as core::fmt::Debug>::fmt
+<retrieval::dense::codec::Metric>::code
+<retrieval::dense::codec::Metric>::from_code
+<retrieval::dense::codec::Metric>::from_name
+<retrieval::dense::codec::OriginalRows as core::fmt::Debug>::fmt
+<retrieval::dense::codec::RowDecoder>::decode
+<retrieval::dense::codec::RowDecoder>::new
+<retrieval::dense::codec::RowLayout as core::fmt::Debug>::fmt
+<retrieval::dense::codec::RowRejection as core::error::Error>::cause
+<retrieval::dense::codec::RowRejection as core::error::Error>::description
+<retrieval::dense::codec::RowRejection as core::error::Error>::provide
+<retrieval::dense::codec::RowRejection as core::error::Error>::source
+<retrieval::dense::codec::RowRejection as core::error::Error>::type_id
+<retrieval::dense::codec::RowRejection as core::fmt::Debug>::fmt
+<retrieval::dense::codec::RowRejection as core::fmt::Display>::fmt
+<retrieval::dense::codec::RowRejection as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::dense::export::ExportRefusal as core::convert::From<retrieval::ProjectionError>>::from
+<retrieval::dense::export::ExportRefusal as core::error::Error>::source
+<retrieval::dense::export::ExportRefusal as core::fmt::Display>::fmt
+<retrieval::dense::export::ExportRefusal::Layout as core::ops::function::FnOnce<(retrieval::dense::codec::RowRejection,)>>::call_once
+<retrieval::dense::export::ExportedRow as core::fmt::Debug>::fmt
+<retrieval::dense::layered::Cursor>::seek
+<retrieval::dense::layered::LayeredRefusal as core::error::Error>::cause
+<retrieval::dense::layered::LayeredRefusal as core::error::Error>::description
+<retrieval::dense::layered::LayeredRefusal as core::error::Error>::provide
+<retrieval::dense::layered::LayeredRefusal as core::error::Error>::source
+<retrieval::dense::layered::LayeredRefusal as core::error::Error>::type_id
+<retrieval::dense::layered::LayeredRefusal as core::fmt::Debug>::fmt
+<retrieval::dense::layered::LayeredRefusal as core::fmt::Display>::fmt
+<retrieval::dense::layered::LayeredRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::dense::layered::ResolvedRows as retrieval::dense::layered::Resolving>::cursor
+<retrieval::dense::layered::ResolvedRows as retrieval::dense::oracle::RowSource>::after_page
+<retrieval::dense::layered::ResolvedRows as retrieval::dense::oracle::RowSource>::load
+<retrieval::dense::layered::ResolvedRows as retrieval::dense::oracle::RowSource>::page_sql
+<retrieval::dense::layered::ResolvedRows as retrieval::dense::oracle::RowSource>::score
+<retrieval::dense::oracle::Block<alloc::vec::Vec<f32>>>::flush::<retrieval::dense::layered::ResolvedRows>
+<retrieval::dense::oracle::Block<alloc::vec::Vec<f32>>>::push::<retrieval::dense::layered::ResolvedRows>
+<retrieval::dense::oracle::OracleRefusal as core::error::Error>::cause
+<retrieval::dense::oracle::OracleRefusal as core::error::Error>::description
+<retrieval::dense::oracle::OracleRefusal as core::error::Error>::provide
+<retrieval::dense::oracle::OracleRefusal as core::error::Error>::source
+<retrieval::dense::oracle::OracleRefusal as core::error::Error>::type_id
+<retrieval::dense::oracle::OracleRefusal as core::fmt::Debug>::fmt
+<retrieval::dense::oracle::OracleRefusal as core::fmt::Display>::fmt
+<retrieval::dense::oracle::OracleRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::dense::resolve::Layer as core::fmt::Debug>::fmt
+<retrieval::dense::resolve::Precedence as core::fmt::Debug>::fmt
+<retrieval::dense::resolve::ResolveRefusal as core::error::Error>::cause
+<retrieval::dense::resolve::ResolveRefusal as core::error::Error>::description
+<retrieval::dense::resolve::ResolveRefusal as core::error::Error>::provide
+<retrieval::dense::resolve::ResolveRefusal as core::error::Error>::source
+<retrieval::dense::resolve::ResolveRefusal as core::error::Error>::type_id
+<retrieval::dense::resolve::ResolveRefusal as core::fmt::Debug>::fmt
+<retrieval::dense::resolve::ResolveRefusal as core::fmt::Display>::fmt
+<retrieval::dense::resolve::ResolveRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::dense::resolve::RowFault as core::convert::From<retrieval::dense::codec::RowRejection>>::from
+<retrieval::dense::resolve::RowFault as core::error::Error>::source
+<retrieval::dense::resolve::RowFault as core::fmt::Display>::fmt
+<retrieval::dense::resolve::Winner as core::clone::Clone>::clone
+<retrieval::dense::scalar::CalibrationRejection as core::fmt::Display>::fmt
+<retrieval::dense::scalar::CalibrationRejection::Layout as core::ops::function::FnOnce<(retrieval::dense::codec::RowRejection,)>>::call_once
+<retrieval::dense::scalar::Calibrator>::finish
+<retrieval::dense::scalar::Calibrator>::new
+<retrieval::dense::scalar::Calibrator>::push
+<retrieval::dense::scalar::Calibrator>::push_validated
+<retrieval::dense::scalar::Encoder>::encode_into
+<retrieval::dense::scalar::Encoder>::matches
+<retrieval::dense::scalar::Encoder>::new
+<retrieval::dense::scalar::QuantizedQuery as core::fmt::Debug>::fmt
+<retrieval::dense::scalar::QuantizedQuery>::codes
+<retrieval::dense::scalar::QuantizedQuery>::term_table
+<retrieval::dense::scalar::QueryRefusal as core::error::Error>::source
+<retrieval::dense::scalar::QueryRefusal as core::fmt::Display>::fmt
+<retrieval::dense::scalar::ScalarRecipe>::from_id
+<retrieval::dense::scalar::Scales as core::fmt::Debug>::fmt
+<retrieval::dense::scalar::Scales>::as_slice
+<retrieval::dense::scalar::Scales>::decode
+<retrieval::dense::scalar::Scales>::digest
+<retrieval::dense::scalar::Scales>::encode
+<retrieval::dense::scalar::Scales>::from_values
+<retrieval::dense::scalar::Scales>::weighted
+<retrieval::dense::scalar::TermTable as core::fmt::Debug>::fmt
+<retrieval::dense::scalar::TermTable>::score_rows
+<retrieval::dispatch::DispatchJob as core::fmt::Debug>::fmt
+<retrieval::dispatch::Episode as core::fmt::Debug>::fmt
+<retrieval::eligibility::EligibilityReport>::exclusions
+<retrieval::eligibility::EligibilityReport>::is_reusable
+<retrieval::eligibility::OccurrenceCandidate as retrieval::eligibility::CandidateTerms>::artifact_digest
+<retrieval::eligibility::OccurrenceCandidate as retrieval::eligibility::CandidateTerms>::object_id
+<retrieval::eligibility::OccurrenceCandidate as retrieval::eligibility::CandidateTerms>::source_revision
+<retrieval::eligibility::candidate as core::ops::function::FnMut<((alloc::string::String, alloc::string::String, alloc::string::String, i64, alloc::string::String),)>>::call_mut
+<retrieval::eligibility::live_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<retrieval::exact::lookup::LookupRefusal as core::error::Error>::cause
+<retrieval::exact::lookup::LookupRefusal as core::error::Error>::description
+<retrieval::exact::lookup::LookupRefusal as core::error::Error>::provide
+<retrieval::exact::lookup::LookupRefusal as core::error::Error>::source
+<retrieval::exact::lookup::LookupRefusal as core::error::Error>::type_id
+<retrieval::exact::lookup::LookupRefusal as core::fmt::Debug>::fmt
+<retrieval::exact::lookup::LookupRefusal as core::fmt::Display>::fmt
+<retrieval::exact::lookup::LookupRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::exact::lookup::ObjectFormat as core::fmt::Debug>::fmt
+<retrieval::exact::lookup::ShaPrefixQuery>::bind
+<retrieval::exact::lookup::ShaQueryRefusal as core::fmt::Display>::fmt
+<retrieval::exact::resolve::CertificateRefusal as core::error::Error>::cause
+<retrieval::exact::resolve::CertificateRefusal as core::error::Error>::description
+<retrieval::exact::resolve::CertificateRefusal as core::error::Error>::provide
+<retrieval::exact::resolve::CertificateRefusal as core::error::Error>::source
+<retrieval::exact::resolve::CertificateRefusal as core::error::Error>::type_id
+<retrieval::exact::resolve::CertificateRefusal as core::fmt::Debug>::fmt
+<retrieval::exact::resolve::CertificateRefusal as core::fmt::Display>::fmt
+<retrieval::exact::resolve::CertificateRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<retrieval::exact::resolve::ExactProof>::certificate
+<retrieval::exact::resolve::ExactProof>::kernel
+<retrieval::exact::resolve::ExactProof>::occurrences
+<retrieval::exact::resolve::ExactProof>::snapshot
+<retrieval::exact::resolve::ExactProof>::target_id
+<retrieval::exact::resolve::ResolveRefusal as core::error::Error>::source
+<retrieval::exact::resolve::ResolveRefusal as core::fmt::Display>::fmt
+<retrieval::fusion::identity::AccountingProfileIdentity as core::fmt::Display>::fmt
+<retrieval::fusion::identity::AccountingProfileRevision as core::fmt::Display>::fmt
+<retrieval::fusion::identity::ContextRepresentation as core::fmt::Display>::fmt
+<retrieval::fusion::identity::ContextRevision as core::fmt::Display>::fmt
+<retrieval::fusion::identity::GenerationId as core::convert::TryFrom<&retrieval::batch::VectorGeneration>>::try_from
+<retrieval::fusion::identity::GenerationId as core::fmt::Display>::fmt
+<retrieval::fusion::identity::GenerationId>::as_str
+<retrieval::fusion::identity::GenerationId>::parse
+<retrieval::fusion::identity::InvocationId as core::fmt::Display>::fmt
+<retrieval::fusion::identity::InvocationId>::as_str
+<retrieval::fusion::identity::InvocationId>::parse
+<retrieval::fusion::identity::OccurrenceId as core::clone::Clone>::clone
+<retrieval::fusion::identity::OccurrenceId as core::fmt::Debug>::fmt
+<retrieval::fusion::identity::OccurrenceId as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<retrieval::fusion::identity::OccurrenceId as hashbrown::Equivalent<retrieval::fusion::identity::OccurrenceId>>::equivalent
+<retrieval::fusion::identity::ParentGroupKey as core::clone::Clone>::clone
+<retrieval::fusion::identity::ParentGroupKey as core::cmp::PartialEq>::eq
+<retrieval::fusion::identity::ParentGroupKey as core::fmt::Debug>::fmt
+<retrieval::fusion::identity::ParentGroupKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<retrieval::fusion::identity::ParentGroupKey>::derive
+<retrieval::fusion::identity::ParentGroupKey>::parent
+<retrieval::fusion::identity::ParentGroupKey>::revision
+<retrieval::fusion::identity::ParentId as core::cmp::PartialEq>::eq
+<retrieval::fusion::identity::ParentId as core::fmt::Debug>::fmt
+<retrieval::fusion::identity::ParentId as core::fmt::Display>::fmt
+<retrieval::fusion::identity::ParentId as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<retrieval::fusion::identity::ParentId>::as_bytes
+<retrieval::fusion::identity::PreparationDigest as core::fmt::Debug>::fmt
+<retrieval::fusion::identity::SelectedSpan>::occurrence
+<retrieval::fusion::identity::SelectedSpan>::span
+<retrieval::fusion::identity::SelectionDigest as core::fmt::Debug>::fmt
+<retrieval::fusion::identity::SelectionDigest as core::fmt::Display>::fmt
+<retrieval::fusion::lane::LaneRanking>::encoding_version
+<retrieval::fusion::rrf::Fused>::undeclared_lanes
+<retrieval::fusion::rrf::FusionParameters>::k
+<retrieval::fusion::rrf::ParameterRefusal as core::fmt::Display>::fmt
+<retrieval::fusion::rrf::UnionExceeded as core::fmt::Display>::fmt
+<retrieval::lexical::identity::AnalysisIdentity as core::fmt::Display>::fmt
+<retrieval::lexical::retrieve::RetrievalRefusal as core::error::Error>::source
+<retrieval::lexical::retrieve::RetrievalRefusal as core::fmt::Display>::fmt
+<retrieval::lexical::retrieve::Scan>::hit_ids
+<retrieval::lexical::retrieve::Scan>::hits
+<retrieval::packing::Grouping as core::fmt::Debug>::fmt
+<retrieval::packing::Grouping>::applies_to
+<retrieval::packing::Grouping>::derive
+<retrieval::packing::GroupingKey as core::clone::Clone>::clone
+<retrieval::packing::GroupingKey as core::cmp::PartialEq>::eq
+<retrieval::packing::GroupingKey as core::fmt::Debug>::fmt
+<retrieval::packing::GroupingKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<retrieval::packing::GroupingKey>::class
+<retrieval::packing::GroupingKey>::parent
+<retrieval::packing::GroupingKey>::representation
+<retrieval::packing::PayloadRef as core::fmt::Debug>::fmt
+<retrieval::packing::PayloadRef>::verify
+<retrieval::packing::Provenance as core::fmt::Debug>::fmt
+<retrieval::packing::SelectedOccurrence as core::fmt::Debug>::fmt
+<retrieval::packing::SelectedOccurrence>::eligibility_candidate
+<retrieval::packing::SelectedOccurrence>::is_stale_for
+<retrieval::packing::grouping::Group as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<retrieval::packing::grouping::Group>::members
+<retrieval::packing::grouping::GroupIdentity as core::clone::Clone>::clone
+<retrieval::packing::grouping::GroupIdentity as core::cmp::PartialEq>::eq
+<retrieval::packing::grouping::GroupIdentity as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<retrieval::packing::grouping::GroupIdentity>::of
+<retrieval::packing::grouping::Member as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<retrieval::packing::grouping::MergedRange as core::fmt::Debug>::fmt
+<retrieval::packing::grouping::Selected as core::fmt::Debug>::fmt
+<retrieval::packing::required::AdmittedRequired>::row
+<retrieval::packing::scan::BoundExceeded as core::fmt::Display>::fmt
+<retrieval::packing::scan::OptionalBound as core::fmt::Debug>::fmt
+retrieval::claims::ClaimCandidateError::Eligibility
+retrieval::claims::classify_live_claims
+retrieval::claims::live_claim_candidates
+retrieval::claims::validate_for_surface
+retrieval::coverage::verify_active
+retrieval::dense::candidates::select_candidates
+retrieval::dense::codec::ArtifactRejection::Layout
+retrieval::dense::codec::check_body
+retrieval::dense::codec::check_norm
+retrieval::dense::codec::decode
+retrieval::dense::codec::decode_header
+retrieval::dense::codec::decode_rows
+retrieval::dense::codec::row_offset
+retrieval::dense::export::ExportRefusal::Layout
+retrieval::dense::export::live_rows
+retrieval::dense::layered::rank_layers
+retrieval::dense::oracle::selected_bytes
+retrieval::dense::scalar::CalibrationRejection::Layout
+retrieval::dense::scalar::decode_codes
+retrieval::dense::scalar::differ_bits
+retrieval::dense::scalar::encode_codes
+retrieval::dense::scalar::product_codes
+retrieval::dense::scalar::product_differ
+retrieval::dense::score::inner_product
+retrieval::dense::score::score
+retrieval::dispatch::authorize_recovery
+retrieval::eligibility::candidate
+retrieval::eligibility::judge_occurrences
+retrieval::eligibility::live_candidates
+retrieval::eligibility::live_row
+retrieval::lexical::fts5_table_args
+retrieval::lexical::index::rowid
+retrieval::lexical::retrieve::retrieve
+retrieval::packing::decode
+retrieval::packing::fetch_payload
+retrieval::packing::grouping::finish
+retrieval::packing::grouping::group
+retrieval::packing::grouping::merge
+retrieval::packing::read_selected
+retrieval::packing::scan::admit_fused_candidates

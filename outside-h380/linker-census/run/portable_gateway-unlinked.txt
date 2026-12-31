@@ -1,0 +1,5 @@
+<portable_gateway::seed::SeedMemory>::tool
+<portable_gateway::seed::SeedStatement as core::fmt::Debug>::fmt
+<portable_gateway::serve::Arrival as core::fmt::Debug>::fmt
+portable_gateway::seed::seed
+portable_gateway::seed::seed_as

@@ -1,0 +1,11 @@
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+    Finished `release` profile [optimized] target(s) in 1.06s
+     Running tests/h380_capture_anchor_under_the_engine.rs (target/release/deps/h380_capture_anchor_under_the_engine-3214c26a91bc3a65)
+
+running 1 test
+test the_time_of_one_snapshot_of_a_named_checkout ... five snapshots of /data/tsw/checkout: [12.173601ms, 11.391686ms, 11.795719ms, 11.768848ms, 11.772499ms]; 1 dirty entries
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.06s
+
+exit=0

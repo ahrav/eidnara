@@ -1,0 +1,56 @@
+<lease::EpochError as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<lease::EpochError as core::error::Error>::cause
+<lease::EpochError as core::error::Error>::description
+<lease::EpochError as core::error::Error>::provide
+<lease::EpochError as core::error::Error>::source
+<lease::EpochError as core::error::Error>::type_id
+<lease::EpochError as core::fmt::Debug>::fmt
+<lease::EpochError as core::fmt::Display>::fmt
+<lease::FileIdentity as core::cmp::PartialEq>::eq
+<lease::FileIdentity as core::cmp::PartialEq>::ne
+<lease::FileIdentity>::of_file
+<lease::FileIdentity>::of_path
+<lease::FileLeaseStore>::acquire
+<lease::FileLeaseStore>::acquire_above
+<lease::FileLeaseStore>::acquire_exclusive
+<lease::FileLeaseStore>::acquire_shared
+<lease::FileLeaseStore>::lease_path
+<lease::FileLeaseStore>::remove_interrupted_creations
+<lease::HeldFileLease as core::ops::drop::Drop>::drop
+<lease::HeldFileLease>::epoch
+<lease::HeldFileLease>::key
+<lease::HeldFileLease>::raise_above
+<lease::LeaseError as core::error::Error>::source
+<lease::LeaseError as core::fmt::Display>::fmt
+<lease::LeaseError::Io as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<lease::LeaseKey as core::clone::Clone>::clone
+<lease::LeaseKey>::identity
+<lease::create_owner_only as core::ops::function::FnMut<(&std::path::Path,)>>::call_mut
+lease::LeaseError::Io
+lease::access_list::may_carry_access_list::<&std::fs::File>
+lease::ancestry::is_held_strictly
+lease::ancestry::others_cannot_rename
+lease::bump_epoch_above
+lease::create_lease_root
+lease::create_owner_only
+lease::creation_prefix
+lease::epoch_path_error
+lease::fnv1a
+lease::fnv1a_hex
+lease::invalid_epoch::<&str>
+lease::invalid_epoch::<alloc::string::String>
+lease::lease_open_options
+lease::link_count
+lease::non_regular_file
+lease::open_lease_file
+lease::passes_by_a_private_group
+lease::persist_epoch::<std::fs::File>
+lease::protect_file
+lease::protect_open_file
+lease::read_epoch::<std::fs::File>
+lease::read_epoch_or
+lease::require_ancestor_private
+lease::require_path_still_names
+lease::require_private_directory
+lease::require_private_directory_for
+lease::require_symlink_components_owned

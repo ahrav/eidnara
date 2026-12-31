@@ -1,0 +1,15 @@
+daemon: 8451 functions, 749 not linked; without trait impls 5615, 405 not linked
+kernel: 2152 functions, 587 not linked; without trait impls 1566, 387 not linked
+memory_store: 1301 functions, 73 not linked; without trait impls 749, 55 not linked
+retrieval: 759 functions, 259 not linked; without trait impls 460, 102 not linked
+host_runtime: 1974 functions, 131 not linked; without trait impls 1419, 57 not linked
+shm_transport: 402 functions, 126 not linked; without trait impls 309, 86 not linked
+portable_contract: 369 functions, 189 not linked; without trait impls 191, 92 not linked
+portable_gateway: 190 functions, 5 not linked; without trait impls 148, 3 not linked
+storage: 148 functions, 3 not linked; without trait impls 103, 3 not linked
+context_core: 113 functions, 5 not linked; without trait impls 101, 5 not linked
+secret_scanner: 254 functions, 6 not linked; without trait impls 200, 3 not linked
+lease: 56 functions, 1 not linked; without trait impls 40, 1 not linked
+tokenizer: 34 functions, 2 not linked; without trait impls 31, 2 not linked
+cache_stability: 9 functions, 1 not linked; without trait impls 7, 1 not linked
+storage_types: 7 functions, 3 not linked; without trait impls 6, 2 not linked

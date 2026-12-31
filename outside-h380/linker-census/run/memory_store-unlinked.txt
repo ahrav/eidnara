@@ -1,0 +1,73 @@
+<memory_store::DurableWriteFamily>::rows
+<memory_store::HistorySummarizerPublishError as core::convert::From<storage::StoreError>>::from
+<memory_store::HistorySummarizerPublishError as core::error::Error>::source
+<memory_store::InterestingPassSchedulerObservation as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::MemoryReviewerNonadmissionCode>::tag
+<memory_store::MemoryStore>::abandon_memory_classifier_task
+<memory_store::MemoryStore>::append_pending_agent_drops
+<memory_store::MemoryStore>::authority_finish_prepare
+<memory_store::MemoryStore>::cancel_memory_reviewer_receipt
+<memory_store::MemoryStore>::claim_due_note
+<memory_store::MemoryStore>::complete_frozen_selection
+<memory_store::MemoryStore>::connection_profile
+<memory_store::MemoryStore>::dismiss_note
+<memory_store::MemoryStore>::dismiss_note_cas
+<memory_store::MemoryStore>::enqueue_memory_capture
+<memory_store::MemoryStore>::finish_memory_reviewer_job
+<memory_store::MemoryStore>::history_segment_ending_at
+<memory_store::MemoryStore>::insert_note
+<memory_store::MemoryStore>::insert_project_note
+<memory_store::MemoryStore>::load_channel1_appends
+<memory_store::MemoryStore>::load_history_segment_events
+<memory_store::MemoryStore>::load_interesting_pass_scheduler_history
+<memory_store::MemoryStore>::load_interesting_pass_scheduler_history_by_request_time
+<memory_store::MemoryStore>::load_pass_scheduler_history
+<memory_store::MemoryStore>::load_primer_candidates
+<memory_store::MemoryStore>::load_tag_numbers_after
+<memory_store::MemoryStore>::load_tag_numbers_for_session
+<memory_store::MemoryStore>::load_temporal_marks
+<memory_store::MemoryStore>::load_user_hints
+<memory_store::MemoryStore>::load_user_memory_candidates
+<memory_store::MemoryStore>::max_history_segment_seq
+<memory_store::MemoryStore>::memory_reviewer_headroom
+<memory_store::MemoryStore>::note_by_id
+<memory_store::MemoryStore>::overlay_watermark
+<memory_store::MemoryStore>::pending_memory_captures
+<memory_store::MemoryStore>::prune_terminal_memory_captures
+<memory_store::MemoryStore>::pull_changefeed
+<memory_store::MemoryStore>::read_notes
+<memory_store::MemoryStore>::read_visible_notes
+<memory_store::MemoryStore>::record_wrapup_command
+<memory_store::MemoryStore>::release_memory_classifier_attempt_session
+<memory_store::MemoryStore>::replace_candidates_for_descriptor
+<memory_store::MemoryStore>::require_note_project
+<memory_store::MemoryStore>::seed_workspace_member
+<memory_store::MemoryStore>::sum_tag_token_counts_for_blocks
+<memory_store::MemoryStore>::take_over_memory_classifier_receipt
+<memory_store::MemoryStore>::trace_pass_completed
+<memory_store::MemoryStore>::transform_root_prune
+<memory_store::MemoryStore>::transition_note
+<memory_store::MemoryStore>::transition_note_internal
+<memory_store::MemoryStore>::update_note_cas
+<memory_store::MemoryStore>::update_note_content
+<memory_store::MemoryStore>::write_note_evaluation
+<memory_store::MemoryStoreError as thiserror::aserror::AsDynError>::as_dyn_error
+<memory_store::ModuleStateSyncError as core::convert::From<storage::StoreError>>::from
+<memory_store::ModuleStateSyncError as core::error::Error>::source
+<memory_store::TransformOverlayBatch>::is_empty
+<memory_store::WriteDisposition<memory_store::memory_reviewer_jobs::FrozenSelection>::Applied as core::ops::function::FnOnce<(memory_store::memory_reviewer_jobs::FrozenSelection,)>>::call_once
+<memory_store::memory_capture::BesideFragment as core::default::Default>::default
+<memory_store::memory_reviewer_jobs::HashingWriter as std::io::Write>::flush
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::convert::From<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal>>::from
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::convert::From<rusqlite::error::Error>>::from
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::error::Error>::source
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::convert::Into<memory_store::memory_reviewer_jobs::MemoryReviewerJobError>>::into
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerError as core::convert::From<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal>>::from
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerError as core::error::Error>::source
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::expecting
+memory_store::WriteDisposition::<memory_store::memory_reviewer_jobs::FrozenSelection>::Applied
+memory_store::memory_reviewer_jobs::complete_frozen_selection_in_tx
+memory_store::prepare_note_fields
+memory_store::prepare_note_update

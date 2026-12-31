@@ -1,0 +1,26 @@
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.95s
+     Running tests/h380_capture_anchor_under_the_engine.rs (target/debug/deps/h380_capture_anchor_under_the_engine-46acf807744d36cd)
+
+running 3 tests
+test the_capture_anchor_behind_an_amend_at_an_older_commit_and_in_a_clone_without_the_branch ... HEAD at the commit amended: [Historical, Current]
+HEAD at a commit older than the rule: [Historical, Historical]
+HEAD at the rebased change in a clone without the branch: [Uncertain, Current]
+ok
+test the_capture_anchor_by_what_became_of_the_commit_it_names ... HEAD at the commit itself: [Current, Current, Uncertain]; the engine would inject ["said-here", "said-here-captured"]
+HEAD at a later commit of the branch: [Current, Current, Uncertain]; the engine would inject ["said-here", "said-here-captured"]
+HEAD at another branch: [Historical, Historical, Uncertain]; the engine would inject []
+HEAD at a merge of the branch: [Current, Current, Uncertain]; the engine would inject ["said-here", "said-here-captured"]
+HEAD at the change rebased: [Historical, Current, Uncertain]; the engine would inject ["said-here-captured"]
+HEAD at the branch squashed: [Historical, Historical, Uncertain]; the engine would inject []
+HEAD at the change reverted on the branch: [Current, Current, Uncertain]; the engine would inject ["said-here", "said-here-captured"]
+ok
+test the_time_of_one_evaluation_over_three_hundred_anchors ... 300 anchors as capture writes it, HEAD at the line's tip: 300 current; new engine 66.025717ms to 68.878399ms, median 66.589163ms; second call 15.249525ms to 15.655438ms, median 15.423386ms; graph operations at most 299
+300 anchors as capture writes it, HEAD at a root apart: 0 current; new engine 50.42163ms to 55.999823ms, median 50.910833ms; second call 6.035865ms to 6.401248ms, median 6.109476ms; graph operations at most 300
+300 anchors with captures, HEAD at the line's tip: 300 current; new engine 71.229937ms to 71.771291ms, median 71.6947ms; second call 15.422056ms to 15.592039ms, median 15.529689ms; graph operations at most 299
+300 anchors with captures, HEAD at a root apart: 0 current; new engine 66.36458ms to 69.725965ms, median 66.791493ms; second call 6.494779ms to 6.5936ms, median 6.571689ms; graph operations at most 901
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.25s
+
+exit=0

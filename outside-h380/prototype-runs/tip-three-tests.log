@@ -1,0 +1,12 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.82s
+     Running tests/shipped_ends.rs (target/debug/deps/shipped_ends-7b709756bcb1a030)
+
+running 3 tests
+test every_source_class_names_a_publisher_and_an_end_as_the_binary_holds_them ... ok
+test what_the_daemon_writes_for_a_reader_that_it_does_not_ship_is_named ... ok
+test every_end_that_a_family_declares_is_in_the_binary_or_declared_uncalled ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.61s
+
+exit=0

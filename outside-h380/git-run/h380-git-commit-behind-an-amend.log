@@ -1,0 +1,14 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.04s
+     Running tests/git_reconcile.rs (target/debug/deps/git_reconcile-5c92c1bcc4f29561)
+
+running 1 test
+a year on: CaptureExpiry { retired: 0, retained: 0 }; CaptureExpiry { retired: 0, retained: 0 }; UseOutcomeExpiry { retired: 0, cited: 0 }; StagingMaintenanceResult { abandoned_runs: 0, deleted_runs: 0, artifact_gc: ArtifactGcResult { reclaimed_objects: 0, reclaimed_bytes: 0, failed_candidates: 0, withheld_for_replay: 0 } }
+live commits behind the daemon's passes: {"3debdb9607d131e0b12eed3f7e8afcdef84b2928", "980f689f358c7ae75bd52ce6a82b198b59b869f4"}
+the reconciler: ReconcileReport { snapshot: 5, retained: 2, reachable: Some(2), preserved: 1, retired: 1, end: Complete }
+live commits behind the reconciler: {"3debdb9607d131e0b12eed3f7e8afcdef84b2928"}
+test h380_a_commit_that_an_amend_dropped_stays_live_until_the_reconciler_runs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.16s
+
+exit=0

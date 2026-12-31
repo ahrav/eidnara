@@ -1,0 +1,31 @@
+diff --git a/crates/memory-store/src/memory_capture.rs b/crates/memory-store/src/memory_capture.rs
+index ff5c2e68eb..9b9e629725 100644
+--- a/crates/memory-store/src/memory_capture.rs
++++ b/crates/memory-store/src/memory_capture.rs
+@@ -251,7 +251,7 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
+ /// write it makes finds the row abandoned.
+ ///
+ /// Returns those that it abandoned. One of a queue that `at_work` does not hold is elsewhere.
+-fn expire_unprepared_captures(
++fn expire_unprepared_sources(
+     tx: &GuardedConn<'_>,
+     at_work: &BTreeMap<(String, String), bool>,
+     now_ms: i64,
+@@ -1093,7 +1093,7 @@ impl MemoryStore {
+         let (mut expired, mut deleted) = (Vec::new(), 0);
+         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
+             let at_work = self.capture_queues_at_work(own, now_ms);
+-            expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
++            expired = expire_unprepared_sources(tx, &at_work, now_ms)?;
+             if !expired.is_empty() {
+                 self.mark_text_cleared();
+             }
+@@ -7616,7 +7616,7 @@ mod tests {
+         queue("expiring");
+         // A queue that nobody asked, a moment past its 30 days.
+         let expired = store.with_fenced_conn_for_test(|tx| {
+-            expire_unprepared_captures(tx, &BTreeMap::new(), NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1)
++            expire_unprepared_sources(tx, &BTreeMap::new(), NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1)
+         });
+         assert_eq!(expired.unwrap().len(), 1);
+         assert_eq!(given_up(), count + 1);

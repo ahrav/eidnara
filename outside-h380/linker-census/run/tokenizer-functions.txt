@@ -1,0 +1,34 @@
+<tokenizer::bpe::Scratch as core::default::Default>::default
+<tokenizer::bpe::Vocab>::encode_piece
+<tokenizer::bpe::Vocab>::from_blob
+<tokenizer::bpe::Vocab>::insert
+<tokenizer::bpe::Vocab>::merge_heap
+<tokenizer::bpe::Vocab>::merge_scan
+<tokenizer::bpe::Vocab>::span_rank
+<tokenizer::scan::Class as core::cmp::PartialEq>::eq
+<tokenizer::scan::Class as core::cmp::PartialEq>::ne
+tokenizer::bpe::mid_hash
+tokenizer::bpe::mid_key
+tokenizer::bpe::short_hash
+tokenizer::bpe::short_key
+tokenizer::char_chunks
+tokenizer::encode_bounded
+tokenizer::encode_ordinary
+tokenizer::estimate_tokens
+tokenizer::paragraph_spans
+tokenizer::scan::ascii_class_mask
+tokenizer::scan::between
+tokenizer::scan::class_at
+tokenizer::scan::class_from_tables
+tokenizer::scan::class_of_scalar
+tokenizer::scan::eq
+tokenizer::scan::in_ranges
+tokenizer::scan::is_whitespace
+tokenizer::scan::piece_end
+tokenizer::scan::pieces
+tokenizer::scan::run_end
+tokenizer::scan::whitespace_piece_end
+tokenizer::starts_outside_whitespace
+tokenizer::suffix_anchor
+tokenizer::vocab
+tokenizer::vocab_blob

@@ -1,0 +1,131 @@
+<host_runtime::auth::AuthError as core::error::Error>::source
+<host_runtime::auth::AuthError as core::fmt::Display>::fmt
+<host_runtime::auth::AuthStage as core::fmt::Debug>::fmt
+<host_runtime::auth::ClientAuth as core::fmt::Debug>::fmt
+<host_runtime::auth::ServerProof as core::fmt::Debug>::fmt
+<host_runtime::client::CallError as core::fmt::Debug>::fmt
+<host_runtime::client::CallError>::retry_after
+<host_runtime::client::Client as core::fmt::Debug>::fmt
+<host_runtime::client::ClientError as core::fmt::Debug>::fmt
+<host_runtime::client::Response as core::fmt::Debug>::fmt
+<host_runtime::client::ResponseStream as core::fmt::Debug>::fmt
+<host_runtime::client::ResponseStream>::correlation
+<host_runtime::client::RetainedResponse as core::fmt::Debug>::fmt
+<host_runtime::client::SendOutcome as core::fmt::Debug>::fmt
+<host_runtime::client::compact_json_fits::Remaining as std::io::Write>::flush
+<host_runtime::composite::ShutdownError as core::fmt::Display>::fmt
+<host_runtime::config::HostInit as core::fmt::Debug>::fmt
+<host_runtime::connection_file::ConnectionFileError as core::error::Error>::source
+<host_runtime::connection_file::ConnectionFileError as core::fmt::Display>::fmt
+<host_runtime::connection_file::ConnectionInfo as core::fmt::Debug>::fmt
+<host_runtime::control::CappedWriter as std::io::Write>::flush
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::expecting
+<host_runtime::frame_channel::InboundFrame>::is_empty
+<host_runtime::generation::GenerationStore as core::fmt::Debug>::fmt
+<host_runtime::generation::GenerationStore>::confirm_staged
+<host_runtime::generation::GenerationStore>::pin
+<host_runtime::generation::GenerationStore>::read_manifest_file
+<host_runtime::generation::GenerationStore>::read_vector_current
+<host_runtime::generation::GenerationStore>::reconcile_vector
+<host_runtime::generation::GenerationStore>::select_vector
+<host_runtime::generation::GenerationStore>::validate_streaming
+<host_runtime::generation::GenerationStore>::validate_streaming_all
+<host_runtime::generation::PendingGeneration>::manifest
+<host_runtime::generation::PendingGeneration>::stream
+<host_runtime::generation::PinnedGeneration>::members
+<host_runtime::generation::StreamedFile>::read_exact
+<host_runtime::generation::StreamedFile>::read_rest
+<host_runtime::generation::StreamedFile>::size
+<host_runtime::generation::ValidatedGeneration>::read_verified_file
+<host_runtime::generation::ValidatedGeneration>::take_verified_file
+<host_runtime::handler::BindOutcome as core::fmt::Debug>::fmt
+<host_runtime::handler::HealthReport>::ok
+<host_runtime::handler::InitError as core::fmt::Display>::fmt
+<host_runtime::handler::InputBuffer as core::fmt::Debug>::fmt
+<host_runtime::handler::InputBuffer>::is_empty
+<host_runtime::handler::OutputBuffer as core::fmt::Debug>::fmt
+<host_runtime::handler::OutputBuffer as std::io::Write>::flush
+<host_runtime::handler::OutputBuffer>::as_slice
+<host_runtime::handler::OutputBuffer>::capacity
+<host_runtime::handler::OutputBuffer>::is_empty
+<host_runtime::handler::OutputBuffer>::resize
+<host_runtime::handler::RequestCtx as core::fmt::Debug>::fmt
+<host_runtime::handler::RequestOutcome as core::fmt::Debug>::fmt
+<host_runtime::handler::RouteHandle as core::fmt::Debug>::fmt
+<host_runtime::handler::RouteIdentity as core::fmt::Debug>::fmt
+<host_runtime::handler::StreamClosed as core::fmt::Display>::fmt
+<host_runtime::harness_closure::HarnessClosureError as core::fmt::Display>::fmt
+<host_runtime::harness_closure::HarnessClosureError>::detail
+<host_runtime::harness_closure::HarnessClosureStore as core::fmt::Debug>::fmt
+<host_runtime::harness_closure::ResolvedHarnessNode>::closure_path
+<host_runtime::harness_closure::ResolvedHarnessNode>::inherit_in_child
+<host_runtime::harness_closure::ValidatedHarnessClosure as core::fmt::Debug>::fmt
+<host_runtime::harness_closure::ValidatedHarnessClosure>::path
+<host_runtime::instance::ConnectionKey as core::fmt::Debug>::fmt
+<host_runtime::instance::InstanceGuard as core::fmt::Debug>::fmt
+<host_runtime::lifecycle::LifecycleTransactionLock as core::fmt::Debug>::fmt
+<host_runtime::lifecycle::LifecycleTransactionLock>::try_acquire_shared
+<host_runtime::lifecycle::NamespaceAnchor as core::fmt::Debug>::fmt
+<host_runtime::lifecycle::ShutdownLatch as core::default::Default>::default
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::preflight_embedding
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::ready_with_engine
+<host_runtime::local_embeddings::PanickedBackend as core::convert::From<tokio::runtime::task::error::JoinError>>::from
+<host_runtime::local_embeddings::bundle::BundleError as core::fmt::Display>::fmt
+<host_runtime::local_embeddings::inference::InferenceError as core::fmt::Display>::fmt
+<host_runtime::local_embeddings::jobs::JobTable>::admit_uncharged_for_tests
+<host_runtime::local_embeddings::jobs::JobTable>::key_is_retained
+<host_runtime::local_embeddings::preflight::DenseUnavailable as core::fmt::Display>::fmt
+<host_runtime::local_embeddings::preflight::InferenceFailureKind>::as_str
+<host_runtime::local_embeddings::preflight::LaneUnavailableState>::as_str
+<host_runtime::model_execution::ModelExecutionComponent>::taking_moved_claims
+<host_runtime::model_execution::aws_profile::AdmissionError as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::AdmissionError as core::fmt::Display>::fmt
+<host_runtime::model_execution::aws_profile::AdmittedGraph as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::GraphIdentity as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::RoleEdge as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::RootIdentity as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_refresh::SourceOwner>::withdraw
+<host_runtime::model_execution::aws_transaction::TransactionSlot>::is_unresolved
+<host_runtime::model_execution::aws_transaction::helper_request::Counter as std::io::Write>::flush
+<host_runtime::model_execution::backend::BackendError as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::BackendRequest as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::ErrorClass as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::EventSink as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::EventSink>::mark_dispatched
+<host_runtime::model_execution::backend::Harness as core::fmt::Debug>::fmt
+<host_runtime::model_execution::bedrock::BedrockEndpoint as core::fmt::Debug>::fmt
+<host_runtime::model_execution::network::LeftOut as core::fmt::Debug>::fmt
+<host_runtime::model_execution::network::NetworkSettings as core::fmt::Debug>::fmt
+<host_runtime::model_execution::protocol::SendRequest as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::EnvSnapshot as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::EnvSnapshot>::source_claim
+<host_runtime::model_execution::subprocess::EnvSnapshot>::vars
+<host_runtime::model_execution::subprocess::PrivateDir>::write_private
+<host_runtime::model_execution::subprocess::group_registry::GroupRecord>::record
+<host_runtime::model_execution::supervisor::InternalRun as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::InternalRun>::residue
+<host_runtime::model_execution::supervisor::InternalRun>::run_id
+<host_runtime::model_execution::supervisor::InternalRun>::work_unresolved
+<host_runtime::model_execution::supervisor::InternalRunKey as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::ReplayFrame as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::SessionKey as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::Subscription as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::Supervisor>::metrics
+<host_runtime::ring_transport::RingClientEndpoint>::send
+<host_runtime::ring_transport::RingClientEndpoint>::try_recv
+<host_runtime::ring_transport::RingClientError as core::fmt::Debug>::fmt
+<host_runtime::ring_transport::RingClientError as core::fmt::Display>::fmt
+<host_runtime::ring_transport::RingUnavailable as core::fmt::Display>::fmt
+<host_runtime::setup_socket::ClientMessage as core::fmt::Debug>::fmt
+<host_runtime::setup_socket::GrantMessage as core::fmt::Debug>::fmt
+<host_runtime::setup_socket::SetupError as core::error::Error>::source
+<host_runtime::setup_socket::SetupError as core::fmt::Display>::fmt
+<host_runtime::wire::ByteBudget>::available
+<host_runtime::wire::DecodeError as core::fmt::Display>::fmt
+<host_runtime::wire::FrameType as core::fmt::Debug>::fmt
+host_runtime::generation::settle
+host_runtime::local_embeddings::bundle::validate_lane_identity
+host_runtime::local_embeddings::protocol::parse_request_unreserved
+host_runtime::model_execution::aws_source::profile_mode_credentials
+host_runtime::model_execution::pi::pi_model_ref
+host_runtime::model_execution::source_claim::source_claim

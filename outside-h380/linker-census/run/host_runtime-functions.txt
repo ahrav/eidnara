@@ -1,0 +1,1974 @@
+<host_runtime::auth::AuthError as core::error::Error>::source
+<host_runtime::auth::AuthError as core::fmt::Display>::fmt
+<host_runtime::auth::AuthError::Random as core::ops::function::FnOnce<(getrandom::error::Error,)>>::call_once
+<host_runtime::auth::AuthStage as core::fmt::Debug>::fmt
+<host_runtime::auth::Authenticated>::is_own
+<host_runtime::auth::ClientAuth as core::fmt::Debug>::fmt
+<host_runtime::auth::Deadline>::remaining
+<host_runtime::auth::Deadline>::remaining_or_zero
+<host_runtime::auth::Deadline>::starting_now
+<host_runtime::auth::OwnHello as core::ops::drop::Drop>::drop
+<host_runtime::auth::OwnHello>::new
+<host_runtime::auth::OwnHello>::waiting
+<host_runtime::auth::ReadExactError as core::convert::From<core::io::error::Error>>::from
+<host_runtime::auth::ServerProof as core::fmt::Debug>::fmt
+<host_runtime::auth::ServerProof as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::client::BindTracking as core::default::Default>::default
+<host_runtime::client::BindTracking>::accept
+<host_runtime::client::BoundedKey as serde_core::de::Deserialize>::deserialize::<serde_json::de::MapKey<serde_json::read::SliceRead>>
+<host_runtime::client::ByteCharge as core::ops::drop::Drop>::drop
+<host_runtime::client::ByteCounter>::capacity
+<host_runtime::client::ByteCounter>::charge
+<host_runtime::client::ByteCounter>::charge_within
+<host_runtime::client::ByteCounter>::new
+<host_runtime::client::ByteCounter>::set_wake
+<host_runtime::client::CallError as core::fmt::Debug>::fmt
+<host_runtime::client::CallError as core::fmt::Display>::fmt
+<host_runtime::client::CallError>::code
+<host_runtime::client::CallError>::host_terminal
+<host_runtime::client::CallError>::local
+<host_runtime::client::CallError>::message
+<host_runtime::client::CallError>::new::<&str, &str>
+<host_runtime::client::CallError>::new::<alloc::string::String, alloc::string::String>
+<host_runtime::client::CallError>::outcome
+<host_runtime::client::CallError>::retry_after
+<host_runtime::client::ChargedItem>::into_public
+<host_runtime::client::Client as core::fmt::Debug>::fmt
+<host_runtime::client::Client as core::ops::drop::Drop>::drop
+<host_runtime::client::Client>::close
+<host_runtime::client::Client>::close_route
+<host_runtime::client::Client>::connect_info
+<host_runtime::client::Client>::daemon_id
+<host_runtime::client::Client>::daemon_ver
+<host_runtime::client::Client>::host_shutdown
+<host_runtime::client::Client>::host_status
+<host_runtime::client::Client>::host_status_snapshot
+<host_runtime::client::Client>::is_live
+<host_runtime::client::Client>::open_route
+<host_runtime::client::Client>::request
+<host_runtime::client::Client>::request_stream
+<host_runtime::client::Client>::require_route
+<host_runtime::client::ClientError as core::fmt::Debug>::fmt
+<host_runtime::client::ClientError as core::fmt::Display>::fmt
+<host_runtime::client::ClientError>::code
+<host_runtime::client::ClientError>::is_daemon_full
+<host_runtime::client::ClientError>::new
+<host_runtime::client::ClientRoute>::handle
+<host_runtime::client::CloseGuard as core::ops::drop::Drop>::drop
+<host_runtime::client::CloseGuard>::disarm
+<host_runtime::client::CloseGuard>::new
+<host_runtime::client::Correlations>::allocate
+<host_runtime::client::Correlations>::new
+<host_runtime::client::Correlations>::restore
+<host_runtime::client::ErrorBodyFields>::scan
+<host_runtime::client::Inner>::admit
+<host_runtime::client::Inner>::cancel_key
+<host_runtime::client::Inner>::dispatch
+<host_runtime::client::Inner>::finish_pending
+<host_runtime::client::Inner>::join_tasks_until
+<host_runtime::client::Inner>::release_stranded_route
+<host_runtime::client::Inner>::release_stream
+<host_runtime::client::Inner>::retire
+<host_runtime::client::Inner>::send_control
+<host_runtime::client::Inner>::send_control_wait
+<host_runtime::client::Inner>::settle_all
+<host_runtime::client::Inner>::settle_route
+<host_runtime::client::Inner>::settle_route_from_host
+<host_runtime::client::Inner>::settle_route_inner
+<host_runtime::client::Inner>::start_stream
+<host_runtime::client::Inner>::stop_or_take_terminal
+<host_runtime::client::Inner>::unary
+<host_runtime::client::PendingKey as core::borrow::Borrow<host_runtime::client::PendingKey>>::borrow
+<host_runtime::client::PendingKey as core::cmp::PartialEq>::eq
+<host_runtime::client::PendingKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<host_runtime::client::PendingKey as hashbrown::Equivalent<host_runtime::client::PendingKey>>::equivalent
+<host_runtime::client::PendingKey>::new
+<host_runtime::client::PendingKey>::route
+<host_runtime::client::RequestOptions as core::default::Default>::default
+<host_runtime::client::Response as core::fmt::Debug>::fmt
+<host_runtime::client::ResponseStream as core::fmt::Debug>::fmt
+<host_runtime::client::ResponseStream as core::ops::drop::Drop>::drop
+<host_runtime::client::ResponseStream>::cancel
+<host_runtime::client::ResponseStream>::correlation
+<host_runtime::client::ResponseStream>::next
+<host_runtime::client::RetainedResponse as core::fmt::Debug>::fmt
+<host_runtime::client::RetireAtEnd as core::ops::drop::Drop>::drop
+<host_runtime::client::RingWriteSender as core::ops::drop::Drop>::drop
+<host_runtime::client::RingWriteSender>::try_send
+<host_runtime::client::RingWriteSender>::try_send_control
+<host_runtime::client::SendOutcome as core::cmp::PartialEq>::eq
+<host_runtime::client::SendOutcome as core::fmt::Debug>::fmt
+<host_runtime::client::SendOutcome as core::fmt::Display>::fmt
+<host_runtime::client::SendOutcome>::as_str
+<host_runtime::client::UnaryAdmissionGuard as core::ops::drop::Drop>::drop
+<host_runtime::client::UnaryAdmissionGuard>::disarm
+<host_runtime::client::UnaryAdmissionGuard>::new
+<host_runtime::client::WriterTask as core::future::future::Future>::poll
+<host_runtime::client::compact_json_fits::Remaining as std::io::Write>::flush
+<host_runtime::client::compact_json_fits::Remaining as std::io::Write>::write
+<host_runtime::client::compact_json_fits::Remaining as std::io::Write>::write_all
+<host_runtime::client::nested_recognized_keys_are_unique::Inner as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::client::nested_recognized_keys_are_unique::Outer as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::client::recognized_keys_are_unique::Seed as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::client::recognized_keys_are_unique::TopLevel as serde_core::de::Expected>::fmt
+<host_runtime::client::recognized_keys_are_unique::TopLevel as serde_core::de::Visitor>::expecting
+<host_runtime::client::recognized_keys_are_unique::TopLevel as serde_core::de::Visitor>::visit_map::<serde_json::de::MapAccess<serde_json::read::SliceRead>>
+<host_runtime::composite::ShutdownError as core::fmt::Display>::fmt
+<host_runtime::config::ConfigError as core::fmt::Display>::fmt
+<host_runtime::config::HostConfig as core::default::Default>::default
+<host_runtime::config::HostConfig>::published_wire_digest
+<host_runtime::config::HostConfig>::validate
+<host_runtime::config::HostInit as core::default::Default>::default
+<host_runtime::config::HostInit as core::fmt::Debug>::fmt
+<host_runtime::config::HostLimits as core::default::Default>::default
+<host_runtime::config::HostLimits>::all_connections
+<host_runtime::config::HostLimits>::checked_aggregate
+<host_runtime::config::HostLimits>::terminal_reserved_bytes
+<host_runtime::config::HostLimits>::validate
+<host_runtime::config::HostTiming as core::default::Default>::default
+<host_runtime::config::HostTiming>::budget_wait
+<host_runtime::connection::PingProbe>::complete_write
+<host_runtime::connection_file::ConnectionFileError as core::error::Error>::source
+<host_runtime::connection_file::ConnectionFileError as core::fmt::Display>::fmt
+<host_runtime::connection_file::ConnectionInfo as core::fmt::Debug>::fmt
+<host_runtime::connection_file::ConnectionInfo as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::connection_file::ConnectionInfo as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>, serde_json::ser::PrettyFormatter>>
+<host_runtime::connection_file::ConnectionInfo>::validate
+<host_runtime::control::CappedWriter as std::io::Write>::flush
+<host_runtime::control::CappedWriter as std::io::Write>::write
+<host_runtime::control::CappedWriter as std::io::Write>::write_all
+<host_runtime::control::CatalogCache>::body
+<host_runtime::control::CatalogCache>::new_bounded
+<host_runtime::control::CatalogCache>::resident_len
+<host_runtime::control::ClientControlResponse as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::control::TargetIndex>::class_of
+<host_runtime::control::TargetIndex>::kinds_of
+<host_runtime::control::TargetIndex>::new
+<host_runtime::control::sanitize_kernel_block as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::control::sanitize_memory_reviewer_block as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::control::sanitize_source_capture_block as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::control::sanitize_summarizer_failures as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::control::serialize_catalog_response::CatalogModule as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut host_runtime::control::CappedWriter>>
+<host_runtime::control::serialize_catalog_response::CatalogResponse as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut host_runtime::control::CappedWriter>>
+<host_runtime::control::strict_json::ParseError>::as_str
+<host_runtime::control::strict_json::StrictValue as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::expecting
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_bool::<serde_json::error::Error>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_borrowed_str::<serde_json::error::Error>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_f64::<serde_json::error::Error>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_i64::<serde_json::error::Error>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_map::<serde_json::de::MapAccess<serde_json::read::SliceRead>>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_seq::<serde_json::de::SeqAccess<serde_json::read::SliceRead>>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_str::<serde_json::error::Error>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_u64::<serde_json::error::Error>
+<host_runtime::control::strict_json::StrictVisitor as serde_core::de::Visitor>::visit_unit::<serde_json::error::Error>
+<host_runtime::control::value_depth as core::ops::function::FnMut<(&serde_json::value::Value,)>>::call_mut
+<host_runtime::data_root::follow_links_once as core::ops::function::FnOnce<(std::path::PathBuf,)>>::call_once
+<host_runtime::dispatch::RunnerAnswers>::answers
+<host_runtime::dispatch::RunnerAnswers>::keep
+<host_runtime::dispatch::RunnerAnswers>::last
+<host_runtime::dispatch::Settlement>::has_streamed
+<host_runtime::dispatch::Settlement>::is_settled
+<host_runtime::dispatch::Settlement>::reattach_credit
+<host_runtime::dispatch::Settlement>::take_credit
+<host_runtime::dispatch::Settlement>::with_credit
+<host_runtime::dispatch::StreamSink>::reserve
+<host_runtime::dispatch::StreamSink>::reserve_direct
+<host_runtime::dispatch::StreamSink>::send
+<host_runtime::frame_channel::DirectFrame>::body_len
+<host_runtime::frame_channel::DirectFrame>::header
+<host_runtime::frame_channel::DirectFrame>::new
+<host_runtime::frame_channel::DirectFrame>::serialize
+<host_runtime::frame_channel::FrameSender>::admission_deadline
+<host_runtime::frame_channel::FrameSender>::budget_deadline
+<host_runtime::frame_channel::FrameSender>::discard
+<host_runtime::frame_channel::FrameSender>::finish
+<host_runtime::frame_channel::FrameSender>::id
+<host_runtime::frame_channel::FrameSender>::is_retired
+<host_runtime::frame_channel::FrameSender>::send
+<host_runtime::frame_channel::FrameSender>::send_before
+<host_runtime::frame_channel::FrameSender>::with_budget_timeout
+<host_runtime::frame_channel::InboundFrame>::into_private
+<host_runtime::frame_channel::InboundFrame>::is_empty
+<host_runtime::frame_channel::InboundFrame>::len
+<host_runtime::frame_channel::InboundFrame>::new
+<host_runtime::frame_channel::InboundFrame>::release
+<host_runtime::frame_channel::SenderQueue>::drain_finished
+<host_runtime::frame_channel::SenderQueue>::recv
+<host_runtime::frame_channel::SenderQueue>::try_recv
+<host_runtime::generation::CurrentProfile as core::cmp::PartialEq>::eq
+<host_runtime::generation::GenerationError as core::convert::From<host_runtime::instance::InstanceError>>::from
+<host_runtime::generation::GenerationError as core::fmt::Display>::fmt
+<host_runtime::generation::GenerationManifest as core::cmp::PartialEq>::eq
+<host_runtime::generation::GenerationManifest as core::cmp::PartialEq>::ne
+<host_runtime::generation::GenerationManifest as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::generation::GenerationManifest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::generation::GenerationManifest>::canonical_bytes
+<host_runtime::generation::GenerationManifest>::digest
+<host_runtime::generation::GenerationManifest>::expected
+<host_runtime::generation::GenerationManifest>::from_files
+<host_runtime::generation::GenerationStore as core::fmt::Debug>::fmt
+<host_runtime::generation::GenerationStore>::available_bytes
+<host_runtime::generation::GenerationStore>::confirm_for_start
+<host_runtime::generation::GenerationStore>::confirm_staged
+<host_runtime::generation::GenerationStore>::create_staging_temp
+<host_runtime::generation::GenerationStore>::digests
+<host_runtime::generation::GenerationStore>::discard_unselected
+<host_runtime::generation::GenerationStore>::ensure_mutable
+<host_runtime::generation::GenerationStore>::forget_start_check
+<host_runtime::generation::GenerationStore>::holds_live_staging
+<host_runtime::generation::GenerationStore>::is_quarantined_schema
+<host_runtime::generation::GenerationStore>::manifest
+<host_runtime::generation::GenerationStore>::members_of
+<host_runtime::generation::GenerationStore>::named_members
+<host_runtime::generation::GenerationStore>::open
+<host_runtime::generation::GenerationStore>::open_manifest
+<host_runtime::generation::GenerationStore>::open_probe
+<host_runtime::generation::GenerationStore>::owner_selections
+<host_runtime::generation::GenerationStore>::pin
+<host_runtime::generation::GenerationStore>::promote_temp
+<host_runtime::generation::GenerationStore>::prune
+<host_runtime::generation::GenerationStore>::read_current
+<host_runtime::generation::GenerationStore>::read_manifest_file
+<host_runtime::generation::GenerationStore>::read_manifest_in_dir
+<host_runtime::generation::GenerationStore>::read_profile
+<host_runtime::generation::GenerationStore>::read_search_current
+<host_runtime::generation::GenerationStore>::read_vector_current
+<host_runtime::generation::GenerationStore>::reconcile_current
+<host_runtime::generation::GenerationStore>::reconcile_owner
+<host_runtime::generation::GenerationStore>::reconcile_search
+<host_runtime::generation::GenerationStore>::reconcile_vector
+<host_runtime::generation::GenerationStore>::remember_start_check
+<host_runtime::generation::GenerationStore>::remove_staging_temps
+<host_runtime::generation::GenerationStore>::rename_to_temp
+<host_runtime::generation::GenerationStore>::replace_profile_at
+<host_runtime::generation::GenerationStore>::replace_record_at
+<host_runtime::generation::GenerationStore>::root
+<host_runtime::generation::GenerationStore>::select_owner
+<host_runtime::generation::GenerationStore>::select_search
+<host_runtime::generation::GenerationStore>::select_vector
+<host_runtime::generation::GenerationStore>::stage
+<host_runtime::generation::GenerationStore>::stage_and_promote
+<host_runtime::generation::GenerationStore>::stage_and_promote_observed
+<host_runtime::generation::GenerationStore>::stage_into_temp
+<host_runtime::generation::GenerationStore>::stage_marked
+<host_runtime::generation::GenerationStore>::stage_observed
+<host_runtime::generation::GenerationStore>::sweep_stale_profile_temps
+<host_runtime::generation::GenerationStore>::sync_generations
+<host_runtime::generation::GenerationStore>::valid_occupant
+<host_runtime::generation::GenerationStore>::validate
+<host_runtime::generation::GenerationStore>::validate_checked_start
+<host_runtime::generation::GenerationStore>::validate_full_start
+<host_runtime::generation::GenerationStore>::validate_in_dir
+<host_runtime::generation::GenerationStore>::validate_keeping
+<host_runtime::generation::GenerationStore>::validate_opened
+<host_runtime::generation::GenerationStore>::validate_streaming
+<host_runtime::generation::GenerationStore>::validate_streaming_all
+<host_runtime::generation::GenerationStore>::verify_named_identity
+<host_runtime::generation::GenerationStore>::writing
+<host_runtime::generation::ManifestFile as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<host_runtime::generation::ManifestFile as core::clone::Clone>::clone
+<host_runtime::generation::ManifestFile as core::cmp::PartialEq>::eq
+<host_runtime::generation::ManifestFile as core::cmp::PartialEq>::ne
+<host_runtime::generation::ManifestFile as core::slice::cmp::SlicePartialEq<host_runtime::generation::ManifestFile>>::equal_same_length
+<host_runtime::generation::ManifestFile as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<host_runtime::generation::ManifestFile as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::generation::ManifestFile as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::generation::PendingGeneration>::manifest
+<host_runtime::generation::PendingGeneration>::stream
+<host_runtime::generation::PinnedGeneration>::members
+<host_runtime::generation::PruneReport as core::default::Default>::default
+<host_runtime::generation::SourceSpec>::staged_mode
+<host_runtime::generation::StreamedFile>::read_exact
+<host_runtime::generation::StreamedFile>::read_rest
+<host_runtime::generation::StreamedFile>::size
+<host_runtime::generation::ValidatedGeneration>::descriptor_root_path
+<host_runtime::generation::ValidatedGeneration>::has_full_start_check
+<host_runtime::generation::ValidatedGeneration>::members
+<host_runtime::generation::ValidatedGeneration>::open_verified_file
+<host_runtime::generation::ValidatedGeneration>::pin
+<host_runtime::generation::ValidatedGeneration>::read_verified_file
+<host_runtime::generation::ValidatedGeneration>::take_verified_file
+<host_runtime::generation::WireMembers as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::generation::WireProfile as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::generation::WireProfile as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::generation::Writing as core::ops::drop::Drop>::drop
+<host_runtime::handler::AddressDifference as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::handler::BindOutcome as core::fmt::Debug>::fmt
+<host_runtime::handler::BlockingWorkFailed as core::fmt::Display>::fmt
+<host_runtime::handler::CancelSignal>::cancelled
+<host_runtime::handler::CancelSignal>::is_cancelled
+<host_runtime::handler::CredentialDifference as core::cmp::PartialEq>::eq
+<host_runtime::handler::CredentialDifference as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::handler::HealthReport>::ok
+<host_runtime::handler::HealthStatus>::as_str
+<host_runtime::handler::HealthStatus>::parse
+<host_runtime::handler::InitError as core::fmt::Display>::fmt
+<host_runtime::handler::InputBuffer as core::fmt::Debug>::fmt
+<host_runtime::handler::InputBuffer as core::ops::deref::Deref>::deref
+<host_runtime::handler::InputBuffer>::as_slice
+<host_runtime::handler::InputBuffer>::is_empty
+<host_runtime::handler::InputBuffer>::len
+<host_runtime::handler::OutputBuffer as core::fmt::Debug>::fmt
+<host_runtime::handler::OutputBuffer as std::io::Write>::flush
+<host_runtime::handler::OutputBuffer as std::io::Write>::write
+<host_runtime::handler::OutputBuffer>::as_slice
+<host_runtime::handler::OutputBuffer>::capacity
+<host_runtime::handler::OutputBuffer>::extend_from_slice
+<host_runtime::handler::OutputBuffer>::into_parts
+<host_runtime::handler::OutputBuffer>::is_empty
+<host_runtime::handler::OutputBuffer>::len
+<host_runtime::handler::OutputBuffer>::resize
+<host_runtime::handler::RequestCtx as core::fmt::Debug>::fmt
+<host_runtime::handler::RequestCtx>::cancel_signal
+<host_runtime::handler::RequestCtx>::cancelled
+<host_runtime::handler::RequestCtx>::is_cancelled
+<host_runtime::handler::RequestCtx>::output_from_direct_write
+<host_runtime::handler::RequestCtx>::reserve_output
+<host_runtime::handler::RequestCtx>::resident_capacity
+<host_runtime::handler::RequestCtx>::stream
+<host_runtime::handler::RequestCtx>::try_reserve_resident
+<host_runtime::handler::RequestOutcome as core::fmt::Debug>::fmt
+<host_runtime::handler::RequestOutcome>::error::<&str, &str>
+<host_runtime::handler::RequestOutcome>::error::<&str, alloc::string::String>
+<host_runtime::handler::ResourceDeclaration as core::default::Default>::default
+<host_runtime::handler::RouteClass as core::default::Default>::default
+<host_runtime::handler::RouteHandle as core::borrow::Borrow<host_runtime::handler::RouteHandle>>::borrow
+<host_runtime::handler::RouteHandle as core::cmp::PartialEq>::eq
+<host_runtime::handler::RouteHandle as core::cmp::PartialEq>::ne
+<host_runtime::handler::RouteHandle as core::fmt::Debug>::fmt
+<host_runtime::handler::RouteHandle as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<host_runtime::handler::RouteHandle as hashbrown::Equivalent<host_runtime::handler::RouteHandle>>::equivalent
+<host_runtime::handler::RouteIdentity as core::fmt::Debug>::fmt
+<host_runtime::handler::StreamClosed as core::fmt::Display>::fmt
+<host_runtime::handler::TargetKind as core::cmp::PartialEq>::eq
+<host_runtime::handler::TargetKind as core::slice::cmp::SliceContains>::slice_contains
+<host_runtime::handler::TargetKind>::parse
+<host_runtime::harness_closure::ClosureDependency as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::harness_closure::ClosureDependency as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::harness_closure::ClosureManifest as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::harness_closure::ClosureManifest as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::harness_closure::ClosureNode as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::harness_closure::ClosureNode as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::harness_closure::DependencyKind as core::cmp::PartialEq>::eq
+<host_runtime::harness_closure::DependencyKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::harness_closure::DependencyKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::harness_closure::DependencyKind as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::RawValueEmitter>
+<host_runtime::harness_closure::DependencyKind as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::harness_closure::FirstFailure as core::default::Default>::default
+<host_runtime::harness_closure::FirstFailure>::into_inner
+<host_runtime::harness_closure::FirstFailure>::precedes
+<host_runtime::harness_closure::FirstFailure>::record
+<host_runtime::harness_closure::HarnessClosureError as core::fmt::Display>::fmt
+<host_runtime::harness_closure::HarnessClosureError>::detail
+<host_runtime::harness_closure::HarnessClosureError>::is_of_source
+<host_runtime::harness_closure::HarnessClosureStore as core::fmt::Debug>::fmt
+<host_runtime::harness_closure::HarnessClosureStore>::create_temp
+<host_runtime::harness_closure::HarnessClosureStore>::is_owned_link
+<host_runtime::harness_closure::HarnessClosureStore>::materialize
+<host_runtime::harness_closure::HarnessClosureStore>::open
+<host_runtime::harness_closure::HarnessClosureStore>::promote_temp
+<host_runtime::harness_closure::HarnessClosureStore>::prune
+<host_runtime::harness_closure::HarnessClosureStore>::stage_candidate
+<host_runtime::harness_closure::HarnessClosureStore>::temp_name
+<host_runtime::harness_closure::HarnessClosureStore>::validate
+<host_runtime::harness_closure::HarnessClosureStore>::validate_retaining
+<host_runtime::harness_closure::HarnessClosureStore>::verify_named_identity
+<host_runtime::harness_closure::NodeKind as core::cmp::PartialEq>::eq
+<host_runtime::harness_closure::NodeKind as core::cmp::PartialEq>::ne
+<host_runtime::harness_closure::NodeKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::harness_closure::NodeKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::harness_closure::NodeKind as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::RawValueEmitter>
+<host_runtime::harness_closure::NodeKind as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::harness_closure::ResolvedHarnessNode>::closure_path
+<host_runtime::harness_closure::ResolvedHarnessNode>::inherit_in_child
+<host_runtime::harness_closure::ResolvedHarnessNode>::inherited_fd
+<host_runtime::harness_closure::ResolvedHarnessNode>::module_inherited_fd
+<host_runtime::harness_closure::ResolvedHarnessNode>::module_path
+<host_runtime::harness_closure::ResolvedHarnessNode>::path
+<host_runtime::harness_closure::TreeWalk>::inspect
+<host_runtime::harness_closure::TreeWalk>::reopen
+<host_runtime::harness_closure::TreeWalk>::run
+<host_runtime::harness_closure::TreeWalk>::spill
+<host_runtime::harness_closure::TreeWalk>::visit
+<host_runtime::harness_closure::TreeWalk>::visit_entries
+<host_runtime::harness_closure::ValidatedHarnessClosure as core::fmt::Debug>::fmt
+<host_runtime::harness_closure::ValidatedHarnessClosure>::digest
+<host_runtime::harness_closure::ValidatedHarnessClosure>::hand_out
+<host_runtime::harness_closure::ValidatedHarnessClosure>::manifest
+<host_runtime::harness_closure::ValidatedHarnessClosure>::path
+<host_runtime::harness_closure::ValidatedHarnessClosure>::resolve_node_descriptor
+<host_runtime::harness_closure::ValidatedHarnessClosure>::revalidate_resolving
+<host_runtime::harness_closure::ValidatedHarnessClosure>::stands
+<host_runtime::harness_closure::ValidatedHarnessClosure>::verified_files
+<host_runtime::harness_closure::ValidatedHarnessClosure>::verify_and_resolve
+<host_runtime::instance::ConnectionKey as core::fmt::Debug>::fmt
+<host_runtime::instance::ConnectionKey>::bytes
+<host_runtime::instance::DirectoryAdmission as core::cmp::PartialEq>::eq
+<host_runtime::instance::InstanceError as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<host_runtime::instance::InstanceError as core::convert::Into<host_runtime::generation::GenerationError>>::into
+<host_runtime::instance::InstanceError as core::error::Error>::cause
+<host_runtime::instance::InstanceError as core::error::Error>::description
+<host_runtime::instance::InstanceError as core::error::Error>::provide
+<host_runtime::instance::InstanceError as core::error::Error>::source
+<host_runtime::instance::InstanceError as core::error::Error>::type_id
+<host_runtime::instance::InstanceError as core::fmt::Debug>::fmt
+<host_runtime::instance::InstanceError as core::fmt::Display>::fmt
+<host_runtime::instance::InstanceError>::closed_directory
+<host_runtime::instance::InstanceGuard as core::fmt::Debug>::fmt
+<host_runtime::instance::InstanceGuard as core::ops::drop::Drop>::drop
+<host_runtime::instance::InstanceGuard>::acquire
+<host_runtime::instance::InstanceGuard>::begin_stopping
+<host_runtime::instance::InstanceGuard>::daemon_id
+<host_runtime::instance::InstanceGuard>::dir
+<host_runtime::instance::InstanceGuard>::dir_path
+<host_runtime::instance::InstanceGuard>::key
+<host_runtime::instance::InstanceGuard>::launch_id
+<host_runtime::instance::InstanceGuard>::payload_manifest_digest
+<host_runtime::instance::InstanceGuard>::publish
+<host_runtime::instance::InstanceGuard>::register_setup_socket
+<host_runtime::instance::InstanceGuard>::remove_lifecycle_record
+<host_runtime::instance::InstanceGuard>::remove_publication
+<host_runtime::instance::InstanceGuard>::remove_setup_socket
+<host_runtime::instance::InstanceGuard>::write_lifecycle_record
+<host_runtime::lifecycle::CommitOnAck as core::ops::drop::Drop>::drop
+<host_runtime::lifecycle::CommitOnAck>::acknowledge
+<host_runtime::lifecycle::CommitOnAck>::new
+<host_runtime::lifecycle::EvidenceFile as core::cmp::PartialEq>::eq
+<host_runtime::lifecycle::EvidenceFile as core::cmp::PartialEq>::ne
+<host_runtime::lifecycle::EvidenceFile>::bytes
+<host_runtime::lifecycle::EvidenceSample as core::cmp::PartialEq>::eq
+<host_runtime::lifecycle::EvidenceSample as core::cmp::PartialEq>::ne
+<host_runtime::lifecycle::LatchPhase as core::cmp::PartialEq>::eq
+<host_runtime::lifecycle::LifecyclePhase>::as_str
+<host_runtime::lifecycle::LifecyclePhase>::parse
+<host_runtime::lifecycle::LifecycleTransactionLock as core::fmt::Debug>::fmt
+<host_runtime::lifecycle::LifecycleTransactionLock>::acquire_exclusive
+<host_runtime::lifecycle::LifecycleTransactionLock>::acquire_exclusive_until
+<host_runtime::lifecycle::LifecycleTransactionLock>::acquire_shared
+<host_runtime::lifecycle::LifecycleTransactionLock>::is_exclusive
+<host_runtime::lifecycle::LifecycleTransactionLock>::try_acquire_shared
+<host_runtime::lifecycle::LifetimeLock>::acquire
+<host_runtime::lifecycle::NamespaceAnchor as core::fmt::Debug>::fmt
+<host_runtime::lifecycle::NamespaceAnchor>::capture
+<host_runtime::lifecycle::NamespaceAnchor>::verify
+<host_runtime::lifecycle::ProbeFreshness as core::default::Default>::default
+<host_runtime::lifecycle::PublicationSummary as core::clone::Clone>::clone
+<host_runtime::lifecycle::ShutdownLatch as core::default::Default>::default
+<host_runtime::lifecycle::ShutdownLatch>::changed
+<host_runtime::lifecycle::ShutdownLatch>::commit
+<host_runtime::lifecycle::ShutdownLatch>::new
+<host_runtime::lifecycle::ShutdownLatch>::reopen
+<host_runtime::lifecycle::ShutdownLatch>::try_own
+<host_runtime::lifecycle::WireRecord as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::lifecycle::WireRecord as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::lifecycle::decode_record as core::ops::function::FnOnce<(&[u8],)>>::call_once
+<host_runtime::lifecycle::publication_summary as core::ops::function::FnOnce<(&[u8],)>>::call_once
+<host_runtime::lifecycle_deadline::PollTime>::total
+<host_runtime::local_embeddings::AbandonGuard as core::ops::drop::Drop>::drop
+<host_runtime::local_embeddings::BegunLoad as core::ops::drop::Drop>::drop
+<host_runtime::local_embeddings::LaneInfo as core::clone::Clone>::clone
+<host_runtime::local_embeddings::LaneInfo>::from_bundle
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::bind
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::handle
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::health
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::manifest
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::resources
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::route_gone
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::CompositeComponent>::shutdown
+<host_runtime::local_embeddings::LocalEmbeddingsComponent as host_runtime::composite::SecondaryComponent>::initialize
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::embed_query
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::handle_batch
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::handle_query
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::handle_result
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::holds_job
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::holds_result_page
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::host_incarnation
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::job_status
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::new
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::poll_admitted
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::preflight_embedding
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::preflight_embedding_for_lane
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::preflight_ready
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::ready_lane
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::ready_or_unavailable
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::ready_with_engine
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::require
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::serving_lane_for
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::spawn_batch_worker
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::status
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::submit_admitted
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::unsupported
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::wait_for_job
+<host_runtime::local_embeddings::LocalEmbeddingsComponent>::with_generation_check
+<host_runtime::local_embeddings::LocalEmbeddingsConfig as core::clone::Clone>::clone
+<host_runtime::local_embeddings::LocalEmbeddingsInner>::lock_state
+<host_runtime::local_embeddings::LocalEmbeddingsLimits as core::clone::Clone>::clone
+<host_runtime::local_embeddings::LocalEmbeddingsLimits as core::default::Default>::default
+<host_runtime::local_embeddings::LocalEmbeddingsLimits>::page_item_bound
+<host_runtime::local_embeddings::LocalEmbeddingsLimits>::per_waiter_charge_bound
+<host_runtime::local_embeddings::LocalEmbeddingsLimits>::query_admission_permits
+<host_runtime::local_embeddings::LocalEmbeddingsLimits>::shipped_lane
+<host_runtime::local_embeddings::PanickedBackend as core::convert::From<tokio::runtime::task::error::JoinError>>::from
+<host_runtime::local_embeddings::ReadyLane>::new
+<host_runtime::local_embeddings::bundle::ArtifactRef as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::bundle::ArtifactRef as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::local_embeddings::bundle::BundleError as core::fmt::Display>::fmt
+<host_runtime::local_embeddings::bundle::BundleManifest as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::local_embeddings::bundle::BundleManifest>::selected_output
+<host_runtime::local_embeddings::bundle::OpenRegularFile>::read
+<host_runtime::local_embeddings::bundle::OutputSelector as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::bundle::OutputSelector as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::local_embeddings::bundle::RecommendedBatch as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::bundle::RecommendedBatch as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::local_embeddings::bundle::TokenizerRefs as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::bundle::TokenizerRefs as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::local_embeddings::bundle::TokenizerRefs>::all
+<host_runtime::local_embeddings::bundle::err<&str> as core::ops::function::FnOnce<(&str,)>>::call_once
+<host_runtime::local_embeddings::bundle::parse_corpus::RawCorpus as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::bundle::parse_corpus::RawItem as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens as core::cmp::Ord>::cmp
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens as core::cmp::Ord>::min
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens as core::cmp::PartialOrd>::gt
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens as core::cmp::PartialOrd>::lt
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens as core::cmp::PartialOrd>::partial_cmp
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens as core::ops::function::FnOnce<(u32,)>>::call_once
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens>::get
+<host_runtime::local_embeddings::embed_tokens::EmbedTokens>::new
+<host_runtime::local_embeddings::embed_tokens::UntruncatedTokenizer>::count
+<host_runtime::local_embeddings::embed_tokens::UntruncatedTokenizer>::from_tokenizer
+<host_runtime::local_embeddings::inference::Backend as host_runtime::local_embeddings::EmbeddingEngine>::embed
+<host_runtime::local_embeddings::inference::Backend as host_runtime::local_embeddings::EmbeddingEngine>::untruncated_token_len
+<host_runtime::local_embeddings::inference::Backend>::certify
+<host_runtime::local_embeddings::inference::Backend>::embed
+<host_runtime::local_embeddings::inference::Backend>::load
+<host_runtime::local_embeddings::inference::Backend>::long_input_probe
+<host_runtime::local_embeddings::inference::Backend>::structural_probe
+<host_runtime::local_embeddings::inference::Backend>::token_count
+<host_runtime::local_embeddings::inference::Backend>::untruncated_token_len
+<host_runtime::local_embeddings::inference::Backend>::validate_vector
+<host_runtime::local_embeddings::inference::InferenceError as core::fmt::Display>::fmt
+<host_runtime::local_embeddings::inference::InferenceError::Invariant as core::ops::function::FnOnce<(alloc::string::String,)>>::call_once
+<host_runtime::local_embeddings::inference::OrtIdentity as core::clone::Clone>::clone
+<host_runtime::local_embeddings::inference::VerifiedOrtLibrary>::is_mapped
+<host_runtime::local_embeddings::inference::VerifiedOrtLibrary>::load_path
+<host_runtime::local_embeddings::jobs::InputShape>::allocated
+<host_runtime::local_embeddings::jobs::InputShape>::exact
+<host_runtime::local_embeddings::jobs::Job>::is_completed
+<host_runtime::local_embeddings::jobs::Job>::retained_input_bytes
+<host_runtime::local_embeddings::jobs::Job>::retention_rank
+<host_runtime::local_embeddings::jobs::Job>::status
+<host_runtime::local_embeddings::jobs::JobTable>::admit_charged
+<host_runtime::local_embeddings::jobs::JobTable>::admit_uncharged_for_tests
+<host_runtime::local_embeddings::jobs::JobTable>::clear
+<host_runtime::local_embeddings::jobs::JobTable>::close_admission
+<host_runtime::local_embeddings::jobs::JobTable>::cursor
+<host_runtime::local_embeddings::jobs::JobTable>::cursor_authenticator
+<host_runtime::local_embeddings::jobs::JobTable>::encoded_item_cost
+<host_runtime::local_embeddings::jobs::JobTable>::enforce_retention
+<host_runtime::local_embeddings::jobs::JobTable>::eviction_frees_bytes
+<host_runtime::local_embeddings::jobs::JobTable>::fail_job
+<host_runtime::local_embeddings::jobs::JobTable>::incarnation
+<host_runtime::local_embeddings::jobs::JobTable>::job_id
+<host_runtime::local_embeddings::jobs::JobTable>::key_is_retained
+<host_runtime::local_embeddings::jobs::JobTable>::lock_jobs
+<host_runtime::local_embeddings::jobs::JobTable>::new
+<host_runtime::local_embeddings::jobs::JobTable>::page_boundaries
+<host_runtime::local_embeddings::jobs::JobTable>::parse_cursor
+<host_runtime::local_embeddings::jobs::JobTable>::parse_job_id
+<host_runtime::local_embeddings::jobs::JobTable>::poll
+<host_runtime::local_embeddings::jobs::JobTable>::probe_retained
+<host_runtime::local_embeddings::jobs::JobTable>::publish_failed
+<host_runtime::local_embeddings::jobs::JobTable>::publish_ready
+<host_runtime::local_embeddings::jobs::JobTable>::remove
+<host_runtime::local_embeddings::jobs::JobTable>::reserve_result_bytes
+<host_runtime::local_embeddings::jobs::JobTable>::result_in_use
+<host_runtime::local_embeddings::jobs::JobTable>::retained_state
+<host_runtime::local_embeddings::jobs::JobTable>::retains
+<host_runtime::local_embeddings::jobs::JobTable>::start
+<host_runtime::local_embeddings::jobs::JobTable>::status
+<host_runtime::local_embeddings::jobs::JobTable>::sweep
+<host_runtime::local_embeddings::jobs::JobTable>::sweep_expired
+<host_runtime::local_embeddings::jobs::JobTable>::wait_settled
+<host_runtime::local_embeddings::jobs::Jobs>::release_bytes
+<host_runtime::local_embeddings::jobs::Released as core::default::Default>::default
+<host_runtime::local_embeddings::jobs::Released>::charge
+<host_runtime::local_embeddings::jobs::Released>::job
+<host_runtime::local_embeddings::jobs::ResultLease as core::ops::drop::Drop>::drop
+<host_runtime::local_embeddings::jobs::ResultLease>::new
+<host_runtime::local_embeddings::jobs::escaped_string_bytes as core::ops::function::FnOnce<(&str,)>>::call_once
+<host_runtime::local_embeddings::preflight::AdmittedInput>::bytes
+<host_runtime::local_embeddings::preflight::AdmittedInput>::identity
+<host_runtime::local_embeddings::preflight::AdmittedInput>::text
+<host_runtime::local_embeddings::preflight::AdmittedInput>::tokens
+<host_runtime::local_embeddings::preflight::DenseUnavailable as core::fmt::Display>::fmt
+<host_runtime::local_embeddings::preflight::EmbeddingIdentity>::matches
+<host_runtime::local_embeddings::preflight::EmbeddingIdentity>::of_lane
+<host_runtime::local_embeddings::preflight::EmbeddingInputLimits>::narrowed_to
+<host_runtime::local_embeddings::preflight::EmbeddingInputLimits>::of_lane
+<host_runtime::local_embeddings::preflight::InferenceFailureKind as core::convert::From<&host_runtime::local_embeddings::inference::InferenceError>>::from
+<host_runtime::local_embeddings::preflight::InferenceFailureKind>::as_str
+<host_runtime::local_embeddings::preflight::LaneUnavailableState>::as_str
+<host_runtime::local_embeddings::protocol::BatchEnvelopeSeed as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::BatchParamsSeed as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::BorrowedCow as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::BorrowedCow as serde_core::de::Deserialize>::deserialize::<serde_json::de::MapKey<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::BoundedItemsSeed as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::EnvelopeSeed as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::ItemParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::ItemParams> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::ItemParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::ItemParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::NoParams> as core::default::Default>::default
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::NoParams> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::NoParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::NoParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams>> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams>,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams>> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::QueryParams> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::QueryParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::QueryParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::QueryParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::QueryParams>> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::QueryParams>,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::QueryParams>> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::ResultParams>> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::ResultParams>,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::ResultParams>> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::RunIdParams>> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::RunIdParams>,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::RunIdParams>> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SendParams>> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SendParams>,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SendParams>> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SubscribeParams>> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SubscribeParams>,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SubscribeParams>> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::ResultParams> as core::ops::function::FnOnce<(host_runtime::local_embeddings::protocol::ResultParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::ResultParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::ResultParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::GenerationParams> as core::ops::function::FnOnce<(host_runtime::model_execution::protocol::GenerationParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::GenerationParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::GenerationParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::MethodEnvelope> as core::ops::function::FnOnce<(host_runtime::model_execution::protocol::MethodEnvelope,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::MethodEnvelope> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::ModelParams> as core::ops::function::FnOnce<(host_runtime::model_execution::protocol::ModelParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::ModelParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::ModelParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::RunIdParams> as core::ops::function::FnOnce<(host_runtime::model_execution::protocol::RunIdParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::RunIdParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::RunIdParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::SendParams> as core::ops::function::FnOnce<(host_runtime::model_execution::protocol::SendParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::SendParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::SendParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::SubscribeParams> as core::ops::function::FnOnce<(host_runtime::model_execution::protocol::SubscribeParams,)>>::call_once
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::SubscribeParams> as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::SubscribeParams> as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::local_embeddings::protocol::NoParams as core::default::Default>::default
+<host_runtime::local_embeddings::protocol::NoParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams> as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::QueryParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::RefuseElement as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::QueryParams> as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::ResultParams> as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::RunIdParams> as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SendParams> as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SubscribeParams> as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::ResultParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::local_embeddings::protocol::schema<alloc::string::String> as core::ops::function::FnOnce<(alloc::string::String,)>>::call_once
+<host_runtime::local_embeddings::scheduler::Class as core::cmp::PartialEq>::eq
+<host_runtime::local_embeddings::scheduler::Grant as core::ops::drop::Drop>::drop
+<host_runtime::local_embeddings::scheduler::Scheduler>::acquire
+<host_runtime::local_embeddings::scheduler::Scheduler>::close
+<host_runtime::local_embeddings::scheduler::Scheduler>::idle
+<host_runtime::local_embeddings::scheduler::Scheduler>::lock
+<host_runtime::local_embeddings::scheduler::Scheduler>::new
+<host_runtime::local_embeddings::scheduler::Scheduler>::release
+<host_runtime::local_embeddings::scheduler::State as core::default::Default>::default
+<host_runtime::local_embeddings::scheduler::State>::next
+<host_runtime::local_embeddings::scheduler::Waiting as core::ops::drop::Drop>::drop
+<host_runtime::model_execution::ClaimTable>::row
+<host_runtime::model_execution::CredentialVerifier>::differences
+<host_runtime::model_execution::CredentialVerifier>::holds
+<host_runtime::model_execution::CredentialVerifier>::install
+<host_runtime::model_execution::CredentialVerifier>::verify
+<host_runtime::model_execution::FirstShown as core::default::Default>::default
+<host_runtime::model_execution::FirstShown>::is_first_claim
+<host_runtime::model_execution::FirstShown>::keeps_another_address
+<host_runtime::model_execution::FirstShown>::keeps_not_moved
+<host_runtime::model_execution::FirstShown>::shown_addresses
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::bind
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::handle
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::harness_unavailable
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::health
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::install_connection_key
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::manifest
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::resources
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::route_differences
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::route_gone
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::CompositeComponent>::shutdown
+<host_runtime::model_execution::ModelExecutionComponent as host_runtime::composite::SecondaryComponent>::initialize
+<host_runtime::model_execution::ModelExecutionComponent>::key_of_route
+<host_runtime::model_execution::ModelExecutionComponent>::new
+<host_runtime::model_execution::ModelExecutionComponent>::new_with_credentials
+<host_runtime::model_execution::ModelExecutionComponent>::record_verdicts
+<host_runtime::model_execution::ModelExecutionComponent>::residue_on_disk
+<host_runtime::model_execution::ModelExecutionComponent>::source_health
+<host_runtime::model_execution::ModelExecutionComponent>::supervisor
+<host_runtime::model_execution::ModelExecutionComponent>::taking_moved_claims
+<host_runtime::model_execution::ModelExecutionComponent>::verify_address
+<host_runtime::model_execution::ModelExecutionComponent>::with_bedrock_endpoint
+<host_runtime::model_execution::ModelExecutionComponent>::with_network
+<host_runtime::model_execution::ModelExecutionComponent>::with_source_owner
+<host_runtime::model_execution::ModelExecutionComponent>::without_credentials
+<host_runtime::model_execution::aws_helper::Guard as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_helper::GuardedClient as aws_smithy_runtime_api::client::http::HttpClient>::connector_metadata
+<host_runtime::model_execution::aws_helper::GuardedClient as aws_smithy_runtime_api::client::http::HttpClient>::http_connector
+<host_runtime::model_execution::aws_helper::GuardedClient as aws_smithy_runtime_api::client::http::HttpClient>::validate_base_client_config
+<host_runtime::model_execution::aws_helper::GuardedClient as aws_smithy_runtime_api::client::http::HttpClient>::validate_final_config
+<host_runtime::model_execution::aws_helper::GuardedClient as aws_smithy_runtime_api::shared::IntoShared<aws_smithy_runtime_api::client::http::SharedHttpClient>>::into_shared
+<host_runtime::model_execution::aws_helper::GuardedClient as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_helper::GuardedConnector as aws_smithy_runtime_api::client::http::HttpConnector>::call
+<host_runtime::model_execution::aws_helper::GuardedConnector as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_helper::HelperFailure as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_helper::HelperFailure as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<host_runtime::model_execution::aws_helper::HelperFailure as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::model_execution::aws_helper::HelperReport as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::model_execution::aws_helper::HelperReport>::failed
+<host_runtime::model_execution::aws_helper::HelperRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::model_execution::aws_helper::HelperRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut host_runtime::model_execution::aws_transaction::helper_request::Counter>>
+<host_runtime::model_execution::aws_helper::HelperRequest>::from_graph
+<host_runtime::model_execution::aws_helper::Renewal as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<host_runtime::model_execution::aws_helper::Renewal as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::model_execution::aws_profile::AdmissionError as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_profile::AdmissionError as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::AdmissionError as core::fmt::Display>::fmt
+<host_runtime::model_execution::aws_profile::AdmittedGraph as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::AdmittedGraph>::emit_config
+<host_runtime::model_execution::aws_profile::AdmittedGraph>::identity
+<host_runtime::model_execution::aws_profile::GraphIdentity as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_profile::GraphIdentity as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_profile::GraphIdentity as core::cmp::PartialEq>::ne
+<host_runtime::model_execution::aws_profile::GraphIdentity as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::RoleEdge as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<host_runtime::model_execution::aws_profile::RoleEdge as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_profile::RoleEdge as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_profile::RoleEdge as core::cmp::PartialEq>::ne
+<host_runtime::model_execution::aws_profile::RoleEdge as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::RoleEdge as core::slice::cmp::SlicePartialEq<host_runtime::model_execution::aws_profile::RoleEdge>>::equal_same_length
+<host_runtime::model_execution::aws_profile::RootIdentity as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_profile::RootIdentity as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_profile::RootIdentity as core::fmt::Debug>::fmt
+<host_runtime::model_execution::aws_profile::section_header as core::ops::function::FnMut<(&str,)>>::call_mut
+<host_runtime::model_execution::aws_refresh::AwsDispatch as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_refresh::AwsDispatch>::new
+<host_runtime::model_execution::aws_refresh::AwsDispatch>::owner
+<host_runtime::model_execution::aws_refresh::Inner>::adopt
+<host_runtime::model_execution::aws_refresh::Inner>::cache
+<host_runtime::model_execution::aws_refresh::Inner>::covers
+<host_runtime::model_execution::aws_refresh::Inner>::lock
+<host_runtime::model_execution::aws_refresh::Inner>::publish
+<host_runtime::model_execution::aws_refresh::Inner>::read
+<host_runtime::model_execution::aws_refresh::Inner>::usable
+<host_runtime::model_execution::aws_refresh::Lease as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_refresh::SourceOwner>::acquire
+<host_runtime::model_execution::aws_refresh::SourceOwner>::close
+<host_runtime::model_execution::aws_refresh::SourceOwner>::health
+<host_runtime::model_execution::aws_refresh::SourceOwner>::join
+<host_runtime::model_execution::aws_refresh::SourceOwner>::records_retained
+<host_runtime::model_execution::aws_refresh::SourceOwner>::start
+<host_runtime::model_execution::aws_refresh::SourceOwner>::withdraw
+<host_runtime::model_execution::aws_refresh::State>::discard_successor
+<host_runtime::model_execution::aws_refresh::State>::fences_present_token
+<host_runtime::model_execution::aws_refresh::State>::observe_fence
+<host_runtime::model_execution::aws_refresh::SystemClock as host_runtime::model_execution::aws_refresh::OwnerClock>::jitter
+<host_runtime::model_execution::aws_refresh::SystemClock as host_runtime::model_execution::aws_refresh::OwnerClock>::wall
+<host_runtime::model_execution::aws_refresh::TransactionRefresh as host_runtime::model_execution::aws_refresh::Refresh>::refresh
+<host_runtime::model_execution::aws_refresh::TransactionRefresh>::new
+<host_runtime::model_execution::aws_refresh::classify as core::ops::function::FnOnce<(host_runtime::model_execution::aws_transaction::TransactionFailure,)>>::call_once
+<host_runtime::model_execution::aws_source::AwsProfileSource as core::convert::TryFrom<host_runtime::model_execution::aws_source::RawAwsProfileObject>>::try_from
+<host_runtime::model_execution::aws_source::AwsProfileSource>::config_file
+<host_runtime::model_execution::aws_source::AwsProfileSource>::credentials_file
+<host_runtime::model_execution::aws_source::AwsProfileSource>::profile
+<host_runtime::model_execution::aws_source::AwsProfileSource>::region
+<host_runtime::model_execution::aws_source::AwsProfileSource>::sso_cache_root
+<host_runtime::model_execution::aws_source::AwsSourceError as core::fmt::Display>::fmt
+<host_runtime::model_execution::aws_transaction::CaptureFailure as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_transaction::Fields as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::model_execution::aws_transaction::HelperLimits as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_transaction::HelperLimits as core::default::Default>::default
+<host_runtime::model_execution::aws_transaction::OwnerSource as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_transaction::OwnerSource>::from_selector
+<host_runtime::model_execution::aws_transaction::PrivateToken>::basis
+<host_runtime::model_execution::aws_transaction::RenewalEvidence as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_transaction::RenewalEvidence as core::cmp::PartialEq>::ne
+<host_runtime::model_execution::aws_transaction::Slot as serde_core::de::Deserialize>::deserialize::<serde_json::de::MapKey<serde_json::read::SliceRead>>
+<host_runtime::model_execution::aws_transaction::SsoToken>::canonical
+<host_runtime::model_execution::aws_transaction::SsoToken>::observe
+<host_runtime::model_execution::aws_transaction::TokenObservation as core::clone::Clone>::clone
+<host_runtime::model_execution::aws_transaction::TokenObservation as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_transaction::TransactionFailure as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::aws_transaction::TransactionFailure::Admission as core::ops::function::FnOnce<(host_runtime::model_execution::aws_profile::AdmissionError,)>>::call_once
+<host_runtime::model_execution::aws_transaction::TransactionFailure::Capture as core::ops::function::FnOnce<(host_runtime::model_execution::aws_transaction::CaptureFailure,)>>::call_once
+<host_runtime::model_execution::aws_transaction::TransactionOutcome>::failed
+<host_runtime::model_execution::aws_transaction::TransactionSlot as core::default::Default>::default
+<host_runtime::model_execution::aws_transaction::TransactionSlot>::is_unresolved
+<host_runtime::model_execution::aws_transaction::TransactionSlot>::run
+<host_runtime::model_execution::aws_transaction::helper_request::Counter as std::io::Write>::flush
+<host_runtime::model_execution::aws_transaction::helper_request::Counter as std::io::Write>::write
+<host_runtime::model_execution::aws_transaction::helper_request::Counter as std::io::Write>::write_all
+<host_runtime::model_execution::backend::BackendError as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::backend::BackendError as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::BackendEvent::ReportedUsage as core::ops::function::FnOnce<(host_runtime::model_execution::usage::TokenUsage,)>>::call_once
+<host_runtime::model_execution::backend::BackendRequest as core::clone::Clone>::clone
+<host_runtime::model_execution::backend::BackendRequest as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::BackendTerminal as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::backend::ContextCapabilities>::allows
+<host_runtime::model_execution::backend::EditClass>::code
+<host_runtime::model_execution::backend::ErrorClass as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::backend::ErrorClass as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::ErrorClass>::as_wire_str
+<host_runtime::model_execution::backend::EventSink as core::clone::Clone>::clone
+<host_runtime::model_execution::backend::EventSink as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::EventSink>::child_release
+<host_runtime::model_execution::backend::EventSink>::emit
+<host_runtime::model_execution::backend::EventSink>::mark_dispatched
+<host_runtime::model_execution::backend::EventSink>::new
+<host_runtime::model_execution::backend::EventSink>::with_child_release
+<host_runtime::model_execution::backend::FinishReason as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::backend::FinishReason>::as_wire_str
+<host_runtime::model_execution::backend::Harness as core::borrow::Borrow<host_runtime::model_execution::backend::Harness>>::borrow
+<host_runtime::model_execution::backend::Harness as core::clone::Clone>::clone
+<host_runtime::model_execution::backend::Harness as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::backend::Harness as core::cmp::PartialEq>::ne
+<host_runtime::model_execution::backend::Harness as core::fmt::Debug>::fmt
+<host_runtime::model_execution::backend::Harness as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<host_runtime::model_execution::backend::Harness as hashbrown::Equivalent<host_runtime::model_execution::backend::Harness>>::equivalent
+<host_runtime::model_execution::backend::Harness>::as_str
+<host_runtime::model_execution::backend::Harness>::parse
+<host_runtime::model_execution::backend::HarnessDispatchBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::context_capabilities
+<host_runtime::model_execution::backend::HarnessDispatchBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::execute
+<host_runtime::model_execution::backend::HarnessDispatchBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::missing_runner
+<host_runtime::model_execution::backend::HarnessDispatchBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::standing_reason
+<host_runtime::model_execution::backend::HarnessDispatchBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::taken_in_capabilities
+<host_runtime::model_execution::backend::HarnessDispatchBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::unavailable_reason
+<host_runtime::model_execution::backend::HarnessDispatchBackend>::new
+<host_runtime::model_execution::backend::SinkStatus as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::backend::ends_or_reports_cleanup as core::ops::function::FnOnce<(&str,)>>::call_once
+<host_runtime::model_execution::backend::plain_system as core::ops::function::FnOnce<(&str,)>>::call_once
+<host_runtime::model_execution::bedrock::BedrockEndpoint as core::clone::Clone>::clone
+<host_runtime::model_execution::bedrock::BedrockEndpoint as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::bedrock::BedrockEndpoint as core::convert::TryFrom<alloc::string::String>>::try_from
+<host_runtime::model_execution::bedrock::BedrockEndpoint as core::fmt::Debug>::fmt
+<host_runtime::model_execution::bedrock::BedrockEndpoint>::shown
+<host_runtime::model_execution::bedrock::BedrockSettings as core::clone::Clone>::clone
+<host_runtime::model_execution::bedrock::BedrockSettings as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::bedrock::BedrockSettings as core::default::Default>::default
+<host_runtime::model_execution::bedrock::BedrockSettings>::child_env
+<host_runtime::model_execution::bedrock::BedrockSettings>::is_empty
+<host_runtime::model_execution::bedrock::sanitize as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::model_execution::config::ModelExecutionLimits as core::default::Default>::default
+<host_runtime::model_execution::network::HelperNetwork as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::model_execution::network::HelperNetwork as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut host_runtime::model_execution::aws_transaction::helper_request::Counter>>
+<host_runtime::model_execution::network::LeftOut as core::clone::Clone>::clone
+<host_runtime::model_execution::network::LeftOut as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::network::LeftOut as core::fmt::Debug>::fmt
+<host_runtime::model_execution::network::LeftOut as serde_core::de::Deserialize>::deserialize::<&serde_json::value::Value>
+<host_runtime::model_execution::network::LeftOut as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::model_execution::network::NetworkSettings as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::network::NetworkSettings as core::default::Default>::default
+<host_runtime::model_execution::network::NetworkSettings as core::fmt::Debug>::fmt
+<host_runtime::model_execution::network::NetworkSettings>::child_env
+<host_runtime::model_execution::network::NetworkSettings>::helper
+<host_runtime::model_execution::network::NetworkSettings>::is_empty
+<host_runtime::model_execution::network::NetworkSettings>::report
+<host_runtime::model_execution::network::NetworkSettings>::taken
+<host_runtime::model_execution::network::NetworkSettings>::validate
+<host_runtime::model_execution::network::NetworkSettings>::without_room
+<host_runtime::model_execution::network::read_copy as core::ops::function::FnOnce<(&std::path::Path,)>>::call_once
+<host_runtime::model_execution::network::sanitize as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::model_execution::network::sanitize::Report as serde_core::de::Deserialize>::deserialize::<&serde_json::value::Value>
+<host_runtime::model_execution::network::sanitize::Report as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::model_execution::opencode::OpenCodeBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::context_capabilities
+<host_runtime::model_execution::opencode::OpenCodeBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::execute
+<host_runtime::model_execution::opencode::OpenCodeBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::standing_reason
+<host_runtime::model_execution::opencode::OpenCodeBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::unavailable_reason
+<host_runtime::model_execution::opencode::OpenCodeBackend>::new
+<host_runtime::model_execution::opencode::OpenCodeBackend>::with_aws_source
+<host_runtime::model_execution::opencode::OpenCodeBackend>::with_limits
+<host_runtime::model_execution::opencode::OpenCodeRuntime as core::clone::Clone>::clone
+<host_runtime::model_execution::pi::PiBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::context_capabilities
+<host_runtime::model_execution::pi::PiBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::execute
+<host_runtime::model_execution::pi::PiBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::standing_reason
+<host_runtime::model_execution::pi::PiBackend as host_runtime::model_execution::backend::LlmExecutionBackend>::unavailable_reason
+<host_runtime::model_execution::pi::PiBackend>::new
+<host_runtime::model_execution::pi::PiBackend>::with_aws_source
+<host_runtime::model_execution::pi::PiBackend>::with_bedrock
+<host_runtime::model_execution::pi::PiBackend>::with_limits
+<host_runtime::model_execution::pi::PiBackend>::with_refused_models
+<host_runtime::model_execution::pi::PiRun as core::clone::Clone>::clone
+<host_runtime::model_execution::pi::PiRuntimeDescriptor as core::clone::Clone>::clone
+<host_runtime::model_execution::pi::RefusedModels as core::clone::Clone>::clone
+<host_runtime::model_execution::pi::RefusedModels as core::default::Default>::default
+<host_runtime::model_execution::pi::RefusedModels>::is_empty
+<host_runtime::model_execution::pi::RefusedModels>::record
+<host_runtime::model_execution::pi::RefusedModels>::taken_for
+<host_runtime::model_execution::pi::is_content_filters_word as core::ops::function::FnMut<(&str,)>>::call_mut
+<host_runtime::model_execution::pi::parse_pi_transcript as core::ops::function::FnOnce<(&[u8],)>>::call_once
+<host_runtime::model_execution::pi::pi_line_probe_signal as core::ops::function::FnMut<(&[u8],)>>::call_mut
+<host_runtime::model_execution::protocol::EmptyTools as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::model_execution::protocol::EmptyTools as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<host_runtime::model_execution::protocol::ErrorScope as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::protocol::ErrorScope>::as_wire_str
+<host_runtime::model_execution::protocol::ErrorScope>::decode
+<host_runtime::model_execution::protocol::GenerationParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::model_execution::protocol::MethodEnvelope as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::model_execution::protocol::ModelParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::model_execution::protocol::RunIdParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::model_execution::protocol::SendParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::model_execution::protocol::SendRequest as core::fmt::Debug>::fmt
+<host_runtime::model_execution::protocol::SendRequest>::retained_bytes
+<host_runtime::model_execution::protocol::SubscribeParams as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::MapAccessDeserializer<serde_json::de::MapAccess<serde_json::read::SliceRead>>>
+<host_runtime::model_execution::provider_address::is_port as core::ops::function::FnOnce<(&str,)>>::call_once
+<host_runtime::model_execution::provider_address::sanitize as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::model_execution::source_claim::ClaimKey>::claim
+<host_runtime::model_execution::source_claim::ClaimKey>::new
+<host_runtime::model_execution::source_claim::ClaimSource>::kind
+<host_runtime::model_execution::source_health::SourceHealth>::to_json
+<host_runtime::model_execution::source_health::SourceHealthCell as core::clone::Clone>::clone
+<host_runtime::model_execution::source_health::SourceHealthCell>::get
+<host_runtime::model_execution::source_health::SourceHealthCell>::new
+<host_runtime::model_execution::source_health::SourceHealthCell>::set
+<host_runtime::model_execution::source_health::SourceKind as core::clone::Clone>::clone
+<host_runtime::model_execution::source_health::SourceKind>::as_str
+<host_runtime::model_execution::source_health::SourceObservation as core::clone::Clone>::clone
+<host_runtime::model_execution::source_health::SourceObservation>::unknown
+<host_runtime::model_execution::source_health::SourceState as core::clone::Clone>::clone
+<host_runtime::model_execution::source_health::SourceState as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::source_health::SourceState>::as_str
+<host_runtime::model_execution::source_health::sanitize as core::ops::function::FnOnce<(&serde_json::value::Value,)>>::call_once
+<host_runtime::model_execution::subprocess::CleanupFailure as core::fmt::Display>::fmt
+<host_runtime::model_execution::subprocess::CredentialMechanism as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::subprocess::CredentialRowError as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::subprocess::CredentialRowError>::subreason
+<host_runtime::model_execution::subprocess::EnvSnapshot as core::clone::Clone>::clone
+<host_runtime::model_execution::subprocess::EnvSnapshot as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::EnvSnapshot>::any_credential_available
+<host_runtime::model_execution::subprocess::EnvSnapshot>::network
+<host_runtime::model_execution::subprocess::EnvSnapshot>::provider_row
+<host_runtime::model_execution::subprocess::EnvSnapshot>::source_claim
+<host_runtime::model_execution::subprocess::EnvSnapshot>::source_claim_under
+<host_runtime::model_execution::subprocess::EnvSnapshot>::vars
+<host_runtime::model_execution::subprocess::EnvSnapshot>::with_network
+<host_runtime::model_execution::subprocess::LeaderExit as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::subprocess::LeaderExit as core::cmp::PartialEq>::ne
+<host_runtime::model_execution::subprocess::MadeDir>::check
+<host_runtime::model_execution::subprocess::MadeDir>::read
+<host_runtime::model_execution::subprocess::MadeDir>::remove
+<host_runtime::model_execution::subprocess::PrivateDir as core::ops::drop::Drop>::drop
+<host_runtime::model_execution::subprocess::PrivateDir>::cleanup
+<host_runtime::model_execution::subprocess::PrivateDir>::cleanup_async
+<host_runtime::model_execution::subprocess::PrivateDir>::create
+<host_runtime::model_execution::subprocess::PrivateDir>::create_async
+<host_runtime::model_execution::subprocess::PrivateDir>::create_with_own_work_dir_async
+<host_runtime::model_execution::subprocess::PrivateDir>::create_with_work_dir_async
+<host_runtime::model_execution::subprocess::PrivateDir>::finish
+<host_runtime::model_execution::subprocess::PrivateDir>::path
+<host_runtime::model_execution::subprocess::PrivateDir>::write_private
+<host_runtime::model_execution::subprocess::PrivateDir>::write_private_async
+<host_runtime::model_execution::subprocess::PrivateDir>::write_private_at
+<host_runtime::model_execution::subprocess::ProbeSignal as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::error::Error>::cause
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::error::Error>::description
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::error::Error>::provide
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::error::Error>::source
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::error::Error>::type_id
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::RegistrationFailed as core::fmt::Display>::fmt
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::error::Error>::cause
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::error::Error>::description
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::error::Error>::provide
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::error::Error>::source
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::error::Error>::type_id
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::RegistrationTeardownUnproven as core::fmt::Display>::fmt
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::error::Error>::cause
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::error::Error>::description
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::error::Error>::provide
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::error::Error>::source
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::error::Error>::type_id
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::SpawnRecordRetained as core::fmt::Display>::fmt
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::error::Error>::cause
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::error::Error>::description
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::error::Error>::provide
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::error::Error>::source
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::error::Error>::type_id
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::fmt::Debug>::fmt
+<host_runtime::model_execution::subprocess::SpawnerBacklogged as core::fmt::Display>::fmt
+<host_runtime::model_execution::subprocess::StdoutFilter as core::default::Default>::default
+<host_runtime::model_execution::subprocess::SubprocessEnd as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::subprocess::SubprocessEnd as core::cmp::PartialEq>::ne
+<host_runtime::model_execution::subprocess::SubprocessEnd::Exited as core::ops::function::FnOnce<(i32,)>>::call_once
+<host_runtime::model_execution::subprocess::SubprocessLimits as core::clone::Clone>::clone
+<host_runtime::model_execution::subprocess::SubprocessLimits as core::default::Default>::default
+<host_runtime::model_execution::subprocess::group_of as core::ops::function::FnOnce<(&tokio::process::Child,)>>::call_once
+<host_runtime::model_execution::subprocess::group_registry::Entry>::parse
+<host_runtime::model_execution::subprocess::group_registry::Entry>::verified_body
+<host_runtime::model_execution::subprocess::group_registry::GroupRecord>::record
+<host_runtime::model_execution::subprocess::group_registry::GroupRecord>::remove
+<host_runtime::model_execution::subprocess::group_registry::GroupRecord>::write
+<host_runtime::model_execution::subprocess::group_registry::OwnResidue as core::default::Default>::default
+<host_runtime::model_execution::subprocess::group_registry::StateRoot as core::clone::Clone>::clone
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::enter_work_dir
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::established_dirs
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::path
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::registry_dir
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::removal_errors
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::resolve
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::run_root
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::run_root_dir
+<host_runtime::model_execution::subprocess::group_registry::StateRoot>::work_dir
+<host_runtime::model_execution::subprocess::sanitized_provider_code as core::ops::function::FnOnce<(&str,)>>::call_once
+<host_runtime::model_execution::supervisor::DoneGuard as core::ops::drop::Drop>::drop
+<host_runtime::model_execution::supervisor::InternalRun as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::InternalRun>::cancel
+<host_runtime::model_execution::supervisor::InternalRun>::residue
+<host_runtime::model_execution::supervisor::InternalRun>::run_id
+<host_runtime::model_execution::supervisor::InternalRun>::settled
+<host_runtime::model_execution::supervisor::InternalRun>::work_unresolved
+<host_runtime::model_execution::supervisor::InternalRunKey as core::clone::Clone>::clone
+<host_runtime::model_execution::supervisor::InternalRunKey as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::supervisor::InternalRunKey as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::InternalRunKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<host_runtime::model_execution::supervisor::InternalRunKey>::meta_bytes
+<host_runtime::model_execution::supervisor::InternalRunKey>::validate
+<host_runtime::model_execution::supervisor::ObservationSlot>::claim
+<host_runtime::model_execution::supervisor::ObservationSlot>::settle
+<host_runtime::model_execution::supervisor::Released as core::default::Default>::default
+<host_runtime::model_execution::supervisor::ReplayFrame as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::ReplayFrame as core::ops::deref::Deref>::deref
+<host_runtime::model_execution::supervisor::ReplayFrame>::uncharged
+<host_runtime::model_execution::supervisor::RunKey as core::borrow::Borrow<host_runtime::model_execution::supervisor::RunKey>>::borrow
+<host_runtime::model_execution::supervisor::RunKey as core::clone::Clone>::clone
+<host_runtime::model_execution::supervisor::RunKey as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::supervisor::RunKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<host_runtime::model_execution::supervisor::RunKey as hashbrown::Equivalent<host_runtime::model_execution::supervisor::RunKey>>::equivalent
+<host_runtime::model_execution::supervisor::RunKey>::is_public
+<host_runtime::model_execution::supervisor::RunKey>::meta_bytes
+<host_runtime::model_execution::supervisor::SessionKey as core::clone::Clone>::clone
+<host_runtime::model_execution::supervisor::SessionKey as core::cmp::PartialEq>::eq
+<host_runtime::model_execution::supervisor::SessionKey as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::SessionKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<host_runtime::model_execution::supervisor::SessionKey>::meta_bytes
+<host_runtime::model_execution::supervisor::SettlementFlags as core::default::Default>::default
+<host_runtime::model_execution::supervisor::SettlementFlags>::absorb
+<host_runtime::model_execution::supervisor::SettlementFlags>::error
+<host_runtime::model_execution::supervisor::Status>::as_str
+<host_runtime::model_execution::supervisor::Subscription as core::fmt::Debug>::fmt
+<host_runtime::model_execution::supervisor::Subscription as core::ops::drop::Drop>::drop
+<host_runtime::model_execution::supervisor::Subscription>::next
+<host_runtime::model_execution::supervisor::Supervisor>::admit
+<host_runtime::model_execution::supervisor::Supervisor>::backend
+<host_runtime::model_execution::supervisor::Supervisor>::cancel
+<host_runtime::model_execution::supervisor::Supervisor>::claim_usage
+<host_runtime::model_execution::supervisor::Supervisor>::cleanup_unresolved_runs
+<host_runtime::model_execution::supervisor::Supervisor>::command_permit
+<host_runtime::model_execution::supervisor::Supervisor>::delete
+<host_runtime::model_execution::supervisor::Supervisor>::existing_session_outcome
+<host_runtime::model_execution::supervisor::Supervisor>::internal_run_exists
+<host_runtime::model_execution::supervisor::Supervisor>::launch_internal
+<host_runtime::model_execution::supervisor::Supervisor>::metrics
+<host_runtime::model_execution::supervisor::Supervisor>::missing_runner
+<host_runtime::model_execution::supervisor::Supervisor>::new
+<host_runtime::model_execution::supervisor::Supervisor>::pressure_sweep
+<host_runtime::model_execution::supervisor::Supervisor>::record_unresolved_runs
+<host_runtime::model_execution::supervisor::Supervisor>::reserve
+<host_runtime::model_execution::supervisor::Supervisor>::send
+<host_runtime::model_execution::supervisor::Supervisor>::settlement_error
+<host_runtime::model_execution::supervisor::Supervisor>::shutdown
+<host_runtime::model_execution::supervisor::Supervisor>::spawn_run
+<host_runtime::model_execution::supervisor::Supervisor>::status
+<host_runtime::model_execution::supervisor::Supervisor>::subscribe
+<host_runtime::model_execution::supervisor::Supervisor>::sweep_expired
+<host_runtime::model_execution::supervisor::Supervisor>::with_limits
+<host_runtime::model_execution::usage::TokenUsage as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::model_execution::usage::TokenUsage>::checked_add
+<host_runtime::model_execution::usage::TokenUsage>::from_opencode
+<host_runtime::model_execution::usage::TokenUsage>::from_pi
+<host_runtime::model_execution::usage::TokenUsage>::from_wire
+<host_runtime::model_execution::usage::TokenUsage>::reported
+<host_runtime::model_execution::usage::UsageReceipt as core::clone::Clone>::clone
+<host_runtime::model_execution::usage::UsageReceipt>::observation
+<host_runtime::model_execution::usage::UsageReceipt>::pending
+<host_runtime::model_execution::usage::UsageReceipt>::settle
+<host_runtime::open_files::OpenFiles as core::fmt::Display>::fmt
+<host_runtime::open_files::OpenFiles>::falls_short
+<host_runtime::open_files::OpenFiles>::of
+<host_runtime::open_files::OpenFiles>::raise
+<host_runtime::open_files::OpenFiles>::read
+<host_runtime::panic_boundary::CallbackPollGuard as core::ops::drop::Drop>::drop
+<host_runtime::panic_boundary::CallbackPollGuard>::enter
+<host_runtime::ring_transport::BackingRegistry as core::default::Default>::default
+<host_runtime::ring_transport::BackingRegistry>::forget
+<host_runtime::ring_transport::BackingRegistry>::quarantine
+<host_runtime::ring_transport::BackingRegistry>::register
+<host_runtime::ring_transport::DirectFailure as core::cmp::PartialEq>::eq
+<host_runtime::ring_transport::Inbound>::close
+<host_runtime::ring_transport::PendingFrame>::stream_key
+<host_runtime::ring_transport::PrepareError as core::cmp::PartialEq>::eq
+<host_runtime::ring_transport::PrepareError as core::convert::From<host_runtime::ring_transport::RingUnavailable>>::from
+<host_runtime::ring_transport::PrepareError>::of
+<host_runtime::ring_transport::ProcessLimitsError as core::fmt::Display>::fmt
+<host_runtime::ring_transport::Publisher>::arm_capacity_wait
+<host_runtime::ring_transport::Publisher>::blocked_head
+<host_runtime::ring_transport::Publisher>::can_accept
+<host_runtime::ring_transport::Publisher>::earliest_deadline
+<host_runtime::ring_transport::Publisher>::has_pending
+<host_runtime::ring_transport::Publisher>::new
+<host_runtime::ring_transport::Publisher>::oldest_drawing_on
+<host_runtime::ring_transport::Publisher>::pump
+<host_runtime::ring_transport::Publisher>::pump_or_retire
+<host_runtime::ring_transport::Publisher>::push
+<host_runtime::ring_transport::Publisher>::try_publish
+<host_runtime::ring_transport::QuarantinedConnection>::return_charge
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::flush
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::is_write_vectored
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::write
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::write_all
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::write_all_vectored
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::write_fmt
+<host_runtime::ring_transport::ReservationWriter as std::io::Write>::write_vectored
+<host_runtime::ring_transport::RingClientEndpoint>::attach_with_descriptors
+<host_runtime::ring_transport::RingClientEndpoint>::inventory_for_frame
+<host_runtime::ring_transport::RingClientEndpoint>::publish
+<host_runtime::ring_transport::RingClientEndpoint>::send
+<host_runtime::ring_transport::RingClientEndpoint>::try_recv
+<host_runtime::ring_transport::RingClientEndpoint>::try_send_bounded
+<host_runtime::ring_transport::RingClientError as core::fmt::Debug>::fmt
+<host_runtime::ring_transport::RingClientError as core::fmt::Display>::fmt
+<host_runtime::ring_transport::RingTransport>::accounting
+<host_runtime::ring_transport::RingTransport>::diagnostics
+<host_runtime::ring_transport::RingTransport>::for_host
+<host_runtime::ring_transport::RingTransport>::for_ring_profile
+<host_runtime::ring_transport::RingTransport>::prepare_held
+<host_runtime::ring_transport::RingTransport>::record_activation
+<host_runtime::ring_transport::RingTransport>::record_peer_death
+<host_runtime::ring_transport::RingTransport>::record_reclamation
+<host_runtime::ring_transport::RingTransport>::record_refusal
+<host_runtime::ring_transport::RingTransport>::return_snapshot
+<host_runtime::ring_transport::RingTransport>::set_publish_hook
+<host_runtime::ring_transport::RingUnavailable as core::fmt::Display>::fmt
+<host_runtime::ring_transport::ShmReceiver>::recv
+<host_runtime::ring_transport::StallWatch>::due
+<host_runtime::ring_transport::WireDescriptor as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::ring_transport::WireDescriptor as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<host_runtime::ring_transport::doorbell_at_eof as core::ops::function::FnMut<(&std::os::unix::net::stream::UnixStream,)>>::call_mut
+<host_runtime::routing::OccState as core::cmp::PartialEq>::eq
+<host_runtime::routing::OccState as core::cmp::PartialEq>::ne
+<host_runtime::routing::OccState as core::fmt::Debug>::fmt
+<host_runtime::routing::Occupant>::take_close_ownership
+<host_runtime::routing::RouteRegistry>::all_routes
+<host_runtime::routing::RouteRegistry>::begin_close
+<host_runtime::routing::RouteRegistry>::begin_close_for
+<host_runtime::routing::RouteRegistry>::begin_close_generation
+<host_runtime::routing::RouteRegistry>::begin_close_owned
+<host_runtime::routing::RouteRegistry>::finalize_close
+<host_runtime::routing::RouteRegistry>::force_drain
+<host_runtime::routing::RouteRegistry>::freeze_admission
+<host_runtime::routing::RouteRegistry>::install_bound
+<host_runtime::routing::RouteRegistry>::lock
+<host_runtime::routing::RouteRegistry>::mark_gone_started
+<host_runtime::routing::RouteRegistry>::new
+<host_runtime::routing::RouteRegistry>::register_dispatch
+<host_runtime::routing::RouteRegistry>::reserve
+<host_runtime::routing::RouteRegistry>::route_tracker
+<host_runtime::routing::RouteRegistry>::routes_of_generation
+<host_runtime::routing::RouteRegistry>::take_rejected_bind
+<host_runtime::runtime::AbortRegistry>::abort_all
+<host_runtime::runtime::AbortRegistry>::new
+<host_runtime::runtime::AbortRegistry>::push
+<host_runtime::runtime::AbortRegistry>::restore_pruned
+<host_runtime::runtime::AbortRegistry>::take_for_prune
+<host_runtime::runtime::FatalCell>::new
+<host_runtime::runtime::FatalCell>::take
+<host_runtime::runtime::FatalCell>::trip
+<host_runtime::runtime::HeldLock>::hold
+<host_runtime::runtime::HostError as core::fmt::Display>::fmt
+<host_runtime::setup_socket::ClientMessage as core::fmt::Debug>::fmt
+<host_runtime::setup_socket::ClientMessage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::setup_socket::ClientMessage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::setup_socket::GrantMessage as core::fmt::Debug>::fmt
+<host_runtime::setup_socket::GrantMessage as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<host_runtime::setup_socket::GrantMessage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::setup_socket::RefusalMessage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::setup_socket::ServerMessage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<host_runtime::setup_socket::ServerMessage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<host_runtime::setup_socket::SetupError as core::convert::From<core::io::error::Error>>::from
+<host_runtime::setup_socket::SetupError as core::error::Error>::source
+<host_runtime::setup_socket::SetupError as core::fmt::Display>::fmt
+<host_runtime::store_fs::CopyError::Write as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<host_runtime::wire::AdmissionClass as core::cmp::PartialEq>::eq
+<host_runtime::wire::AdmissionClass>::from_bits
+<host_runtime::wire::ByteBudget>::available
+<host_runtime::wire::ByteBudget>::capacity
+<host_runtime::wire::ByteBudget>::charge
+<host_runtime::wire::ByteBudget>::charge_for
+<host_runtime::wire::ByteBudget>::new
+<host_runtime::wire::ByteBudget>::try_charge
+<host_runtime::wire::ByteBudget>::wait_begun
+<host_runtime::wire::ByteBudget>::wait_to_drain
+<host_runtime::wire::ByteBudget>::waits_beside
+<host_runtime::wire::ByteCharge>::bytes
+<host_runtime::wire::ByteCharge>::draws_on
+<host_runtime::wire::ByteCharge>::none
+<host_runtime::wire::ByteCharge>::shrink_to
+<host_runtime::wire::ByteCharge>::split
+<host_runtime::wire::ByteCharge>::split_excess
+<host_runtime::wire::ByteCharge>::split_or_take
+<host_runtime::wire::DecodeError as core::fmt::Display>::fmt
+<host_runtime::wire::EncodeError as core::fmt::Debug>::fmt
+<host_runtime::wire::EnvelopeHeader>::encode
+<host_runtime::wire::Flags>::admission_class
+<host_runtime::wire::Flags>::has_reserved_bits
+<host_runtime::wire::Flags>::is_binary
+<host_runtime::wire::Flags>::is_last
+<host_runtime::wire::Flags>::new
+<host_runtime::wire::Flags>::priority
+<host_runtime::wire::FrameId>::control
+<host_runtime::wire::FrameId>::routed
+<host_runtime::wire::FrameType as core::cmp::PartialEq>::eq
+<host_runtime::wire::FrameType as core::cmp::PartialEq>::ne
+<host_runtime::wire::FrameType as core::fmt::Debug>::fmt
+<host_runtime::wire::FrameType>::from_u8
+<host_runtime::wire::FrameType>::is_pure_header
+<host_runtime::wire::Priority>::from_bits
+<host_runtime::wire::Wait as core::ops::drop::Drop>::drop
+<host_runtime::wire::Wait>::begin
+host_runtime::auth::AuthError::Random
+host_runtime::auth::compute_proof
+host_runtime::auth::constant_time_eq
+host_runtime::auth::random_nonce
+host_runtime::auth::server_proof_message_bytes
+host_runtime::auth::validate_key
+host_runtime::client::attempt_pending_writes
+host_runtime::client::authentication_error
+host_runtime::client::bounded_code
+host_runtime::client::bounded_text
+host_runtime::client::cancel_classification
+host_runtime::client::check_route_identity
+host_runtime::client::claim_for_publish
+host_runtime::client::claim_for_write
+host_runtime::client::classify
+host_runtime::client::compact_json_fits
+host_runtime::client::control_op
+host_runtime::client::control_recognized_keys_are_unique
+host_runtime::client::decode_short_string
+host_runtime::client::drain_eventfd
+host_runtime::client::drop_json_iteratively
+host_runtime::client::encode_data_frame
+host_runtime::client::exceeds_control_depth
+host_runtime::client::is_conforming_code
+host_runtime::client::is_tagged_control_body
+host_runtime::client::json_within_bounds
+host_runtime::client::lock_unpoisoned::<()>
+host_runtime::client::lock_unpoisoned::<core::option::Option<alloc::sync::Weak<std::os::fd::owned::OwnedFd>>>
+host_runtime::client::lock_unpoisoned::<host_runtime::client::BindTracking>
+host_runtime::client::lock_unpoisoned::<host_runtime::client::Correlations>
+host_runtime::client::lock_unpoisoned::<std::collections::hash::map::HashMap<host_runtime::client::PendingKey, host_runtime::client::PendingState>>
+host_runtime::client::lock_unpoisoned::<std::collections::hash::set::HashSet<host_runtime::handler::RouteHandle>>
+host_runtime::client::lock_unpoisoned::<u64>
+host_runtime::client::lock_unpoisoned::<usize>
+host_runtime::client::names_route_open
+host_runtime::client::nested_recognized_keys_are_unique
+host_runtime::client::parse_route_open
+host_runtime::client::raw_json_depth
+host_runtime::client::raw_string_bound
+host_runtime::client::recognized_keys_are_unique
+host_runtime::client::request_deadline
+host_runtime::client::retired_error
+host_runtime::client::ring_reader_loop
+host_runtime::client::route_open_body
+host_runtime::client::setup_peer_closed
+host_runtime::client::signal_eventfd
+host_runtime::client::start_ring_bridge
+host_runtime::client::validate_inbound
+host_runtime::client::write_frames
+host_runtime::client::writer_loop
+host_runtime::composite::discard_payload
+host_runtime::composite::severity
+host_runtime::composite::shutdown_failure_note
+host_runtime::connection::activation_token
+host_runtime::connection::decode_control_frame
+host_runtime::connection::discard_unregistered_generation
+host_runtime::connection::emit_catalog_response
+host_runtime::connection::liveness_loop
+host_runtime::connection::reserve_catalog_frame
+host_runtime::connection_file::checked_stat
+host_runtime::connection_file::io_error
+host_runtime::connection_file::open_file
+host_runtime::connection_file::open_parent
+host_runtime::connection_file::validate_directory
+host_runtime::control::check_string
+host_runtime::control::components
+host_runtime::control::host_shutdown_response_json
+host_runtime::control::host_status_response_json
+host_runtime::control::invalid
+host_runtime::control::parse_catalog_list
+host_runtime::control::parse_control
+host_runtime::control::parse_route_open
+host_runtime::control::route_open_response_json
+host_runtime::control::sanitize_context_metrics
+host_runtime::control::sanitize_counters
+host_runtime::control::sanitize_kernel_block
+host_runtime::control::sanitize_memory_reviewer_block
+host_runtime::control::sanitize_source_capture_block
+host_runtime::control::sanitize_summarizer_failures
+host_runtime::control::sanitize_summarizer_failures::members::<2>
+host_runtime::control::serialize_catalog_response
+host_runtime::control::strict_json::parse
+host_runtime::control::validate_manifest_module_id
+host_runtime::control::value_depth
+host_runtime::cut_report
+host_runtime::data_root::follow_links
+host_runtime::data_root::follow_links_once
+host_runtime::data_root::followed
+host_runtime::data_root::names
+host_runtime::dated_line
+host_runtime::dispatch::bounded_terminal_error
+host_runtime::dispatch::cancelled_terminal
+host_runtime::dispatch::charge_frame_or_cancel
+host_runtime::dispatch::charged_error_body
+host_runtime::dispatch::decimal_u64_len
+host_runtime::dispatch::emit_error_terminal
+host_runtime::dispatch::emit_frame
+host_runtime::dispatch::emit_frame_inner
+host_runtime::dispatch::emit_frame_with_credit
+host_runtime::dispatch::emit_frame_with_written
+host_runtime::dispatch::emit_reserved_frame
+host_runtime::dispatch::emit_won_terminal
+host_runtime::dispatch::error_body_json_into
+host_runtime::dispatch::error_body_len
+host_runtime::dispatch::escaped_json_len
+host_runtime::dispatch::handle_cancel
+host_runtime::dispatch::release_before_copy
+host_runtime::dispatch::remove_pending
+host_runtime::dispatch::remove_route_pending
+host_runtime::dispatch::report_queue
+host_runtime::dispatch::send_connection_goodbye
+host_runtime::dispatch::settle
+host_runtime::dispatch::start_stderr_writer
+host_runtime::dispatch::stderr_line
+host_runtime::file_mode::raw_mode
+host_runtime::frame_channel::frame_sender
+host_runtime::frame_channel::validate_inbound_header
+host_runtime::generation::allocation_rounded
+host_runtime::generation::canonical_digests
+host_runtime::generation::capacity_satisfied
+host_runtime::generation::check_file_shape
+host_runtime::generation::checked_bytes
+host_runtime::generation::classify_errno
+host_runtime::generation::copy_source_into
+host_runtime::generation::decode_with_schema::<host_runtime::generation::GenerationManifest>
+host_runtime::generation::decode_with_schema::<host_runtime::generation::WireMembers>
+host_runtime::generation::decode_with_schema::<host_runtime::generation::WireProfile>
+host_runtime::generation::ensure_parent_dirs
+host_runtime::generation::exchange_dirs
+host_runtime::generation::fsync_preserving_storage::<&std::os::fd::owned::OwnedFd>
+host_runtime::generation::has_embedding_pins
+host_runtime::generation::invalid
+host_runtime::generation::is_profile_temp_name
+host_runtime::generation::is_staging_temp_name
+host_runtime::generation::lock_for_reclamation
+host_runtime::generation::observe
+host_runtime::generation::open_child_dir
+host_runtime::generation::open_child_dir_existing
+host_runtime::generation::open_or_repair_child_dir
+host_runtime::generation::open_rel_file
+host_runtime::generation::open_source_file
+host_runtime::generation::pin_dir
+host_runtime::generation::preflight_source
+host_runtime::generation::read_members
+host_runtime::generation::remove_tree
+host_runtime::generation::report_left_temps
+host_runtime::generation::require_exclusive
+host_runtime::generation::required_stage_bytes
+host_runtime::generation::settle
+host_runtime::generation::staging_temp_name
+host_runtime::generation::storage_or
+host_runtime::generation::sync_group
+host_runtime::generation::sync_staged
+host_runtime::generation::validate_lifecycle_root_fd
+host_runtime::generation::validate_rel_path
+host_runtime::generation::verify_file_against_entry
+host_runtime::generation::walk_generation_tree
+host_runtime::harness_closure::beside_its_parent
+host_runtime::harness_closure::canonical_manifest
+host_runtime::harness_closure::collect_roots
+host_runtime::harness_closure::copy_bytes
+host_runtime::harness_closure::copy_node
+host_runtime::harness_closure::create_parent_dirs
+host_runtime::harness_closure::descriptor_path
+host_runtime::harness_closure::invalid
+host_runtime::harness_closure::is_stale_temp
+host_runtime::harness_closure::list_names
+host_runtime::harness_closure::manifest_digest
+host_runtime::harness_closure::node_file_stat
+host_runtime::harness_closure::open_direct_file
+host_runtime::harness_closure::open_installed_file
+host_runtime::harness_closure::open_owned_dir
+host_runtime::harness_closure::open_relative_file
+host_runtime::harness_closure::open_source_roots
+host_runtime::harness_closure::owned_directory_stat
+host_runtime::harness_closure::require_existing_node
+host_runtime::harness_closure::require_root
+host_runtime::harness_closure::secure_file_stat
+host_runtime::harness_closure::touch
+host_runtime::harness_closure::unfit_source
+host_runtime::harness_closure::validate_edges_and_reachability
+host_runtime::harness_closure::validate_files
+host_runtime::harness_closure::validate_hash
+host_runtime::harness_closure::validate_header
+host_runtime::harness_closure::validate_identifier
+host_runtime::harness_closure::validate_manifest
+host_runtime::harness_closure::validate_node
+host_runtime::harness_closure::validate_relative_path
+host_runtime::harness_closure::validate_source_root_set
+host_runtime::harness_closure::verify_node_bytes
+host_runtime::harness_closure::verify_node_file
+host_runtime::harness_closure::verify_owned_directory
+host_runtime::harness_closure::verify_secure_file
+host_runtime::harness_closure::walk_key
+host_runtime::instance::anchor_of
+host_runtime::instance::data_dir_path
+host_runtime::instance::default_data_root
+host_runtime::instance::flock_bounded
+host_runtime::instance::flock_exclusive_bounded
+host_runtime::instance::flock_exclusive_until
+host_runtime::instance::flock_nonblocking
+host_runtime::instance::hex
+host_runtime::instance::io_err
+host_runtime::instance::is_own_socket
+host_runtime::instance::is_owner_only_dir
+host_runtime::instance::is_safe_ancestor
+host_runtime::instance::is_safe_component
+host_runtime::instance::is_secure_regular
+host_runtime::instance::is_tightened_dir
+host_runtime::instance::keeps_its_entries
+host_runtime::instance::lock_instance
+host_runtime::instance::managed_dir_path
+host_runtime::instance::mode_bits
+host_runtime::instance::normal_components
+host_runtime::instance::open_or_create_managed_dir
+host_runtime::instance::open_or_create_owner_only_dir
+host_runtime::instance::open_safe_anchor
+host_runtime::instance::open_secure_dir_existing
+host_runtime::instance::owner_uid
+host_runtime::instance::read_all_fd
+host_runtime::instance::repair_owner_access
+host_runtime::instance::runtime_dir_path
+host_runtime::instance::secure_runtime_dir
+host_runtime::instance::stat_identity
+host_runtime::instance::sweep_stale_temps
+host_runtime::instance::write_all_fd
+host_runtime::instance::write_atomic_owner_only
+host_runtime::lifecycle::check_data_root
+host_runtime::lifecycle::classify
+host_runtime::lifecycle::coordination_dir_path
+host_runtime::lifecycle::create_validated_lock_file
+host_runtime::lifecycle::decode_record
+host_runtime::lifecycle::instance_lock_free
+host_runtime::lifecycle::is_canonical_payload_digest
+host_runtime::lifecycle::lifecycle_dir_path
+host_runtime::lifecycle::lifetime_lock_free
+host_runtime::lifecycle::now_ms
+host_runtime::lifecycle::open_coordination_lock_create
+host_runtime::lifecycle::open_coordination_lock_probe
+host_runtime::lifecycle::open_owner_only_dir
+host_runtime::lifecycle::open_validated_dir
+host_runtime::lifecycle::probe_lifecycle
+host_runtime::lifecycle::publication_summary
+host_runtime::lifecycle::read_evidence_file
+host_runtime::lifecycle::sample_evidence
+host_runtime::lifecycle::timestamp_fresh
+host_runtime::lifecycle_deadline::thread_cpu_time
+host_runtime::local_embeddings::app_error
+host_runtime::local_embeddings::background_grant
+host_runtime::local_embeddings::bundle::canonical_fingerprint
+host_runtime::local_embeddings::bundle::canonical_key_shape
+host_runtime::local_embeddings::bundle::certification_mismatch
+host_runtime::local_embeddings::bundle::err::<&str>
+host_runtime::local_embeddings::bundle::err::<alloc::string::String>
+host_runtime::local_embeddings::bundle::load_bundle
+host_runtime::local_embeddings::bundle::max_queued_input_bytes
+host_runtime::local_embeddings::bundle::max_result_request_bytes
+host_runtime::local_embeddings::bundle::max_retained_input_bytes
+host_runtime::local_embeddings::bundle::max_retained_job_bytes
+host_runtime::local_embeddings::bundle::open_artifact
+host_runtime::local_embeddings::bundle::open_regular_file
+host_runtime::local_embeddings::bundle::parse_corpus
+host_runtime::local_embeddings::bundle::parse_manifest
+host_runtime::local_embeddings::bundle::read_artifact
+host_runtime::local_embeddings::bundle::read_open_artifact
+host_runtime::local_embeddings::bundle::read_verified_open
+host_runtime::local_embeddings::bundle::reject_unlisted_entries
+host_runtime::local_embeddings::bundle::shortest_mismatching_pair
+host_runtime::local_embeddings::bundle::validate_artifact_ref
+host_runtime::local_embeddings::bundle::validate_lane_identity
+host_runtime::local_embeddings::bundle::validate_limits
+host_runtime::local_embeddings::bundle::validate_manifest
+host_runtime::local_embeddings::bundle::validate_serving_limits
+host_runtime::local_embeddings::bundle::validate_sha256_hex
+host_runtime::local_embeddings::bundle::validate_tokenizer_config
+host_runtime::local_embeddings::bundle::worst_decoded
+host_runtime::local_embeddings::check_engine_vectors
+host_runtime::local_embeddings::checked_local_input_capacity
+host_runtime::local_embeddings::constructor_local_input_capacity
+host_runtime::local_embeddings::declared_local_input_capacity
+host_runtime::local_embeddings::embed_texts_in_turn
+host_runtime::local_embeddings::embed_tokens::EmbedTokens
+host_runtime::local_embeddings::exact_string
+host_runtime::local_embeddings::expired_query
+host_runtime::local_embeddings::inference::InferenceError::Invariant
+host_runtime::local_embeddings::inference::ensure_ort
+host_runtime::local_embeddings::inference::inference_threads
+host_runtime::local_embeddings::inference::memfd_inode_is_mapped
+host_runtime::local_embeddings::inference::threads_for
+host_runtime::local_embeddings::inference::truncate_to_char_boundary
+host_runtime::local_embeddings::inference::validate_unit_vector
+host_runtime::local_embeddings::inference::verify_ort_library
+host_runtime::local_embeddings::is_unsupported_reason
+host_runtime::local_embeddings::jobs::admitted_result_bytes
+host_runtime::local_embeddings::jobs::digest_payload
+host_runtime::local_embeddings::jobs::escaped_string_bytes
+host_runtime::local_embeddings::jobs::failure_is_permanent
+host_runtime::local_embeddings::jobs::job_input_bytes
+host_runtime::local_embeddings::jobs::job_input_bytes_for_shape::<core::iter::adapters::map::Map<core::slice::iter::Iter<host_runtime::local_embeddings::jobs::BatchItem>, <host_runtime::local_embeddings::jobs::InputShape>::allocated>>
+host_runtime::local_embeddings::jobs::job_input_bytes_for_shape::<core::iter::sources::once::Once<host_runtime::local_embeddings::jobs::InputShape>>
+host_runtime::local_embeddings::jobs::max_result_bytes
+host_runtime::local_embeddings::jobs::max_retained_input_bytes
+host_runtime::local_embeddings::jobs::parse_canonical_decimal
+host_runtime::local_embeddings::jobs::payload_digest::<core::iter::sources::once::Once<(&str, &str)>>
+host_runtime::local_embeddings::jobs::result_bytes
+host_runtime::local_embeddings::jobs::retained_input_bytes_for_metadata
+host_runtime::local_embeddings::lane_failure_reason
+host_runtime::local_embeddings::lane_state_after_load
+host_runtime::local_embeddings::load_lane
+host_runtime::local_embeddings::local_input_charge_bound
+host_runtime::local_embeddings::local_input_charge_mismatch
+host_runtime::local_embeddings::local_item
+host_runtime::local_embeddings::local_key
+host_runtime::local_embeddings::mark_disabled
+host_runtime::local_embeddings::mark_failing
+host_runtime::local_embeddings::owned_input_bytes
+host_runtime::local_embeddings::preflight::admit
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::ItemParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::NoParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams>>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::QueryParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::QueryParams>>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::ResultParams>>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::RunIdParams>>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SendParams>>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SubscribeParams>>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::local_embeddings::protocol::ResultParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::model_execution::protocol::GenerationParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::model_execution::protocol::MethodEnvelope>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::model_execution::protocol::ModelParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::model_execution::protocol::RunIdParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::model_execution::protocol::SendParams>
+host_runtime::local_embeddings::protocol::MapOnly::<host_runtime::model_execution::protocol::SubscribeParams>
+host_runtime::local_embeddings::protocol::body_item_bound
+host_runtime::local_embeddings::protocol::bound_diagnostic
+host_runtime::local_embeddings::protocol::canonical_request_key
+host_runtime::local_embeddings::protocol::canonical_request_key_parts::<core::iter::sources::once::Once<(&str, &str)>>
+host_runtime::local_embeddings::protocol::check_constraints
+host_runtime::local_embeddings::protocol::check_text
+host_runtime::local_embeddings::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams>>>
+host_runtime::local_embeddings::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::QueryParams>>>
+host_runtime::local_embeddings::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::local_embeddings::protocol::ResultParams>>>
+host_runtime::local_embeddings::protocol::decode_batch
+host_runtime::local_embeddings::protocol::decode_request
+host_runtime::local_embeddings::protocol::decode_typed
+host_runtime::local_embeddings::protocol::depth_exceeds
+host_runtime::local_embeddings::protocol::is_lower_hex_64
+host_runtime::local_embeddings::protocol::job_descriptor_body
+host_runtime::local_embeddings::protocol::json_string
+host_runtime::local_embeddings::protocol::max_vector_body_bytes
+host_runtime::local_embeddings::protocol::models_list_body
+host_runtime::local_embeddings::protocol::parse_batch
+host_runtime::local_embeddings::protocol::parse_query
+host_runtime::local_embeddings::protocol::parse_request_unreserved
+host_runtime::local_embeddings::protocol::parse_reservation_bytes
+host_runtime::local_embeddings::protocol::parse_result
+host_runtime::local_embeddings::protocol::pending_body
+host_runtime::local_embeddings::protocol::preflight
+host_runtime::local_embeddings::protocol::put::<alloc::borrow::Cow<str>, serde_json::error::Error>
+host_runtime::local_embeddings::protocol::put::<alloc::vec::Vec<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::ItemParams>>, serde_json::error::Error>
+host_runtime::local_embeddings::protocol::put::<bool, serde_json::error::Error>
+host_runtime::local_embeddings::protocol::put::<u64, serde_json::error::Error>
+host_runtime::local_embeddings::protocol::required_nullable::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+host_runtime::local_embeddings::protocol::schema::<&str>
+host_runtime::local_embeddings::protocol::schema::<alloc::string::String>
+host_runtime::local_embeddings::protocol::sha256_hex
+host_runtime::local_embeddings::protocol::substitution::<&str>
+host_runtime::local_embeddings::protocol::substitution::<alloc::string::String>
+host_runtime::local_embeddings::protocol::unservable_body_error
+host_runtime::local_embeddings::protocol::vector_body_fixed_bytes
+host_runtime::local_embeddings::protocol::vector_body_reservation
+host_runtime::local_embeddings::request_error
+host_runtime::local_embeddings::respond
+host_runtime::local_embeddings::respond_vectors
+host_runtime::local_embeddings::settle_inference::<tokio::runtime::task::error::JoinError>
+host_runtime::local_embeddings::shrink_covered
+host_runtime::local_embeddings::take_load
+host_runtime::local_embeddings::verify_and_load
+host_runtime::local_embeddings::write_artifact_failure::<std::io::stdio::StderrLock>
+host_runtime::model_execution::app_error
+host_runtime::model_execution::aws_helper::acquire
+host_runtime::model_execution::aws_helper::acquire_on_own_runtime
+host_runtime::model_execution::aws_helper::classify
+host_runtime::model_execution::aws_helper::complete_row
+host_runtime::model_execution::aws_helper::default_client
+host_runtime::model_execution::aws_profile::admit
+host_runtime::model_execution::aws_profile::admit_text
+host_runtime::model_execution::aws_profile::canonical_header
+host_runtime::model_execution::aws_profile::charset
+host_runtime::model_execution::aws_profile::check_profile
+host_runtime::model_execution::aws_profile::digits
+host_runtime::model_execution::aws_profile::merged_section
+host_runtime::model_execution::aws_profile::next_header
+host_runtime::model_execution::aws_profile::resolve
+host_runtime::model_execution::aws_profile::role_edge
+host_runtime::model_execution::aws_profile::root_of
+host_runtime::model_execution::aws_profile::scan_sections
+host_runtime::model_execution::aws_profile::section_header
+host_runtime::model_execution::aws_profile::section_name
+host_runtime::model_execution::aws_profile::sso_root
+host_runtime::model_execution::aws_profile::static_root
+host_runtime::model_execution::aws_profile::trim_blank
+host_runtime::model_execution::aws_profile::trim_unicode
+host_runtime::model_execution::aws_profile::validate_region
+host_runtime::model_execution::aws_profile::validate_role_arn
+host_runtime::model_execution::aws_profile::validate_start_url
+host_runtime::model_execution::aws_profile::visits_aliased_section
+host_runtime::model_execution::aws_refresh::child_credentials
+host_runtime::model_execution::aws_refresh::classify
+host_runtime::model_execution::aws_refresh::recheck_before_spawn
+host_runtime::model_execution::aws_refresh::source_failed
+host_runtime::model_execution::aws_refresh::source_terminal
+host_runtime::model_execution::aws_refresh::unsettled
+host_runtime::model_execution::aws_refresh::withdrawn
+host_runtime::model_execution::aws_source::bounded
+host_runtime::model_execution::aws_source::is_lexically_normal
+host_runtime::model_execution::aws_source::is_static_aws
+host_runtime::model_execution::aws_source::normal_path
+host_runtime::model_execution::aws_source::profile_mode_credentials
+host_runtime::model_execution::aws_source::validate_source_binding
+host_runtime::model_execution::aws_transaction::TransactionFailure::Admission
+host_runtime::model_execution::aws_transaction::TransactionFailure::Capture
+host_runtime::model_execution::aws_transaction::admit_owner_source
+host_runtime::model_execution::aws_transaction::capture_files
+host_runtime::model_execution::aws_transaction::helper_request
+host_runtime::model_execution::aws_transaction::helper_spec
+host_runtime::model_execution::aws_transaction::launch_limits
+host_runtime::model_execution::aws_transaction::launch_wall
+host_runtime::model_execution::aws_transaction::prepare_home
+host_runtime::model_execution::aws_transaction::read_owner_file
+host_runtime::model_execution::aws_transaction::read_secure
+host_runtime::model_execution::aws_transaction::same_content
+host_runtime::model_execution::aws_transaction::transact
+host_runtime::model_execution::backend::BackendEvent::ReportedUsage
+host_runtime::model_execution::backend::behind_harness_name
+host_runtime::model_execution::backend::dispatch_closed
+host_runtime::model_execution::backend::ends_or_reports_cleanup
+host_runtime::model_execution::backend::harness_mismatch
+host_runtime::model_execution::backend::is_content_filter
+host_runtime::model_execution::backend::is_provider_answer
+host_runtime::model_execution::backend::is_provider_reported_failure
+host_runtime::model_execution::backend::is_provider_stop
+host_runtime::model_execution::backend::is_provider_unavailable
+host_runtime::model_execution::backend::is_provider_unreached
+host_runtime::model_execution::backend::is_run_timeout
+host_runtime::model_execution::backend::is_stream_error
+host_runtime::model_execution::backend::plain_system
+host_runtime::model_execution::bedrock::plain_form
+host_runtime::model_execution::bedrock::sanitize
+host_runtime::model_execution::initial_source_health
+host_runtime::model_execution::is_moved
+host_runtime::model_execution::network::copy_is_file
+host_runtime::model_execution::network::https_exceptions
+host_runtime::model_execution::network::is_known
+host_runtime::model_execution::network::read_copy
+host_runtime::model_execution::network::sanitize
+host_runtime::model_execution::opencode::content_filter_stop
+host_runtime::model_execution::opencode::denies_model_access
+host_runtime::model_execution::opencode::error_terminal
+host_runtime::model_execution::opencode::failure_before_exit_1
+host_runtime::model_execution::opencode::inline_config
+host_runtime::model_execution::opencode::is_bare_unknown_error
+host_runtime::model_execution::opencode::is_connection_lost
+host_runtime::model_execution::opencode::is_named_error
+host_runtime::model_execution::opencode::parse_opencode_transcript
+host_runtime::model_execution::opencode::run_opencode
+host_runtime::model_execution::opencode::stream_error_type
+host_runtime::model_execution::pi::abort_setup_with_dir
+host_runtime::model_execution::pi::answer_events
+host_runtime::model_execution::pi::assistant_message_terminal
+host_runtime::model_execution::pi::assistant_text
+host_runtime::model_execution::pi::filter_counts_are_final
+host_runtime::model_execution::pi::hook_refusal
+host_runtime::model_execution::pi::is_content_filters_word
+host_runtime::model_execution::pi::message_requests_tools
+host_runtime::model_execution::pi::message_usage
+host_runtime::model_execution::pi::names_content_filter
+host_runtime::model_execution::pi::names_provider_stop
+host_runtime::model_execution::pi::parse_pi_transcript
+host_runtime::model_execution::pi::pi_line_discardable
+host_runtime::model_execution::pi::pi_line_probe_signal
+host_runtime::model_execution::pi::pi_model_ref
+host_runtime::model_execution::pi::pi_providers
+host_runtime::model_execution::pi::pi_terminal_probe
+host_runtime::model_execution::pi::refused_model
+host_runtime::model_execution::pi::refused_model_error
+host_runtime::model_execution::pi::run_pi
+host_runtime::model_execution::pi::run_pi_with_provider_fallback
+host_runtime::model_execution::protocol::answering_model_unit
+host_runtime::model_execution::protocol::assistant_message_unit
+host_runtime::model_execution::protocol::bounded
+host_runtime::model_execution::protocol::control_event
+host_runtime::model_execution::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::OptionalParams<host_runtime::local_embeddings::protocol::NoParams>>>
+host_runtime::model_execution::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::RunIdParams>>>
+host_runtime::model_execution::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SendParams>>>
+host_runtime::model_execution::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::local_embeddings::protocol::RequiredParams<host_runtime::model_execution::protocol::SubscribeParams>>>
+host_runtime::model_execution::protocol::decode::<host_runtime::local_embeddings::protocol::MapOnly<host_runtime::model_execution::protocol::MethodEnvelope>>
+host_runtime::model_execution::protocol::decode_request
+host_runtime::model_execution::protocol::error_unit
+host_runtime::model_execution::protocol::harness_dispatch_unit
+host_runtime::model_execution::protocol::ok_response_body
+host_runtime::model_execution::protocol::parse_request
+host_runtime::model_execution::protocol::parse_run_id
+host_runtime::model_execution::protocol::parse_send
+host_runtime::model_execution::protocol::preflight
+host_runtime::model_execution::protocol::present_string::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+host_runtime::model_execution::protocol::run_finished_unit
+host_runtime::model_execution::protocol::run_started_unit
+host_runtime::model_execution::protocol::send_response_body
+host_runtime::model_execution::protocol::status_response_body
+host_runtime::model_execution::protocol::terminal_event
+host_runtime::model_execution::provider_address::is_address
+host_runtime::model_execution::provider_address::is_entry
+host_runtime::model_execution::provider_address::is_port
+host_runtime::model_execution::provider_address::sanitize
+host_runtime::model_execution::provider_address::shown
+host_runtime::model_execution::request_error
+host_runtime::model_execution::respond
+host_runtime::model_execution::source_claim::decimal
+host_runtime::model_execution::source_claim::equal_in_constant_time
+host_runtime::model_execution::source_claim::field
+host_runtime::model_execution::source_claim::presented_claim_matches
+host_runtime::model_execution::source_claim::source_claim
+host_runtime::model_execution::source_claim::source_claim_preimage
+host_runtime::model_execution::source_health::parse
+host_runtime::model_execution::source_health::sanitize
+host_runtime::model_execution::subprocess::SubprocessEnd::Exited
+host_runtime::model_execution::subprocess::abnormal_end_terminal
+host_runtime::model_execution::subprocess::apply_delay_unit
+host_runtime::model_execution::subprocess::ask_leader
+host_runtime::model_execution::subprocess::blocking_slots
+host_runtime::model_execution::subprocess::bounded_cleanup
+host_runtime::model_execution::subprocess::budget_exhausted_failure
+host_runtime::model_execution::subprocess::canonical_provider
+host_runtime::model_execution::subprocess::classify_failure_text
+host_runtime::model_execution::subprocess::cleanup_unproven
+host_runtime::model_execution::subprocess::commit_terminal
+host_runtime::model_execution::subprocess::connection_lost
+host_runtime::model_execution::subprocess::contains_server_error_code
+host_runtime::model_execution::subprocess::contains_status_code
+host_runtime::model_execution::subprocess::count_removal_error
+host_runtime::model_execution::subprocess::credential_failure
+host_runtime::model_execution::subprocess::credential_variable_mechanism
+host_runtime::model_execution::subprocess::defer_remove_dir
+host_runtime::model_execution::subprocess::discard_lines
+host_runtime::model_execution::subprocess::filesystem_jobs_idle
+host_runtime::model_execution::subprocess::finalize
+host_runtime::model_execution::subprocess::group_of
+host_runtime::model_execution::subprocess::group_registry::boot_id
+host_runtime::model_execution::subprocess::group_registry::empty_dir
+host_runtime::model_execution::subprocess::group_registry::environ_has_entry
+host_runtime::model_execution::subprocess::group_registry::established_dir
+host_runtime::model_execution::subprocess::group_registry::group_has_members
+host_runtime::model_execution::subprocess::group_registry::group_has_other_members
+host_runtime::model_execution::subprocess::group_registry::group_has_verified_descendants
+host_runtime::model_execution::subprocess::group_registry::is_unpublished_temp
+host_runtime::model_execution::subprocess::group_registry::look_at_record
+host_runtime::model_execution::subprocess::group_registry::new_group_nonce
+host_runtime::model_execution::subprocess::group_registry::no_record
+host_runtime::model_execution::subprocess::group_registry::own_residue
+host_runtime::model_execution::subprocess::group_registry::owner_boot_tag
+host_runtime::model_execution::subprocess::group_registry::owner_start_time
+host_runtime::model_execution::subprocess::group_registry::pid_vanished
+host_runtime::model_execution::subprocess::group_registry::proc_live_start_time
+host_runtime::model_execution::subprocess::group_registry::proc_start_time
+host_runtime::model_execution::subprocess::group_registry::proc_stat_fields
+host_runtime::model_execution::subprocess::group_registry::proc_stat_pgrp_state
+host_runtime::model_execution::subprocess::group_registry::proc_stat_pgrp_state_at
+host_runtime::model_execution::subprocess::group_registry::proc_stat_row
+host_runtime::model_execution::subprocess::group_registry::read_pinned_record
+host_runtime::model_execution::subprocess::group_registry::remove_run_dir
+host_runtime::model_execution::subprocess::group_registry::remove_swept_record
+host_runtime::model_execution::subprocess::group_registry::run_dir_owner
+host_runtime::model_execution::subprocess::group_registry::scan_group_members
+host_runtime::model_execution::subprocess::group_registry::secure_dir
+host_runtime::model_execution::subprocess::group_registry::sha256_hex
+host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups
+host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs
+host_runtime::model_execution::subprocess::group_registry::sweep_record
+host_runtime::model_execution::subprocess::group_registry::wait_group_empty_blocking
+host_runtime::model_execution::subprocess::harness_unavailable_failure
+host_runtime::model_execution::subprocess::json_nodes_within_bound
+host_runtime::model_execution::subprocess::kill_group
+host_runtime::model_execution::subprocess::kill_group_fenced
+host_runtime::model_execution::subprocess::leave_work_dir
+host_runtime::model_execution::subprocess::merge_cleanup
+host_runtime::model_execution::subprocess::merge_record_retained
+host_runtime::model_execution::subprocess::names_lost_connection
+host_runtime::model_execution::subprocess::next_member_poll
+host_runtime::model_execution::subprocess::open_leader
+host_runtime::model_execution::subprocess::parse_clean_transcript::<host_runtime::model_execution::pi::parse_pi_transcript>
+host_runtime::model_execution::subprocess::parse_failure
+host_runtime::model_execution::subprocess::provider_row_spec
+host_runtime::model_execution::subprocess::queue_spawn
+host_runtime::model_execution::subprocess::removal_errors
+host_runtime::model_execution::subprocess::remove_record_bounded
+host_runtime::model_execution::subprocess::remove_record_off_runtime
+host_runtime::model_execution::subprocess::retry_after_secs_in_text
+host_runtime::model_execution::subprocess::run
+host_runtime::model_execution::subprocess::run_with_child_release
+host_runtime::model_execution::subprocess::sanitized_provider_code
+host_runtime::model_execution::subprocess::settle
+host_runtime::model_execution::subprocess::settle_reply
+host_runtime::model_execution::subprocess::setup_aborted_terminal
+host_runtime::model_execution::subprocess::spawn_error_class
+host_runtime::model_execution::subprocess::spawn_error_residue
+host_runtime::model_execution::subprocess::spawn_failure
+host_runtime::model_execution::subprocess::split_delay_number
+host_runtime::model_execution::subprocess::status_code_matches
+host_runtime::model_execution::subprocess::take_ends::<(std::os::fd::owned::OwnedFd, std::os::fd::owned::OwnedFd, tokio::sync::oneshot::Sender<(rustix::pid::Pid, core::option::Option<std::os::fd::owned::OwnedFd>)>)>
+host_runtime::model_execution::subprocess::take_ends::<std::os::fd::owned::OwnedFd>
+host_runtime::model_execution::subprocess::terminal_message
+host_runtime::model_execution::subprocess::terminal_reports_cleanup_residue
+host_runtime::model_execution::subprocess::terminal_reports_record_residue
+host_runtime::model_execution::subprocess::terminate_group
+host_runtime::model_execution::subprocess::wait_exited_unreaped
+host_runtime::model_execution::subprocess::wait_other_members_gone
+host_runtime::model_execution::supervisor::app
+host_runtime::model_execution::supervisor::append_event
+host_runtime::model_execution::supervisor::append_reserved
+host_runtime::model_execution::supervisor::begin_running
+host_runtime::model_execution::supervisor::closed_error
+host_runtime::model_execution::supervisor::enforce_terminal_cap
+host_runtime::model_execution::supervisor::finish
+host_runtime::model_execution::supervisor::lock_index
+host_runtime::model_execution::supervisor::lock_run
+host_runtime::model_execution::supervisor::mark_cleanup_unresolved
+host_runtime::model_execution::supervisor::mark_record_unresolved
+host_runtime::model_execution::supervisor::mark_unresolved
+host_runtime::model_execution::supervisor::note_usage
+host_runtime::model_execution::supervisor::remove_session
+host_runtime::model_execution::supervisor::stop_reason
+host_runtime::model_execution::supervisor::sweep_for
+host_runtime::model_execution::supervisor::wait_work_done
+host_runtime::panic_boundary::callback_is_polling
+host_runtime::panic_boundary::install
+host_runtime::redact_handler_panics
+host_runtime::ring_transport::affordable_connections
+host_runtime::ring_transport::await_peer_release
+host_runtime::ring_transport::commit_before
+host_runtime::ring_transport::data_doorbells
+host_runtime::ring_transport::decode_grant
+host_runtime::ring_transport::decode_hex::<124>
+host_runtime::ring_transport::decode_hex::nibble
+host_runtime::ring_transport::deliver
+host_runtime::ring_transport::doorbell_at_eof
+host_runtime::ring_transport::doorbell_reaches_eof
+host_runtime::ring_transport::encode_hex
+host_runtime::ring_transport::fail
+host_runtime::ring_transport::held_beside_waiters
+host_runtime::ring_transport::holding_since
+host_runtime::ring_transport::inventory_for
+host_runtime::ring_transport::peer_released
+host_runtime::ring_transport::per_connection_limits
+host_runtime::ring_transport::process_limits
+host_runtime::ring_transport::publish_direct
+host_runtime::ring_transport::publish_owned
+host_runtime::ring_transport::receive_one_held
+host_runtime::ring_transport::register_wakes
+host_runtime::ring_transport::ring_profile
+host_runtime::ring_transport::run_endpoint
+host_runtime::ring_transport::worker_descriptor
+host_runtime::runtime::activation_in_progress
+host_runtime::runtime::activation_in_progress::is_starting
+host_runtime::runtime::build_target_index
+host_runtime::runtime::send_connection_goodbyes
+host_runtime::setup_socket::activate_client
+host_runtime::setup_socket::activate_server
+host_runtime::setup_socket::bind_owner_only
+host_runtime::setup_socket::commit_activation
+host_runtime::setup_socket::encode_message::<host_runtime::setup_socket::ClientMessage>
+host_runtime::setup_socket::encode_message::<host_runtime::setup_socket::GrantMessage>
+host_runtime::setup_socket::encode_message::<host_runtime::setup_socket::ServerMessage>
+host_runtime::setup_socket::encoded_goodbye
+host_runtime::setup_socket::observe_peer
+host_runtime::setup_socket::read_message::<host_runtime::setup_socket::ClientMessage>
+host_runtime::setup_socket::read_message::<host_runtime::setup_socket::ServerMessage>
+host_runtime::setup_socket::read_message_from_prefix::<host_runtime::setup_socket::RefusalMessage>
+host_runtime::setup_socket::read_message_from_prefix::<serde_json::value::Value>
+host_runtime::setup_socket::read_message_unbounded::<host_runtime::setup_socket::ClientMessage>
+host_runtime::setup_socket::receive_grant
+host_runtime::setup_socket::send_full
+host_runtime::setup_socket::send_grant
+host_runtime::setup_socket::write_message::<host_runtime::setup_socket::ClientMessage>
+host_runtime::setup_socket::write_message::<host_runtime::setup_socket::ServerMessage>
+host_runtime::store_fs::CopyError::Write
+host_runtime::store_fs::copy_loop
+host_runtime::store_fs::create_owned_dir
+host_runtime::store_fs::dup_cloexec::<&std::os::fd::owned::OwnedFd>
+host_runtime::store_fs::exchange_dirs
+host_runtime::store_fs::fsync
+host_runtime::store_fs::fsync_all
+host_runtime::store_fs::hash_buffer_len
+host_runtime::store_fs::hash_copy
+host_runtime::store_fs::hash_copy_by_side
+host_runtime::store_fs::hash_copy_from
+host_runtime::store_fs::hash_copy_with
+host_runtime::store_fs::hash_pipelined
+host_runtime::store_fs::is_owned_private_dir
+host_runtime::store_fs::is_stale_mtime
+host_runtime::store_fs::is_temp_name
+host_runtime::store_fs::mount_id
+host_runtime::store_fs::mount_of
+host_runtime::store_fs::open_created_dir
+host_runtime::store_fs::open_dir_for_removal::<std::ffi::os_str::OsStr>
+host_runtime::store_fs::open_dir_for_removal::<str>
+host_runtime::store_fs::open_or_create_parents
+host_runtime::store_fs::open_rel_nofollow
+host_runtime::store_fs::path_names_descriptor
+host_runtime::store_fs::read_dir_entries
+host_runtime::store_fs::read_dir_names
+host_runtime::store_fs::read_dir_names_partitioned
+host_runtime::store_fs::remove_dir_on_its_mount::<&std::fs::File>
+host_runtime::store_fs::remove_dir_on_its_mount::<&std::os::fd::owned::OwnedFd>
+host_runtime::store_fs::remove_dir_on_mount
+host_runtime::store_fs::remove_tree::<alloc::string::String>
+host_runtime::store_fs::remove_tree::<std::ffi::os_str::OsString>
+host_runtime::store_fs::remove_tree::<str>
+host_runtime::store_fs::rename_no_replace
+host_runtime::store_fs::same_snapshot
+host_runtime::store_fs::write_new_file_unsynced
+host_runtime::utc_time
+host_runtime::wire::decode_header
+host_runtime::wire::encode_owned_frame
+host_runtime::wire::encode_split_frame
+host_runtime::wire::frame_header
+host_runtime::wire::pure_header_flags
+host_runtime::wire::response_flags
+host_runtime::wire_digest::is_own_wire
+host_runtime::wire_digest::published::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+host_runtime::wire_digest::wire_digest

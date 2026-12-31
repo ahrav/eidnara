@@ -1,0 +1,3 @@
+<storage::sqlite_backend::GuardedConn>::changes
+<storage::sqlite_backend::MaintenanceConn>::execute_batch
+<storage::sqlite_backend::SqliteStore>::epoch

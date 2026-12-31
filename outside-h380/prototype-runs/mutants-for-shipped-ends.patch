@@ -1,0 +1,27 @@
+diff --git a/crates/daemon/src/source_capture.rs b/crates/daemon/src/source_capture.rs
+index 25bca68d5f..9839466feb 100644
+--- a/crates/daemon/src/source_capture.rs
++++ b/crates/daemon/src/source_capture.rs
+@@ -1194,9 +1194,6 @@ impl CaptureJob {
+         if applied > Some(composed.order) {
+             return Count::Completed;
+         }
+-        if let Err(error) = self.retire_unlisted(store, composed) {
+-            return kernel_end(error);
+-        }
+         (self.capture.applied_compositions()).insert(project_id.clone(), composed.order);
+         if count == 0 {
+             return Count::Completed;
+diff --git a/crates/memory-store/src/memory_capture.rs b/crates/memory-store/src/memory_capture.rs
+index ff5c2e68eb..ecf48d29f2 100644
+--- a/crates/memory-store/src/memory_capture.rs
++++ b/crates/memory-store/src/memory_capture.rs
+@@ -1099,7 +1099,7 @@ impl MemoryStore {
+             }
+             // By the reading at the prune before, the earlier of the two: a clock that
+             // runs ahead at this one alone puts no identity past its age.
+-            deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
++            deleted = 0;
+         }
+         Ok(Some(PrunedCaptures {
+             prune,

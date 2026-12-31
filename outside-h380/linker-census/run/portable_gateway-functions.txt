@@ -1,0 +1,190 @@
+<portable_gateway::Gateway>::close
+<portable_gateway::Gateway>::new
+<portable_gateway::Gateway>::on
+<portable_gateway::GatewayConfig>::behind_the_latch
+<portable_gateway::GatewayConfig>::between_resolutions
+<portable_gateway::GatewayConfig>::connection_file
+<portable_gateway::GatewayConfig>::home
+<portable_gateway::GatewayConfig>::reserved_probe
+<portable_gateway::delete::MemoryAct as core::cmp::PartialEq>::eq
+<portable_gateway::delete::MemoryAct>::cause
+<portable_gateway::delete::MemoryAct>::does
+<portable_gateway::delete::MemoryAct>::operation
+<portable_gateway::delete::MemoryAct>::settled
+<portable_gateway::delete::MemoryAct>::word
+<portable_gateway::delete::MemoryOrder>::send
+<portable_gateway::delete::one_line as core::ops::function::FnMut<(&std::path::Path,)>>::call_mut
+<portable_gateway::erase::RecordErase>::operation_key
+<portable_gateway::erase::RecordErase>::send
+<portable_gateway::export::LeftOut as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<portable_gateway::find::Budget>::gap
+<portable_gateway::find::Budget>::left
+<portable_gateway::find::Budget>::lose
+<portable_gateway::find::Budget>::starting
+<portable_gateway::find::Memory>::is_carried
+<portable_gateway::find::Memory>::standing
+<portable_gateway::find::Met as core::default::Default>::default
+<portable_gateway::find::Page>::counts_fit
+<portable_gateway::find::Page>::cut
+<portable_gateway::find::Page>::follows
+<portable_gateway::find::Page>::is_empty_at
+<portable_gateway::find::Page>::read_on_from
+<portable_gateway::find::Page>::well_formed
+<portable_gateway::find::Pass>::new_ids
+<portable_gateway::find::Payload>::answered
+<portable_gateway::find::Query>::kept
+<portable_gateway::find::Query>::limit
+<portable_gateway::find::Query>::new
+<portable_gateway::find::Query>::terms
+<portable_gateway::find::Ranked as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<portable_gateway::find::Received>::now
+<portable_gateway::find::Refusal as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<portable_gateway::find::Row>::in_contract
+<portable_gateway::find::Row>::ranks
+<portable_gateway::find::State as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<portable_gateway::find::State as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<portable_gateway::find::names_fit as core::ops::function::FnOnce<(&portable_contract::answer::Attribution,)>>::call_once
+<portable_gateway::find::partial as core::ops::function::FnOnce<(portable_contract::answer::Gap,)>>::call_once
+<portable_gateway::identity::Identity>::named
+<portable_gateway::identity::Identity>::of
+<portable_gateway::identity::Identity>::of_entry
+<portable_gateway::identity::Identity>::resolved
+<portable_gateway::identity::Identity>::root_above
+<portable_gateway::identity::Identity>::route_principal
+<portable_gateway::identity::Identity>::session
+<portable_gateway::identity::Statement>::of
+<portable_gateway::memory_file::Revision as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<portable_gateway::memory_file::Revision as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<portable_gateway::memory_file::RevisionState as core::cmp::PartialEq>::eq
+<portable_gateway::memory_file::RevisionState as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<portable_gateway::memory_file::RevisionState as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<portable_gateway::memory_file::RevisionState as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<portable_gateway::memory_file::RevisionState as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<portable_gateway::route::CallFailed as core::convert::From<portable_gateway::route::Failure>>::from
+<portable_gateway::route::CallFailed>::on
+<portable_gateway::route::Cause as serde_core::ser::Serialize>::serialize::<serde_json::value::ser::Serializer>
+<portable_gateway::route::NextPage>::first_of
+<portable_gateway::route::NextPage>::position
+<portable_gateway::route::Route>::body
+<portable_gateway::route::Route>::call
+<portable_gateway::route::Route>::close
+<portable_gateway::route::Route>::on
+<portable_gateway::route::Route>::opened
+<portable_gateway::route::Route>::project_root
+<portable_gateway::route::Route>::request
+<portable_gateway::route::Route>::send
+<portable_gateway::route::Rows>::whole
+<portable_gateway::route::Wire as portable_gateway::route::Daemon>::chain
+<portable_gateway::route::Wire as portable_gateway::route::Daemon>::close_beside
+<portable_gateway::route::Wire as portable_gateway::route::Daemon>::open
+<portable_gateway::route::Wire as portable_gateway::route::Daemon>::open_beside
+<portable_gateway::route::Wire as portable_gateway::route::Daemon>::read
+<portable_gateway::route::Wire>::new
+<portable_gateway::seed::Form>::fault
+<portable_gateway::seed::SeedError as core::fmt::Display>::fmt
+<portable_gateway::seed::SeedLine as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<portable_gateway::seed::SeedLine>::parse
+<portable_gateway::seed::SeedLine>::seed
+<portable_gateway::seed::SeedMemory>::tool
+<portable_gateway::seed::SeedStanding as core::cmp::PartialEq>::eq
+<portable_gateway::seed::SeedStatement as core::fmt::Debug>::fmt
+<portable_gateway::seed::SeedText as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<portable_gateway::seed::SeedText as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<portable_gateway::seed::SeedText>::memory
+<portable_gateway::seed::SeedWrite as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<portable_gateway::seed::SeedWrite as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<portable_gateway::seed::Written as core::clone::Clone>::clone
+<portable_gateway::seed::Written as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<portable_gateway::seed::Written as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<portable_gateway::seed::sorted as core::ops::function::FnMut<(&serde_json::value::Value,)>>::call_mut
+<portable_gateway::serve::Answered>::of::<portable_gateway::serve::MalformedAnswer>
+<portable_gateway::serve::Arrival as core::fmt::Debug>::fmt
+<portable_gateway::serve::Ingress as core::iter::traits::iterator::Iterator>::next
+<portable_gateway::serve::Ingress as core::ops::drop::Drop>::drop
+<portable_gateway::serve::MalformedAnswer as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<portable_gateway::serve::Note>::answered
+<portable_gateway::serve::Note>::event
+<portable_gateway::serve::Room>::close
+<portable_gateway::serve::Room>::give
+<portable_gateway::serve::Room>::take
+<portable_gateway::show::WorkspaceShow>::send
+<portable_gateway::tools::Call>::holds_candidates
+<portable_gateway::tools::Call>::line
+<portable_gateway::tools::Call>::of
+<portable_gateway::tools::offered::Offer as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<portable_gateway::tools::request::Message as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+portable_gateway::capabilities
+portable_gateway::delete::archived
+portable_gateway::delete::begun
+portable_gateway::delete::not_opened
+portable_gateway::delete::one_line
+portable_gateway::delete::open_for
+portable_gateway::delete::operator_bind
+portable_gateway::delete::refused_below
+portable_gateway::delete::refused_elsewhere
+portable_gateway::delete::refused_with
+portable_gateway::erase::applied
+portable_gateway::erase::refused_with
+portable_gateway::export::ended
+portable_gateway::export::held
+portable_gateway::export::place
+portable_gateway::export::refused
+portable_gateway::export::withdraw
+portable_gateway::find::behind
+portable_gateway::find::candidates
+portable_gateway::find::coverage
+portable_gateway::find::named
+portable_gateway::find::names_fit
+portable_gateway::find::partial
+portable_gateway::find::ranking
+portable_gateway::find::refuses_root
+portable_gateway::find::said
+portable_gateway::find::scan_query
+portable_gateway::find::settled
+portable_gateway::identity::decodes
+portable_gateway::identity::internal_session
+portable_gateway::identity::mapped_root
+portable_gateway::identity::maps
+portable_gateway::identity::new_handle
+portable_gateway::identity::real_and_root
+portable_gateway::identity::reserved_path_present
+portable_gateway::identity::shared_scope
+portable_gateway::identity::tagged_digest
+portable_gateway::identity::unmapped_root
+portable_gateway::memory_file::written
+portable_gateway::route::connect_failed
+portable_gateway::route::failure_of
+portable_gateway::route::own_publication
+portable_gateway::route::still_at
+portable_gateway::seed::commit_of
+portable_gateway::seed::commit_within
+portable_gateway::seed::committed
+portable_gateway::seed::decision
+portable_gateway::seed::marked
+portable_gateway::seed::outcome_of
+portable_gateway::seed::present::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>, &serde_json::raw::RawValue>
+portable_gateway::seed::present::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>, alloc::string::String>
+portable_gateway::seed::rejection
+portable_gateway::seed::request_digest
+portable_gateway::seed::seed
+portable_gateway::seed::seed_as
+portable_gateway::seed::sorted
+portable_gateway::seed::worded
+portable_gateway::seed::writer_of
+portable_gateway::serve::charge
+portable_gateway::serve::least
+portable_gateway::serve::micros
+portable_gateway::serve::refused
+portable_gateway::show::held
+portable_gateway::takes_candidates
+portable_gateway::tools::initialized
+portable_gateway::tools::is_object
+portable_gateway::tools::label_step
+portable_gateway::tools::next_step
+portable_gateway::tools::offered
+portable_gateway::tools::refused_step
+portable_gateway::tools::request
+portable_gateway::tools::result
+portable_gateway::tools::tools
+portable_gateway::word::<portable_contract::answer::Refusal>
+portable_gateway::word::<portable_gateway::route::Cause>

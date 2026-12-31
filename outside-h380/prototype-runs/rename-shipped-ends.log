@@ -1,0 +1,25 @@
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.64s
+     Running tests/shipped_ends.rs (target/debug/deps/shipped_ends-7b709756bcb1a030)
+
+running 2 tests
+test every_source_class_names_a_publisher_and_an_end_as_the_binary_holds_them ... ok
+test every_end_that_a_family_declares_is_in_the_binary_or_declared_uncalled ... FAILED
+
+failures:
+
+---- every_end_that_a_family_declares_is_in_the_binary_or_declared_uncalled stdout ----
+
+thread 'every_end_that_a_family_declares_is_in_the_binary_or_declared_uncalled' (24760) panicked at crates/daemon/tests/shipped_ends.rs:111:5:
+no function of the binary is named ["expire_unprepared_captures"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_end_that_a_family_declares_is_in_the_binary_or_declared_uncalled
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.60s
+
+error: test failed, to rerun pass `-p daemon --test shipped_ends`
+exit=101

@@ -1,0 +1,1301 @@
+<memory_store::ActiveWriteTransaction>::domain_owner::<&str, alloc::string::String>
+<memory_store::ActiveWriteTransaction>::persist_audit
+<memory_store::ActiveWriteTransaction>::tx
+<memory_store::AuthorityFinishDrainOutcome::Finished as core::ops::function::FnOnce<(alloc::boxed::Box<memory_store::AuthorityRow>,)>>::call_once
+<memory_store::AuthorityTransitionError as core::error::Error>::cause
+<memory_store::AuthorityTransitionError as core::error::Error>::description
+<memory_store::AuthorityTransitionError as core::error::Error>::provide
+<memory_store::AuthorityTransitionError as core::error::Error>::source
+<memory_store::AuthorityTransitionError as core::error::Error>::type_id
+<memory_store::AuthorityTransitionError as core::fmt::Debug>::fmt
+<memory_store::AuthorityTransitionError as core::fmt::Display>::fmt
+<memory_store::BlockIdentity as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::BlockIdentity as core::clone::Clone>::clone
+<memory_store::BlockIdentity as core::cmp::PartialEq>::eq
+<memory_store::BlockIdentity as core::cmp::PartialEq>::ne
+<memory_store::BlockIdentity as core::fmt::Debug>::fmt
+<memory_store::BlockIdentity as core::slice::cmp::SlicePartialEq<memory_store::BlockIdentity>>::equal_same_length
+<memory_store::BlockIdentity as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::BlockIdentity as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::BlockIdentity as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::BlockIdentityBasis as core::clone::Clone>::clone
+<memory_store::BlockIdentityBasis as core::default::Default>::default
+<memory_store::BlockIdentityBasis as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::BlockIdentityBasis as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::BlockIdentityBasis as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::BlockIdentityBasis as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::BlockIdentityBasis>::replay
+<memory_store::BlockIdentityDelta>::is_empty
+<memory_store::BlockKind as core::clone::Clone>::clone
+<memory_store::BlockKind as core::cmp::PartialEq>::eq
+<memory_store::BlockKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::BlockKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::BlockKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::BlockKind as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::BlockKind as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::BlockKind::Media as core::ops::function::FnOnce<(memory_store::MediaBlock,)>>::call_once
+<memory_store::BlockKind::Opaque as core::ops::function::FnOnce<(memory_store::OpaqueBlock,)>>::call_once
+<memory_store::BlockKind>::tag
+<memory_store::CaptureMark as core::clone::Clone>::clone
+<memory_store::CaptureMark as core::default::Default>::default
+<memory_store::CaptureMark as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::CaptureMark as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::CaptureMark as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::Claim as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::Claim as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ConnectionProfile>::apply
+<memory_store::CoverageScalars as core::clone::Clone>::clone
+<memory_store::CoveredSystemMessage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::CoveredSystemMessage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::CoveredSystemMessageDelta>::between
+<memory_store::CoveredSystemMessageDelta>::is_empty
+<memory_store::CoveredSystemMessageDocument as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::DeferredCoverageCut as core::clone::Clone>::clone
+<memory_store::DeferredCoverageCut as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::DeferredCoverageCut as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::DeferredCoverageCut as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::DeferredExecuteState as core::clone::Clone>::clone
+<memory_store::DeferredExecuteState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::DeferredExecuteState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::DeferredExecuteState as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::DurableWriteFamily>::owner_kind
+<memory_store::DurableWriteFamily>::rows
+<memory_store::ExtractionFailure as core::fmt::Debug>::fmt
+<memory_store::ExtractionFailure as core::fmt::Display>::fmt
+<memory_store::ExtractionFailure as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::ExtractionFailure as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::ExtractionFailure as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ExtractionFailure as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::FacadeMutationScopeGuard as core::ops::drop::Drop>::drop
+<memory_store::FacadeMutationTxn>::dismiss_note
+<memory_store::FacadeMutationTxn>::insert_note_once
+<memory_store::FacadeMutationTxn>::insert_project_note
+<memory_store::FacadeMutationTxn>::note_redaction
+<memory_store::FacadeMutationTxn>::note_sqlite_error
+<memory_store::FacadeMutationTxn>::update_note_cas
+<memory_store::FacadeNoteScopeGuard as core::ops::drop::Drop>::drop
+<memory_store::FacadeNoteScopeGuard>::install
+<memory_store::FoldMetaScalars as core::clone::Clone>::clone
+<memory_store::FrozenSetOutline as core::default::Default>::default
+<memory_store::FrozenSyntheticTodoPair as core::clone::Clone>::clone
+<memory_store::FrozenSyntheticTodoPair as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::FrozenSyntheticTodoPair as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::FrozenSyntheticTodoPair as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HarnessMeta as core::clone::Clone>::clone
+<memory_store::HarnessMeta as core::default::Default>::default
+<memory_store::HarnessMeta as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HarnessMeta as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HarnessMeta as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HarnessMeta as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::HistorySegmentEdge as core::clone::Clone>::clone
+<memory_store::HistorySegmentEdge as core::cmp::PartialEq>::eq
+<memory_store::HistorySegmentEdge as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySegmentEdge as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySegmentEdge as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySegmentSetGeneration as core::clone::Clone>::clone
+<memory_store::HistorySegmentSetGeneration as core::cmp::PartialEq>::eq
+<memory_store::HistorySegmentSetGeneration as core::cmp::PartialEq>::ne
+<memory_store::HistorySegmentSetGeneration as core::default::Default>::default
+<memory_store::HistorySegmentSetGeneration as core::fmt::Debug>::fmt
+<memory_store::HistorySegmentSetGeneration as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySegmentSetGeneration as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySegmentSetGeneration as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySegmentSetGeneration as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::HistorySegmentSetGeneration>::new
+<memory_store::HistorySummarizerAbandon as core::clone::Clone>::clone
+<memory_store::HistorySummarizerAbandon as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerAbandon as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerAbandon as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerAbandon as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerAbandonReason as core::clone::Clone>::clone
+<memory_store::HistorySummarizerAbandonReason as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerAbandonReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerAbandonReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerAbandonReason as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::HistorySummarizerAbandonReason as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerAbandonReason as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::HistorySummarizerChunkRange as core::clone::Clone>::clone
+<memory_store::HistorySummarizerChunkRange as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerChunkRange as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerChunkRange as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerChunkRange as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerChunkRetry as core::clone::Clone>::clone
+<memory_store::HistorySummarizerChunkRetry as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerChunkRetry as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerChunkRetry as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerChunkRetry as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerDurableState as core::clone::Clone>::clone
+<memory_store::HistorySummarizerDurableState as core::default::Default>::default
+<memory_store::HistorySummarizerDurableState as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerDurableState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerDurableState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerDurableState as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerDurableState as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::HistorySummarizerDurableState>::carried_forward
+<memory_store::HistorySummarizerDurableState>::cleared_of_in_flight_firing
+<memory_store::HistorySummarizerDurableState>::current_firing_mut
+<memory_store::HistorySummarizerDurableState>::forget_unrendered_above
+<memory_store::HistorySummarizerDurableState>::push_firing
+<memory_store::HistorySummarizerDurableState>::record_activation
+<memory_store::HistorySummarizerDurableState>::record_fire
+<memory_store::HistorySummarizerDurableState>::record_outcome
+<memory_store::HistorySummarizerDurableState>::without_refused_answers
+<memory_store::HistorySummarizerEventCandidate as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerEventCandidate as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerPhase as core::clone::Clone>::clone
+<memory_store::HistorySummarizerPhase as core::cmp::PartialEq>::eq
+<memory_store::HistorySummarizerPhase as core::cmp::PartialEq>::ne
+<memory_store::HistorySummarizerPhase as core::default::Default>::default
+<memory_store::HistorySummarizerPhase as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerPhase as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerPhase as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerPhase as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<memory_store::HistorySummarizerPhase as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerPhase as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::HistorySummarizerPhase>::as_str
+<memory_store::HistorySummarizerPrimerCandidate as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerPrimerCandidate as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerPublishError as core::convert::From<memory_store::MemoryStoreError>>::from
+<memory_store::HistorySummarizerPublishError as core::convert::From<storage::StoreError>>::from
+<memory_store::HistorySummarizerPublishError as core::error::Error>::source
+<memory_store::HistorySummarizerPublishError as core::fmt::Display>::fmt
+<memory_store::HistorySummarizerPublishError::Serde as core::ops::function::FnOnce<(alloc::string::String,)>>::call_once
+<memory_store::HistorySummarizerPublishPredicate as core::clone::Clone>::clone
+<memory_store::HistorySummarizerRetryKey as core::clone::Clone>::clone
+<memory_store::HistorySummarizerRetryKey as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerRetryKey as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerRetryKey as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerRetryKey as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerSelectedMessageIdentity as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::HistorySummarizerSelectedMessageIdentity as core::clone::Clone>::clone
+<memory_store::HistorySummarizerSelectedMessageIdentity as core::cmp::PartialEq>::eq
+<memory_store::HistorySummarizerSelectedMessageIdentity as core::cmp::PartialEq>::ne
+<memory_store::HistorySummarizerSelectedMessageIdentity as core::fmt::Debug>::fmt
+<memory_store::HistorySummarizerSelectedMessageIdentity as core::slice::cmp::SlicePartialEq<memory_store::HistorySummarizerSelectedMessageIdentity>>::equal_same_length
+<memory_store::HistorySummarizerSelectedMessageIdentity as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::HistorySummarizerSelectedMessageIdentity as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerSelectedMessageIdentity as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::HistorySummarizerSideChannelDrainResult as core::default::Default>::default
+<memory_store::HistorySummarizerUserMemoryCandidate as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::HistorySummarizerUserMemoryCandidate as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::InterestingPassSchedulerObservation as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::InterestingPassSchedulerObservation as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::InterestingPassSchedulerObservation>::from_record
+<memory_store::JsonScanPolicy>::reject_protected
+<memory_store::JsonScanPolicy>::transaction
+<memory_store::LineageDescentCounters as core::clone::Clone>::clone
+<memory_store::LineageDescentCounters as core::default::Default>::default
+<memory_store::LineageDescentCounters as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::LineageDescentCounters as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::LineageDescentCounters as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::LineageDescentCounters as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::LineageDescentDisposition>::as_str
+<memory_store::MaterializeReason as core::clone::Clone>::clone
+<memory_store::MaterializeReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::MaterializeReason as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::MaterializeReason>::as_str
+<memory_store::MediaBlock as core::clone::Clone>::clone
+<memory_store::MediaBlock as core::cmp::PartialEq>::eq
+<memory_store::MediaBlock as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::MediaBlock as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::MediaBlock as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::MediaBlock as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>>
+<memory_store::MediaBlock as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<memory_store::MediaBlock as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::MediaKind as core::clone::Clone>::clone
+<memory_store::MediaKind as core::cmp::PartialEq>::eq
+<memory_store::MediaKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::MediaKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::MediaKind as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::MediaKind as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::MemoryReviewerNonadmission as core::clone::Clone>::clone
+<memory_store::MemoryReviewerNonadmission as core::default::Default>::default
+<memory_store::MemoryReviewerNonadmission as core::fmt::Debug>::fmt
+<memory_store::MemoryReviewerNonadmission as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::MemoryReviewerNonadmission as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::MemoryReviewerNonadmission as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::MemoryReviewerNonadmission as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::MemoryReviewerNonadmissionCode as core::fmt::Debug>::fmt
+<memory_store::MemoryReviewerNonadmissionCode as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<memory_store::MemoryReviewerNonadmissionCode as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::MemoryReviewerNonadmissionCode as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::MemoryReviewerNonadmissionCode>::tag
+<memory_store::MemoryReviewerReservation as core::clone::Clone>::clone
+<memory_store::MemoryReviewerReservation as core::cmp::PartialEq>::eq
+<memory_store::MemoryReviewerReservation as core::fmt::Debug>::fmt
+<memory_store::MemoryReviewerReservation as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::MemoryReviewerReservation as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::MemoryReviewerReservation as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::MemoryReviewerReservation>::over_bound_identity
+<memory_store::MemoryReviewerStatusFacts as core::default::Default>::default
+<memory_store::MemoryReviewerStatusFacts>::attempt_slot
+<memory_store::MemoryReviewerStatusFacts>::job_outcome_slot
+<memory_store::MemoryReviewerStatusFacts>::latest_nonadmission_slot
+<memory_store::MemoryReviewerStatusFacts>::selection_slot
+<memory_store::MemoryStore>::abandon_captures_of_project
+<memory_store::MemoryStore>::abandon_captures_of_session
+<memory_store::MemoryStore>::abandon_history_summarizer_run_if_matching
+<memory_store::MemoryStore>::abandon_history_summarizer_run_if_matching_with_publish_failure
+<memory_store::MemoryStore>::abandon_memory_classifier_task
+<memory_store::MemoryStore>::abandon_memory_reviewer_task
+<memory_store::MemoryStore>::abandon_note_evaluation_claim
+<memory_store::MemoryStore>::abandon_task_lease
+<memory_store::MemoryStore>::ack_note_delivery
+<memory_store::MemoryStore>::acquire_memory_classifier_task
+<memory_store::MemoryStore>::acquire_memory_reviewer_task
+<memory_store::MemoryStore>::activate_memory_reviewer_job
+<memory_store::MemoryStore>::anchored_notes
+<memory_store::MemoryStore>::append_pending_agent_drops
+<memory_store::MemoryStore>::append_pending_agent_drops_with_command
+<memory_store::MemoryStore>::apply_authority_state_sync
+<memory_store::MemoryStore>::apply_state_sync
+<memory_store::MemoryStore>::arm_soft_refresh
+<memory_store::MemoryStore>::authority_abort_prepare
+<memory_store::MemoryStore>::authority_ack_prepare
+<memory_store::MemoryStore>::authority_begin_drain
+<memory_store::MemoryStore>::authority_begin_prepare
+<memory_store::MemoryStore>::authority_drain_step
+<memory_store::MemoryStore>::authority_finish_drain
+<memory_store::MemoryStore>::authority_finish_prepare
+<memory_store::MemoryStore>::authority_project_for_route
+<memory_store::MemoryStore>::authority_project_state_for_route
+<memory_store::MemoryStore>::authority_route_roots
+<memory_store::MemoryStore>::authority_seed_checksum
+<memory_store::MemoryStore>::authority_status
+<memory_store::MemoryStore>::authority_verify_prepare
+<memory_store::MemoryStore>::begin_memory_capture_attempt
+<memory_store::MemoryStore>::begin_memory_capture_attempts
+<memory_store::MemoryStore>::begin_memory_classifier_attempt
+<memory_store::MemoryStore>::begin_memory_classifier_receipt
+<memory_store::MemoryStore>::begin_memory_reviewer_receipt
+<memory_store::MemoryStore>::bind_authority_route
+<memory_store::MemoryStore>::bind_authority_route_unless_owned
+<memory_store::MemoryStore>::bind_route
+<memory_store::MemoryStore>::bound_authority_identity_for_route
+<memory_store::MemoryStore>::cancel_memory_reviewer_receipt
+<memory_store::MemoryStore>::candidate_rows_and_bytes
+<memory_store::MemoryStore>::candidate_sweep_page
+<memory_store::MemoryStore>::candidates_for_decision
+<memory_store::MemoryStore>::candidates_for_decision_under_route_within
+<memory_store::MemoryStore>::cap_memory_capture_pauses
+<memory_store::MemoryStore>::capture_asks
+<memory_store::MemoryStore>::capture_mark
+<memory_store::MemoryStore>::capture_queues_at_work
+<memory_store::MemoryStore>::claim_capture_prune
+<memory_store::MemoryStore>::claim_due_note
+<memory_store::MemoryStore>::claim_note_delivery
+<memory_store::MemoryStore>::commit
+<memory_store::MemoryStore>::commit_transform
+<memory_store::MemoryStore>::commit_with_consumed_drops
+<memory_store::MemoryStore>::complete_frozen_selection
+<memory_store::MemoryStore>::complete_memory_capture
+<memory_store::MemoryStore>::complete_memory_classifier_receipt
+<memory_store::MemoryStore>::complete_memory_classifier_task
+<memory_store::MemoryStore>::complete_memory_reviewer_receipt
+<memory_store::MemoryStore>::complete_selection_slot
+<memory_store::MemoryStore>::connection_profile
+<memory_store::MemoryStore>::count_expired_captures
+<memory_store::MemoryStore>::count_memory_classifier_attempts
+<memory_store::MemoryStore>::count_notes_by_type
+<memory_store::MemoryStore>::coverage_anchor_page
+<memory_store::MemoryStore>::coverage_snapshot
+<memory_store::MemoryStore>::decode_session_core
+<memory_store::MemoryStore>::delete_candidates_as_read
+<memory_store::MemoryStore>::delete_delivered_history_summarizer_side_channels
+<memory_store::MemoryStore>::delete_session_of
+<memory_store::MemoryStore>::delete_some_old_texts
+<memory_store::MemoryStore>::deliver_history_summarizer_side_channel
+<memory_store::MemoryStore>::descend_lineage
+<memory_store::MemoryStore>::dismiss_note
+<memory_store::MemoryStore>::dismiss_note_cas
+<memory_store::MemoryStore>::drain_history_summarizer_side_channels
+<memory_store::MemoryStore>::drop_unprepared_captures
+<memory_store::MemoryStore>::end_memory_capture_pause
+<memory_store::MemoryStore>::enforce_facade_project_vocabulary
+<memory_store::MemoryStore>::enqueue_frozen_selection
+<memory_store::MemoryStore>::enqueue_memory_capture
+<memory_store::MemoryStore>::enqueue_memory_capture_fragment
+<memory_store::MemoryStore>::ensure_memory_reviewer_store_identity
+<memory_store::MemoryStore>::expire_memory_reviewer_work
+<memory_store::MemoryStore>::facade_authority_for_project
+<memory_store::MemoryStore>::facade_mutation_ledger_response
+<memory_store::MemoryStore>::fail_memory_capture
+<memory_store::MemoryStore>::finish_memory_classifier_attempt
+<memory_store::MemoryStore>::finish_memory_reviewer_attempt
+<memory_store::MemoryStore>::finish_memory_reviewer_job
+<memory_store::MemoryStore>::first_candidates_for_decisions
+<memory_store::MemoryStore>::forget_note_anchor
+<memory_store::MemoryStore>::freeze_selection
+<memory_store::MemoryStore>::frozen_memory_capture
+<memory_store::MemoryStore>::frozen_selection_for_project
+<memory_store::MemoryStore>::get_note_by_id
+<memory_store::MemoryStore>::given_up_captures
+<memory_store::MemoryStore>::has_cache_state
+<memory_store::MemoryStore>::has_history_segments
+<memory_store::MemoryStore>::history_segment_at
+<memory_store::MemoryStore>::history_segment_at_sequence
+<memory_store::MemoryStore>::history_segment_edges
+<memory_store::MemoryStore>::history_segment_ending_at
+<memory_store::MemoryStore>::history_segment_ends
+<memory_store::MemoryStore>::history_segment_order_scan
+<memory_store::MemoryStore>::history_segment_order_violation
+<memory_store::MemoryStore>::history_segments_newest_first
+<memory_store::MemoryStore>::history_summarizer_side_channel_status
+<memory_store::MemoryStore>::hold_unread_captures
+<memory_store::MemoryStore>::in_progress_memory_reviewer_receipts
+<memory_store::MemoryStore>::injected_authority_route_read_failure
+<memory_store::MemoryStore>::insert_note
+<memory_store::MemoryStore>::insert_project_note
+<memory_store::MemoryStore>::keep_capture_mark
+<memory_store::MemoryStore>::kept_for_own_session_through
+<memory_store::MemoryStore>::kept_given_up_captures
+<memory_store::MemoryStore>::knows_transform_session_root
+<memory_store::MemoryStore>::knows_transform_session_root_other_than
+<memory_store::MemoryStore>::last_extraction_got_no_answer
+<memory_store::MemoryStore>::leave_preparing
+<memory_store::MemoryStore>::link_lineage_copy_scans
+<memory_store::MemoryStore>::list_completed_memory_reviewer_receipts
+<memory_store::MemoryStore>::list_memory_classifier_attempts
+<memory_store::MemoryStore>::list_memory_reviewer_attempts
+<memory_store::MemoryStore>::live_memory_reviewer_claim_expiry
+<memory_store::MemoryStore>::load
+<memory_store::MemoryStore>::load_active_user_memories
+<memory_store::MemoryStore>::load_block_identities
+<memory_store::MemoryStore>::load_channel1_appends
+<memory_store::MemoryStore>::load_due_history_summarizer_side_channels
+<memory_store::MemoryStore>::load_fold_authority
+<memory_store::MemoryStore>::load_history_segment_candidates
+<memory_store::MemoryStore>::load_history_segment_events
+<memory_store::MemoryStore>::load_history_segments
+<memory_store::MemoryStore>::load_history_segments_above
+<memory_store::MemoryStore>::load_history_summarizer_assembly_snapshot
+<memory_store::MemoryStore>::load_history_summarizer_phase
+<memory_store::MemoryStore>::load_interesting_pass_scheduler_history
+<memory_store::MemoryStore>::load_interesting_pass_scheduler_history_by_request_time
+<memory_store::MemoryStore>::load_m1_revision_snapshot
+<memory_store::MemoryStore>::load_meta
+<memory_store::MemoryStore>::load_meta_if_no_content
+<memory_store::MemoryStore>::load_pass_scheduler_history
+<memory_store::MemoryStore>::load_pass_trace
+<memory_store::MemoryStore>::load_pending_agent_drops
+<memory_store::MemoryStore>::load_pending_publication
+<memory_store::MemoryStore>::load_primer_candidates
+<memory_store::MemoryStore>::load_publication_floor_ordinal
+<memory_store::MemoryStore>::load_recomp_command
+<memory_store::MemoryStore>::load_revert_epoch
+<memory_store::MemoryStore>::load_session_status_snapshot
+<memory_store::MemoryStore>::load_tag_numbers_after
+<memory_store::MemoryStore>::load_tag_numbers_for_session
+<memory_store::MemoryStore>::load_tags_for_session
+<memory_store::MemoryStore>::load_tags_for_window
+<memory_store::MemoryStore>::load_temporal_marks
+<memory_store::MemoryStore>::load_transform_snapshot
+<memory_store::MemoryStore>::load_user_hints
+<memory_store::MemoryStore>::load_user_memory_candidates
+<memory_store::MemoryStore>::load_wrapup_command
+<memory_store::MemoryStore>::lock_row_memo
+<memory_store::MemoryStore>::lookup_frozen_selection
+<memory_store::MemoryStore>::lookup_memory_classifier_receipt
+<memory_store::MemoryStore>::lookup_memory_reviewer_job
+<memory_store::MemoryStore>::lookup_memory_reviewer_receipt
+<memory_store::MemoryStore>::mark_text_cleared
+<memory_store::MemoryStore>::mark_transform_session_root
+<memory_store::MemoryStore>::mark_undone_note
+<memory_store::MemoryStore>::max_history_segment_end_ordinal
+<memory_store::MemoryStore>::max_history_segment_seq
+<memory_store::MemoryStore>::memoized_meta
+<memory_store::MemoryStore>::memory_capture_awaits_extraction
+<memory_store::MemoryStore>::memory_capture_overview
+<memory_store::MemoryStore>::memory_capture_status
+<memory_store::MemoryStore>::memory_capture_waits_for
+<memory_store::MemoryStore>::memory_captures_queued_behind
+<memory_store::MemoryStore>::memory_reviewer_headroom
+<memory_store::MemoryStore>::memory_reviewer_jobs_exist
+<memory_store::MemoryStore>::memory_reviewer_status_facts
+<memory_store::MemoryStore>::memory_reviewer_status_facts::unsigned
+<memory_store::MemoryStore>::memory_reviewer_store_incarnation
+<memory_store::MemoryStore>::module_authority_for_route
+<memory_store::MemoryStore>::module_authority_for_route_within
+<memory_store::MemoryStore>::module_authority_with_memory_reviewer_receipt
+<memory_store::MemoryStore>::nack_note_delivery
+<memory_store::MemoryStore>::newest_history_segment
+<memory_store::MemoryStore>::next_memory_classifier_scheduler_generation
+<memory_store::MemoryStore>::note_by_id
+<memory_store::MemoryStore>::note_deliveries_show_notes_of
+<memory_store::MemoryStore>::note_places
+<memory_store::MemoryStore>::notes_by_id
+<memory_store::MemoryStore>::open
+<memory_store::MemoryStore>::overlay_watermark
+<memory_store::MemoryStore>::pause_memory_capture
+<memory_store::MemoryStore>::pending_memory_captures
+<memory_store::MemoryStore>::pending_memory_captures_for
+<memory_store::MemoryStore>::pending_memory_captures_of
+<memory_store::MemoryStore>::pending_publication_retainable
+<memory_store::MemoryStore>::persons_on_transform_session_root
+<memory_store::MemoryStore>::plan_counts
+<memory_store::MemoryStore>::plan_counts_with_a_place
+<memory_store::MemoryStore>::prepare_memory_capture
+<memory_store::MemoryStore>::prune_captures
+<memory_store::MemoryStore>::prune_terminal_memory_captures
+<memory_store::MemoryStore>::prune_transform_session_roots
+<memory_store::MemoryStore>::publish_history_archive
+<memory_store::MemoryStore>::publish_history_summarizer_chunk
+<memory_store::MemoryStore>::pull_changefeed
+<memory_store::MemoryStore>::queued_memory_capture_rowids
+<memory_store::MemoryStore>::read_conditional_notes
+<memory_store::MemoryStore>::read_notes
+<memory_store::MemoryStore>::read_pending_windows
+<memory_store::MemoryStore>::read_project_notes
+<memory_store::MemoryStore>::read_session_row
+<memory_store::MemoryStore>::read_visible_notes
+<memory_store::MemoryStore>::ready_memory_reviewer_jobs
+<memory_store::MemoryStore>::rebind_reserved_memory_reviewer_job
+<memory_store::MemoryStore>::record_history_summarizer_publish_failure_if_matching
+<memory_store::MemoryStore>::record_history_summarizer_side_channel_failure
+<memory_store::MemoryStore>::record_memory_classifier_run_handle
+<memory_store::MemoryStore>::record_memory_reviewer_reservation
+<memory_store::MemoryStore>::record_recomp_command
+<memory_store::MemoryStore>::record_wrapup_command
+<memory_store::MemoryStore>::record_wrapup_command_if_current
+<memory_store::MemoryStore>::refuse_memory_capture_commit
+<memory_store::MemoryStore>::release_memory_classifier_attempt_session
+<memory_store::MemoryStore>::rendered_history_segment_from_row
+<memory_store::MemoryStore>::renew_memory_reviewer_task
+<memory_store::MemoryStore>::renew_note_evaluation_claim
+<memory_store::MemoryStore>::renew_task_lease
+<memory_store::MemoryStore>::replace_candidates_for_descriptor
+<memory_store::MemoryStore>::replace_candidates_for_descriptor_bounded
+<memory_store::MemoryStore>::require_note_project
+<memory_store::MemoryStore>::reserve_memory_reviewer_job
+<memory_store::MemoryStore>::reset_session
+<memory_store::MemoryStore>::reset_session_for_authority
+<memory_store::MemoryStore>::reset_session_for_recomp
+<memory_store::MemoryStore>::resume_memory_capture_after_open
+<memory_store::MemoryStore>::retain_memory_capture_plan
+<memory_store::MemoryStore>::retire_settled_memory_reviewer_jobs
+<memory_store::MemoryStore>::retry_memory_capture_reconciliation
+<memory_store::MemoryStore>::ripe_memory_capture_sources_behind
+<memory_store::MemoryStore>::seed_authority_rows
+<memory_store::MemoryStore>::seed_note_snapshots
+<memory_store::MemoryStore>::seed_workspace_member
+<memory_store::MemoryStore>::selection_cursor
+<memory_store::MemoryStore>::set_todo_state
+<memory_store::MemoryStore>::settle_given_up_capture
+<memory_store::MemoryStore>::settle_memory_reviewer_reservation
+<memory_store::MemoryStore>::stored_history_segment_from_row
+<memory_store::MemoryStore>::sum_tag_token_counts_for_blocks
+<memory_store::MemoryStore>::sweep_memory_captures
+<memory_store::MemoryStore>::tag_cache_namespace
+<memory_store::MemoryStore>::take_given_up_captures
+<memory_store::MemoryStore>::take_over_memory_classifier_receipt
+<memory_store::MemoryStore>::take_over_memory_reviewer_receipt
+<memory_store::MemoryStore>::take_over_undispatched_memory_classifier_receipt
+<memory_store::MemoryStore>::tell_of_pruned_captures
+<memory_store::MemoryStore>::textless_history_segment_from_row
+<memory_store::MemoryStore>::trace_pass_completed
+<memory_store::MemoryStore>::trace_pass_received
+<memory_store::MemoryStore>::trace_pass_rejected
+<memory_store::MemoryStore>::trace_pass_settled
+<memory_store::MemoryStore>::trace_pass_stable
+<memory_store::MemoryStore>::transform_root_prune
+<memory_store::MemoryStore>::transition_note
+<memory_store::MemoryStore>::transition_note_internal
+<memory_store::MemoryStore>::truncate_cleared_captures
+<memory_store::MemoryStore>::truncate_history_segments_for_revert
+<memory_store::MemoryStore>::truncate_log
+<memory_store::MemoryStore>::truncate_write_ahead_log
+<memory_store::MemoryStore>::uncovered_ordinals
+<memory_store::MemoryStore>::unknown_messages
+<memory_store::MemoryStore>::unprepared_by_project
+<memory_store::MemoryStore>::unprepared_for
+<memory_store::MemoryStore>::unprepared_in_queue
+<memory_store::MemoryStore>::unread_captures_are_held
+<memory_store::MemoryStore>::update_note_cas
+<memory_store::MemoryStore>::update_note_content
+<memory_store::MemoryStore>::withdraw_memory_capture_attempt
+<memory_store::MemoryStore>::write_note_evaluation
+<memory_store::MemoryStoreError as alloc::string::SpecToString>::spec_to_string
+<memory_store::MemoryStoreError as alloc::string::ToString>::to_string
+<memory_store::MemoryStoreError as core::convert::From<context_core::redaction::RedactionError>>::from
+<memory_store::MemoryStoreError as core::convert::From<storage::StoreError>>::from
+<memory_store::MemoryStoreError as core::error::Error>::cause
+<memory_store::MemoryStoreError as core::error::Error>::description
+<memory_store::MemoryStoreError as core::error::Error>::provide
+<memory_store::MemoryStoreError as core::error::Error>::source
+<memory_store::MemoryStoreError as core::error::Error>::type_id
+<memory_store::MemoryStoreError as core::fmt::Debug>::fmt
+<memory_store::MemoryStoreError as core::fmt::Display>::fmt
+<memory_store::MemoryStoreError as thiserror::aserror::AsDynError>::as_dyn_error
+<memory_store::MessageOrigin as core::clone::Clone>::clone
+<memory_store::MessageOrigin as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::MessageOrigin as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::MessageOrigin as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ModuleMeta as alloc::borrow::ToOwned>::to_owned
+<memory_store::ModuleMeta as core::borrow::Borrow<memory_store::ModuleMeta>>::borrow
+<memory_store::ModuleMeta as core::clone::Clone>::clone
+<memory_store::ModuleMeta as core::default::Default>::default
+<memory_store::ModuleMeta as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::ModuleMeta as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::ModuleMeta as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ModuleMeta>::bound_history_identity_runs
+<memory_store::ModuleMeta>::forget_history_identity_run
+<memory_store::ModuleMeta>::forget_lineage_continuation
+<memory_store::ModuleMeta>::record_history_identity_run
+<memory_store::ModuleMeta>::rendered_history_segment_seq
+<memory_store::ModuleMeta>::served_history_segment_seq
+<memory_store::ModuleMeta>::trim_history_identity_runs
+<memory_store::ModuleStateSyncError as core::convert::From<memory_store::MemoryStoreError>>::from
+<memory_store::ModuleStateSyncError as core::convert::From<storage::StoreError>>::from
+<memory_store::ModuleStateSyncError as core::error::Error>::source
+<memory_store::ModuleStateSyncError as core::fmt::Display>::fmt
+<memory_store::ModuleStripSeedRow as core::clone::Clone>::clone
+<memory_store::ModuleUsage as core::clone::Clone>::clone
+<memory_store::ModuleUsage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::ModuleUsage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::ModuleUsage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ModuleUsage>::is_non_zero
+<memory_store::NoteCasApplication>::unwritten
+<memory_store::NoteConditionCompile as core::default::Default>::default
+<memory_store::NoteNudgeAnchorSeed as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::NoteNudgeAnchorSeed as core::clone::Clone>::clone
+<memory_store::NoteNudgeAnchorSeed as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::NoteNudgeAnchorSeed as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::NoteNudgeAnchorSeed as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::OpaqueBlock as core::clone::Clone>::clone
+<memory_store::OpaqueBlock as core::cmp::PartialEq>::eq
+<memory_store::OpaqueBlock as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::OpaqueBlock as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::OpaqueBlock as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::OpaqueBlock as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>>
+<memory_store::OpaqueBlock as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<memory_store::OpaqueBlock as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::OpaqueIds>::new
+<memory_store::OpaqueIds>::next_id
+<memory_store::OutputKind as core::clone::Clone>::clone
+<memory_store::OutputKind as core::cmp::PartialEq>::eq
+<memory_store::OutputKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::OutputKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::OutputKind as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::OutputKind as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::OutputKind>::tag
+<memory_store::PassAction as core::clone::Clone>::clone
+<memory_store::PassAction as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::PassAction as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PassAction>::as_str
+<memory_store::PassSchedulerObservation as core::clone::Clone>::clone
+<memory_store::PassSchedulerObservation as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::PassSchedulerObservation as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PendingAgentDropSeedRow as core::clone::Clone>::clone
+<memory_store::PendingChannel2Directive as core::clone::Clone>::clone
+<memory_store::PendingChannel2Directive as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::PendingChannel2Directive as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::PendingChannel2Directive as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PendingCompactionMarkerState as core::clone::Clone>::clone
+<memory_store::PendingCompactionMarkerState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::PendingCompactionMarkerState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::PendingCompactionMarkerState as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PendingPublication as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::PendingPublication as serde_core::ser::Serialize>::serialize::<serde::private::ser::FlatMapSerializer<serde_json::ser::Compound<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<memory_store::PendingPublicationRow as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PendingRewriteState as core::clone::Clone>::clone
+<memory_store::PendingRewriteState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::PendingRewriteState as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::PendingRewriteState as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PreparedDomainOwner as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::PreparedDomainOwner as core::clone::Clone>::clone
+<memory_store::PreparedDomainOwner as core::cmp::Ord>::cmp
+<memory_store::PreparedDomainOwner as core::cmp::PartialEq>::eq
+<memory_store::PreparedDomainOwner as core::slice::cmp::SliceContains>::slice_contains
+<memory_store::PreparedExistingScanLink as core::borrow::Borrow<memory_store::PreparedExistingScanLink>>::borrow
+<memory_store::PreparedExistingScanLink as core::cmp::Ord>::cmp
+<memory_store::PreparedScanOwners>::push
+<memory_store::PreparedScanOwners>::resolve
+<memory_store::PreparedWrite>::bytes
+<memory_store::PreparedWrite>::content
+<memory_store::PreparedWrite>::content_fragment
+<memory_store::PreparedWrite>::domain_owner::<&str, &str>
+<memory_store::PreparedWrite>::domain_owner::<&str, alloc::string::String>
+<memory_store::PreparedWrite>::domain_owner_for_scans_since::<&str, alloc::string::String>
+<memory_store::PreparedWrite>::existing_identity
+<memory_store::PreparedWrite>::identity
+<memory_store::PreparedWrite>::json_content
+<memory_store::PreparedWrite>::keep_scan
+<memory_store::PreparedWrite>::link_existing_scans::<&str, &str, alloc::vec::Vec<alloc::string::String>>
+<memory_store::PreparedWrite>::new
+<memory_store::PreparedWrite>::persisted_owners
+<memory_store::PreparedWrite>::prepare_field
+<memory_store::PreparedWrite>::reassign_scans_in::<&str, &str>
+<memory_store::PreparedWrite>::reassign_scans_in::<&str, alloc::string::String>
+<memory_store::PreparedWrite>::record_observed_scan
+<memory_store::PreparedWrite>::recorded_detections
+<memory_store::PreparedWrite>::reject_recorded_identities
+<memory_store::PreparedWrite>::skip_audit_when_only_clean_identities
+<memory_store::PreparedWrite>::tag_source
+<memory_store::PreparedWrite>::transaction_content
+<memory_store::PreparedWrite>::transaction_existing_identity
+<memory_store::PreparedWrite>::transaction_identity
+<memory_store::ProjectMemoryComposition as core::clone::Clone>::clone
+<memory_store::ProjectMemoryComposition as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::ProjectMemoryComposition as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::ProjectMemoryComposition as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ProjectMemoryComposition>::revision
+<memory_store::ProviderCacheUsage as core::clone::Clone>::clone
+<memory_store::ProviderCacheUsage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::ProviderCacheUsage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::PublishEnd as core::cmp::PartialEq>::eq
+<memory_store::PublishEnd as core::cmp::PartialEq>::ne
+<memory_store::RecordedNonadmission as core::fmt::Debug>::fmt
+<memory_store::RecordedNonadmission as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::RecordedNonadmission as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::RecordedNonadmission as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::RenderedCoverage as core::default::Default>::default
+<memory_store::ResultBlock as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::ResultBlock as core::clone::Clone>::clone
+<memory_store::ResultBlock as core::cmp::PartialEq>::eq
+<memory_store::ResultBlock as core::cmp::PartialEq>::ne
+<memory_store::ResultBlock as core::slice::cmp::SlicePartialEq<memory_store::ResultBlock>>::equal_same_length
+<memory_store::ResultBlock as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::ResultBlock as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ResultBlockKind as core::clone::Clone>::clone
+<memory_store::ResultBlockKind as core::cmp::PartialEq>::eq
+<memory_store::ResultBlockKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::ResultBlockKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::ResultBlockKind as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ResultBlockKind as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::RowMemo as core::default::Default>::default
+<memory_store::RowMemo>::at
+<memory_store::RowMemo>::core_bytes
+<memory_store::RowMemo>::core_version
+<memory_store::RowMemo>::fold_for
+<memory_store::RowMemo>::meta_at
+<memory_store::RowMemo>::meta_version
+<memory_store::RowMemo>::record_core
+<memory_store::RowMemo>::record_meta
+<memory_store::RowMemo>::retained_bytes
+<memory_store::ScanOwnedRows>::delete_session_rows
+<memory_store::ScanOwnedRows>::owner_key
+<memory_store::ScanOwnedRows>::prepare_document
+<memory_store::ScanOwnedRows>::retire_owners::<alloc::vec::Vec<i64>>
+<memory_store::ScanOwnedRows>::session_versions
+<memory_store::ScanOwnedRows>::unreferenced_owners
+<memory_store::StoredHistorySegment as core::default::Default>::default
+<memory_store::StoredHistorySegment>::is_archive
+<memory_store::StoredHistorySegmentSearchRow>::columns
+<memory_store::StoredHistorySegmentSearchRow>::from_row
+<memory_store::StoredNote>::is_undone
+<memory_store::SupersessionCounts as core::default::Default>::default
+<memory_store::TailHygieneBaseline as core::clone::Clone>::clone
+<memory_store::TailHygieneBaseline as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::TailHygieneBaseline as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::TailHygieneBaseline as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::TailHygieneBaseline as serde_core::ser::Serialize>::serialize::fields::<serde::private::ser::FlatMapSerializer<serde_json::ser::Compound<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<memory_store::TailHygieneBaseline>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::TailHygieneBaseline>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::TailHygieneBaseline>::serialize::<serde::private::ser::FlatMapSerializer<serde_json::ser::Compound<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<memory_store::TodoPlace as core::clone::Clone>::clone
+<memory_store::TodoPlace as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::TodoPlace as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::TodoPlace as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ToolOutput as core::clone::Clone>::clone
+<memory_store::ToolOutput as core::cmp::PartialEq>::eq
+<memory_store::ToolOutput as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::ToolOutput as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::ToolOutput as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::ToolOutput as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::ToolOutput>::bare
+<memory_store::TransformOverlayBatch as core::default::Default>::default
+<memory_store::TransformOverlayBatch>::is_empty
+<memory_store::WireBlock as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::WireBlock as core::clone::Clone>::clone
+<memory_store::WireBlock as core::cmp::PartialEq>::eq
+<memory_store::WireBlock as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::WireBlock as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::WireBlock as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::WireBlock>::bare
+<memory_store::WireBlock>::kind
+<memory_store::WireBlock>::kind_mut
+<memory_store::WireBlock>::with_provider_extras
+<memory_store::WireMessage as core::clone::Clone>::clone
+<memory_store::WireMessage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::WireMessage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::WireMessage as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::WireMessage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::WireMessage as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::WireMessage>::content
+<memory_store::WireMessage>::content_mut
+<memory_store::WriteDisposition<()>::Applied as core::ops::function::FnOnce<((),)>>::call_once
+<memory_store::WriteDisposition<memory_store::AuthorityFinishDrainOutcome>::Applied as core::ops::function::FnOnce<(memory_store::AuthorityFinishDrainOutcome,)>>::call_once
+<memory_store::WriteDisposition<memory_store::AuthorityRow>::Applied as core::ops::function::FnOnce<(memory_store::AuthorityRow,)>>::call_once
+<memory_store::WriteDisposition<memory_store::memory_reviewer_jobs::FrozenSelection>::Applied as core::ops::function::FnOnce<(memory_store::memory_reviewer_jobs::FrozenSelection,)>>::call_once
+<memory_store::WriteDisposition<memory_store::memory_reviewer_jobs::MemoryReviewerJob>::Applied as core::ops::function::FnOnce<(memory_store::memory_reviewer_jobs::MemoryReviewerJob,)>>::call_once
+<memory_store::WriteDisposition<memory_store::task_lease::LeaseAcquireOutcome<alloc::string::String>>::Applied as core::ops::function::FnOnce<(memory_store::task_lease::LeaseAcquireOutcome<alloc::string::String>,)>>::call_once
+<memory_store::WriteDisposition<memory_store::task_lease::LeaseAcquireOutcome<alloc::string::String>>::Replay as core::ops::function::FnOnce<(memory_store::task_lease::LeaseAcquireOutcome<alloc::string::String>,)>>::call_once
+<memory_store::WriteDisposition<memory_store::task_lease::LeaseAcquireOutcome<memory_store::MemoryClassifierLeasedTask>>::Applied as core::ops::function::FnOnce<(memory_store::task_lease::LeaseAcquireOutcome<memory_store::MemoryClassifierLeasedTask>,)>>::call_once
+<memory_store::WriteDisposition<memory_store::task_lease::LeaseAcquireOutcome<memory_store::MemoryClassifierLeasedTask>>::Replay as core::ops::function::FnOnce<(memory_store::task_lease::LeaseAcquireOutcome<memory_store::MemoryClassifierLeasedTask>,)>>::call_once
+<memory_store::authority_row_from_sql as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::bounded_summarizer_detail as core::ops::function::FnOnce<(alloc::string::String,)>>::call_once
+<memory_store::canonical_authority_value as core::ops::function::FnMut<(&serde_json::value::Value,)>>::call_mut
+<memory_store::contradiction_candidates::PageQuery>::new
+<memory_store::contradiction_candidates::PageQuery>::page
+<memory_store::contradiction_candidates::PageQuery>::read
+<memory_store::contradiction_candidates::candidate_from_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<memory_store::contradiction_candidates::decode_cursor as core::ops::function::FnOnce<(&str,)>>::call_once
+<memory_store::hex_digest<32> as core::ops::function::FnOnce<([u8; 32],)>>::call_once
+<memory_store::history_segment_edge_from_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<memory_store::history_segment_edge_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::map_prepared_authority_error as core::ops::function::FnOnce<(memory_store::MemoryStoreError,)>>::call_once
+<memory_store::memory_capture::BesideFragment as core::default::Default>::default
+<memory_store::memory_capture::BesideFragment>::is_empty
+<memory_store::memory_capture::BesideFragment>::of
+<memory_store::memory_capture::CaptureEnqueue as core::cmp::PartialEq>::eq
+<memory_store::memory_capture::CaptureJob>::failures_since_pause
+<memory_store::memory_capture::CaptureJob>::row
+<memory_store::memory_capture::CapturePrune>::expires
+<memory_store::memory_capture::CapturePrune>::log::<std::io::stdio::Stderr>
+<memory_store::memory_capture::CaptureQueueOverview as core::default::Default>::default
+<memory_store::memory_capture::CaptureRefusal as core::cmp::PartialEq>::eq
+<memory_store::memory_capture::CaptureSinceOpen as core::default::Default>::default
+<memory_store::memory_capture::CaptureSinceOpen>::ended_with_session
+<memory_store::memory_capture::GivenUpCaptures as core::default::Default>::default
+<memory_store::memory_capture::GivenUpCaptures>::count
+<memory_store::memory_capture::GivenUpCaptures>::kept
+<memory_store::memory_capture::PendingWindow as core::cmp::PartialEq>::eq
+<memory_store::memory_capture::ToldGivenUp as core::default::Default>::default
+<memory_store::memory_classifier_ledger::MemoryClassifierTerminalKind>::as_str
+<memory_store::memory_classifier_ledger::MemoryClassifierTerminalKind>::parse
+<memory_store::memory_classifier_ledger::receipt_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::memory_reviewer_jobs::CausalInputs as core::clone::Clone>::clone
+<memory_store::memory_reviewer_jobs::CausalInputs as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::CausalInputs as core::cmp::PartialEq>::ne
+<memory_store::memory_reviewer_jobs::CausalInputs as core::slice::cmp::SlicePartialEq<memory_store::memory_reviewer_jobs::CausalInputs>>::equal_same_length
+<memory_store::memory_reviewer_jobs::CausalInputs as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::memory_reviewer_jobs::CausalInputs as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::memory_reviewer_jobs::CausalInputs>::causal_identity
+<memory_store::memory_reviewer_jobs::CausalInputs>::check_normalized
+<memory_store::memory_reviewer_jobs::CausalInputs>::fingerprint
+<memory_store::memory_reviewer_jobs::CausalInputs>::is_normalized
+<memory_store::memory_reviewer_jobs::CausalInputs>::normalized
+<memory_store::memory_reviewer_jobs::CausalInputs>::reject_secrets
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::clone::Clone>::clone
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::cmp::Ord>::cmp
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::cmp::PartialEq>::ne
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::cmp::PartialOrd>::lt
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::cmp::PartialOrd>::partial_cmp
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::slice::cmp::SlicePartialEq<memory_store::memory_reviewer_jobs::EvidenceAvailability>>::equal_same_length
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::memory_reviewer_jobs::EvidenceAvailability as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut memory_store::memory_reviewer_jobs::HashingWriter>>
+<memory_store::memory_reviewer_jobs::FrozenSelectionPage as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::FrozenSelectionPage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::memory_reviewer_jobs::FrozenSelectionPage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::memory_reviewer_jobs::FrozenSelectionState as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::FrozenSelectionState as core::cmp::PartialEq>::ne
+<memory_store::memory_reviewer_jobs::FrozenSelectionState>::as_str
+<memory_store::memory_reviewer_jobs::FrozenSelectionState>::parse
+<memory_store::memory_reviewer_jobs::HashingWriter as std::io::Write>::flush
+<memory_store::memory_reviewer_jobs::HashingWriter as std::io::Write>::write
+<memory_store::memory_reviewer_jobs::HashingWriter as std::io::Write>::write_all
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::convert::From<memory_store::MemoryStoreError>>::from
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::convert::From<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal>>::from
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::convert::From<rusqlite::error::Error>>::from
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::error::Error>::source
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError as core::fmt::Display>::fmt
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobError::Store as core::ops::function::FnOnce<(memory_store::MemoryStoreError,)>>::call_once
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobInput as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobInput as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobInput as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobInput>::encode
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobInput>::reject_secrets
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobOutcome as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobOutcome>::as_str
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobOutcome>::parse
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::convert::Into<memory_store::memory_reviewer_jobs::MemoryReviewerJobError>>::into
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::error::Error>::cause
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::error::Error>::description
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::error::Error>::provide
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::error::Error>::source
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::error::Error>::type_id
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::fmt::Debug>::fmt
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as core::fmt::Display>::fmt
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<memory_store::memory_reviewer_jobs::MemoryReviewerJobState as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::ProducerBinding as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::ProducerBinding as core::cmp::PartialEq>::ne
+<memory_store::memory_reviewer_jobs::ProducerBinding>::validate
+<memory_store::memory_reviewer_jobs::ReserveOutcome::Reserved as core::ops::function::FnOnce<(memory_store::memory_reviewer_jobs::MemoryReviewerJob,)>>::call_once
+<memory_store::memory_reviewer_jobs::ReviewTarget as core::clone::Clone>::clone
+<memory_store::memory_reviewer_jobs::ReviewTarget as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_jobs::ReviewTarget as core::cmp::PartialEq>::ne
+<memory_store::memory_reviewer_jobs::ReviewTarget as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::memory_reviewer_jobs::ReviewTarget as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::memory_reviewer_jobs::ReviewTarget as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::memory_reviewer_jobs::ReviewTarget as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::memory_reviewer_jobs::ReviewTarget>::encode
+<memory_store::memory_reviewer_jobs::ReviewTarget>::identity
+<memory_store::memory_reviewer_jobs::ReviewTarget>::validate
+<memory_store::memory_reviewer_jobs::causal_identity_fields as core::ops::function::FnMut<(&memory_store::memory_reviewer_jobs::CausalInputs,)>>::call_mut
+<memory_store::memory_reviewer_jobs::job_from_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<memory_store::memory_reviewer_jobs::job_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::memory_reviewer_jobs::refuse as core::ops::function::FnOnce<(memory_store::memory_reviewer_jobs::MemoryReviewerJobRefusal,)>>::call_once
+<memory_store::memory_reviewer_jobs::reject_secret as core::ops::function::FnMut<(&str,)>>::call_mut
+<memory_store::memory_reviewer_jobs::store_incarnation_in_tx as core::ops::function::FnOnce<(&storage::sqlite_backend::GuardedConn,)>>::call_once
+<memory_store::memory_reviewer_ledger::AbstainReason>::as_str
+<memory_store::memory_reviewer_ledger::AbstainReason>::parse
+<memory_store::memory_reviewer_ledger::AttemptMarker as core::clone::Clone>::clone
+<memory_store::memory_reviewer_ledger::MemoryReviewerAttemptTerminal as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_ledger::MemoryReviewerAttemptTerminal>::as_str
+<memory_store::memory_reviewer_ledger::MemoryReviewerAttemptTerminal>::parse
+<memory_store::memory_reviewer_ledger::MemoryReviewerBeginOutcome::Begun as core::ops::function::FnOnce<(memory_store::memory_reviewer_ledger::MemoryReviewerReceipt,)>>::call_once
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerError as core::convert::From<memory_store::MemoryStoreError>>::from
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerError as core::convert::From<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal>>::from
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerError as core::error::Error>::source
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerError as core::fmt::Display>::fmt
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::error::Error>::cause
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::error::Error>::description
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::error::Error>::provide
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::error::Error>::source
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::error::Error>::type_id
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::fmt::Debug>::fmt
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as core::fmt::Display>::fmt
+<memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<memory_store::memory_reviewer_ledger::MemoryReviewerReceiptTerminal as core::cmp::PartialEq>::eq
+<memory_store::memory_reviewer_ledger::MemoryReviewerReceiptTerminal>::as_str
+<memory_store::memory_reviewer_ledger::MemoryReviewerReceiptTerminal>::job_outcome
+<memory_store::memory_reviewer_ledger::MemoryReviewerReceiptTerminal>::parse
+<memory_store::memory_reviewer_ledger::ReceiptCompletion>::abstained_reason
+<memory_store::memory_reviewer_ledger::ReceiptCompletion>::selection
+<memory_store::memory_reviewer_ledger::ReceiptCompletion>::terminal
+<memory_store::memory_reviewer_ledger::ResponseUsage as core::default::Default>::default
+<memory_store::memory_reviewer_ledger::receipt_from_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<memory_store::memory_reviewer_ledger::receipt_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::memory_reviewer_ledger::refuse as core::ops::function::FnOnce<(memory_store::memory_reviewer_ledger::MemoryReviewerLedgerRefusal,)>>::call_once
+<memory_store::parse_compile_option_int as core::ops::function::FnOnce<(&str,)>>::call_once
+<memory_store::parse_json_with_unique_names::UniqueNames as core::ops::function::FnOnce<(serde_json::value::Value,)>>::call_once
+<memory_store::parse_json_with_unique_names::UniqueNames as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::expecting
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_bool::<serde_json::error::Error>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_borrowed_str::<serde_json::error::Error>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_f64::<serde_json::error::Error>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_i64::<serde_json::error::Error>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_map::<serde_json::de::MapAccess<serde_json::read::StrRead>>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_seq::<serde_json::de::SeqAccess<serde_json::read::StrRead>>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_str::<serde_json::error::Error>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_u64::<serde_json::error::Error>
+<memory_store::parse_json_with_unique_names::UniqueNamesVisitor as serde_core::de::Visitor>::visit_unit::<serde_json::error::Error>
+<memory_store::prepare_core_state::prepare_unit as core::ops::function::FnMut<(&cache_stability::FrozenUnit,)>>::call_mut
+<memory_store::prepare_json_content_single_pass::contains_nonempty_text as core::ops::function::FnMut<(&serde_json::value::Value,)>>::call_mut
+<memory_store::prepare_json_content_single_pass::validate_existing_value as core::ops::function::FnMut<(&serde_json::value::Value,)>>::call_mut
+<memory_store::prepare_json_content_single_pass::validate_json_keys as core::ops::function::FnMut<(&serde_json::value::Value,)>>::call_mut
+<memory_store::serialize_interesting_scheduler_observation as core::ops::function::FnOnce<(&memory_store::PassRecord,)>>::call_once
+<memory_store::serialized_char_len as core::ops::function::FnMut<(char,)>>::call_mut
+<memory_store::stored_note_from_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<memory_store::stored_note_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::stored_row_serde_error as core::ops::function::FnOnce<(serde_json::error::Error,)>>::call_once
+<memory_store::summarizer_timeline::AbandonClass as core::cmp::PartialEq>::eq
+<memory_store::summarizer_timeline::AbandonClass as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::AbandonClass as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<memory_store::summarizer_timeline::AbandonClass as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::summarizer_timeline::AbandonClass as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::AbandonClass as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::summarizer_timeline::FiringCounters as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::FiringCounters as core::default::Default>::default
+<memory_store::summarizer_timeline::FiringCounters as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::FiringCounters as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::FiringCounters as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::FiringCounters as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::FiringCounters as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::summarizer_timeline::FiringOutcome as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::FiringOutcome as core::cmp::PartialEq>::eq
+<memory_store::summarizer_timeline::FiringOutcome as core::cmp::PartialEq>::ne
+<memory_store::summarizer_timeline::FiringOutcome as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::FiringOutcome as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::FiringOutcome as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::FiringOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::FiringSource as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::FiringSource as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::FiringSource as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::FiringSource as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::FiringSource as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::summarizer_timeline::FiringSource as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::FiringSource as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::summarizer_timeline::FiringTriggerReason as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::FiringTriggerReason as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::FiringTriggerReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::FiringTriggerReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::FiringTriggerReason as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::FiringUsage as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::FiringUsage as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::FiringUsage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::FiringUsage as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::FiringUsage as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::ModelFailure as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::summarizer_timeline::ModelFailure as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::ModelFailure as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::ModelFailure as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::ModelFailure as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::ModelFailure as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::ModelFailure>::new
+<memory_store::summarizer_timeline::ModelFailureCause as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::ModelFailureCause as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::ModelFailureCause as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::ModelFailureCause as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::ModelFailureCause as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::summarizer_timeline::ModelFailureCause as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::ModelFailureCause as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::summarizer_timeline::ModelFailureCause>::is_told_at_the_route
+<memory_store::summarizer_timeline::ModelFailureCause>::is_unexplained
+<memory_store::summarizer_timeline::ModelFailures as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::ModelFailures as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::ModelFailures as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::ModelFailures as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::ModelFailures as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::NoFire as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::NoFire as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::NoFire as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::NoFire as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::NoFire as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::NoFire>::new
+<memory_store::summarizer_timeline::NoFireReason as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::NoFireReason as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::NoFireReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::NoFireReason as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::NoFireReason as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::summarizer_timeline::NoFireReason as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::NoFireReason as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::summarizer_timeline::PendingEligibility as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::PendingEligibility as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::PendingEligibility as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::PendingEligibility as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::PendingEligibility as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::RecentFiring as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<memory_store::summarizer_timeline::RecentFiring as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::RecentFiring as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::RecentFiring as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::RecentFiring as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::RecentFiring as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::RecentFiring>::new
+<memory_store::summarizer_timeline::TimelineClock as core::clone::Clone>::clone
+<memory_store::summarizer_timeline::TimelineClock as core::fmt::Debug>::fmt
+<memory_store::summarizer_timeline::TimelineClock as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<memory_store::summarizer_timeline::TimelineClock as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<memory_store::summarizer_timeline::TimelineClock as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<memory_store::summarizer_timeline::TimelineClock as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<memory_store::summarizer_timeline::TimelineClock as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<memory_store::tag_row_from_sql as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<memory_store::task_lease::claim_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<memory_store::task_lease::redaction_error as core::ops::function::FnOnce<(memory_store::MemoryStoreError,)>>::call_once
+memory_store::AuthorityFinishDrainOutcome::Finished
+memory_store::BlockKind::Media
+memory_store::BlockKind::Opaque
+memory_store::HistorySummarizerPublishError::Serde
+memory_store::WriteDisposition::<()>::Applied
+memory_store::WriteDisposition::<memory_store::AuthorityFinishDrainOutcome>::Applied
+memory_store::WriteDisposition::<memory_store::AuthorityRow>::Applied
+memory_store::WriteDisposition::<memory_store::memory_reviewer_jobs::FrozenSelection>::Applied
+memory_store::WriteDisposition::<memory_store::memory_reviewer_jobs::MemoryReviewerJob>::Applied
+memory_store::WriteDisposition::<memory_store::task_lease::LeaseAcquireOutcome<alloc::string::String>>::Applied
+memory_store::WriteDisposition::<memory_store::task_lease::LeaseAcquireOutcome<alloc::string::String>>::Replay
+memory_store::WriteDisposition::<memory_store::task_lease::LeaseAcquireOutcome<memory_store::MemoryClassifierLeasedTask>>::Applied
+memory_store::WriteDisposition::<memory_store::task_lease::LeaseAcquireOutcome<memory_store::MemoryClassifierLeasedTask>>::Replay
+memory_store::active_scan_owner_key
+memory_store::active_scan_private_key
+memory_store::append_history_segments_tx
+memory_store::apply_block_identity_delta
+memory_store::apply_covered_system_message_delta
+memory_store::archive_history_segment
+memory_store::authority_require_live_coordinator
+memory_store::authority_row_from_sql
+memory_store::baseline_digest
+memory_store::beneath_what_stands
+memory_store::bool_is_false
+memory_store::bounded_summarizer_detail
+memory_store::canonical_authority_value
+memory_store::canonical_root::<&std::path::Path>
+memory_store::canonical_root::<&str>
+memory_store::capped_trace_error
+memory_store::capture_legacy_seqs_verifying_order_tx
+memory_store::check_prepared_state_sync_bounds
+memory_store::claims_cell
+memory_store::claims_from_cell
+memory_store::clear_memory_reviewer_reservation_tx
+memory_store::commit_lineage_disposition
+memory_store::commit_published_meta_tx
+memory_store::compress_bytes
+memory_store::contradiction_candidates::candidate_from_row
+memory_store::contradiction_candidates::check_hex
+memory_store::contradiction_candidates::check_id
+memory_store::contradiction_candidates::check_write
+memory_store::contradiction_candidates::choose_evictions
+memory_store::contradiction_candidates::decode_cursor
+memory_store::contradiction_candidates::format_cursor
+memory_store::contradiction_candidates::held_rows
+memory_store::contradiction_candidates::invalid
+memory_store::contradiction_candidates::lowest_rows
+memory_store::contradiction_candidates::project_totals
+memory_store::contradiction_candidates::row_bytes
+memory_store::contradiction_candidates::row_values
+memory_store::contradiction_candidates::score_bp
+memory_store::contradiction_candidates::set_project_totals
+memory_store::coverage_scalars_tx
+memory_store::covered_end_tx
+memory_store::covered_system_ordinal
+memory_store::current_time_ms
+memory_store::decompress_bytes
+memory_store::delete_block_identities
+memory_store::delete_covered_system_messages
+memory_store::delete_pending_publication_tx
+memory_store::deserialize_bounded_summarizer_detail::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+memory_store::deserialize_bounded_summarizer_detail::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+memory_store::deserialize_bounded_todo_state::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+memory_store::deserialize_bounded_todo_state::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+memory_store::dismiss_note_tx
+memory_store::drop_facade_rows
+memory_store::earliest_finding
+memory_store::enqueue_history_summarizer_side_channels_tx
+memory_store::ensure_durable_text_bound
+memory_store::epoch_millis
+memory_store::evict_history_receipts_beyond
+memory_store::evict_interesting_ring_receipts
+memory_store::facade_ledger_scope
+memory_store::fenced_publication_row_tx
+memory_store::first_visible_gap_tx
+memory_store::fold_artifacts_present
+memory_store::frozen_set_outline_from_row
+memory_store::hex_digest::<16>
+memory_store::hex_digest::<32>
+memory_store::hex_digest::<6>
+memory_store::history_publication_fence_tx
+memory_store::history_segment_edge_from_row
+memory_store::history_segment_edge_tx
+memory_store::history_summarizer_publish_reason_suffix
+memory_store::history_summarizer_side_channel_pending_items
+memory_store::insert_history_segment_tx
+memory_store::insert_history_summarizer_events_tx
+memory_store::insert_history_summarizer_primer_tx
+memory_store::insert_history_summarizer_user_observation_tx
+memory_store::insert_note_tx
+memory_store::insert_project_note_tx
+memory_store::json_id_array::<alloc::collections::btree::set::BTreeSet<&str>>
+memory_store::json_id_array::<core::iter::adapters::copied::Copied<core::slice::iter::Iter<&str>>>
+memory_store::json_id_array::<core::iter::adapters::map::Map<core::slice::iter::Iter<alloc::string::String>, <alloc::string::String>::as_str>>
+memory_store::known_conversation_tx
+memory_store::legacy_history_segments_over_cap::<core::iter::sources::empty::Empty<i64>>
+memory_store::load_covered_system_messages
+memory_store::load_note_tx
+memory_store::log_transform_root_prune
+memory_store::lookup_block_identities
+memory_store::lookup_block_identity_rows
+memory_store::map_authority_sql_error
+memory_store::map_prepared_authority_error
+memory_store::mark_session_root
+memory_store::marked_person
+memory_store::marked_root::<&str>
+memory_store::materialize_drop_seed_units
+memory_store::materialize_strip_seed_units
+memory_store::memory_capture::alone_job_id
+memory_store::memory_capture::an_id_opens_a_value
+memory_store::memory_capture::captures_of_deletion
+memory_store::memory_capture::delete_taken
+memory_store::memory_capture::earlier_job_id
+memory_store::memory_capture::expire_unprepared_captures
+memory_store::memory_capture::given_up_sql
+memory_store::memory_capture::is_held_elsewhere
+memory_store::memory_capture::is_within
+memory_store::memory_capture::job_id
+memory_store::memory_capture::lineage_projects
+memory_store::memory_capture::pending_capture_counts
+memory_store::memory_capture::pending_window_sql
+memory_store::memory_capture::prepared_output_owner
+memory_store::memory_capture::prepared_write
+memory_store::memory_capture::prune_terminal_captures
+memory_store::memory_capture::queue_project
+memory_store::memory_capture::retire_capture_scans
+memory_store::memory_capture::retire_prepared_output_scans
+memory_store::memory_capture::ripe_rows_sql
+memory_store::memory_capture::ripe_sources_sql
+memory_store::memory_capture::unprepared_of_harness
+memory_store::memory_capture::valid_error_code
+memory_store::memory_classifier_ledger::disposition
+memory_store::memory_classifier_ledger::generation_from_column
+memory_store::memory_classifier_ledger::generation_param
+memory_store::memory_classifier_ledger::memory_classifier_request_digest
+memory_store::memory_classifier_ledger::parse_terminal_kind
+memory_store::memory_classifier_ledger::receipt_from_row
+memory_store::memory_classifier_ledger::receipt_write
+memory_store::memory_classifier_ledger::validate_binding
+memory_store::memory_classifier_ledger::validate_key
+memory_store::memory_reviewer_jobs::MemoryReviewerJobError::Store
+memory_store::memory_reviewer_jobs::ReserveOutcome::Reserved
+memory_store::memory_reviewer_jobs::activate_memory_reviewer_job_in_tx
+memory_store::memory_reviewer_jobs::advance_selection_cursor_in_tx
+memory_store::memory_reviewer_jobs::causal_identity_fields
+memory_store::memory_reviewer_jobs::check_identity
+memory_store::memory_reviewer_jobs::check_project
+memory_store::memory_reviewer_jobs::check_quota
+memory_store::memory_reviewer_jobs::check_reservation_headroom
+memory_store::memory_reviewer_jobs::close_reserved_jobs_of_identity_tx
+memory_store::memory_reviewer_jobs::complete_frozen_selection_in_tx
+memory_store::memory_reviewer_jobs::complete_loaded_frozen_selection_in_tx
+memory_store::memory_reviewer_jobs::enqueue_frozen_selection_in_tx
+memory_store::memory_reviewer_jobs::expire_reserved_memory_reviewer_job_in_tx
+memory_store::memory_reviewer_jobs::finish_memory_reviewer_job_in_tx
+memory_store::memory_reviewer_jobs::freeze_selection_in_tx
+memory_store::memory_reviewer_jobs::frozen_page_owner_key
+memory_store::memory_reviewer_jobs::frozen_pages
+memory_store::memory_reviewer_jobs::insert_job_row_in_tx
+memory_store::memory_reviewer_jobs::insert_reservation_in_tx
+memory_store::memory_reviewer_jobs::job_from_row
+memory_store::memory_reviewer_jobs::load_memory_reviewer_job
+memory_store::memory_reviewer_jobs::load_selection
+memory_store::memory_reviewer_jobs::memory_reviewer_write
+memory_store::memory_reviewer_jobs::metadata_bytes
+memory_store::memory_reviewer_jobs::pending_jobs
+memory_store::memory_reviewer_jobs::projects_at_metadata_quota
+memory_store::memory_reviewer_jobs::rebind_reserved_memory_reviewer_job_in_tx
+memory_store::memory_reviewer_jobs::refusal_of
+memory_store::memory_reviewer_jobs::refuse
+memory_store::memory_reviewer_jobs::reject_secret
+memory_store::memory_reviewer_jobs::release_frozen_page_scans
+memory_store::memory_reviewer_jobs::reserve_memory_reviewer_job_in_tx
+memory_store::memory_reviewer_jobs::retire_frozen_page_in_tx
+memory_store::memory_reviewer_jobs::scalar
+memory_store::memory_reviewer_jobs::scan_causal_identities
+memory_store::memory_reviewer_jobs::scan_target
+memory_store::memory_reviewer_jobs::settle_memory_reviewer_reservation
+memory_store::memory_reviewer_jobs::store_incarnation_in_tx
+memory_store::memory_reviewer_jobs::undecodable
+memory_store::memory_reviewer_ledger::MemoryReviewerBeginOutcome::Begun
+memory_store::memory_reviewer_ledger::authority_matches
+memory_store::memory_reviewer_ledger::begin_memory_reviewer_receipt_in_tx
+memory_store::memory_reviewer_ledger::claim_is_live
+memory_store::memory_reviewer_ledger::commit_memory_reviewer_attempt_in_tx
+memory_store::memory_reviewer_ledger::current_authority
+memory_store::memory_reviewer_ledger::finish_memory_reviewer_attempt_in_tx
+memory_store::memory_reviewer_ledger::generation_param
+memory_store::memory_reviewer_ledger::job_open_deadline
+memory_store::memory_reviewer_ledger::ledger_clock_floor
+memory_store::memory_reviewer_ledger::list_memory_reviewer_attempts_in_tx
+memory_store::memory_reviewer_ledger::live_claim_expiry
+memory_store::memory_reviewer_ledger::load_receipt
+memory_store::memory_reviewer_ledger::receipt_from_row
+memory_store::memory_reviewer_ledger::record_attempt_terminal_in_tx
+memory_store::memory_reviewer_ledger::refusal_of
+memory_store::memory_reviewer_ledger::refuse
+memory_store::memory_reviewer_ledger::response_allowance
+memory_store::memory_reviewer_ledger::take_over_memory_reviewer_receipt_in_tx
+memory_store::mint_coordinator_token
+memory_store::next_history_segment_sequence_tx
+memory_store::next_row_version
+memory_store::normalize_authority_note_route_tx
+memory_store::note_check_digest
+memory_store::note_eval_candidate_from_row
+memory_store::opaque_id_time_prefix
+memory_store::parse_compile_option_int
+memory_store::parse_json_with_unique_names
+memory_store::parse_json_with_unique_names::UniqueNames
+memory_store::persisted_detection_labels
+memory_store::prefix_within_serialized_bytes
+memory_store::prepare_content
+memory_store::prepare_content_with
+memory_store::prepare_core_state
+memory_store::prepare_core_state::prepare_unit
+memory_store::prepare_core_state_for_write
+memory_store::prepare_core_state_for_write::prepare_unit
+memory_store::prepare_history_segment
+memory_store::prepare_history_segments
+memory_store::prepare_json_content_collecting
+memory_store::prepare_json_content_single_pass
+memory_store::prepare_json_content_single_pass::contains_nonempty_text
+memory_store::prepare_json_content_single_pass::identity_json_field
+memory_store::prepare_json_content_single_pass::integrity_json_field
+memory_store::prepare_json_content_single_pass::prepare_value
+memory_store::prepare_json_content_single_pass::validate_existing_value
+memory_store::prepare_json_content_single_pass::validate_json_keys
+memory_store::prepare_json_content_with
+memory_store::prepare_note_fields
+memory_store::prepare_note_fields_with
+memory_store::prepare_note_update
+memory_store::prepare_note_update_with
+memory_store::prepare_pending_publication
+memory_store::prepare_state_sync
+memory_store::prepare_transaction_content
+memory_store::prepare_transaction_core_state_for_write
+memory_store::prepare_transaction_core_state_for_write::prepare_unit
+memory_store::prepare_transaction_json_preserving_identities
+memory_store::prepare_transaction_note_fields
+memory_store::prepare_transaction_note_update
+memory_store::prepare_transaction_response_collecting
+memory_store::prepare_workspace
+memory_store::prune_retired_active_scan_audit
+memory_store::published_meta_json
+memory_store::query_history_segments_tx::<&[&dyn rusqlite::types::to_sql::ToSql]>
+memory_store::record_lineage_disposition
+memory_store::recorded_nonadmission_code::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+memory_store::recorded_nonadmission_code::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+memory_store::redact_transaction_claims
+memory_store::redacted_prefix_within_serialized_bytes
+memory_store::redaction_stable
+memory_store::refuse_new_detected_trace_session
+memory_store::refuse_serde
+memory_store::registered_audit_id
+memory_store::rendered_coverage_tx
+memory_store::replace_authority_user_profile_tx
+memory_store::replace_workspace_tx
+memory_store::reset_block_identities
+memory_store::retire_active_scan_domain_owner
+memory_store::retire_active_scan_domain_owner_set
+memory_store::retire_active_scan_domain_owners
+memory_store::retire_active_scan_owner_kind
+memory_store::retire_active_scan_scope
+memory_store::retire_history_summarizer_side_channel_tx
+memory_store::route_authority_project_in
+memory_store::scan_documents::<alloc::vec::Vec<alloc::string::String>>
+memory_store::scheduler_pass_is_interesting
+memory_store::seeded_drop_unit
+memory_store::serialize_interesting_scheduler_observation
+memory_store::serialize_scheduler_observation
+memory_store::serialized_char_len
+memory_store::serialized_str_len
+memory_store::serialized_text_len
+memory_store::shape_stored_meta
+memory_store::shaped_meta_text
+memory_store::sorted_random_suffixes
+memory_store::split_flat_block_id
+memory_store::sql_limit
+memory_store::sqlite_redaction_kind
+memory_store::stored_json_len
+memory_store::stored_note_from_row
+memory_store::stored_row_serde_error
+memory_store::stored_synthetic_todo_pair
+memory_store::synthetic_todo_pair_within_bounds
+memory_store::tag_row_from_sql
+memory_store::task_lease::acquisition_owner_key
+memory_store::task_lease::bound_response
+memory_store::task_lease::claim_from_row
+memory_store::task_lease::claim_owner_key
+memory_store::task_lease::collect_ledgers_tx
+memory_store::task_lease::fence_project_claims_tx
+memory_store::task_lease::fence_task_claims_tx
+memory_store::task_lease::kind_response
+memory_store::task_lease::load_claim_tx
+memory_store::task_lease::mark_terminal_tx
+memory_store::task_lease::module_authority_tx
+memory_store::task_lease::redaction_error
+memory_store::task_lease::valid_id
+memory_store::todo_state_within_bounds
+memory_store::unknown_messages_tx::<core::iter::adapters::copied::Copied<core::slice::iter::Iter<(i64, memory_store::WindowMid)>>>
+memory_store::update_note_cas_tx
+memory_store::valid_drop_seed_block_id
+memory_store::valid_strip_seed_kind
+memory_store::validate_authority_domain
+memory_store::validate_history_segment_set_ordering::<&[memory_store::StoredHistorySegment]>
+memory_store::validate_history_segment_set_ordering::<core::iter::adapters::copied::Copied<core::slice::iter::Iter<&memory_store::StoredHistorySegment>>>
+memory_store::validate_seed_history_segments_tx
+memory_store::validated_seed_boundary
+memory_store::verify_seeded_compiled_checks_tx
+memory_store::within_bound
+memory_store::wrapup_replaced_failure_summary
+memory_store::write_seed_history_segment_tx

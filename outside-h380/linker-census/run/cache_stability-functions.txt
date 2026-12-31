@@ -1,0 +1,9 @@
+<cache_stability::CoreState>::apply_units
+<cache_stability::CoreState>::cached_prefix_bytes
+<cache_stability::CoreState>::empty
+<cache_stability::CoreState>::step
+<cache_stability::CoreState>::step_defer
+<cache_stability::CoreState>::step_hard
+<cache_stability::CoreState>::step_soft
+<cache_stability::DurabilityClass as core::cmp::PartialEq>::eq
+<cache_stability::StepError as core::fmt::Display>::fmt

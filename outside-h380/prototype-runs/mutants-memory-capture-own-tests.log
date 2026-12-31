@@ -1,0 +1,226 @@
+warning: unused variable: `step_ms`
+    --> crates/memory-store/src/memory_capture.rs:1094:28
+     |
+1094 |         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
+     |                            ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_step_ms`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `memory-store` (lib) generated 1 warning (run `cargo fix --lib -p memory-store` to apply 1 suggestion)
+warning: `memory-store` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (target/debug/deps/memory_store-c1891e0a4b9d2ead)
+
+running 98 tests
+test memory_capture::tests::a_prune_logs_what_it_did_and_ignores_a_standard_error_that_is_gone ... ok
+test memory_capture::tests::the_earlier_id_is_the_one_the_build_before_gave ... ok
+test memory_capture::tests::the_text_beside_a_fragment_is_cut_between_two_characters ... ok
+memory-store: the clock moved 524159 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_delete_asks_no_source_for_its_time ... ok
+memory-store: the clock moved -60 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved -524099 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_contract_hosts_session_gets_its_own_sources_alone ... ok
+test memory_capture::tests::a_clock_that_was_ahead_at_one_enqueue_drops_no_source ... ok
+test memory_capture::tests::a_plan_and_a_refusal_are_committed_with_the_counts_in_hand ... ok
+test memory_capture::tests::what_a_session_can_get_is_told_from_what_waits_for_others ... ok
+test memory_capture::tests::a_deletion_that_leaves_a_row_fails_and_changes_nothing ... ok
+test memory_capture::tests::a_drop_takes_what_waits_in_one_project_or_in_all_and_nothing_else ... ok
+test memory_capture::tests::a_prune_expires_sources_only_after_a_step_the_clock_can_have_run ... ok
+memory-store: the clock moved 11460 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 14279 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::capture_redacts_sources_and_refuses_secret_outputs_and_identities ... ok
+test memory_capture::tests::capture_never_recaptures_a_conversation_under_another_project ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 14340 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::status_query_uses_the_project_index_instead_of_scanning_the_table ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::job_identity_derives_from_redacted_text_so_a_stored_digest_cannot_confirm_a_secret ... ok
+test memory_capture::tests::a_claim_sets_the_far_pauses_of_its_own_pair_alone_and_once ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_plan_that_holds_a_value_of_a_keys_form_is_refused_and_not_stored ... ok
+memory-store: the clock moved 11519 minutes since the last prune of captured turns; this one expires none
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_message_and_its_edit_are_each_a_replay_of_their_own_job ... ok
+test memory_capture::tests::a_deleted_sessions_captures_leave_no_scan_audit ... ok
+test memory_capture::tests::capture_failure_and_session_deletion_do_not_report_success ... ok
+test memory_capture::tests::a_plan_that_lost_to_another_counts_for_nothing ... ok
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 20099 minutes since the last prune of captured turns; this one expires none
+memory-store: test memory_capture::tests::an_edit_is_no_replay_of_a_row_this_build_wrote ... 1ok captured turns waited more than seven days for extraction; their text is dropped
+
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::requests_from_before_the_user_left_count_for_nothing_when_they_come_back ... ok
+memory-store: the clock moved 9900 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 43200 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_queue_is_dated_by_its_own_oldest_source_without_a_plan ... ok
+test memory_capture::tests::a_fragment_behind_a_value_over_the_match_limit_is_a_replay_of_its_job ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 43200 minutes since the last prune of captured turns; this one expires none
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_pause_that_ends_at_no_number_costs_no_other_source_its_claim ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::confirmed_failures_pause_work_for_a_bounded_window_without_a_new_owner ... ok
+test memory_capture::tests::a_replay_is_answered_beside_a_row_that_refuses_a_new_source ... ok
+memory-store: the clock moved 38880 minutes since the last prune of captured turns; this one expires none
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_fragment_whose_neighbour_completes_a_token_is_a_new_job ... ok
+test memory_capture::tests::a_deletion_takes_the_rows_of_each_harness ... ok
+test memory_capture::tests::a_plan_that_each_life_of_the_daemon_refuses_is_abandoned_at_its_eighth_refusal ... ok
+test memory_capture::tests::confirmed_failures_pause_work_until_a_new_owner_can_retry ... ok
+test memory_capture::tests::terminal_sources_are_pruned_after_the_replay_retention_window ... ok
+test memory_capture::tests::an_unprepared_source_expires_once_it_waits_past_its_bound ... ok
+test memory_capture::tests::an_enqueue_and_a_sweep_share_the_hours_prune ... FAILED
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_list_of_ripe_sources_says_how_their_dispatches_ended ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_model_failure_behind_a_frozen_plan_is_not_counted ... ok
+memory-store: 256 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_dropped_source_refuses_and_is_deleted_as_a_waiting_one_and_names_no_project ... ok
+test memory_capture::tests::capture_replays_and_freezes_output_across_restart ... ok
+test memory_capture::tests::a_conflict_backs_off_and_is_abandoned_at_the_cap_of_the_plan_count ... ok
+test memory_capture::tests::a_refused_plan_backs_off_by_its_dispatch_count_and_is_abandoned_at_the_cap ... ok
+memory-store: the clock moved 44639 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::non_model_failures_never_abandon_a_source ... ok
+test memory_capture::tests::refusals_of_a_plan_count_towards_the_bound_of_a_later_conflict ... ok
+test memory_capture::tests::a_sweep_takes_a_given_up_source_out_of_the_count ... FAILED
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 11460 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 1440 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_sweep_expires_no_row_that_a_damaged_index_lists ... FAILED
+test memory_capture::tests::a_sweep_forgets_a_queue_whose_last_ask_lies_a_day_back ... ok
+test memory_capture::tests::a_fragment_the_release_before_queued_is_a_replay_of_its_job ... ok
+test memory_capture::tests::a_source_that_version_14_queued_with_a_value_mid_line_is_a_second_row ... ok
+test memory_capture::tests::a_plan_that_says_where_a_key_comes_from_freezes_byte_for_byte ... ok
+test memory_capture::tests::a_sweep_that_cannot_read_the_queue_costs_no_source_its_count ... ok
+test memory_capture::tests::a_conflict_behind_an_opening_counts_no_dispatch_of_its_source ... ok
+test memory_capture::tests::a_list_behind_a_row_goes_on_where_the_window_ahead_ended ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::exhausted_attempts_abandon_a_source_beyond_queue_quota_and_owner_resets ... ok
+test memory_capture::tests::a_window_returns_no_row_that_a_damaged_index_lists_for_the_pair ... ok
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_restored_projects_sources_are_kept_where_they_waited_at_the_archive ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::interrupted_dispatches_do_not_exhaust_confirmed_failure_allowance ... ok
+test memory_capture::tests::the_second_prune_behind_a_start_expires_what_nobody_asked_for_since ... ok
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 120 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::an_answer_about_an_earlier_freeze_leaves_the_job_as_it_is ... ok
+test memory_capture::tests::each_drain_window_spends_its_own_byte_budget ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::enqueue_prunes_expired_terminal_sources_without_a_scheduler ... FAILED
+test memory_capture::tests::a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons ... ok
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_root_that_is_no_text_keeps_no_session_from_its_deletion ... ok
+test memory_capture::tests::a_persons_mark_on_a_root_is_no_lineage_and_names_no_project ... ok
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_source_that_grows_past_the_bound_is_still_a_replay ... ok
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+memory-store: 256 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_retry_deadline_holds_no_further_ahead_than_its_writer_stores_and_a_pause_to_its_end ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_write_for_a_deleted_row_leaves_the_row_that_took_its_job_id ... ok
+test memory_capture::tests::work_in_one_project_leaves_what_waits_in_another_for_thirty_days ... ok
+test memory_capture::tests::what_a_log_was_told_waits_on_for_a_user ... ok
+test memory_capture::tests::work_in_one_harness_leaves_what_waits_for_the_other_for_thirty_days ... ok
+test memory_capture::tests::what_was_given_up_is_kept_for_a_week_once_a_user_was_told_of_it ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+memory-store: 256 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_plan_that_no_statement_abandoned_is_not_said_to_be ... ok
+test memory_capture::tests::a_prune_expires_the_256_oldest_sources_and_the_enqueue_takes_a_freed_place ... ok
+test memory_capture::tests::a_given_up_source_is_counted_behind_a_start ... FAILED
+test memory_capture::tests::eight_principals_of_one_project_fill_the_queue_for_every_other ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::what_expired_for_a_session_that_did_not_ask_is_counted_apart ... ok
+test memory_capture::tests::a_write_that_does_not_commit_changes_no_plan_count ... ok
+test memory_capture::tests::the_overview_counts_each_pending_source_once_and_what_left_the_queue ... ok
+test memory_capture::tests::the_rows_behind_a_source_are_the_projects_each_message_at_its_last ... ok
+test memory_capture::tests::a_drop_takes_nothing_that_was_queued_behind_its_question ... ok
+test memory_capture::tests::a_store_opened_again_begins_the_plan_count_again ... ok
+test memory_capture::tests::a_deleted_projects_sources_lose_text_and_plan_and_count_as_neither ... ok
+test memory_capture::tests::a_restore_ends_well_over_no_row_that_a_damaged_index_hides ... ok
+test memory_capture::tests::a_fragment_stores_no_part_of_a_token_its_cut_runs_through ... ok
+test memory_capture::tests::no_refusal_is_seen_that_is_not_counted ... ok
+test memory_capture::tests::the_plan_counts_hold_no_more_sources_than_can_wait ... ok
+test memory_capture::tests::a_window_tests_no_wait_of_a_row_that_it_can_leave_out_without ... ok
+test memory_capture::tests::refused_plans_and_new_sources_drain_in_separate_windows ... ok
+test memory_capture::tests::what_is_given_up_is_counted_on_each_road_and_told_once_a_day_at_most ... ok
+test memory_capture::tests::a_deletion_takes_every_queue_of_a_proven_session_and_else_its_own ... ok
+test memory_capture::tests::each_cause_of_giving_up_adds_one_to_the_count ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::no_source_leaves_the_queue_unread_while_a_claim_holds_it ... ok
+test memory_capture::tests::the_ninth_recorded_failure_abandons_a_source_and_other_dispatches_spend_none ... ok
+test memory_capture::tests::a_full_window_holds_the_first_ripe_turns_in_the_order_of_arrival ... ok
+test memory_capture::tests::a_row_of_another_project_refuses_by_the_sessions_lineage ... ok
+test memory_capture::tests::dispatches_with_no_answer_bring_no_source_nearer_the_bound_of_its_plan ... ok
+test memory_capture::tests::the_first_refusal_behind_an_opening_counts_every_dispatch_of_its_source ... ok
+test memory_capture::tests::no_plan_is_seen_that_is_not_counted ... ok
+test memory_capture::tests::a_source_the_build_before_queued_is_a_replay_of_its_job ... ok
+
+failures:
+
+---- memory_capture::tests::an_enqueue_and_a_sweep_share_the_hours_prune stdout ----
+
+thread 'memory_capture::tests::an_enqueue_and_a_sweep_share_the_hours_prune' (22941) panicked at crates/memory-store/src/memory_capture.rs:6269:9:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- memory_capture::tests::a_sweep_takes_a_given_up_source_out_of_the_count stdout ----
+
+thread 'memory_capture::tests::a_sweep_takes_a_given_up_source_out_of_the_count' (22933) panicked at crates/memory-store/src/memory_capture.rs:7553:13:
+assertion `left == right` failed: 2 hours on
+  left: 1
+ right: 0
+
+---- memory_capture::tests::a_sweep_expires_no_row_that_a_damaged_index_lists stdout ----
+
+thread 'memory_capture::tests::a_sweep_expires_no_row_that_a_damaged_index_lists' (22931) panicked at crates/memory-store/src/memory_capture.rs:2596:9:
+assertion `left == right` failed
+  left: 1
+ right: 2
+
+---- memory_capture::tests::enqueue_prunes_expired_terminal_sources_without_a_scheduler stdout ----
+
+thread 'memory_capture::tests::enqueue_prunes_expired_terminal_sources_without_a_scheduler' (22959) panicked at crates/memory-store/src/memory_capture.rs:5466:9:
+assertion `left == right` failed: the next enqueue an interval on prunes the expired identities on its own
+  left: (1, 1)
+ right: (0, 0)
+
+---- memory_capture::tests::a_given_up_source_is_counted_behind_a_start stdout ----
+
+thread 'memory_capture::tests::a_given_up_source_is_counted_behind_a_start' (22903) panicked at crates/memory-store/src/memory_capture.rs:7466:13:
+assertion `left == right` failed: 1702599200000
+  left: 1
+ right: 0
+
+
+failures:
+    memory_capture::tests::a_given_up_source_is_counted_behind_a_start
+    memory_capture::tests::a_sweep_expires_no_row_that_a_damaged_index_lists
+    memory_capture::tests::a_sweep_takes_a_given_up_source_out_of_the_count
+    memory_capture::tests::an_enqueue_and_a_sweep_share_the_hours_prune
+    memory_capture::tests::enqueue_prunes_expired_terminal_sources_without_a_scheduler
+
+test result: FAILED. 93 passed; 5 failed; 0 ignored; 0 measured; 314 filtered out; finished in 1.44s
+
+error: test failed, to rerun pass `-p memory-store --lib`
+exit=101

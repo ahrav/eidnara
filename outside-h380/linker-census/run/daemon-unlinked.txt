@@ -1,0 +1,749 @@
+<daemon::Handler as core::default::Default>::default
+<daemon::Handler as host_runtime::composite::CompositeComponent>::bind
+<daemon::Handler>::new
+<daemon::HandlerCore>::set_dense_vectors
+<daemon::HandlerCore>::set_edit_receipt_limits
+<daemon::attestation_verifier::Claim as core::cmp::PartialEq>::eq
+<daemon::attestation_verifier::EntryClass>::as_str
+<daemon::attestation_verifier::InvalidClaimPath as core::fmt::Display>::fmt
+<daemon::attestation_verifier::ObjectClass>::as_str
+<daemon::attestation_verifier::Stage>::as_str
+<daemon::attestation_verifier::attest::Outcome::Refused as core::ops::function::FnOnce<(kernel::open::KernelError,)>>::call_once
+<daemon::attestation_verifier::attest::WriteSet as core::cmp::PartialEq>::eq
+<daemon::attestation_verifier::attest::WriteSet as core::cmp::PartialEq>::ne
+<daemon::attestation_verifier::attest::WriteSet>::commit
+<daemon::attestation_verifier::attest::WriteSet>::new
+<daemon::attestation_verifier::bounded_pass::Counters>::get
+<daemon::attestation_verifier::bounded_pass::Verifier>::applicability_cursor
+<daemon::attestation_verifier::bounded_pass::Verifier>::attempts
+<daemon::attestation_verifier::bounded_pass::Verifier>::cursor
+<daemon::attestation_verifier::bounded_pass::Verifier>::floor
+<daemon::attestation_verifier::bounded_pass::Verifier>::remembered
+<daemon::attestation_verifier::classify::ClassifyError as core::error::Error>::source
+<daemon::attestation_verifier::classify::ClassifyError as core::fmt::Display>::fmt
+<daemon::attestation_verifier::classify::DecisionFacts as core::cmp::PartialEq>::eq
+<daemon::attestation_verifier::classify::VerifierInput as core::cmp::PartialEq>::eq
+<daemon::boundary::TriggerContext as core::default::Default>::default
+<daemon::canonical_memory::Candidates as core::cmp::PartialEq>::eq
+<daemon::canonical_memory::CanonicalMemorySnapshot>::known_as_of
+<daemon::canonical_memory::CanonicalMemorySnapshot>::revision
+<daemon::canonical_memory::CanonicalMemorySnapshot>::served_set_digest
+<daemon::canonical_memory::CanonicalMemorySnapshot>::truncated
+<daemon::claim_sources::ClaimMaterializer>::acknowledge
+<daemon::claim_sources::ClaimMaterializer>::register
+<daemon::claim_sources::ClaimMaterializer>::run_episode
+<daemon::claim_sources::ClaimMaterializer>::run_episode_inner
+<daemon::codec::sidecar::DigestWriter as std::io::Write>::flush
+<daemon::config::DaemonConfig>::resolve_cache_ttl
+<daemon::config::TierVisitor as serde_core::de::Visitor>::expecting
+<daemon::context_capabilities::StaticDeclarations as daemon::context_capabilities::CapabilitySource>::declare
+<daemon::context_capabilities::StaticDeclarations>::new
+<daemon::contradiction_candidates::scorer::DescriptorTerms>::contains
+<daemon::contradiction_candidates::scorer::DescriptorTerms>::count_ascii
+<daemon::contradiction_candidates::scorer::DescriptorTerms>::new
+<daemon::contradiction_candidates::scorer::DescriptorTerms>::score
+<daemon::contradiction_candidates::scorer::SummaryScore as core::cmp::PartialEq>::eq
+<daemon::contradiction_candidates::scorer::TopCandidates>::record
+<daemon::contradiction_candidates::scorer::order as core::ops::function::FnMut<(&(u64, alloc::borrow::Cow<str>), &(u64, alloc::borrow::Cow<str>))>>::call_mut
+<daemon::coverage::ClassExclusion as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<daemon::coverage::ClassExclusion>::count
+<daemon::coverage::CoverageError as core::convert::From<daemon::search_projection::SearchProjectionError>>::from
+<daemon::coverage::CoverageError as core::convert::From<kernel::open::KernelError>>::from
+<daemon::coverage::CoverageError as core::error::Error>::source
+<daemon::coverage::CoverageError as core::fmt::Display>::fmt
+<daemon::coverage::ProjectionCoverage>::class
+<daemon::coverage::ProjectionCoverage>::excluded
+<daemon::decay_render::DecayRenderHistorySegment as core::convert::From<&memory_store::StoredHistorySegment>>::from
+<daemon::dispatch::CountingWriter as std::io::Write>::flush
+<daemon::dispatch::MeasuredOutput>::is_empty
+<daemon::dispatch::PreparedOutcome as core::fmt::Debug>::fmt
+<daemon::dispatch::PreparedOutput as core::fmt::Debug>::fmt
+<daemon::dispatch::PreparedSegment as core::fmt::Debug>::fmt
+<daemon::dispatch::PreparedSegment>::inconsistent_for_test
+<daemon::edit_receipts::AccountingBinding>::of
+<daemon::edit_receipts::ReceiptLimits>::validate
+<daemon::edit_receipts::ReceiptLimitsRefusal as core::fmt::Display>::fmt
+<daemon::edit_receipts::ReceiptStore>::holds
+<daemon::edit_receipts::ReceiptStore>::is_empty
+<daemon::edit_receipts::ReceiptStore>::len
+<daemon::edit_receipts::ReceiptStore>::new
+<daemon::edit_receipts::ReceiptStore>::set_limits
+<daemon::edit_recipe::ContainerChildren as core::iter::traits::iterator::Iterator>::next
+<daemon::edit_recipe::ContainerChildren>::new
+<daemon::edit_recipe::Operation>::from_json
+<daemon::edit_recipe::Operation>::parse_json
+<daemon::edit_recipe::ParsedOperation>::into_owned
+<daemon::edit_recipe::PreservedValueVisitor as serde_core::de::Visitor>::expecting
+<daemon::edit_recipe::Recipe>::apply
+<daemon::edit_recipe::Recipe>::from_json
+<daemon::edit_recipe::Revision as core::cmp::PartialEq>::ne
+<daemon::embedding_dispatch::DispatchError as core::error::Error>::source
+<daemon::embedding_publication::EmbeddingPublisher>::quarantine
+<daemon::embedding_publication::PublicationError as core::error::Error>::source
+<daemon::embedding_publication::PublicationError as core::fmt::Display>::fmt
+<daemon::embedding_supervisor::Unresolved as core::error::Error>::cause
+<daemon::embedding_supervisor::Unresolved as core::error::Error>::description
+<daemon::embedding_supervisor::Unresolved as core::error::Error>::provide
+<daemon::embedding_supervisor::Unresolved as core::error::Error>::source
+<daemon::embedding_supervisor::Unresolved as core::error::Error>::type_id
+<daemon::embedding_supervisor::Unresolved as core::fmt::Debug>::fmt
+<daemon::embedding_supervisor::Unresolved as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::fold_authority::FoldAuthorityIntent as core::default::Default>::default
+<daemon::fold_authority::NoSiblings as daemon::fold_authority::SiblingFence>::without_sibling
+<daemon::git_reconcile::Cancel>::check
+<daemon::git_reconcile::GitReconciler>::drive
+<daemon::git_reconcile::GitReconciler>::inventory
+<daemon::git_reconcile::GitReconciler>::new
+<daemon::git_reconcile::GitReconciler>::probe
+<daemon::git_reconcile::GitReconciler>::retire
+<daemon::git_reconcile::GitReconciler>::run_episode
+<daemon::git_reconcile::ReconcileBlocked as core::convert::Into<daemon::git_reconcile::Stop>>::into
+<daemon::git_reconcile::Stop as core::convert::From<daemon::git_reconcile::ReconcileBlocked>>::from
+<daemon::git_reconcile::Stop as core::convert::From<daemon::git_sources::GitRefusal>>::from
+<daemon::git_reconcile::Stop as core::convert::From<kernel::open::KernelError>>::from
+<daemon::git_sources::GitRefusal as core::convert::Into<daemon::git_reconcile::Stop>>::into
+<daemon::git_sources::GitRefusal as core::fmt::Display>::fmt
+<daemon::git_sources::GitRefusal::Denied as core::ops::function::FnOnce<(daemon::projection_gates::Denial,)>>::call_once
+<daemon::harness_sources::AdapterRefusal as core::fmt::Display>::fmt
+<daemon::harness_sources::BatchRefusal as core::fmt::Display>::fmt
+<daemon::harness_sources::PublishError as core::fmt::Display>::fmt
+<daemon::harness_sources::SourcePublisher>::publish
+<daemon::harness_sources::SourcePublisher>::publish_within
+<daemon::harness_sources::SourcePublisher>::receipt_identity
+<daemon::harness_sources::SourcePublisher>::stored_sensitivity
+<daemon::harness_sources::SourceUnit as core::fmt::Debug>::fmt
+<daemon::healing::SerializerProfile>::all
+<daemon::history_summarizer::HistorySummarizerDriveError as core::convert::From<daemon::history_summarizer_validate::HistorySummarizerValidationError>>::from
+<daemon::history_summarizer::HistorySummarizerStateError as core::error::Error>::cause
+<daemon::history_summarizer::HistorySummarizerStateError as core::error::Error>::description
+<daemon::history_summarizer::HistorySummarizerStateError as core::error::Error>::provide
+<daemon::history_summarizer::HistorySummarizerStateError as core::error::Error>::source
+<daemon::history_summarizer::HistorySummarizerStateError as core::error::Error>::type_id
+<daemon::history_summarizer::HistorySummarizerStateError as core::fmt::Debug>::fmt
+<daemon::history_summarizer::HistorySummarizerStateError as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::history_summarizer_producer::ErrorClass>::as_wire_str
+<daemon::history_summarizer_producer::HistorySummarizerProducerError as core::error::Error>::cause
+<daemon::history_summarizer_producer::HistorySummarizerProducerError as core::error::Error>::provide
+<daemon::history_summarizer_producer::HistorySummarizerProducerError as core::error::Error>::source
+<daemon::history_summarizer_producer::StatedAddresses as core::fmt::Debug>::fmt
+<daemon::history_summarizer_validate::ValidateOptions as core::default::Default>::default
+<daemon::identity_sweep::IdentitySweeper>::new
+<daemon::identity_sweep::SweepError as core::error::Error>::source
+<daemon::kernel_routes::dispute::DisputeReason>::parse
+<daemon::kernel_routes::read::ServingOrderLast as core::cmp::PartialEq>::eq
+<daemon::memory_reviewer::broker::AliasTable>::is_empty
+<daemon::memory_reviewer::broker::AliasTable>::len
+<daemon::memory_reviewer::broker::DisclosureLedger>::conclusions_usable
+<daemon::memory_reviewer::broker::DisclosureLedger>::inspected
+<daemon::memory_reviewer::broker::DisclosureLedger>::is_disclosed
+<daemon::memory_reviewer::broker::DisclosureLedger>::record_uncertain_disclosure
+<daemon::memory_reviewer::broker::DisclosureLedger>::uncited_disclosed
+<daemon::memory_reviewer::broker::InvestigationAccounting as core::default::Default>::default
+<daemon::memory_reviewer::broker::InvestigationAccounting>::issued_inspections
+<daemon::memory_reviewer::broker::InvestigationAccounting>::model_visible_bytes
+<daemon::memory_reviewer::broker::OriginClass>::charged
+<daemon::memory_reviewer::broker::RenderedBuffer>::broker
+<daemon::memory_reviewer::classifier::ClassifyError as core::fmt::Display>::fmt
+<daemon::memory_reviewer::classifier::MalformedAnswers as core::fmt::Display>::fmt
+<daemon::memory_reviewer::coordinator::InvestigationError as core::error::Error>::source
+<daemon::memory_reviewer::coordinator::InvestigationPermits>::active
+<daemon::memory_reviewer::disclosure::PreparedBody>::broker
+<daemon::memory_reviewer::disclosure::PreparedBody>::policy_union_canonical
+<daemon::memory_reviewer::disclosure::PreparedBody>::policy_union_digest
+<daemon::memory_reviewer::disclosure::PreparedBody>::tags
+<daemon::memory_reviewer::handoff::HandoffError as core::error::Error>::source
+<daemon::memory_reviewer::host_execution::HostExecution as core::fmt::Debug>::fmt
+<daemon::memory_reviewer::lifecycle::MemoryReviewerStatus>::activation_state
+<daemon::memory_reviewer::model_request::Connected as core::fmt::Debug>::fmt
+<daemon::memory_reviewer::model_request::Credential as core::fmt::Debug>::fmt
+<daemon::memory_reviewer::model_request::Endpoint as core::fmt::Debug>::fmt
+<daemon::memory_reviewer::model_request::RequestBody>::is_empty
+<daemon::memory_reviewer::model_request::Signed as core::fmt::Debug>::fmt
+<daemon::memory_reviewer::related_memories::RelatedMemoryDiscovery>::terms
+<daemon::memory_reviewer::settlement::SettlementError as core::error::Error>::cause
+<daemon::memory_reviewer::settlement::SettlementError as core::error::Error>::description
+<daemon::memory_reviewer::settlement::SettlementError as core::error::Error>::provide
+<daemon::memory_reviewer::settlement::SettlementError as core::error::Error>::source
+<daemon::memory_reviewer::settlement::SettlementError as core::error::Error>::type_id
+<daemon::memory_reviewer::settlement::SettlementError as core::fmt::Debug>::fmt
+<daemon::memory_reviewer::settlement::SettlementError as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::memory_reviewer::sigv4::Request>::canonical
+<daemon::memory_reviewer::sigv4::Request>::canonical_capacity
+<daemon::memory_reviewer::sigv4::Request>::write::<alloc::string::String>
+<daemon::memory_reviewer::worker::Worker>::drain
+<daemon::metered_decode::CountOnly as daemon::metered_decode::ResidentReserve>::capacity
+<daemon::metered_decode::CountOnly as daemon::metered_decode::ResidentReserve>::try_reserve
+<daemon::metered_decode::ResidentMeter>::reserve_unescape_scratch
+<daemon::metered_decode::ResidentMeter>::shortfall
+<daemon::metered_decode::SkipVisitor as serde_core::de::Visitor>::expecting
+<daemon::packing::ClaudeTokens as core::clone::Clone>::clone
+<daemon::packing::ClaudeTokens as core::cmp::Ord>::cmp
+<daemon::packing::ClaudeTokens as core::cmp::PartialOrd>::gt
+<daemon::packing::ClaudeTokens as core::cmp::PartialOrd>::le
+<daemon::packing::ClaudeTokens as core::cmp::PartialOrd>::partial_cmp
+<daemon::packing::ClaudeTokens as core::fmt::Debug>::fmt
+<daemon::packing::ClaudeTokens as core::ops::function::FnOnce<(u64,)>>::call_once
+<daemon::packing::ClaudeTokens as retrieval::packing::required::TokenCount>::checked_add
+<daemon::packing::ClaudeTokens as retrieval::packing::required::TokenCount>::checked_sub
+<daemon::packing::ClaudeTokens>::from_budget
+<daemon::packing::ClaudeTokens>::get
+<daemon::packing::ClaudeTokens>::new
+<daemon::packing::MaterializedRequired as core::fmt::Debug>::fmt
+<daemon::packing::OptionalAdmission>::admitted
+<daemon::packing::OptionalAdmission>::excluded
+<daemon::packing::OptionalAdmission>::ledger
+<daemon::packing::OptionalAdmission>::remaining
+<daemon::packing::OptionalAdmission>::skipped
+<daemon::packing::OptionalAdmission>::ungrouped
+<daemon::packing::PackingTrace>::events
+<daemon::packing::PackingTrace>::note_retrieval_call
+<daemon::packing::PackingTrace>::optional
+<daemon::packing::PackingTrace>::optional_events
+<daemon::packing::PackingTrace>::payload_loads
+<daemon::packing::PackingTrace>::read_occurrences
+<daemon::packing::PackingTrace>::required
+<daemon::packing::PackingTrace>::retrieval_calls
+<daemon::packing::PreparationRefusal as core::convert::From<kernel::open::KernelError>>::from
+<daemon::packing::PreparationRefusal as core::convert::From<retrieval::ProjectionError>>::from
+<daemon::packing::PreparationRefusal as core::convert::From<retrieval::packing::required::RequiredContextFailure<daemon::packing::ClaudeTokens>>>::from
+<daemon::packing::PreparationRefusal::Accounting as core::ops::function::FnOnce<(daemon::packing::render::AccountingExceeded,)>>::call_once
+<daemon::packing::PreparationRefusal::OptionalBound as core::ops::function::FnOnce<(retrieval::packing::scan::BoundExceeded,)>>::call_once
+<daemon::packing::RequiredMaterialization>::charged
+<daemon::packing::RequiredMaterialization>::items
+<daemon::packing::RequiredMaterialization>::ledger
+<daemon::packing::RequiredMaterialization>::remaining
+<daemon::packing::accounting::AccountingProfile as core::clone::Clone>::clone
+<daemon::packing::accounting::AccountingProfile as core::cmp::PartialEq>::eq
+<daemon::packing::accounting::AccountingProfile as core::cmp::PartialEq>::ne
+<daemon::packing::accounting::AccountingProfile as core::fmt::Debug>::fmt
+<daemon::packing::accounting::AccountingProfile>::authority
+<daemon::packing::accounting::AccountingProfile>::charge
+<daemon::packing::accounting::AccountingProfile>::charge_of
+<daemon::packing::accounting::AccountingProfile>::charge_uncached
+<daemon::packing::accounting::AccountingProfile>::declared_uncharged
+<daemon::packing::accounting::AccountingProfile>::exact_tokenizer
+<daemon::packing::accounting::AccountingProfile>::identity
+<daemon::packing::accounting::AccountingProfile>::revision
+<daemon::packing::accounting::Authority as core::clone::Clone>::clone
+<daemon::packing::accounting::Authority as core::cmp::PartialEq>::eq
+<daemon::packing::accounting::Authority as core::fmt::Debug>::fmt
+<daemon::packing::accounting::Charge as core::fmt::Debug>::fmt
+<daemon::packing::accounting::Charge>::authority
+<daemon::packing::accounting::Charge>::less
+<daemon::packing::accounting::Charge>::tokens
+<daemon::packing::accounting::Charge>::with_headroom
+<daemon::packing::render::Charged as core::fmt::Debug>::fmt
+<daemon::packing::render::Ledger as core::clone::Clone>::clone
+<daemon::packing::render::Ledger as core::fmt::Debug>::fmt
+<daemon::packing::render::Ledger>::advance_anchor
+<daemon::packing::render::Ledger>::append
+<daemon::packing::render::Ledger>::close
+<daemon::packing::render::Ledger>::commit
+<daemon::packing::render::Ledger>::delta
+<daemon::packing::render::Ledger>::entries
+<daemon::packing::render::Ledger>::open
+<daemon::packing::render::Ledger>::price
+<daemon::packing::render::Ledger>::profile
+<daemon::packing::render::Ledger>::rendered_bytes
+<daemon::packing::render::Ledger>::stage::<[(daemon::packing::render::Charged, alloc::string::String); 1]>
+<daemon::packing::render::Ledger>::stage::<alloc::vec::Vec<(daemon::packing::render::Charged, alloc::string::String)>>
+<daemon::packing::render::Ledger>::tail_bytes
+<daemon::packing::render::Ledger>::text
+<daemon::packing::render::Ledger>::total
+<daemon::packing::render::Ledger>::total_with_headroom
+<daemon::packing::render::LedgerEntry as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<daemon::packing::render::LedgerEntry as core::fmt::Debug>::fmt
+<daemon::packing::render::Staged>::cost
+<daemon::packing::serialize::PackingLimits>::accounting_bounds
+<daemon::packing::serialize::PackingLimits>::from_manifest
+<daemon::packing::serialize::PackingLimits>::optional_bounds
+<daemon::packing::serialize::PackingLimits>::required_bounds
+<daemon::packing::serialize::PackingLimits>::serialization_bounds
+<daemon::packing::serialize::Preparation as core::fmt::Debug>::fmt
+<daemon::packing::serialize::Preparation>::admitted
+<daemon::packing::serialize::Preparation>::body
+<daemon::packing::serialize::Preparation>::identity
+<daemon::packing::serialize::Preparation>::ledger
+<daemon::packing::serialize::Preparation>::passes
+<daemon::packing::serialize::Preparation>::removed
+<daemon::packing::serialize::PreparationIdentity as core::fmt::Debug>::fmt
+<daemon::packing::serialize::PreparationIdentity as core::fmt::Display>::fmt
+<daemon::packing::serialize::PreparationIdentity>::as_bytes
+<daemon::projection_admission::Closed as core::convert::From<daemon::projection_admission::InputRefusal>>::from
+<daemon::projection_admission::Closed as core::error::Error>::source
+<daemon::projection_admission::InputRefusal as core::error::Error>::cause
+<daemon::projection_admission::InputRefusal as core::error::Error>::description
+<daemon::projection_admission::InputRefusal as core::error::Error>::provide
+<daemon::projection_admission::InputRefusal as core::error::Error>::source
+<daemon::projection_admission::InputRefusal as core::error::Error>::type_id
+<daemon::projection_admission::InputRefusal as core::fmt::Debug>::fmt
+<daemon::projection_admission::InputRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::projection_admission::InstallRefusal as core::error::Error>::source
+<daemon::projection_gates::Denial as core::error::Error>::cause
+<daemon::projection_gates::Denial as core::error::Error>::description
+<daemon::projection_gates::Denial as core::error::Error>::provide
+<daemon::projection_gates::Denial as core::error::Error>::source
+<daemon::projection_gates::Denial as core::error::Error>::type_id
+<daemon::projection_gates::Denial as core::fmt::Debug>::fmt
+<daemon::projection_gates::Denial as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::projection_gates::EntryPoint>::id
+<daemon::projection_gates::HookGate>::admit_compressed_activation
+<daemon::projection_gates::ManifestRefusal as core::error::Error>::cause
+<daemon::projection_gates::ManifestRefusal as core::error::Error>::description
+<daemon::projection_gates::ManifestRefusal as core::error::Error>::provide
+<daemon::projection_gates::ManifestRefusal as core::error::Error>::source
+<daemon::projection_gates::ManifestRefusal as core::error::Error>::type_id
+<daemon::projection_gates::ManifestRefusal as core::fmt::Debug>::fmt
+<daemon::projection_gates::ManifestRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::projection_gates::ProjectionHook as core::fmt::Debug>::fmt
+<daemon::projection_lifecycle::IntentRefusal as core::error::Error>::cause
+<daemon::projection_lifecycle::IntentRefusal as core::error::Error>::description
+<daemon::projection_lifecycle::IntentRefusal as core::error::Error>::provide
+<daemon::projection_lifecycle::IntentRefusal as core::error::Error>::source
+<daemon::projection_lifecycle::IntentRefusal as core::error::Error>::type_id
+<daemon::projection_lifecycle::IntentRefusal as core::fmt::Debug>::fmt
+<daemon::projection_lifecycle::IntentRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::projection_lifecycle::ProjectionLifecycle>::consume_episode
+<daemon::projection_lifecycle::ProjectionLifecycle>::delete_disposable_family
+<daemon::projection_lifecycle::ProjectionLifecycle>::record
+<daemon::query_route::Admitted>::lanes
+<daemon::query_route::CompressedLimits>::production
+<daemon::query_route::DenseVectors>::new
+<daemon::query_route::DenseVectors>::view
+<daemon::query_route::LimitsRefusal as core::fmt::Display>::fmt
+<daemon::request_budget::RequestBudget>::deadline
+<daemon::request_budget::RequestBudget>::exhaustion
+<daemon::request_budget::RequestBudget>::is_exhausted
+<daemon::scheduler::SchedulerConfig as core::default::Default>::default
+<daemon::search_catchup::CatchUpError as core::error::Error>::cause
+<daemon::search_catchup::CatchUpError as core::error::Error>::description
+<daemon::search_catchup::CatchUpError as core::error::Error>::provide
+<daemon::search_catchup::CatchUpError as core::error::Error>::source
+<daemon::search_catchup::CatchUpError as core::error::Error>::type_id
+<daemon::search_catchup::CatchUpError as core::fmt::Debug>::fmt
+<daemon::search_catchup::CatchUpError as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::search_catchup::SearchCatchUp>::quarantine
+<daemon::search_lifecycle_owner::SearchLifecycleOwner>::maintenance
+<daemon::search_lifecycle_owner::ShutdownUnresolved as core::error::Error>::source
+<daemon::search_lifecycle_owner::SpecRefusal as core::error::Error>::source
+<daemon::search_projection::SearchProjection>::apply_batch
+<daemon::search_projection::SearchProjection>::batch_status
+<daemon::search_projection::SearchProjection>::path
+<daemon::search_projection::SearchProjectionError as core::error::Error>::cause
+<daemon::search_projection::SearchProjectionError as core::error::Error>::description
+<daemon::search_projection::SearchProjectionError as core::error::Error>::provide
+<daemon::search_projection::SearchProjectionError as core::error::Error>::source
+<daemon::search_projection::SearchProjectionError as core::error::Error>::type_id
+<daemon::search_projection::SearchProjectionError as core::fmt::Debug>::fmt
+<daemon::search_projection::SearchProjectionError as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::search_replacement::BuildError as core::convert::From<kernel::source_export::SourceExportError>>::from
+<daemon::search_replacement::BuildError as core::error::Error>::cause
+<daemon::search_replacement::BuildError as core::error::Error>::description
+<daemon::search_replacement::BuildError as core::error::Error>::provide
+<daemon::search_replacement::BuildError as core::error::Error>::source
+<daemon::search_replacement::BuildError as core::error::Error>::type_id
+<daemon::search_replacement::BuildError as core::fmt::Debug>::fmt
+<daemon::search_replacement::BuildError as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::search_replacement::BuildFailure as core::fmt::Debug>::fmt
+<daemon::search_replacement::BuildFailure>::retry
+<daemon::search_replacement::VerifiedReplacement>::path
+<daemon::search_replacement::VerifiedReplacement>::staged
+<daemon::search_replacement::selection::SearchReader>::authorize
+<daemon::search_replacement::selection::SearchReader>::coverage
+<daemon::search_replacement::selection::SearchReader>::handoff
+<daemon::search_replacement::selection::SearchSelection>::reclaim
+<daemon::search_replacement::selection::SearchSelection>::reclaim_locked
+<daemon::search_replacement::selection::SearchSelection>::recover_partial
+<daemon::search_replacement::selection::SearchSelection>::reopen
+<daemon::search_replacement::selection::SearchSelection>::retire
+<daemon::search_replacement::selection::SearchSelection>::sweep
+<daemon::search_replacement::selection::SelectionFailure as core::fmt::Debug>::fmt
+<daemon::search_replacement::selection::SelectionFailure>::retry
+<daemon::search_replacement::selection::SweepReport as core::default::Default>::default
+<daemon::search_replacement::selection::disable::MaintenanceHandle as core::fmt::Debug>::fmt
+<daemon::search_replacement::selection::recovery::RecoveryFailure as core::error::Error>::source
+<daemon::search_replacement::selection::recovery::RecoveryFailure as core::fmt::Display>::fmt
+<daemon::search_seed::ClosedSeed as core::fmt::Debug>::fmt
+<daemon::search_seed::ClosedSeed>::path
+<daemon::search_seed::ClosedSeed>::release
+<daemon::search_seed::QuiesceRefused as core::fmt::Debug>::fmt
+<daemon::search_seed::SeedRefusal as core::error::Error>::cause
+<daemon::search_seed::SeedRefusal as core::error::Error>::description
+<daemon::search_seed::SeedRefusal as core::error::Error>::provide
+<daemon::search_seed::SeedRefusal as core::error::Error>::source
+<daemon::search_seed::SeedRefusal as core::error::Error>::type_id
+<daemon::search_seed::SeedRefusal as core::fmt::Debug>::fmt
+<daemon::search_seed::SeedRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::search_seed::SeedVerification as core::fmt::Debug>::fmt
+<daemon::search_writer::Quarantine as core::fmt::Debug>::fmt
+<daemon::search_writer::QuarantineKind as core::fmt::Debug>::fmt
+<daemon::served_json::Compound as serde_core::ser::SerializeStructVariant>::end
+<daemon::served_json::Compound as serde_core::ser::SerializeTuple>::end
+<daemon::served_json::Compound as serde_core::ser::SerializeTupleStruct>::end
+<daemon::served_json::Compound as serde_core::ser::SerializeTupleVariant>::end
+<daemon::served_json::Encoder>::begin_variant
+<daemon::served_json::Encoder>::display::<&u8>
+<daemon::served_json::Encoder>::display::<bool>
+<daemon::served_json::Encoder>::display::<i128>
+<daemon::served_json::Encoder>::display::<i16>
+<daemon::served_json::Encoder>::display::<i32>
+<daemon::served_json::Encoder>::display::<i8>
+<daemon::served_json::Encoder>::display::<u128>
+<daemon::served_json::Encoder>::display::<u16>
+<daemon::served_json::Encoder>::display::<u32>
+<daemon::served_json::Encoder>::display::<u8>
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_bool
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_bytes
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_char
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_f32
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_f64
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_i128
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_i16
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_i32
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_i64
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_i8
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_map
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_none
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_seq
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_struct
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_struct_variant
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_tuple
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_tuple_struct
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_tuple_variant
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_u128
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_u16
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_u32
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_u64
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_u8
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_unit
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_unit_struct
+<daemon::served_json::KeyEncoder as serde_core::ser::Serializer>::serialize_unit_variant
+<daemon::served_json::KeyEncoder>::quoted::<bool>
+<daemon::served_json::KeyEncoder>::quoted::<i128>
+<daemon::served_json::KeyEncoder>::quoted::<i16>
+<daemon::served_json::KeyEncoder>::quoted::<i32>
+<daemon::served_json::KeyEncoder>::quoted::<i64>
+<daemon::served_json::KeyEncoder>::quoted::<i8>
+<daemon::served_json::KeyEncoder>::quoted::<u128>
+<daemon::served_json::KeyEncoder>::quoted::<u16>
+<daemon::served_json::KeyEncoder>::quoted::<u32>
+<daemon::served_json::KeyEncoder>::quoted::<u64>
+<daemon::served_json::KeyEncoder>::quoted::<u8>
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_bytes
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_char
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_f32
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_i128
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_i16
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_i32
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_i8
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_struct_variant
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_tuple
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_tuple_struct
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_tuple_variant
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_u128
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_u16
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_u32
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_u8
+<daemon::served_json::VerbatimEncoder as serde_core::ser::Serializer>::serialize_unit_struct
+<daemon::token_cache::AccountingRevision as core::clone::Clone>::clone
+<daemon::token_cache::AccountingRevision as core::cmp::PartialEq>::eq
+<daemon::token_cache::AccountingRevision>::as_str
+<daemon::token_cache::AccountingRevision>::heuristic
+<daemon::tool_outcome::shape::OutputShape>::name
+<daemon::transform::ServedMessage as core::cmp::PartialEq<memory_store::WireMessage>>::eq
+<daemon::transform::ServedMessage as core::cmp::PartialEq>::eq
+<daemon::transform::TransformError as core::error::Error>::source
+<daemon::vector_admission::Census as core::fmt::Debug>::fmt
+<daemon::vector_admission::Ledger as core::fmt::Debug>::fmt
+<daemon::vector_admission::Ledger>::admit_deltas
+<daemon::vector_admission::Ledger>::census
+<daemon::vector_admission::Ledger>::new
+<daemon::vector_admission::Ledger>::pin
+<daemon::vector_admission::Ledger>::reconcile
+<daemon::vector_admission::Ledger>::reserve_disk
+<daemon::vector_admission::Ledger>::store_bytes
+<daemon::vector_admission::Ledger>::store_bytes::walk
+<daemon::vector_admission::Pool as core::fmt::Debug>::fmt
+<daemon::vector_admission::Reconciliation>::unaccounted
+<daemon::vector_admission::Refusal as core::error::Error>::cause
+<daemon::vector_admission::Refusal as core::error::Error>::description
+<daemon::vector_admission::Refusal as core::error::Error>::provide
+<daemon::vector_admission::Refusal as core::error::Error>::source
+<daemon::vector_admission::Refusal as core::error::Error>::type_id
+<daemon::vector_admission::Refusal as core::fmt::Debug>::fmt
+<daemon::vector_admission::Refusal as core::fmt::Display>::fmt
+<daemon::vector_admission::Refusal as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::vector_admission::Reservation>::bytes
+<daemon::vector_admission::Reservation>::class
+<daemon::vector_admission::ResourceClass as core::cmp::Ord>::cmp
+<daemon::vector_admission::ResourceClass as core::cmp::PartialEq>::eq
+<daemon::vector_admission::ResourceClass as core::cmp::PartialEq>::ne
+<daemon::vector_admission::ResourceClass as core::fmt::Debug>::fmt
+<daemon::vector_admission::Tally as core::default::Default>::default
+<daemon::vector_compaction::Compacted as core::ops::drop::Drop>::drop
+<daemon::vector_compaction::Compacted>::built
+<daemon::vector_compaction::Compacted>::cut
+<daemon::vector_compaction::Compacted>::discard
+<daemon::vector_compaction::CompactionRefusal as core::convert::From<daemon::vector_admission::Refusal>>::from
+<daemon::vector_compaction::CompactionRefusal as core::convert::From<daemon::vector_composition::CompositionRefusal>>::from
+<daemon::vector_compaction::CompactionRefusal as core::convert::From<host_runtime::generation::GenerationError>>::from
+<daemon::vector_compaction::CompactionRefusal as core::convert::From<retrieval::dense::resolve::ResolveRefusal>>::from
+<daemon::vector_compaction::CompactionRefusal as core::error::Error>::source
+<daemon::vector_compaction::CompactionRefusal as core::fmt::Display>::fmt
+<daemon::vector_compaction::CompactionRefusal::Stage as core::ops::function::FnOnce<(daemon::vector_generation::VectorRefusal,)>>::call_once
+<daemon::vector_compaction::Cut>::of
+<daemon::vector_compaction::Cut>::prefix_len
+<daemon::vector_composition::Composition as core::fmt::Debug>::fmt
+<daemon::vector_composition::Composition as serde_core::de::Deserialize>::deserialize::<serde_json::value::Value>
+<daemon::vector_composition::Composition as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<daemon::vector_composition::Composition>::canonical_bytes
+<daemon::vector_composition::Composition>::digest
+<daemon::vector_composition::Composition>::identity
+<daemon::vector_composition::Composition>::members
+<daemon::vector_composition::Composition>::members_bytes
+<daemon::vector_composition::Composition>::stage_manifest
+<daemon::vector_composition::Composition>::stage_meta
+<daemon::vector_composition::CompositionRefusal as core::convert::From<host_runtime::generation::GenerationError>>::from
+<daemon::vector_composition::CompositionRefusal as core::convert::Into<daemon::vector_compaction::CompactionRefusal>>::into
+<daemon::vector_composition::CompositionRefusal as core::error::Error>::cause
+<daemon::vector_composition::CompositionRefusal as core::error::Error>::description
+<daemon::vector_composition::CompositionRefusal as core::error::Error>::provide
+<daemon::vector_composition::CompositionRefusal as core::error::Error>::source
+<daemon::vector_composition::CompositionRefusal as core::error::Error>::type_id
+<daemon::vector_composition::CompositionRefusal as core::fmt::Debug>::fmt
+<daemon::vector_composition::CompositionRefusal as core::fmt::Display>::fmt
+<daemon::vector_composition::CompositionRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::vector_composition::CompositionRefusal::Deltas as core::ops::function::FnOnce<(daemon::projection_gates::Denial,)>>::call_once
+<daemon::vector_composition::Progress as core::fmt::Debug>::fmt
+<daemon::vector_composition::PublishFailure as core::fmt::Display>::fmt
+<daemon::vector_composition::SelectorState as core::clone::Clone>::clone
+<daemon::vector_composition::SelectorState as core::fmt::Debug>::fmt
+<daemon::vector_composition::SelectorState>::still_holds
+<daemon::vector_composition::Unavailable as core::convert::Into<daemon::vector_reader::AcquireRefusal>>::into
+<daemon::vector_composition::Unavailable as core::error::Error>::cause
+<daemon::vector_composition::Unavailable as core::error::Error>::description
+<daemon::vector_composition::Unavailable as core::error::Error>::provide
+<daemon::vector_composition::Unavailable as core::error::Error>::source
+<daemon::vector_composition::Unavailable as core::error::Error>::type_id
+<daemon::vector_composition::Unavailable as core::fmt::Debug>::fmt
+<daemon::vector_composition::Unavailable as core::fmt::Display>::fmt
+<daemon::vector_composition::Unavailable as thiserror::aserror::AsDynError>::as_dyn_error
+<daemon::vector_composition::VerifiedComposition as core::fmt::Debug>::fmt
+<daemon::vector_current::CurrentVectors>::dense_vectors
+<daemon::vector_current::CurrentVectors>::held_for
+<daemon::vector_current::CurrentVectors>::new
+<daemon::vector_current::CurrentVectors>::release
+<daemon::vector_current::CurrentVectors>::take_held
+<daemon::vector_current::CurrentVectors>::view
+<daemon::vector_generation::BuiltVectors>::digest
+<daemon::vector_generation::Counting as std::io::Write>::flush
+<daemon::vector_generation::Counting as std::io::Write>::write
+<daemon::vector_generation::Counting as std::io::Write>::write_all
+<daemon::vector_generation::DeclaredList as serde_core::de::DeserializeSeed>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<daemon::vector_generation::DeclaredList as serde_core::de::Expected>::fmt
+<daemon::vector_generation::DeclaredList as serde_core::de::Visitor>::expecting
+<daemon::vector_generation::DeclaredList as serde_core::de::Visitor>::visit_seq::<serde_json::de::SeqAccess<serde_json::read::SliceRead>>
+<daemon::vector_generation::FileFault as core::fmt::Debug>::fmt
+<daemon::vector_generation::Matching as std::io::Write>::flush
+<daemon::vector_generation::Matching as std::io::Write>::write
+<daemon::vector_generation::Matching as std::io::Write>::write_all
+<daemon::vector_generation::SidecarFile as core::fmt::Debug>::fmt
+<daemon::vector_generation::SidecarFile as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<daemon::vector_generation::SidecarFile as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<daemon::vector_generation::SidecarFile as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut daemon::vector_generation::Counting>>
+<daemon::vector_generation::SidecarFile as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut daemon::vector_generation::Matching>>
+<daemon::vector_generation::VectorIdentity>::compatibility_sha256
+<daemon::vector_generation::VectorIdentity>::first_mismatch
+<daemon::vector_generation::VectorIdentity>::from_expected
+<daemon::vector_generation::VectorIdentity>::from_sidecar
+<daemon::vector_generation::VectorRefusal as core::convert::From<host_runtime::generation::GenerationError>>::from
+<daemon::vector_generation::VectorRefusal as core::fmt::Debug>::fmt
+<daemon::vector_generation::VectorRefusal as core::fmt::Display>::fmt
+<daemon::vector_generation::VectorRefusal::Admission as core::ops::function::FnOnce<(daemon::projection_gates::Denial,)>>::call_once
+<daemon::vector_generation::VectorRefusal::Calibration as core::ops::function::FnOnce<(retrieval::dense::scalar::CalibrationRejection,)>>::call_once
+<daemon::vector_generation::VectorRefusal::Reservation as core::ops::function::FnOnce<(daemon::vector_admission::Refusal,)>>::call_once
+<daemon::vector_generation::VectorRefusal::Rows as core::ops::function::FnOnce<(retrieval::dense::codec::ArtifactRejection,)>>::call_once
+<daemon::vector_generation::VectorSidecar as core::fmt::Debug>::fmt
+<daemon::vector_generation::VectorSidecar as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<daemon::vector_generation::VectorSidecar as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<daemon::vector_generation::VectorSidecar as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut daemon::vector_generation::Counting>>
+<daemon::vector_generation::VectorSidecar as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut daemon::vector_generation::Matching>>
+<daemon::vector_generation::VectorSidecar>::canonical_bytes
+<daemon::vector_generation::VectorSidecar>::checkpoint
+<daemon::vector_generation::VectorSidecar>::inventories_exactly
+<daemon::vector_generation::VectorSidecar>::layout
+<daemon::vector_generation::VectorSidecar>::manifest_with
+<daemon::vector_generation::VectorSidecar>::meta_with
+<daemon::vector_generation::VectorSidecar>::sha256
+<daemon::vector_generation::VectorSidecar>::stage_manifest
+<daemon::vector_generation::VectorSidecar>::stage_meta
+<daemon::vector_generation::VerifiedVectors as core::fmt::Debug>::fmt
+<daemon::vector_generation::io_refusal as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<daemon::vector_reader::AcquireRefusal as core::convert::From<daemon::vector_admission::Refusal>>::from
+<daemon::vector_reader::AcquireRefusal as core::convert::From<daemon::vector_composition::Unavailable>>::from
+<daemon::vector_reader::AcquireRefusal as core::convert::From<host_runtime::generation::GenerationError>>::from
+<daemon::vector_reader::AcquireRefusal as core::error::Error>::source
+<daemon::vector_reader::AcquireRefusal as core::fmt::Display>::fmt
+<daemon::vector_reader::CompressedRefusal as core::error::Error>::source
+<daemon::vector_reader::CompressedRefusal as core::fmt::Display>::fmt
+<daemon::vector_reader::PinnedLayer as core::fmt::Debug>::fmt
+<daemon::vector_reader::PinnedLayer>::codes
+<daemon::vector_reader::PinnedLayer>::from_member
+<daemon::vector_reader::PinnedLayer>::occurrence_ids
+<daemon::vector_reader::PinnedLayer>::read_row_bytes
+<daemon::vector_reader::PinnedLayer>::tombstones
+<daemon::vector_reader::PinnedVectors as core::fmt::Debug>::fmt
+<daemon::vector_reader::PinnedVectors>::digest
+<daemon::vector_reader::PinnedVectors>::layers
+<daemon::vector_reader::PinnedVectors>::matches
+<daemon::vector_reader::PinnedVectors>::members
+<daemon::vector_reader::PinnedVectors>::selector_holds
+<daemon::vector_reader::RankRefusal as core::convert::From<retrieval::dense::layered::LayeredRefusal>>::from
+<daemon::vector_reader::RankRefusal as core::error::Error>::source
+<daemon::vector_reader::RankRefusal as core::fmt::Display>::fmt
+<daemon::wire::IngressMessages as core::iter::traits::collect::IntoIterator>::into_iter
+<daemon::wire::IngressMessages>::push
+<daemon::wire::SharedWireBlock as core::cmp::PartialEq>::eq
+daemon::attestation_verifier::applicability::evaluate
+daemon::attestation_verifier::attest::Outcome::Refused
+daemon::boundary::check_history_segment_trigger
+daemon::boundary::chunked_message_estimate
+daemon::boundary::resolve_protected_tail_boundary
+daemon::contradiction_candidates::scorer::bucket
+daemon::contradiction_candidates::scorer::folded_bytes
+daemon::contradiction_candidates::scorer::order
+daemon::contradiction_candidates::scorer::same
+daemon::contradiction_candidates::scorer::score_descriptor
+daemon::coverage::observe_coverage
+daemon::edit_receipts::fresh_incarnation
+daemon::edit_recipe::add_entry
+daemon::edit_recipe::reject_unknown_fields
+daemon::edit_recipe::required
+daemon::edit_recipe::safe_integer
+daemon::edit_recipe::validate_json_nesting
+daemon::git_reconcile::cancelled_or_failed
+daemon::git_reconcile::names_repository
+daemon::git_reconcile::ref_tips
+daemon::git_reconcile::traverse
+daemon::git_sources::GitRefusal::Denied
+daemon::git_sources::escaped_prefix
+daemon::git_sources::read_selection
+daemon::harness_sources::opencode_units
+daemon::harness_sources::pi_units
+daemon::healing::coverage
+daemon::history_summarizer::tx_committed
+daemon::history_summarizer::tx_conflict
+daemon::history_summarizer_producer::deprecated_heuristic_uses
+daemon::history_summarizer_validate::chunk_line_anchorable_by_default
+daemon::history_summarizer_validate::default_true
+daemon::injection::advance_injection_after_capture
+daemon::kernel_routes::dispute::decode
+daemon::memory_reviewer::activation::read_gate
+daemon::memory_reviewer::model_response::decode_message
+daemon::memory_reviewer::sigv4::push_trimmed::<alloc::string::String>
+daemon::memory_reviewer::sigv4::string_to_sign
+daemon::memory_reviewer::sigv4::write_canonical_headers::<alloc::string::String>
+daemon::metered_decode::decode_metered::<daemon::metered_decode::SkippedValue>
+daemon::metered_decode::decode_metered_from::<serde_json::read::SliceRead, daemon::metered_decode::SkippedValue>
+daemon::metered_decode::decode_metered_from::<serde_json::read::StrRead, daemon::metered_decode::SkippedValue>
+daemon::metered_decode::footprint_of
+daemon::packing::ClaudeTokens
+daemon::packing::PreparationRefusal::Accounting
+daemon::packing::PreparationRefusal::OptionalBound
+daemon::packing::deadline
+daemon::packing::excludable::<alloc::vec::Vec<u8>>
+daemon::packing::excludable::<retrieval::packing::SelectedOccurrence>
+daemon::packing::prepare_optional
+daemon::packing::prepare_required
+daemon::packing::render::admit_render
+daemon::packing::render::group_fragment
+daemon::packing::render::group_fragments
+daemon::packing::render::group_open_fragment
+daemon::packing::render::range_fragment
+daemon::packing::render::required_fragment
+daemon::packing::serialize::body_bytes
+daemon::packing::serialize::bytes
+daemon::packing::serialize::count
+daemon::packing::serialize::finalize
+daemon::packing::serialize::rebuild
+daemon::packing::serialize::serialize
+daemon::packing::serialize::size
+daemon::resolve_descriptor
+daemon::scheduler::derive_band
+daemon::scheduler::detect_overflow_value
+daemon::scheduler::drain_bypass_allowed
+daemon::scheduler::drain_deferred_after_work
+daemon::scheduler::extract_error_message
+daemon::scheduler::to_selection_pass_class
+daemon::selection::select_reductions
+daemon::served_json::key_must_be_a_string
+daemon::state_sync_epoch_compatible
+daemon::store_descriptor_in
+daemon::tool_outcome::shape::classify
+daemon::transform::emergency_reasoning_exclusion_count
+daemon::transform::is_default_auto_search_enabled
+daemon::transform::is_default_auto_search_min_prompt_chars
+daemon::transform::is_default_auto_search_score_threshold
+daemon::transform::is_default_memory_enabled
+daemon::vector_compaction::CompactionRefusal::Stage
+daemon::vector_compaction::compact
+daemon::vector_compaction::publish
+daemon::vector_composition::CompositionRefusal::Deltas
+daemon::vector_composition::candidates
+daemon::vector_composition::check_members_schema
+daemon::vector_composition::check_record_size
+daemon::vector_composition::check_topology
+daemon::vector_composition::compose
+daemon::vector_composition::decode_record
+daemon::vector_composition::exceeds_metadata_cap
+daemon::vector_composition::is_bounded_record
+daemon::vector_composition::publish
+daemon::vector_composition::read_stream
+daemon::vector_composition::reconcile
+daemon::vector_composition::record
+daemon::vector_composition::recover
+daemon::vector_composition::selected_record
+daemon::vector_composition::selection
+daemon::vector_composition::verify_composition
+daemon::vector_composition::verify_member
+daemon::vector_composition::verify_record
+daemon::vector_composition::verify_record_of
+daemon::vector_composition::verify_validated
+daemon::vector_generation::VectorRefusal::Admission
+daemon::vector_generation::VectorRefusal::Calibration
+daemon::vector_generation::VectorRefusal::Reservation
+daemon::vector_generation::VectorRefusal::Rows
+daemon::vector_generation::build
+daemon::vector_generation::check_export
+daemon::vector_generation::check_meaning
+daemon::vector_generation::code_bytes
+daemon::vector_generation::compatibility_sha256
+daemon::vector_generation::decode_list
+daemon::vector_generation::exact_json::<alloc::vec::Vec<&str>>
+daemon::vector_generation::exact_json::<alloc::vec::Vec<alloc::string::String>>
+daemon::vector_generation::exact_json::<daemon::vector_generation::VectorSidecar>
+daemon::vector_generation::io_refusal
+daemon::vector_generation::is_exact_json::<daemon::vector_generation::VectorSidecar>
+daemon::vector_generation::json_list_bytes::<core::iter::sources::empty::Empty<&str>>
+daemon::vector_generation::kept_bytes
+daemon::vector_generation::manifest_heap
+daemon::vector_generation::manifest_verification_bytes
+daemon::vector_generation::open_rows
+daemon::vector_generation::opened
+daemon::vector_generation::remove_build
+daemon::vector_generation::resident_bytes
+daemon::vector_generation::row_chunk_bytes
+daemon::vector_generation::share_an_entry
+daemon::vector_generation::sidecar
+daemon::vector_generation::stage
+daemon::vector_generation::stage_built
+daemon::vector_generation::table_scratch_bytes
+daemon::vector_generation::verification_bytes
+daemon::vector_generation::verify
+daemon::vector_generation::write_new
+daemon::vector_reader::acquire
+daemon::vector_reader::hand_off
+daemon::vector_reader::protect
+daemon::vector_reader::rank
+daemon::vector_reader::secure
+daemon::wire::text_from_message

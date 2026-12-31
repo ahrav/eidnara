@@ -1,0 +1,2152 @@
+<kernel::admission::AdmissionKey as core::borrow::Borrow<kernel::admission::AdmissionKey>>::borrow
+<kernel::admission::AdmissionKey as core::clone::Clone>::clone
+<kernel::admission::AdmissionKey as core::cmp::PartialEq>::eq
+<kernel::admission::AdmissionKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<kernel::admission::AdmissionKey as hashbrown::Equivalent<kernel::admission::AdmissionKey>>::equivalent
+<kernel::admission::ApprovalDependent>::visit_key
+<kernel::admission::ArtifactFacts as core::cmp::PartialEq>::eq
+<kernel::admission::AuthorityAsOf>::bound
+<kernel::admission::AuthorityAsOf>::live
+<kernel::admission::CommitTests>::keeps
+<kernel::admission::DecidedTexts>::read
+<kernel::admission::DecidedVisibility>::resolve
+<kernel::admission::Disposition as core::cmp::PartialEq>::eq
+<kernel::admission::Disposition as core::cmp::PartialEq>::ne
+<kernel::admission::Disposition as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::Disposition as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::Disposition as core::str::traits::FromStr>::from_str
+<kernel::admission::Disposition>::as_str
+<kernel::admission::Draft>::finish
+<kernel::admission::Draft>::fold
+<kernel::admission::Draft>::start
+<kernel::admission::EffectiveMaturity>::get
+<kernel::admission::EventKind as core::cmp::PartialEq>::eq
+<kernel::admission::EventKind as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::EventKind as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::EventKind as core::str::traits::FromStr>::from_str
+<kernel::admission::EventKind>::as_str
+<kernel::admission::EventKind>::requested_disposition
+<kernel::admission::HistoryRow>::read
+<kernel::admission::LatestRow>::read
+<kernel::admission::MatchingScopes as rusqlite::types::to_sql::ToSql>::to_sql
+<kernel::admission::MatchingWalk>::close
+<kernel::admission::MatchingWalk>::enters
+<kernel::admission::MatchingWalk>::list
+<kernel::admission::MatchingWalk>::new
+<kernel::admission::MatchingWalk>::passed
+<kernel::admission::Maturity as core::cmp::PartialEq>::eq
+<kernel::admission::Maturity as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::Maturity as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::Maturity as core::str::traits::FromStr>::from_str
+<kernel::admission::Maturity>::as_str
+<kernel::admission::Maturity>::max
+<kernel::admission::Maturity>::min
+<kernel::admission::Maturity>::rank
+<kernel::admission::Outcome as core::cmp::PartialEq>::eq
+<kernel::admission::Outcome as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::Outcome as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::Outcome as core::str::traits::FromStr>::from_str
+<kernel::admission::Outcome>::as_str
+<kernel::admission::OwnRowKey>::new
+<kernel::admission::OwnRowKey>::precedes
+<kernel::admission::PreparedDecision>::stored
+<kernel::admission::PriorDecision as core::clone::Clone>::clone
+<kernel::admission::ScopeJudge>::admits
+<kernel::admission::ScopeListSlot>::at
+<kernel::admission::ScopesThatCanMatch>::hold_object
+<kernel::admission::ServedClass>::visibility_on
+<kernel::admission::ServedRow>::row_with
+<kernel::admission::ServedRow>::visibility
+<kernel::admission::ServedRow>::visibility_with
+<kernel::admission::ServedSelection::Named as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::admission::ServingPosition>::precedes
+<kernel::admission::SourceClass as core::cmp::PartialEq>::eq
+<kernel::admission::SourceClass as core::cmp::PartialEq>::ne
+<kernel::admission::SourceClass as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::SourceClass as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::SourceClass as core::str::traits::FromStr>::from_str
+<kernel::admission::SourceClass>::allows
+<kernel::admission::SourceClass>::as_str
+<kernel::admission::StoredAdmission as core::clone::Clone>::clone
+<kernel::admission::SubjectFacts>::candidate_id
+<kernel::admission::SubjectFacts>::key
+<kernel::admission::SubjectFacts>::subject_object_id
+<kernel::admission::Surface as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::Surface as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::Surface as core::str::traits::FromStr>::from_str
+<kernel::admission::Surface>::as_str
+<kernel::admission::SurfaceVisibility as core::clone::Clone>::clone
+<kernel::admission::SurfaceVisibility as core::cmp::PartialEq>::eq
+<kernel::admission::SurfaceVisibility as core::cmp::PartialEq>::ne
+<kernel::admission::SurfaceVisibility as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::SurfaceVisibility as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::SurfaceVisibility as core::str::traits::FromStr>::from_str
+<kernel::admission::SurfaceVisibility>::as_str
+<kernel::admission::TaintClass as core::cmp::PartialEq>::eq
+<kernel::admission::TaintClass as core::cmp::PartialEq>::ne
+<kernel::admission::TaintClass as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::TaintClass as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::TaintClass as core::str::traits::FromStr>::from_str
+<kernel::admission::TaintClass>::as_str
+<kernel::admission::VisibilityRow as core::cmp::PartialEq>::eq
+<kernel::admission::VisibilityRow as core::convert::TryFrom<&[u8]>>::try_from
+<kernel::admission::VisibilityRow as core::convert::TryFrom<&str>>::try_from
+<kernel::admission::VisibilityRow as core::str::traits::FromStr>::from_str
+<kernel::admission::VisibilityRow>::as_str
+<kernel::admission::matching_scopes_sql as core::ops::function::FnOnce<()>>::call_once
+<kernel::admission::sensitivity_floor as core::ops::function::FnOnce<(kernel::admission::TaintClass,)>>::call_once
+<kernel::admission::visible_row as core::ops::function::FnMut<((kernel::envelope::ObjectRow, kernel::admission::SurfaceVisibility, core::option::Option<alloc::string::String>),)>>::call_mut
+<kernel::anchor::AnchorCapture as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<kernel::anchor::AnchorCapture as core::clone::Clone>::clone
+<kernel::anchor::AnchorCapture as core::cmp::PartialEq>::eq
+<kernel::anchor::AnchorCapture as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::anchor::AnchorCapture as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::anchor::AnchorCapturePayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::anchor::AnchorCapturePayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::anchor::AnchorCondition>::decode
+<kernel::anchor::AnchorDecodeError as core::error::Error>::cause
+<kernel::anchor::AnchorDecodeError as core::error::Error>::description
+<kernel::anchor::AnchorDecodeError as core::error::Error>::provide
+<kernel::anchor::AnchorDecodeError as core::error::Error>::source
+<kernel::anchor::AnchorDecodeError as core::error::Error>::type_id
+<kernel::anchor::AnchorDecodeError as core::fmt::Debug>::fmt
+<kernel::anchor::AnchorDecodeError as core::fmt::Display>::fmt
+<kernel::anchor::AnchorDecodeError as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::anchor::AnchorKind as core::fmt::Debug>::fmt
+<kernel::anchor::AnchorKind>::as_str
+<kernel::anchor::AnchorKind>::context_dependency
+<kernel::anchor::AnchorKind>::from_stored
+<kernel::anchor::AnchorRowSpec as core::cmp::PartialEq>::eq
+<kernel::anchor::AnchorRowSpec as core::default::Default>::default
+<kernel::anchor::PatchIdCapture as core::clone::Clone>::clone
+<kernel::anchor::PatchIdCapture as core::cmp::PartialEq>::eq
+<kernel::anchor::PatchIdCapture as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::anchor::PatchIdCapture as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::anchor_write::AnchorValidationError as core::convert::From<kernel::anchor::AnchorDecodeError>>::from
+<kernel::anchor_write::AnchorValidationError as core::error::Error>::source
+<kernel::anchor_write::AnchorValidationError as core::fmt::Display>::fmt
+<kernel::anchor_write::AnchorValue>::captures
+<kernel::anchor_write::AnchorValue>::has_unanchored_capture
+<kernel::anchor_write::AnchorValue>::kind
+<kernel::anchor_write::AnchorValue>::matches
+<kernel::anchor_write::AnchorValue>::row
+<kernel::anchor_write::AnchorWriteOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::anchor_write::AnchorWriteOutcome>::result_json
+<kernel::anchor_write::capture_holds_secret as core::ops::function::FnMut<(&kernel::anchor::AnchorCapture,)>>::call_mut
+<kernel::applicability::ApplicabilityReport>::appends
+<kernel::applicability::ApplicabilityReport>::auto_injectable
+<kernel::applicability::ApplicabilityReport>::labeled_non_current
+<kernel::applicability::cache::TwoGenerationCache<alloc::sync::Arc<kernel::applicability::engine::ObjectCacheKey>, kernel::applicability::engine::CachedClassification, kernel::applicability::engine::PrehashedState>>::get_key_value::<kernel::applicability::engine::ObjectCacheKey>
+<kernel::applicability::cache::TwoGenerationCache<alloc::sync::Arc<kernel::applicability::engine::ObjectCacheKey>, kernel::applicability::engine::CachedClassification, kernel::applicability::engine::PrehashedState>>::insert
+<kernel::applicability::cache::TwoGenerationCache<alloc::sync::Arc<kernel::applicability::engine::ObjectCacheKey>, kernel::applicability::engine::CachedClassification, kernel::applicability::engine::PrehashedState>>::reserve
+<kernel::applicability::cache::TwoGenerationCache<alloc::sync::Arc<kernel::applicability::engine::ObjectCacheKey>, kernel::applicability::engine::CachedClassification, kernel::applicability::engine::PrehashedState>>::with_hasher
+<kernel::applicability::cache::TwoGenerationCache<kernel::applicability::engine::AnchorCacheKey, kernel::applicability::resolve::GitConditionOutcome>>::get::<kernel::applicability::engine::AnchorCacheKey>
+<kernel::applicability::cache::TwoGenerationCache<kernel::applicability::engine::AnchorCacheKey, kernel::applicability::resolve::GitConditionOutcome>>::get_key_value::<kernel::applicability::engine::AnchorCacheKey>
+<kernel::applicability::cache::TwoGenerationCache<kernel::applicability::engine::AnchorCacheKey, kernel::applicability::resolve::GitConditionOutcome>>::insert
+<kernel::applicability::cache::TwoGenerationCache<kernel::applicability::engine::AnchorCacheKey, kernel::applicability::resolve::GitConditionOutcome>>::new
+<kernel::applicability::cache::TwoGenerationCache<kernel::applicability::engine::AnchorCacheKey, kernel::applicability::resolve::GitConditionOutcome>>::with_hasher
+<kernel::applicability::checkout::CheckoutSnapshot as core::fmt::Debug>::fmt
+<kernel::applicability::checkout::CheckoutSnapshot>::dirty_entries
+<kernel::applicability::checkout::CheckoutSnapshot>::dirty_fingerprint
+<kernel::applicability::checkout::CheckoutSnapshot>::head
+<kernel::applicability::checkout::CheckoutSnapshot>::identity
+<kernel::applicability::checkout::CheckoutSnapshot>::index
+<kernel::applicability::checkout::CheckoutSnapshot>::is_shallow
+<kernel::applicability::checkout::CheckoutSnapshot>::nested_index
+<kernel::applicability::checkout::CheckoutSnapshot>::open_worktree_regular
+<kernel::applicability::checkout::CheckoutSnapshot>::repo
+<kernel::applicability::checkout::CheckoutSnapshot>::repository_state
+<kernel::applicability::checkout::CheckoutSnapshot>::repository_state_still_current
+<kernel::applicability::checkout::CheckoutSnapshot>::revision_graph::<u64>
+<kernel::applicability::checkout::CheckoutSnapshot>::worktree_entry
+<kernel::applicability::checkout::DeadlineWatchdog as core::ops::drop::Drop>::drop
+<kernel::applicability::checkout::DeadlineWatchdog>::arm
+<kernel::applicability::checkout::DirtyEntry as core::borrow::Borrow<kernel::applicability::checkout::DirtyEntry>>::borrow
+<kernel::applicability::checkout::DirtyEntry as core::cmp::Ord>::cmp
+<kernel::applicability::checkout::DirtyEntry>::is_uncommitted_change
+<kernel::applicability::checkout::EvalBudget>::acquire_limit
+<kernel::applicability::checkout::EvalBudget>::bounded_by
+<kernel::applicability::checkout::EvalBudget>::cancel
+<kernel::applicability::checkout::EvalBudget>::check
+<kernel::applicability::checkout::EvalBudget>::deadline
+<kernel::applicability::checkout::EvalBudget>::interrupt_flag
+<kernel::applicability::checkout::EvalBudget>::is_exhausted
+<kernel::applicability::checkout::EvalBudget>::linked
+<kernel::applicability::checkout::EvalBudget>::new
+<kernel::applicability::checkout::EvalBudget>::unbounded
+<kernel::applicability::checkout::GitlinkHash>::unopened
+<kernel::applicability::checkout::ParentDir>::opened
+<kernel::applicability::checkout::PathEncoding as core::cmp::Ord>::cmp
+<kernel::applicability::checkout::PathEncoding>::as_bytes
+<kernel::applicability::checkout::ScanCtx>::check
+<kernel::applicability::checkout::ScanCtx>::nested
+<kernel::applicability::checkout::ScanCtx>::root
+<kernel::applicability::checkout::SnapshotError as core::fmt::Display>::fmt
+<kernel::applicability::checkout::WorktreeHash>::absent
+<kernel::applicability::checkout::WorktreeHash>::matches_index_entry
+<kernel::applicability::checkout::WorktreeHash>::missing
+<kernel::applicability::checkout::WorktreeHash>::with_mode
+<kernel::applicability::checks::CheckCache as core::default::Default>::default
+<kernel::applicability::checks::CheckCache>::new
+<kernel::applicability::checks::CheckCache>::read
+<kernel::applicability::checks::CheckCache>::resolve
+<kernel::applicability::checks::ConfigContent>::json
+<kernel::applicability::checks::ConfigContent>::new
+<kernel::applicability::checks::ConfigContent>::yaml
+<kernel::applicability::checks::ConfigContent>::yaml_documents
+<kernel::applicability::checks::ConfigRead as core::clone::Clone>::clone
+<kernel::applicability::checks::ConfigRead>::observation
+<kernel::applicability::checks::Container as core::cmp::PartialEq>::eq
+<kernel::applicability::checks::Resolved as core::clone::Clone>::clone
+<kernel::applicability::checks::Resolved>::observation
+<kernel::applicability::checks::ValueScan as core::default::Default>::default
+<kernel::applicability::checks::ValueScan>::collect_keys
+<kernel::applicability::checks::ValueScan>::is_open
+<kernel::applicability::checks::yaml_is_scalar as core::ops::function::FnMut<(&serde_norway::value::Value,)>>::call_mut
+<kernel::applicability::checks::yaml_is_structured as core::ops::function::FnMut<(&serde_norway::value::Value,)>>::call_mut
+<kernel::applicability::checks::yaml_root_opens_scalar as core::ops::function::FnMut<(&str,)>>::call_mut
+<kernel::applicability::engine::AnchorCacheKey as core::borrow::Borrow<kernel::applicability::engine::AnchorCacheKey>>::borrow
+<kernel::applicability::engine::AnchorCacheKey as core::clone::Clone>::clone
+<kernel::applicability::engine::AnchorCacheKey as core::cmp::PartialEq>::eq
+<kernel::applicability::engine::AnchorCacheKey as core::hash::Hash>::hash::<std::hash::random::DefaultHasher>
+<kernel::applicability::engine::AnchorCacheKey as hashbrown::Equivalent<kernel::applicability::engine::AnchorCacheKey>>::equivalent
+<kernel::applicability::engine::ApplicabilityEngine as core::default::Default>::default
+<kernel::applicability::engine::ApplicabilityEngine>::anchor_cache
+<kernel::applicability::engine::ApplicabilityEngine>::classify
+<kernel::applicability::engine::ApplicabilityEngine>::confirm_durable_append
+<kernel::applicability::engine::ApplicabilityEngine>::evaluate
+<kernel::applicability::engine::ApplicabilityEngine>::evaluate_anchor
+<kernel::applicability::engine::ApplicabilityEngine>::evaluate_batch
+<kernel::applicability::engine::ApplicabilityEngine>::new
+<kernel::applicability::engine::ApplicabilityEngine>::object_cache
+<kernel::applicability::engine::ApplicabilityEngine>::object_cache_key
+<kernel::applicability::engine::ApplicabilityState as core::clone::Clone>::clone
+<kernel::applicability::engine::ApplicabilityState as core::cmp::PartialEq>::eq
+<kernel::applicability::engine::ApplicabilityState as core::cmp::PartialEq>::ne
+<kernel::applicability::engine::ApplicabilityState>::blocks_auto_injection
+<kernel::applicability::engine::ApplicabilityState>::from_label
+<kernel::applicability::engine::ApplicabilityState>::label
+<kernel::applicability::engine::ApplicabilityState>::observation_kind
+<kernel::applicability::engine::ApplicabilityState>::records_observation
+<kernel::applicability::engine::BatchMemos as core::default::Default>::default
+<kernel::applicability::engine::CachedClassification as core::clone::Clone>::clone
+<kernel::applicability::engine::CachedClassificationDetails as core::clone::Clone>::clone
+<kernel::applicability::engine::CachedClassificationDetails as core::clone::uninit::CopySpec>::clone_one
+<kernel::applicability::engine::CandidateInputs as core::cmp::PartialEq>::eq
+<kernel::applicability::engine::CandidateInputs>::new
+<kernel::applicability::engine::Classification>::query_local
+<kernel::applicability::engine::Classification>::terminal::<&str>
+<kernel::applicability::engine::Classification>::terminal::<alloc::string::String>
+<kernel::applicability::engine::Classification>::uncacheable::<&str>
+<kernel::applicability::engine::Classification>::uncacheable::<alloc::string::String>
+<kernel::applicability::engine::EvaluationStats as core::default::Default>::default
+<kernel::applicability::engine::FailedCheck as core::clone::Clone>::clone
+<kernel::applicability::engine::FailedCheck as core::clone::uninit::CopySpec>::clone_one
+<kernel::applicability::engine::InputDigestPrefixes>::for_candidate
+<kernel::applicability::engine::InputDigestPrefixes>::new
+<kernel::applicability::engine::LastMemo<[u8; 32]> as core::default::Default>::default
+<kernel::applicability::engine::LastMemo<core::result::Result<kernel::scope::MatchOutcome, kernel::scope::ScopeFormError>> as core::default::Default>::default
+<kernel::applicability::engine::LastMemo<kernel::applicability::engine::AnchorVerdict> as core::default::Default>::default
+<kernel::applicability::engine::LastMemo<kernel::applicability::engine::DirtyGate> as core::default::Default>::default
+<kernel::applicability::engine::ObjectApplicability>::uncertain_without_snapshot
+<kernel::applicability::engine::ObjectCacheKey as core::cmp::PartialEq>::eq
+<kernel::applicability::engine::ObjectCacheKey as core::hash::Hash>::hash::<kernel::applicability::engine::PrehashedHasher>
+<kernel::applicability::engine::ObjectCacheKey as hashbrown::Equivalent<alloc::sync::Arc<kernel::applicability::engine::ObjectCacheKey>>>::equivalent
+<kernel::applicability::engine::PayloadMemo as core::default::Default>::default
+<kernel::applicability::engine::PrehashedHasher as core::default::Default>::default
+<kernel::applicability::engine::PrehashedHasher as core::hash::Hasher>::finish
+<kernel::applicability::engine::PrehashedHasher as core::hash::Hasher>::write
+<kernel::applicability::engine::PrehashedHasher as core::hash::Hasher>::write_u64
+<kernel::applicability::engine::PrehashedState as core::clone::Clone>::clone
+<kernel::applicability::engine::PrehashedState as core::hash::BuildHasher>::build_hasher
+<kernel::applicability::engine::PrehashedState as core::hash::BuildHasher>::hash_one::<&alloc::sync::Arc<kernel::applicability::engine::ObjectCacheKey>>
+<kernel::applicability::engine::PrehashedState as core::hash::BuildHasher>::hash_one::<&kernel::applicability::engine::ObjectCacheKey>
+<kernel::applicability::engine::SnapshotCacheValues as core::cmp::PartialEq>::eq
+<kernel::applicability::engine::anchor_row_exceeds_bounds as core::ops::function::FnOnce<(&kernel::anchor::AnchorRowSpec,)>>::call_once
+<kernel::applicability::payloads::ApplicabilityObservationPayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::applicability::payloads::ApplicabilityObservationPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::applicability::payloads::CheckSpec as core::clone::Clone>::clone
+<kernel::applicability::payloads::CheckSpec as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::applicability::payloads::CheckSpec as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::applicability::payloads::ObjectApplicabilitySpec as core::default::Default>::default
+<kernel::applicability::payloads::ObjectApplicabilitySpec as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::applicability::payloads::ObjectApplicabilitySpec as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::applicability::payloads::ObjectApplicabilitySpec>::decode
+<kernel::applicability::payloads::ObjectApplicabilitySpec>::encode
+<kernel::applicability::payloads::ObjectApplicabilitySpec>::new
+<kernel::applicability::repair::BlockState as core::clone::Clone>::clone
+<kernel::applicability::repair::InjectionBlock as core::clone::Clone>::clone
+<kernel::applicability::repair::InjectionBlock>::blocked
+<kernel::applicability::repair::InjectionBlock>::generation_for
+<kernel::applicability::repair::InjectionBlock>::invalidated
+<kernel::applicability::repair::Reduction>::finish
+<kernel::applicability::repair::RepairIntent>::for_classification
+<kernel::applicability::repair::RepairIntent>::observation_spec
+<kernel::applicability::repair::RepairIntent>::operation_key
+<kernel::applicability::repair::scan_error as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::applicability::resolve::CandidateWindow as core::clone::Clone>::clone
+<kernel::applicability::resolve::CommitResolution as core::cmp::PartialEq>::eq
+<kernel::applicability::resolve::GitConditionOutcome as core::clone::Clone>::clone
+<kernel::applicability::resolve::GitConditionOutcome as core::cmp::PartialEq>::eq
+<kernel::applicability::resolve::GitConditionOutcome as core::cmp::PartialEq>::ne
+<kernel::applicability::resolve::ResolutionLadder as kernel::scope::GraphOracle>::is_ancestor_or_equal
+<kernel::applicability::resolve::ResolutionLadder>::budget
+<kernel::applicability::resolve::ResolutionLadder>::budget_was_exhausted
+<kernel::applicability::resolve::ResolutionLadder>::cached_patch_id
+<kernel::applicability::resolve::ResolutionLadder>::candidate_window
+<kernel::applicability::resolve::ResolutionLadder>::commit_touches_paths
+<kernel::applicability::resolve::ResolutionLadder>::count_graph_operation
+<kernel::applicability::resolve::ResolutionLadder>::evaluate
+<kernel::applicability::resolve::ResolutionLadder>::graph_operations
+<kernel::applicability::resolve::ResolutionLadder>::is_ancestor_or_equal_oid
+<kernel::applicability::resolve::ResolutionLadder>::match_in_window
+<kernel::applicability::resolve::ResolutionLadder>::new
+<kernel::applicability::resolve::ResolutionLadder>::note_unreadable_object
+<kernel::applicability::resolve::ResolutionLadder>::repository_state_moved
+<kernel::applicability::resolve::ResolutionLadder>::repository_state_movement_seen
+<kernel::applicability::resolve::ResolutionLadder>::resolve_commit
+<kernel::applicability::resolve::ResolutionLadder>::saw_unreadable_object
+<kernel::applicability::resolve::ResolutionLadder>::snapshot
+<kernel::applicability::resolve::ResolutionLadder>::test_ancestry
+<kernel::applicability::resolve::ResolutionLadder>::test_ancestry_graph
+<kernel::applicability::resolve::ResolutionLadder>::window_scan_complete
+<kernel::applicability::resolve::ResolveObstacle as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<kernel::applicability::resolve::ResolveObstacle as core::error::Error>::cause
+<kernel::applicability::resolve::ResolveObstacle as core::error::Error>::description
+<kernel::applicability::resolve::ResolveObstacle as core::error::Error>::provide
+<kernel::applicability::resolve::ResolveObstacle as core::error::Error>::source
+<kernel::applicability::resolve::ResolveObstacle as core::error::Error>::type_id
+<kernel::applicability::resolve::ResolveObstacle as core::fmt::Debug>::fmt
+<kernel::applicability::resolve::ResolveObstacle as core::fmt::Display>::fmt
+<kernel::backup::BackupNames as core::default::Default>::default
+<kernel::backup::RecoveryDir>::create
+<kernel::backup::RecoveryDir>::open
+<kernel::backup::RestoreMarker as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::backup::RestoreMarker as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::backup::StagedRestore as core::ops::drop::Drop>::drop
+<kernel::backup::StagedRestore>::disarm
+<kernel::backup::is_restore_number as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::cas::ArtifactDestination as core::cmp::PartialEq>::eq
+<kernel::cas::ArtifactEligibility as core::cmp::PartialEq>::eq
+<kernel::cas::ArtifactEligibility as core::cmp::PartialEq>::ne
+<kernel::cas::ArtifactError as core::fmt::Debug>::fmt
+<kernel::cas::ArtifactError as core::fmt::Display>::fmt
+<kernel::cas::ArtifactError>::cap
+<kernel::cas::ArtifactError>::capacity
+<kernel::cas::ArtifactError>::digest
+<kernel::cas::ArtifactError>::for_digest
+<kernel::cas::ArtifactError>::is_retriable
+<kernel::cas::ArtifactError>::kind
+<kernel::cas::ArtifactError>::new
+<kernel::cas::ArtifactError>::usage
+<kernel::cas::ArtifactErrorKind as core::cmp::PartialEq>::eq
+<kernel::cas::ArtifactErrorKind as core::cmp::PartialEq>::ne
+<kernel::cas::ArtifactErrorKind as core::fmt::Debug>::fmt
+<kernel::cas::ArtifactErrorMessage as core::fmt::Display>::fmt
+<kernel::cas::EligibilityDeniedReason as core::cmp::PartialEq>::eq
+<kernel::cas::ExactEvidence as core::cmp::PartialEq>::eq
+<kernel::cas::IngestFaults as core::default::Default>::default
+<kernel::cas::PayloadFidelity as core::cmp::PartialEq>::eq
+<kernel::cas::ProviderEgress as core::cmp::PartialEq>::eq
+<kernel::cas::ProviderEgress as core::cmp::PartialEq>::ne
+<kernel::cas::ProviderEgress>::as_str
+<kernel::cas::ProviderEgress>::from_stored
+<kernel::cas::ProviderEgress>::restrictive
+<kernel::cas::deletion::ArtifactDeletionFault as core::cmp::PartialEq>::eq
+<kernel::cas::deletion::ArtifactDeletionKind as core::cmp::PartialEq>::eq
+<kernel::cas::deletion::ArtifactDeletionKind as core::cmp::PartialEq>::ne
+<kernel::cas::deletion::ArtifactDeletionKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::cas::deletion::ArtifactDeletionKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::cas::deletion::ArtifactDeletionKind as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::cas::deletion::ArtifactDeletionKind as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::cas::deletion::ArtifactDeletionKind as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::cas::deletion::ArtifactDeletionKind>::as_str
+<kernel::cas::deletion::DeletionReceiptPayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::cas::deletion::DeletionReceiptPayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::cas::deletion::DeletionReceiptPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::cas::deletion::PurgeAuditFields>::new
+<kernel::cas::deletion::PurgeIntentLine as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::cas::deletion::StoredDeletionReceipt>::bind
+<kernel::cas::deletion::StoredDeletionReceipt>::into_result
+<kernel::cas::deletion::staged_temp_digest as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::cas::gc::ArtifactGcResult as core::default::Default>::default
+<kernel::cas::gc::EndedArtifacts as core::default::Default>::default
+<kernel::cas::gc::GcFaults as core::default::Default>::default
+<kernel::cas::gc::ObjectPresence as core::cmp::PartialEq>::eq
+<kernel::cas::gc::ObjectPresence as core::cmp::PartialEq>::ne
+<kernel::cas::ingest::MergedClassification>::apply
+<kernel::cas::ingest::MergedClassification>::outcome
+<kernel::cas::ingest::PreparedArtifact>::new
+<kernel::cas::ingest::StagedObject as core::ops::drop::Drop>::drop
+<kernel::cas::ingest::StagedObject>::consume
+<kernel::cas::ingest::detection_metadata::Metadata as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::cas::ingest::scan_failure as core::ops::function::FnOnce<(context_core::redaction::RedactionError,)>>::call_once
+<kernel::cas::read::metadata_unavailable as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::cas::usage::ArtifactCensus as core::ops::drop::Drop>::drop
+<kernel::cas::usage::ArtifactCensus>::start
+<kernel::cas::usage::ArtifactUsage>::record_tree_change
+<kernel::claim_causality::CausalClass>::code
+<kernel::claim_causality::CausalClass>::is_unknown
+<kernel::claim_causality::CausalEvidence as core::clone::Clone>::clone
+<kernel::claim_causality::CausalEvidence as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::claim_causality::CausalEvidence as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::claim_causality::CausalEvidence as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::claim_causality::CausalEvidence as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::claim_causality::CausalOperation as core::cmp::PartialEq>::eq
+<kernel::claim_causality::CausalOperation as core::cmp::PartialEq>::ne
+<kernel::claim_causality::CausalOperation as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::claim_causality::CausalOperation as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::claim_causality::CausalOperation as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::claim_causality::CausalOperation as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::claim_causality::ClaimCausalityDetail as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::claim_causality::ClaimCausalityDetail as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::claim_causality::ClaimCausalityError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::claim_causality::ClaimCausalityError as core::error::Error>::source
+<kernel::claim_causality::ClaimCausalityError as core::fmt::Display>::fmt
+<kernel::claim_causality::ClaimCausalityError>::poison
+<kernel::claim_causality::ParentReference as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<kernel::claim_causality::ParentReference as core::clone::Clone>::clone
+<kernel::claim_causality::ParentReference as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::claim_causality::ParentReference as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::claim_causality::decode_detail::Version as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::claim_facts::ClaimFactsError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::claim_facts::ClaimFactsError as core::error::Error>::source
+<kernel::claim_facts::ClaimFactsError as core::fmt::Display>::fmt
+<kernel::claim_facts::ServedFacts as core::clone::Clone>::clone
+<kernel::claim_facts::interpret_admission as core::ops::function::FnOnce<(kernel::claim_facts::RawAdmission,)>>::call_once
+<kernel::commit_read::CommitReadError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::commit_read::CommitReadError as core::error::Error>::source
+<kernel::commit_read::CommitReadError as core::fmt::Display>::fmt
+<kernel::commit_read::CommitReadIncarnation as core::cmp::PartialEq>::eq
+<kernel::commit_read::CommitReadIncarnation as core::cmp::PartialEq>::ne
+<kernel::commit_read::IdentifiedCommitReadTarget>::egress_snapshot
+<kernel::commit_read::sqlite as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::commit_record::CommitRecord as core::ops::drop::Drop>::drop
+<kernel::commit_record::CommitRecord>::clear_cut_publication
+<kernel::commit_record::CommitRecord>::open
+<kernel::commit_record::CommitRecord>::position
+<kernel::commit_record::CommitRecord>::raise
+<kernel::commit_refusal::CommitTransition::Landed as core::ops::function::FnOnce<(kernel::commit_refusal::RefusedCommits,)>>::call_once
+<kernel::commit_refusal::Noted>::of
+<kernel::commit_refusal::StorageRefusal>::as_str
+<kernel::commit_refusal::StorageRefusal>::of
+<kernel::consumer_obligations::ConsumerObligation as core::cmp::PartialEq>::eq
+<kernel::consumer_obligations::ConsumerObligation>::confirms
+<kernel::consumer_obligations::ConsumerObligationError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::consumer_obligations::ConsumerObligationError as core::error::Error>::source
+<kernel::consumer_obligations::ConsumerObligationError as core::fmt::Display>::fmt
+<kernel::current_input::CurrentInputGuard>::database_incarnation_id
+<kernel::current_input::CurrentInputGuard>::descriptor
+<kernel::current_input::CurrentInputGuard>::tip
+<kernel::current_input::StaleCurrentInput>::database_incarnation_id
+<kernel::current_input::StaleCurrentInput>::reason
+<kernel::current_input::StaleCurrentInput>::tip
+<kernel::current_input::StoredDescriptorRow>::from_row
+<kernel::current_input::StoredDescriptorRow>::into_validated_descriptor
+<kernel::durable_fs::StorageError as core::error::Error>::source
+<kernel::durable_fs::StorageError as core::fmt::Display>::fmt
+<kernel::durable_fs::StorageError::Other as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<kernel::durable_fs::StorageError>::raw_os_error
+<kernel::durable_fs::classify_errno as core::ops::function::FnOnce<(rustix::backend::io::errno::Errno,)>>::call_once
+<kernel::durable_fs::classify_io as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<kernel::durable_fs::classify_open as core::ops::function::FnOnce<(rustix::backend::io::errno::Errno,)>>::call_once
+<kernel::eligibility::EligibilityCandidate as core::cmp::Ord>::cmp
+<kernel::eligibility::EligibilityCandidate as core::cmp::PartialEq>::eq
+<kernel::eligibility::EligibilityCandidate as core::cmp::PartialOrd>::__chaining_lt
+<kernel::eligibility::EligibilityCandidate as core::cmp::PartialOrd>::partial_cmp
+<kernel::eligibility::EligibilityCandidate>::validate
+<kernel::eligibility::EligibilityCandidate>::validate_fields
+<kernel::eligibility::EligibilityVerdict as core::cmp::PartialEq>::eq
+<kernel::eligibility::ProjectScope as core::cmp::PartialEq>::eq
+<kernel::eligibility::ProjectScope>::digest
+<kernel::eligibility::ProjectScope>::named_by
+<kernel::eligibility::ProjectScope>::names_project
+<kernel::eligibility::ProjectScope>::names_stored
+<kernel::eligibility::ProjectScope>::names_stored_in
+<kernel::eligibility::ProjectScope>::new
+<kernel::eligibility::ProjectScope>::with_entity
+<kernel::eligibility::ScopeVerdicts>::matches
+<kernel::eligibility::Selection as core::default::Default>::default
+<kernel::eligibility::SurfaceEligibilityBatch>::is_reusable
+<kernel::eligibility::SurfaceVerdict>::labeled
+<kernel::eligibility::SurfaceVerdict>::permits
+<kernel::envelope::ChangePayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::envelope::CommitIntent as core::clone::Clone>::clone
+<kernel::envelope::CommitIntent>::derived
+<kernel::envelope::CommitIntent>::refuse_reserved_producer
+<kernel::envelope::Envelope>::abandon_deletion_barrier
+<kernel::envelope::Envelope>::abandon_deletion_barrier_inner
+<kernel::envelope::Envelope>::abandon_outbox_consumer
+<kernel::envelope::Envelope>::abandon_outbox_consumer_inner
+<kernel::envelope::Envelope>::admit_domain_candidate
+<kernel::envelope::Envelope>::admit_domain_candidate_inner
+<kernel::envelope::Envelope>::anchor_condition
+<kernel::envelope::Envelope>::anchored_commit
+<kernel::envelope::Envelope>::append_decision_citations
+<kernel::envelope::Envelope>::append_decision_event
+<kernel::envelope::Envelope>::append_decision_event_inner
+<kernel::envelope::Envelope>::apply_admission
+<kernel::envelope::Envelope>::apply_lineage_revocation
+<kernel::envelope::Envelope>::approval_chain_members
+<kernel::envelope::Envelope>::captures_past_their_last_citation
+<kernel::envelope::Envelope>::captures_without_live_descriptor
+<kernel::envelope::Envelope>::check_accepted_decision_ownership
+<kernel::envelope::Envelope>::check_acquisition
+<kernel::envelope::Envelope>::check_causality_ownership
+<kernel::envelope::Envelope>::check_descriptor_ownership
+<kernel::envelope::Envelope>::check_evidence
+<kernel::envelope::Envelope>::check_local_file_ownership
+<kernel::envelope::Envelope>::check_parents
+<kernel::envelope::Envelope>::check_project_scopes
+<kernel::envelope::Envelope>::check_reserved_ownership
+<kernel::envelope::Envelope>::check_token
+<kernel::envelope::Envelope>::commit_seq
+<kernel::envelope::Envelope>::commits_of
+<kernel::envelope::Envelope>::consumer_checkpoint
+<kernel::envelope::Envelope>::contest_observation_marked
+<kernel::envelope::Envelope>::correct_decision
+<kernel::envelope::Envelope>::correct_decision_inner
+<kernel::envelope::Envelope>::correct_domain
+<kernel::envelope::Envelope>::correct_domain_inner
+<kernel::envelope::Envelope>::correct_observation
+<kernel::envelope::Envelope>::correct_observation_inner
+<kernel::envelope::Envelope>::count_project_decisions
+<kernel::envelope::Envelope>::decision_content
+<kernel::envelope::Envelope>::decisions_for_objects
+<kernel::envelope::Envelope>::decisions_for_objects_in_commit
+<kernel::envelope::Envelope>::demote_authority_dependents
+<kernel::envelope::Envelope>::demote_dependents_if_authority_lost
+<kernel::envelope::Envelope>::demote_one_dependent
+<kernel::envelope::Envelope>::deregister_outbox_consumer
+<kernel::envelope::Envelope>::deregister_outbox_consumer_inner
+<kernel::envelope::Envelope>::domain_exists
+<kernel::envelope::Envelope>::evidence_standing
+<kernel::envelope::Envelope>::insert_anchor
+<kernel::envelope::Envelope>::insert_anchor_inner
+<kernel::envelope::Envelope>::insert_attributed_decision
+<kernel::envelope::Envelope>::insert_decision
+<kernel::envelope::Envelope>::insert_decision_inner
+<kernel::envelope::Envelope>::insert_domain
+<kernel::envelope::Envelope>::insert_domain_inner
+<kernel::envelope::Envelope>::insert_observation
+<kernel::envelope::Envelope>::insert_observation_inner
+<kernel::envelope::Envelope>::insert_receipt
+<kernel::envelope::Envelope>::insert_scope
+<kernel::envelope::Envelope>::insert_scope_inner
+<kernel::envelope::Envelope>::insert_use_outcome
+<kernel::envelope::Envelope>::insert_use_outcome_inner
+<kernel::envelope::Envelope>::invalidate_domain
+<kernel::envelope::Envelope>::is_rejected_at_birth
+<kernel::envelope::Envelope>::last_served_row
+<kernel::envelope::Envelope>::lineage_authority_bearers
+<kernel::envelope::Envelope>::lineage_descriptor
+<kernel::envelope::Envelope>::linked_decision_evidence
+<kernel::envelope::Envelope>::live_dependent_observations
+<kernel::envelope::Envelope>::live_evidence_of
+<kernel::envelope::Envelope>::live_lineage
+<kernel::envelope::Envelope>::live_record
+<kernel::envelope::Envelope>::live_source_descriptor_of_lineage
+<kernel::envelope::Envelope>::live_source_descriptors_of_lineages
+<kernel::envelope::Envelope>::live_source_descriptors_with
+<kernel::envelope::Envelope>::live_subject
+<kernel::envelope::Envelope>::look_up_receipt
+<kernel::envelope::Envelope>::mark_use_outcomes_deleted
+<kernel::envelope::Envelope>::newest_commit_under
+<kernel::envelope::Envelope>::object_state
+<kernel::envelope::Envelope>::pre_operation_tip
+<kernel::envelope::Envelope>::prepare_admission
+<kernel::envelope::Envelope>::prepare_with_facts
+<kernel::envelope::Envelope>::project_decisions
+<kernel::envelope::Envelope>::project_revisions
+<kernel::envelope::Envelope>::publish_batch
+<kernel::envelope::Envelope>::publish_source_descriptor
+<kernel::envelope::Envelope>::publish_source_descriptors
+<kernel::envelope::Envelope>::publish_verified
+<kernel::envelope::Envelope>::push_control_change
+<kernel::envelope::Envelope>::record_admission
+<kernel::envelope::Envelope>::record_admission_inner
+<kernel::envelope::Envelope>::record_causality_inner
+<kernel::envelope::Envelope>::record_claim_causality
+<kernel::envelope::Envelope>::record_dispute_admission
+<kernel::envelope::Envelope>::record_local_file_capture
+<kernel::envelope::Envelope>::record_receipt
+<kernel::envelope::Envelope>::record_receipt_inner
+<kernel::envelope::Envelope>::record_reserved_receipt
+<kernel::envelope::Envelope>::refuse_barred_lineage
+<kernel::envelope::Envelope>::register_outbox_consumer
+<kernel::envelope::Envelope>::register_outbox_consumer_inner
+<kernel::envelope::Envelope>::remediate_project
+<kernel::envelope::Envelope>::remediate_project_inner
+<kernel::envelope::Envelope>::remediate_text
+<kernel::envelope::Envelope>::remediate_text_inner
+<kernel::envelope::Envelope>::remediated_decisions
+<kernel::envelope::Envelope>::reporting_serve
+<kernel::envelope::Envelope>::retire_capture_observation
+<kernel::envelope::Envelope>::retire_decision
+<kernel::envelope::Envelope>::retire_decision_with_cascade
+<kernel::envelope::Envelope>::retire_domain
+<kernel::envelope::Envelope>::retire_domain_inner
+<kernel::envelope::Envelope>::retire_evidence
+<kernel::envelope::Envelope>::retire_evidence_inner
+<kernel::envelope::Envelope>::retire_observation
+<kernel::envelope::Envelope>::retire_outbox_consumer
+<kernel::envelope::Envelope>::retire_outbox_consumer_inner
+<kernel::envelope::Envelope>::retire_slice_object
+<kernel::envelope::Envelope>::revoke_approval
+<kernel::envelope::Envelope>::revoke_approval_inner
+<kernel::envelope::Envelope>::scope_holds_object
+<kernel::envelope::Envelope>::scope_terms
+<kernel::envelope::Envelope>::served_counts
+<kernel::envelope::Envelope>::served_rows_for
+<kernel::envelope::Envelope>::set_domain_successor
+<kernel::envelope::Envelope>::source_descriptor_evidence
+<kernel::envelope::Envelope>::source_lineage_head
+<kernel::envelope::Envelope>::stored_receipt
+<kernel::envelope::Envelope>::stored_receipt_unless_remediated
+<kernel::envelope::Envelope>::subject_admission
+<kernel::envelope::Envelope>::subject_grants_authority
+<kernel::envelope::Envelope>::subject_operation
+<kernel::envelope::Envelope>::supersede_attributed_decision
+<kernel::envelope::Envelope>::supersede_decision
+<kernel::envelope::Envelope>::supersede_decision_inner
+<kernel::envelope::Envelope>::supersede_domain
+<kernel::envelope::Envelope>::supersede_domain_inner
+<kernel::envelope::Envelope>::supersession_predecessors
+<kernel::envelope::Envelope>::supersession_row
+<kernel::envelope::Envelope>::uncited_captures_of_decision
+<kernel::envelope::Envelope>::use_outcome_session
+<kernel::envelope::Envelope>::write_admission
+<kernel::envelope::Envelope>::write_decision_event
+<kernel::envelope::Envelope>::write_reported_admission
+<kernel::envelope::ObjectRow as core::clone::Clone>::clone
+<kernel::envelope::ObjectRow as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::envelope::ObjectRow as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::envelope::ObjectState as core::clone::Clone>::clone
+<kernel::envelope::PreparedIntent as core::ops::function::FnOnce<(kernel::envelope::RedactedIntent,)>>::call_once
+<kernel::envelope::PreparedIntent>::new
+<kernel::envelope::PreparedIntent>::rekeyed
+<kernel::envelope::Preview as core::ops::deref::Deref>::deref
+<kernel::envelope::Preview>::artifact_readmission_blocked
+<kernel::envelope::Preview>::at_tip
+<kernel::envelope::Preview>::incarnation
+<kernel::envelope::Preview>::preview_admission
+<kernel::envelope::Preview>::record_acknowledged_tip
+<kernel::envelope::Preview>::refuse_changed_authority
+<kernel::envelope::Preview>::scopes_that_can_match
+<kernel::envelope::RedactedCandidate>::candidate_detection_json
+<kernel::envelope::RedactedCandidate>::candidate_fields
+<kernel::envelope::RedactedCandidate>::candidate_sensitivity
+<kernel::envelope::RedactedCandidate>::detection_json
+<kernel::envelope::RedactedCandidate>::new
+<kernel::envelope::RedactedCandidate>::record
+<kernel::envelope::RedactedCandidate>::run_sensitivity
+<kernel::envelope::RedactedDomain>::new
+<kernel::envelope::RedactedDomain>::object_row
+<kernel::envelope::RedactedDomain>::text_fields
+<kernel::envelope::RedactedIntent>::new
+<kernel::envelope::RedactedIntent>::record
+<kernel::envelope::RedactedProjection>::new
+<kernel::envelope::RedactedProjection>::owner_id
+<kernel::envelope::RedactedProjection>::record
+<kernel::envelope::Sensitivity as core::clone::Clone>::clone
+<kernel::envelope::Sensitivity as core::cmp::Ord>::cmp
+<kernel::envelope::Sensitivity as core::cmp::Ord>::max
+<kernel::envelope::Sensitivity as core::cmp::PartialEq>::eq
+<kernel::envelope::Sensitivity as core::cmp::PartialEq>::ne
+<kernel::envelope::Sensitivity as core::cmp::PartialOrd>::lt
+<kernel::envelope::Sensitivity as core::cmp::PartialOrd>::partial_cmp
+<kernel::envelope::Sensitivity as core::fmt::Debug>::fmt
+<kernel::envelope::Sensitivity as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::envelope::Sensitivity as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::envelope::Sensitivity>::as_str
+<kernel::envelope::Sensitivity>::denies_destination
+<kernel::envelope::Sensitivity>::from_stored
+<kernel::envelope::Sensitivity>::from_stored_bytes
+<kernel::envelope::Sensitivity>::restrictive
+<kernel::envelope::SnapshotReader::Limited as core::ops::function::FnOnce<(&kernel::applicability::checkout::EvalBudget,)>>::call_once
+<kernel::envelope::StagingReplay as core::cmp::PartialEq>::eq
+<kernel::envelope::object_row_from as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<kernel::envelope::object_row_from as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<kernel::envelope::object_state_from as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<kernel::envelope::object_state_from as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<kernel::evidence_liveness::EvidenceLiveness as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>
+<kernel::evidence_liveness::EvidenceLiveness as core::clone::Clone>::clone
+<kernel::evidence_liveness::EvidenceLivenessError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::evidence_liveness::EvidenceLivenessError as core::error::Error>::source
+<kernel::evidence_liveness::EvidenceLivenessError as core::fmt::Display>::fmt
+<kernel::local_file::CaptureExpiry as core::default::Default>::default
+<kernel::local_file::CaptureExpiry>::count
+<kernel::local_file::LocalFileDetail as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::local_file::LocalFileDetail as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::map_sqlite as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::map_sqlite_to_io as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::memory_reviewer_hold::MemoryReviewerHoldBinding as core::clone::Clone>::clone
+<kernel::memory_reviewer_hold::MemoryReviewerHoldBinding>::from_owner_id
+<kernel::memory_reviewer_hold::MemoryReviewerHoldBinding>::owner_id
+<kernel::memory_reviewer_hold::MemoryReviewerHoldBinding>::validate
+<kernel::memory_reviewer_hold::MemoryReviewerHoldError as core::convert::From<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal>>::from
+<kernel::memory_reviewer_hold::MemoryReviewerHoldError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::memory_reviewer_hold::MemoryReviewerHoldError as core::error::Error>::source
+<kernel::memory_reviewer_hold::MemoryReviewerHoldError as core::fmt::Display>::fmt
+<kernel::memory_reviewer_hold::MemoryReviewerHoldKind>::pin_kind
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::convert::Into<kernel::memory_reviewer_hold::MemoryReviewerHoldError>>::into
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::error::Error>::cause
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::error::Error>::description
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::error::Error>::provide
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::error::Error>::source
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::error::Error>::type_id
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::fmt::Debug>::fmt
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as core::fmt::Display>::fmt
+<kernel::memory_reviewer_hold::MemoryReviewerHoldRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::memory_reviewer_hold::RunBufferMap>::load
+<kernel::memory_reviewer_hold::RunBufferMap>::loaded
+<kernel::memory_reviewer_hold::RunBufferMap>::new
+<kernel::memory_reviewer_hold::RunBufferMap>::remaining
+<kernel::memory_reviewer_hold::RunBufferMap>::slice
+<kernel::memory_reviewer_hold::RunBufferRefusal as core::fmt::Display>::fmt
+<kernel::memory_reviewer_hold::corrupt<core::num::error::TryFromIntError> as core::ops::function::FnOnce<(core::num::error::TryFromIntError,)>>::call_once
+<kernel::memory_reviewer_hold::sqlite as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::object_write::map_write_error as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::open::AcquireLimit as core::clone::Clone>::clone
+<kernel::open::AcquireLimit as core::default::Default>::default
+<kernel::open::AcquireLimit>::check
+<kernel::open::AcquireLimit>::has_control
+<kernel::open::AcquireLimit>::install_progress_handler
+<kernel::open::AcquireLimit>::new
+<kernel::open::AcquireLimit>::set_progress_handler
+<kernel::open::AcquireLimit>::should_stop
+<kernel::open::AcquireLimit>::until
+<kernel::open::AcquireLimit>::with_parent
+<kernel::open::ClassificationChange as core::ops::drop::Drop>::drop
+<kernel::open::CutFirstOpen>::find
+<kernel::open::CutFirstOpen>::roll_back
+<kernel::open::KernelError as core::cmp::PartialEq>::eq
+<kernel::open::KernelError as core::convert::Into<kernel::claim_causality::ClaimCausalityError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::claim_facts::ClaimFactsError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::consumer_obligations::ConsumerObligationError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::evidence_liveness::EvidenceLivenessError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::open::KernelError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::review_acceptance::AcceptanceError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::source_descriptor::SourceDescriptorError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::source_export::SourceExportError>>::into
+<kernel::open::KernelError as core::convert::Into<kernel::source_hold::SourceHoldError>>::into
+<kernel::open::KernelError as core::error::Error>::cause
+<kernel::open::KernelError as core::error::Error>::description
+<kernel::open::KernelError as core::error::Error>::provide
+<kernel::open::KernelError as core::error::Error>::source
+<kernel::open::KernelError as core::error::Error>::type_id
+<kernel::open::KernelError as core::fmt::Debug>::fmt
+<kernel::open::KernelError as core::fmt::Display>::fmt
+<kernel::open::KernelError as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::open::KernelError>::is_retryable
+<kernel::open::KernelStore as core::fmt::Debug>::fmt
+<kernel::open::KernelStore>::abandon_expired_staging_runs
+<kernel::open::KernelStore>::abandon_local_file_capture
+<kernel::open::KernelStore>::acknowledge_outbox
+<kernel::open::KernelStore>::acknowledge_outbox_inner
+<kernel::open::KernelStore>::acknowledge_outbox_within_budget
+<kernel::open::KernelStore>::acknowledge_through_source_hold
+<kernel::open::KernelStore>::acknowledge_through_source_hold_within_budget
+<kernel::open::KernelStore>::acquire_execution_hold
+<kernel::open::KernelStore>::acquire_hold
+<kernel::open::KernelStore>::advance_use_outcome_last_transform
+<kernel::open::KernelStore>::alignment_as_of
+<kernel::open::KernelStore>::anchor_condition_as_of
+<kernel::open::KernelStore>::applicability_block_state
+<kernel::open::KernelStore>::applicability_block_states_as_of_tip
+<kernel::open::KernelStore>::applicability_tip
+<kernel::open::KernelStore>::artifact_budget_facts
+<kernel::open::KernelStore>::artifact_budget_facts_unless
+<kernel::open::KernelStore>::artifact_byte_length
+<kernel::open::KernelStore>::artifact_egress_facts
+<kernel::open::KernelStore>::artifact_eligibility
+<kernel::open::KernelStore>::artifact_ingestion_fail_closed
+<kernel::open::KernelStore>::artifact_latch_cause
+<kernel::open::KernelStore>::artifact_object_is_present
+<kernel::open::KernelStore>::artifact_object_presence
+<kernel::open::KernelStore>::assert_artifacts_verified
+<kernel::open::KernelStore>::assert_held_store_file
+<kernel::open::KernelStore>::backup
+<kernel::open::KernelStore>::backup_inner
+<kernel::open::KernelStore>::begin_classification_change
+<kernel::open::KernelStore>::begin_immediate_until
+<kernel::open::KernelStore>::capture_commit_read_target
+<kernel::open::KernelStore>::capture_commit_read_target_inner
+<kernel::open::KernelStore>::capture_commit_read_target_within_budget
+<kernel::open::KernelStore>::capture_consumer_tip_within_budget
+<kernel::open::KernelStore>::capture_identified_commit_read_target_within_budget
+<kernel::open::KernelStore>::capture_source_hold
+<kernel::open::KernelStore>::capture_source_hold_inner
+<kernel::open::KernelStore>::capture_source_hold_within_budget
+<kernel::open::KernelStore>::cas_is_failed
+<kernel::open::KernelStore>::causal_class_as_of
+<kernel::open::KernelStore>::check_budget
+<kernel::open::KernelStore>::check_incarnation
+<kernel::open::KernelStore>::checkpoint_truncate
+<kernel::open::KernelStore>::claim_facts_as_of
+<kernel::open::KernelStore>::claim_facts_at
+<kernel::open::KernelStore>::claim_facts_at_within_budget
+<kernel::open::KernelStore>::claim_facts_inner
+<kernel::open::KernelStore>::claim_standing_at_within_budget
+<kernel::open::KernelStore>::cleanup_failed_reference
+<kernel::open::KernelStore>::clear_alignment_projection
+<kernel::open::KernelStore>::commit_count_in_key_range_within_budget
+<kernel::open::KernelStore>::commit_record
+<kernel::open::KernelStore>::commits_recorded_at
+<kernel::open::KernelStore>::commits_recorded_at_within_budget
+<kernel::open::KernelStore>::complete_pending_purge_locked
+<kernel::open::KernelStore>::connections_installed
+<kernel::open::KernelStore>::consumer_obligations_within_budget
+<kernel::open::KernelStore>::contest_marked_at
+<kernel::open::KernelStore>::contest_marked_ids_as_of
+<kernel::open::KernelStore>::counted_artifact_usage
+<kernel::open::KernelStore>::counted_usage
+<kernel::open::KernelStore>::create_temp
+<kernel::open::KernelStore>::database_incarnation_id_within_budget
+<kernel::open::KernelStore>::decision_page_within_budget
+<kernel::open::KernelStore>::decision_payload_sizes_as_of
+<kernel::open::KernelStore>::decision_payload_sizes_as_of_limited
+<kernel::open::KernelStore>::decision_payload_sizes_as_of_within_budget
+<kernel::open::KernelStore>::decisions_for_objects_as_of
+<kernel::open::KernelStore>::decisions_for_objects_as_of_limited
+<kernel::open::KernelStore>::decisions_for_objects_as_of_within_budget
+<kernel::open::KernelStore>::decode_staged_row
+<kernel::open::KernelStore>::delete_aged_staging_runs
+<kernel::open::KernelStore>::delete_artifact
+<kernel::open::KernelStore>::delete_artifact_inner
+<kernel::open::KernelStore>::deletion_barrier
+<kernel::open::KernelStore>::digests_with_staging_temps
+<kernel::open::KernelStore>::egress_candidates
+<kernel::open::KernelStore>::egress_owner
+<kernel::open::KernelStore>::egress_snapshot
+<kernel::open::KernelStore>::evidence_holder
+<kernel::open::KernelStore>::evidence_liveness_at_within_budget
+<kernel::open::KernelStore>::expire_captures
+<kernel::open::KernelStore>::expire_harness_captures
+<kernel::open::KernelStore>::expire_local_file_captures
+<kernel::open::KernelStore>::expire_use_outcomes
+<kernel::open::KernelStore>::export_source_page
+<kernel::open::KernelStore>::export_source_page_within_budget
+<kernel::open::KernelStore>::extend_execution_hold
+<kernel::open::KernelStore>::extend_source_hold
+<kernel::open::KernelStore>::extend_source_hold_inner
+<kernel::open::KernelStore>::extend_source_hold_within_budget
+<kernel::open::KernelStore>::facts
+<kernel::open::KernelStore>::facts_unless
+<kernel::open::KernelStore>::finish_staging_run
+<kernel::open::KernelStore>::finish_staging_run_in
+<kernel::open::KernelStore>::forget_artifact_address
+<kernel::open::KernelStore>::forget_reservations
+<kernel::open::KernelStore>::guard_current_input
+<kernel::open::KernelStore>::hand_out_reader
+<kernel::open::KernelStore>::hand_out_writer
+<kernel::open::KernelStore>::held_artifact_usage
+<kernel::open::KernelStore>::held_descriptors
+<kernel::open::KernelStore>::hold_from_pin
+<kernel::open::KernelStore>::hold_shard
+<kernel::open::KernelStore>::incarnation
+<kernel::open::KernelStore>::ingest_artifact
+<kernel::open::KernelStore>::ingest_artifact_held_by
+<kernel::open::KernelStore>::ingest_artifact_inner
+<kernel::open::KernelStore>::ingest_exact_artifact
+<kernel::open::KernelStore>::ingest_exact_artifact_held_by
+<kernel::open::KernelStore>::install_backup
+<kernel::open::KernelStore>::is_poisoned
+<kernel::open::KernelStore>::judge_eligibility
+<kernel::open::KernelStore>::judge_eligibility_with
+<kernel::open::KernelStore>::judge_eligibility_within_budget
+<kernel::open::KernelStore>::judge_surface_eligibility
+<kernel::open::KernelStore>::judge_surface_eligibility_with
+<kernel::open::KernelStore>::judge_surface_eligibility_with_claims
+<kernel::open::KernelStore>::judge_surface_eligibility_with_selected_claims
+<kernel::open::KernelStore>::judge_surface_eligibility_within_budget
+<kernel::open::KernelStore>::judge_surface_with_claims
+<kernel::open::KernelStore>::known_as_of
+<kernel::open::KernelStore>::latch_cas_failure
+<kernel::open::KernelStore>::latch_gc_failure
+<kernel::open::KernelStore>::lease_epoch
+<kernel::open::KernelStore>::limited_connection
+<kernel::open::KernelStore>::linked_decision_evidence_within_budget
+<kernel::open::KernelStore>::linked_decisions_evidence_within_budget
+<kernel::open::KernelStore>::list_active_review_holds
+<kernel::open::KernelStore>::live_source_descriptors
+<kernel::open::KernelStore>::load_pin
+<kernel::open::KernelStore>::load_staged_review
+<kernel::open::KernelStore>::load_valid_pin
+<kernel::open::KernelStore>::local_file_capture
+<kernel::open::KernelStore>::lock_reader
+<kernel::open::KernelStore>::lock_reader_within
+<kernel::open::KernelStore>::lock_writer
+<kernel::open::KernelStore>::lock_writer_as_it_stands
+<kernel::open::KernelStore>::lock_writer_with_stop
+<kernel::open::KernelStore>::lock_writer_within
+<kernel::open::KernelStore>::lookup_review_hold
+<kernel::open::KernelStore>::map_cas_storage_error
+<kernel::open::KernelStore>::map_gc_storage_error
+<kernel::open::KernelStore>::mark_outbox_published_through
+<kernel::open::KernelStore>::matching_decisions_within_budget
+<kernel::open::KernelStore>::merge_replayed_classification
+<kernel::open::KernelStore>::merge_replayed_classification_inner
+<kernel::open::KernelStore>::newest_decisions_on_lineage_within_budget
+<kernel::open::KernelStore>::note_writer_wait
+<kernel::open::KernelStore>::object_history_as_of
+<kernel::open::KernelStore>::object_states
+<kernel::open::KernelStore>::object_states_within_budget
+<kernel::open::KernelStore>::observation_for_object_as_of
+<kernel::open::KernelStore>::outbox_consumer_checkpoint
+<kernel::open::KernelStore>::outbox_consumer_checkpoint_inner
+<kernel::open::KernelStore>::outbox_consumer_checkpoint_within_budget
+<kernel::open::KernelStore>::outbox_lag
+<kernel::open::KernelStore>::outbox_lag_excluding
+<kernel::open::KernelStore>::outbox_lag_excluding_within_budget
+<kernel::open::KernelStore>::outbox_lag_with
+<kernel::open::KernelStore>::owe_reservations
+<kernel::open::KernelStore>::owed_reservations
+<kernel::open::KernelStore>::pending_outbox
+<kernel::open::KernelStore>::poison
+<kernel::open::KernelStore>::prepare_startup_cas_recovery
+<kernel::open::KernelStore>::prune_outbox
+<kernel::open::KernelStore>::publish_counted_object
+<kernel::open::KernelStore>::publish_staged
+<kernel::open::KernelStore>::read_artifact
+<kernel::open::KernelStore>::read_complete_commits
+<kernel::open::KernelStore>::read_complete_commits_inner
+<kernel::open::KernelStore>::read_complete_commits_within_budget
+<kernel::open::KernelStore>::read_ended
+<kernel::open::KernelStore>::read_repair_target
+<kernel::open::KernelStore>::read_review_input
+<kernel::open::KernelStore>::read_selected_review_input
+<kernel::open::KernelStore>::read_verified_object
+<kernel::open::KernelStore>::reader_with_limit
+<kernel::open::KernelStore>::rebuild_alignment
+<kernel::open::KernelStore>::recheck_source_hold_after_read
+<kernel::open::KernelStore>::reclaim_artifact
+<kernel::open::KernelStore>::reclaim_candidate
+<kernel::open::KernelStore>::reclaim_ended
+<kernel::open::KernelStore>::reconcile_artifact_usage
+<kernel::open::KernelStore>::reconcile_source_holds
+<kernel::open::KernelStore>::reconcile_source_holds_inner
+<kernel::open::KernelStore>::reconcile_source_holds_within_budget
+<kernel::open::KernelStore>::record_acknowledged
+<kernel::open::KernelStore>::record_acknowledged_tip
+<kernel::open::KernelStore>::record_noop_deletion
+<kernel::open::KernelStore>::recover_interrupted_work
+<kernel::open::KernelStore>::reduce_block_states
+<kernel::open::KernelStore>::reduce_digest_states
+<kernel::open::KernelStore>::refused_commit_kind
+<kernel::open::KernelStore>::refused_commits
+<kernel::open::KernelStore>::release_capture_pin
+<kernel::open::KernelStore>::release_execution_hold
+<kernel::open::KernelStore>::release_hold
+<kernel::open::KernelStore>::release_reservation
+<kernel::open::KernelStore>::release_review_hold
+<kernel::open::KernelStore>::release_source_hold
+<kernel::open::KernelStore>::release_source_hold_inner
+<kernel::open::KernelStore>::release_source_hold_within_budget
+<kernel::open::KernelStore>::remove_owed_reservations
+<kernel::open::KernelStore>::remove_reservations
+<kernel::open::KernelStore>::renew_staging_run
+<kernel::open::KernelStore>::replace_alignment_projection
+<kernel::open::KernelStore>::replacement_writer
+<kernel::open::KernelStore>::replay_of_the_build_before
+<kernel::open::KernelStore>::replayed_repair_is_current
+<kernel::open::KernelStore>::reported_artifact_usage
+<kernel::open::KernelStore>::require_incarnation
+<kernel::open::KernelStore>::restore_inner
+<kernel::open::KernelStore>::review_settlement
+<kernel::open::KernelStore>::run_artifact_gc
+<kernel::open::KernelStore>::run_artifact_recovery
+<kernel::open::KernelStore>::run_capture_pin_maintenance
+<kernel::open::KernelStore>::run_staging_maintenance
+<kernel::open::KernelStore>::run_staging_maintenance_inner
+<kernel::open::KernelStore>::scan_objects
+<kernel::open::KernelStore>::scope_decisions_after_within_budget
+<kernel::open::KernelStore>::scope_terms
+<kernel::open::KernelStore>::scope_terms_at_within_budget
+<kernel::open::KernelStore>::scope_terms_within_budget
+<kernel::open::KernelStore>::sealed_review_reference
+<kernel::open::KernelStore>::seed_artifact_usage
+<kernel::open::KernelStore>::served_sessions_for
+<kernel::open::KernelStore>::served_set
+<kernel::open::KernelStore>::settle_census
+<kernel::open::KernelStore>::settled_memory_remediated
+<kernel::open::KernelStore>::shard_directories
+<kernel::open::KernelStore>::shard_directory
+<kernel::open::KernelStore>::slice_as_of
+<kernel::open::KernelStore>::snapshot
+<kernel::open::KernelStore>::snapshot_gc_candidates
+<kernel::open::KernelStore>::snapshot_reclaim_state
+<kernel::open::KernelStore>::snapshot_tip_within_budget
+<kernel::open::KernelStore>::source_descriptor_citing_evidence
+<kernel::open::KernelStore>::source_hold_status
+<kernel::open::KernelStore>::source_hold_status_inner
+<kernel::open::KernelStore>::source_hold_status_within_budget
+<kernel::open::KernelStore>::source_lineage_head
+<kernel::open::KernelStore>::stage_candidate
+<kernel::open::KernelStore>::stage_prepared_candidate
+<kernel::open::KernelStore>::stage_review_in
+<kernel::open::KernelStore>::stage_review_input
+<kernel::open::KernelStore>::stage_sealed_review_proposal
+<kernel::open::KernelStore>::staged_review_binding
+<kernel::open::KernelStore>::sweep_digest_temps
+<kernel::open::KernelStore>::sync_object_tree
+<kernel::open::KernelStore>::tip
+<kernel::open::KernelStore>::tip_on
+<kernel::open::KernelStore>::tip_within_budget
+<kernel::open::KernelStore>::transfer_execution_to_review
+<kernel::open::KernelStore>::transfer_in
+<kernel::open::KernelStore>::unlink_artifact
+<kernel::open::KernelStore>::unlink_counted_object
+<kernel::open::KernelStore>::unlink_digest_temps
+<kernel::open::KernelStore>::unlink_purged_artifact
+<kernel::open::KernelStore>::use_outcome_last_transform_is_stale
+<kernel::open::KernelStore>::validate_held_evidence
+<kernel::open::KernelStore>::verify_complete_commits
+<kernel::open::KernelStore>::verify_complete_commits_inner
+<kernel::open::KernelStore>::verify_complete_commits_within_budget
+<kernel::open::KernelStore>::visible_as_of
+<kernel::open::KernelStore>::visible_as_of_in_scope
+<kernel::open::KernelStore>::visible_as_of_in_scope_within_budget
+<kernel::open::KernelStore>::visible_chunk_as_of_in_scope
+<kernel::open::KernelStore>::visible_chunk_as_of_in_scope_within_budget
+<kernel::open::KernelStore>::visible_chunk_with
+<kernel::open::KernelStore>::visible_domain_decisions_as_of_in_scope
+<kernel::open::KernelStore>::visible_domain_decisions_as_of_in_scope_within_budget
+<kernel::open::KernelStore>::visible_named_as_of
+<kernel::open::KernelStore>::visible_selected_as_of
+<kernel::open::KernelStore>::walk_artifact_usage
+<kernel::open::KernelStore>::writer_with_limit
+<kernel::open::LimitedConnection as core::ops::deref::Deref>::deref
+<kernel::open::LimitedConnection as core::ops::drop::Drop>::drop
+<kernel::open::LimitedConnection>::new
+<kernel::open::LimitedConnection>::transaction
+<kernel::open::LimitedTransaction as core::ops::deref::Deref>::deref
+<kernel::open::LimitedTransaction as core::ops::drop::Drop>::drop
+<kernel::open::LimitedTransaction>::commit
+<kernel::open::ProgressInterrupt as core::ops::drop::Drop>::drop
+<kernel::open::map_unread_header as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<kernel::open::map_unread_identity as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::open::reads_within::Before as core::ops::drop::Drop>::drop
+<kernel::outbox::barrier_identity as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::outbox::outbox_entry as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<kernel::pooled::PooledConnection as core::fmt::Debug>::fmt
+<kernel::pooled::PooledConnection as core::ops::deref::Deref>::deref
+<kernel::pooled::PooledConnection as core::ops::deref::DerefMut>::deref_mut
+<kernel::pooled::PooledConnection as core::ops::drop::Drop>::drop
+<kernel::pooled::PooledConnection>::held_to
+<kernel::pooled::SlotState>::clear_mark
+<kernel::redaction::RedactedField as core::clone::Clone>::clone
+<kernel::redaction::contains_redaction_placeholder as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::redaction::identity as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::redaction::identity_field as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::redaction::redact as core::ops::function::FnOnce<(&str,)>>::call_once
+<kernel::retention::StagingTerminalState>::as_str
+<kernel::review_acceptance::AcceptanceError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::review_acceptance::AcceptanceError as core::convert::From<kernel::review_acceptance::AcceptanceRefusal>>::from
+<kernel::review_acceptance::AcceptanceError as core::error::Error>::source
+<kernel::review_acceptance::AcceptanceError as core::fmt::Display>::fmt
+<kernel::review_acceptance::AcceptanceRefusal as core::convert::Into<kernel::review_acceptance::AcceptanceError>>::into
+<kernel::review_acceptance::AcceptanceRefusal as core::error::Error>::cause
+<kernel::review_acceptance::AcceptanceRefusal as core::error::Error>::description
+<kernel::review_acceptance::AcceptanceRefusal as core::error::Error>::provide
+<kernel::review_acceptance::AcceptanceRefusal as core::error::Error>::source
+<kernel::review_acceptance::AcceptanceRefusal as core::error::Error>::type_id
+<kernel::review_acceptance::AcceptanceRefusal as core::fmt::Debug>::fmt
+<kernel::review_acceptance::AcceptanceRefusal as core::fmt::Display>::fmt
+<kernel::review_acceptance::AcceptanceRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::review_acceptance::AcceptedIds>::new
+<kernel::review_acceptance::AdmittedState as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_acceptance::AdmittedState as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_acceptance::AdmittedState as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_acceptance::AdmittedState as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_acceptance::AdmittedState>::of
+<kernel::review_acceptance::Disclosed>::get
+<kernel::review_acceptance::Requirement as core::cmp::Ord>::cmp
+<kernel::review_acceptance::Requirement as core::cmp::PartialEq>::eq
+<kernel::review_acceptance::Requirement as core::cmp::PartialOrd>::lt
+<kernel::review_acceptance::Requirement as core::cmp::PartialOrd>::partial_cmp
+<kernel::review_acceptance::Requirement>::met
+<kernel::review_acceptance::Settlement as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::review_acceptance::Settlement as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_acceptance::SettlementEffect as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::review_acceptance::SettlementEffect as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_acceptance::SettlementEffect as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_acceptance::SettlementEffect as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_acceptance::action_refusal as core::ops::function::FnOnce<(kernel::open::KernelError,)>>::call_once
+<kernel::review_acceptance::hold_refusal as core::ops::function::FnOnce<(kernel::memory_reviewer_hold::MemoryReviewerHoldError,)>>::call_once
+<kernel::review_acceptance::read_refusal as core::ops::function::FnOnce<(kernel::review_staging::ReviewReadError,)>>::call_once
+<kernel::review_staging::ByteRange as core::cmp::PartialEq>::eq
+<kernel::review_staging::ByteRange as core::slice::cmp::SliceContains>::slice_contains
+<kernel::review_staging::ByteRange as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ByteRange as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ByteRange>::validate
+<kernel::review_staging::CanonicalTarget as core::clone::Clone>::clone
+<kernel::review_staging::CanonicalTarget as core::cmp::PartialEq>::eq
+<kernel::review_staging::CanonicalTarget as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::CanonicalTarget as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>>
+<kernel::review_staging::CanonicalTarget as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<kernel::review_staging::EvidenceReference as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::EvidenceReference as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::EvidenceReference>::validate
+<kernel::review_staging::ExtractedFact as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ExtractedFact as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ManifestReference as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ManifestReference as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ManifestReference as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ManifestReference as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::PolicyDependencies as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::PolicyDependencies as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::PolicyDependencies as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::PolicyDependencies as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ProposalAction as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::review_staging::ProposalAction as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ProposalAction as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ProposalAction as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ProposalAction as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ProposalAction>::admits
+<kernel::review_staging::ProposalTarget as core::clone::Clone>::clone
+<kernel::review_staging::ProposalTarget as core::cmp::PartialEq>::eq
+<kernel::review_staging::ProposalTarget as core::cmp::PartialEq>::ne
+<kernel::review_staging::ProposalTarget as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::review_staging::ProposalTarget as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ProposalTarget as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ProposalTarget as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ProposalTarget as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ProposalTarget::Memory as core::ops::function::FnOnce<(kernel::review_staging::CanonicalTarget,)>>::call_once
+<kernel::review_staging::ReviewBinding as core::clone::Clone>::clone
+<kernel::review_staging::ReviewBinding as core::cmp::PartialEq>::eq
+<kernel::review_staging::ReviewBinding as core::cmp::PartialEq>::ne
+<kernel::review_staging::ReviewBinding as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::ReviewBinding as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewBinding as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ReviewBinding as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ReviewBinding>::normalized
+<kernel::review_staging::ReviewBinding>::witness_bytes
+<kernel::review_staging::ReviewDependencies as core::clone::Clone>::clone
+<kernel::review_staging::ReviewDependencies as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::ReviewDependencies as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ReviewDependencies>::validate
+<kernel::review_staging::ReviewOwner as core::clone::Clone>::clone
+<kernel::review_staging::ReviewOwner as core::cmp::PartialEq>::eq
+<kernel::review_staging::ReviewOwner as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::ReviewOwner as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewOwner as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ReviewOwner as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ReviewPayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::ReviewPayload as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ReviewPayload as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ReviewPayload::Proposal as core::ops::function::FnOnce<(alloc::boxed::Box<kernel::review_staging::ReviewProposal>,)>>::call_once
+<kernel::review_staging::ReviewPayload::Subject as core::ops::function::FnOnce<(kernel::review_staging::ReviewSubject,)>>::call_once
+<kernel::review_staging::ReviewPayload>::decode
+<kernel::review_staging::ReviewPayload>::digest
+<kernel::review_staging::ReviewPayload>::encode
+<kernel::review_staging::ReviewPayload>::kind
+<kernel::review_staging::ReviewPayload>::validate
+<kernel::review_staging::ReviewProposal as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewProposal as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>>
+<kernel::review_staging::ReviewProposal as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<kernel::review_staging::ReviewProposal>::validate
+<kernel::review_staging::ReviewQuestionTemplate as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewQuestionTemplate as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewQuestionTemplate as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::ReviewQuestionTemplate as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::ReviewQuestionTemplate>::id
+<kernel::review_staging::ReviewReadError as core::convert::From<kernel::review_staging::ReviewReadRefusal>>::from
+<kernel::review_staging::ReviewReadError as core::error::Error>::source
+<kernel::review_staging::ReviewReadError as core::fmt::Display>::fmt
+<kernel::review_staging::ReviewReadError::Store as core::ops::function::FnOnce<(kernel::open::KernelError,)>>::call_once
+<kernel::review_staging::ReviewReadRefusal as core::convert::Into<kernel::review_staging::ReviewReadError>>::into
+<kernel::review_staging::ReviewReadRefusal as core::error::Error>::cause
+<kernel::review_staging::ReviewReadRefusal as core::error::Error>::description
+<kernel::review_staging::ReviewReadRefusal as core::error::Error>::provide
+<kernel::review_staging::ReviewReadRefusal as core::error::Error>::source
+<kernel::review_staging::ReviewReadRefusal as core::error::Error>::type_id
+<kernel::review_staging::ReviewReadRefusal as core::fmt::Debug>::fmt
+<kernel::review_staging::ReviewReadRefusal as core::fmt::Display>::fmt
+<kernel::review_staging::ReviewReadRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::review_staging::ReviewStageError as core::convert::From<kernel::review_staging::ReviewStageRefusal>>::from
+<kernel::review_staging::ReviewStageError as core::error::Error>::source
+<kernel::review_staging::ReviewStageError as core::fmt::Display>::fmt
+<kernel::review_staging::ReviewStageError::Store as core::ops::function::FnOnce<(kernel::open::KernelError,)>>::call_once
+<kernel::review_staging::ReviewStageRefusal as core::convert::Into<kernel::review_staging::ReviewStageError>>::into
+<kernel::review_staging::ReviewStageRefusal as core::error::Error>::cause
+<kernel::review_staging::ReviewStageRefusal as core::error::Error>::description
+<kernel::review_staging::ReviewStageRefusal as core::error::Error>::provide
+<kernel::review_staging::ReviewStageRefusal as core::error::Error>::source
+<kernel::review_staging::ReviewStageRefusal as core::error::Error>::type_id
+<kernel::review_staging::ReviewStageRefusal as core::fmt::Debug>::fmt
+<kernel::review_staging::ReviewStageRefusal as core::fmt::Display>::fmt
+<kernel::review_staging::ReviewStageRefusal as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::review_staging::ReviewStagingSpec>::prepare
+<kernel::review_staging::ReviewSubject as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::ReviewSubject as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>>
+<kernel::review_staging::ReviewSubject as serde_core::ser::Serialize>::serialize::<serde::private::ser::TaggedSerializer<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>>
+<kernel::review_staging::ReviewSubject>::validate
+<kernel::review_staging::ReviewWitness as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::ReviewWitness as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::SourceDependency as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<kernel::review_staging::SourceDependency as core::clone::Clone>::clone
+<kernel::review_staging::SourceDependency as core::cmp::Ord>::cmp
+<kernel::review_staging::SourceDependency as core::cmp::PartialEq>::eq
+<kernel::review_staging::SourceDependency as core::cmp::PartialEq>::ne
+<kernel::review_staging::SourceDependency as core::cmp::PartialOrd>::lt
+<kernel::review_staging::SourceDependency as core::cmp::PartialOrd>::partial_cmp
+<kernel::review_staging::SourceDependency as core::slice::cmp::SliceContains>::slice_contains
+<kernel::review_staging::SourceDependency as core::slice::cmp::SlicePartialEq<kernel::review_staging::SourceDependency>>::equal_same_length
+<kernel::review_staging::SourceDependency as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<kernel::review_staging::SourceDependency as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::SourceDependency as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::SourceDependency as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::SourceDependency as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::SourceDependency>::validate
+<kernel::review_staging::SourceSpan as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::SourceSpan as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::SourceSpan>::range
+<kernel::review_staging::SourceSpan>::validate
+<kernel::review_staging::SubjectOrigin as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::SubjectOrigin as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::SubjectOrigin>::validate
+<kernel::review_staging::Uncertainty as serde_core::de::Deserialize>::deserialize::<serde::private::de::content::ContentDeserializer<serde_json::error::Error>>
+<kernel::review_staging::Uncertainty as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::review_staging::Uncertainty as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::Uncertainty as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::review_staging::VersionedPayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::review_staging::VersionedPayloadRef as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::review_staging::WitnessKind as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::scope::CanonicalScope as core::cmp::PartialEq>::eq
+<kernel::scope::CanonicalScope>::from_term_specs
+<kernel::scope::CanonicalScope>::has_placeholder
+<kernel::scope::CanonicalScope>::term
+<kernel::scope::CanonicalScope>::terms
+<kernel::scope::CanonicalScope>::unconstrained
+<kernel::scope::CanonicalScope>::version_interval
+<kernel::scope::CanonicalScope>::version_requirement
+<kernel::scope::Dimension as core::cmp::PartialEq>::eq
+<kernel::scope::Dimension>::as_str
+<kernel::scope::Dimension>::from_stored
+<kernel::scope::Dimension>::index
+<kernel::scope::MatchOutcome as core::cmp::PartialEq>::eq
+<kernel::scope::RedactedScope>::new
+<kernel::scope::RedactedScope>::object_row
+<kernel::scope::RedactedScope>::text_fields
+<kernel::scope::RedactedTerm>::new
+<kernel::scope::RedactedTerm>::stored_spec
+<kernel::scope::RedactedTerm>::text_fields
+<kernel::scope::ScopeFormError as core::fmt::Display>::fmt
+<kernel::scope::ScopeMatchContext as core::clone::Clone>::clone
+<kernel::scope::ScopeMatchContext as core::cmp::PartialEq>::eq
+<kernel::scope::ScopeMatchContext as core::default::Default>::default
+<kernel::scope::ScopeMatchContext>::coerced_version
+<kernel::scope::ScopeMatchContext>::new
+<kernel::scope::ScopeMatchContext>::value
+<kernel::scope::ScopeMatchContext>::with_head_commit::<&str>
+<kernel::scope::ScopeMatchContext>::with_value::<&str>
+<kernel::scope::ScopeTermSpec as core::cmp::PartialEq>::eq
+<kernel::scope::ScopeTermSpec as core::cmp::PartialEq>::ne
+<kernel::scope::ScopeTermSpec as core::slice::cmp::SlicePartialEq<kernel::scope::ScopeTermSpec>>::equal_same_length
+<kernel::scope::ScopeTermsError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::scope::ScopeWriteOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::scope::ScopeWriteOutcome>::result_json
+<kernel::scope::TermValue as core::cmp::PartialEq>::eq
+<kernel::scope::UnknownGraph as kernel::scope::GraphOracle>::is_ancestor_or_equal
+<kernel::scope::VersionInterval as core::clone::Clone>::clone
+<kernel::scope::VersionInterval as core::cmp::PartialEq>::eq
+<kernel::scope::VersionInterval>::contains
+<kernel::scope::VersionInterval>::full
+<kernel::scope::VersionInterval>::intersect
+<kernel::scope::VersionInterval>::is_empty
+<kernel::scope::VersionInterval>::overlaps
+<kernel::scope::VersionReading as core::clone::Clone>::clone
+<kernel::scope::VersionReading as core::cmp::PartialEq>::eq
+<kernel::scope::VersionReading>::matches
+<kernel::scope::VersionReading>::parse
+<kernel::scope::VersionSpec as core::cmp::PartialEq>::eq
+<kernel::scope::VersionSpec>::parse
+<kernel::scope::VersionSpec>::raw
+<kernel::slice::DecisionAttribution as core::default::Default>::default
+<kernel::slice::DecisionEventOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::DecisionEventOutcome>::result_json
+<kernel::slice::DecisionPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::DecisionWriteOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::DecisionWriteOutcome>::result_json
+<kernel::slice::ObservationPayload as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::slice::ObservationPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::ObservationWriteOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::ObservationWriteOutcome>::result_json
+<kernel::slice::RetirementOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::RetirementOutcome>::result_json
+<kernel::slice::alignment::AlignmentPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::alignment::ObservationClassification as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+<kernel::slice::read::PagedDecision as core::slice::sort::stable::quicksort::IsFreeze>::is_freeze
+<kernel::slice::read::StoredDecision>::decode
+<kernel::slice::read::classify_row_error as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::slice::read::decision_row_from as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<kernel::slice::read::observation_from_row as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<kernel::slice::read::observation_from_row as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<kernel::slice::write::RedactedDecision>::new
+<kernel::slice::write::RedactedDecision>::object_row
+<kernel::slice::write::RedactedDecision>::outcome
+<kernel::slice::write::RedactedDecision>::text_fields
+<kernel::slice::write::RedactedDependency>::new
+<kernel::slice::write::RedactedEvent as core::clone::Clone>::clone
+<kernel::slice::write::RedactedEvent>::new
+<kernel::slice::write::RedactedObservation>::new
+<kernel::slice::write::RedactedObservation>::object_row
+<kernel::slice::write::RedactedObservation>::outcome
+<kernel::slice::write::RedactedObservation>::text_fields
+<kernel::slice::write::StoredDecisionPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::write::StoredEventPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::write::StoredObservationPayload as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::slice::write::row_to_object as core::ops::function::FnOnce<(&rusqlite::row::Row,)>>::call_once
+<kernel::snapshot_read::SnapshotRead>::anchor_condition
+<kernel::snapshot_read::SnapshotRead>::decision_standing
+<kernel::snapshot_read::SnapshotRead>::linked_decision_evidence
+<kernel::snapshot_read::SnapshotRead>::live_source_descriptor_digest_of_lineage
+<kernel::snapshot_read::SnapshotRead>::live_source_descriptor_of_lineage
+<kernel::snapshot_read::SnapshotRead>::observation_for_object
+<kernel::snapshot_read::SnapshotRead>::served_facts
+<kernel::snapshot_read::SnapshotRead>::source_descriptors_citing_evidence
+<kernel::source_descriptor::LiveDescriptor as core::clone::Clone>::clone
+<kernel::source_descriptor::Narrowing>::candidates
+<kernel::source_descriptor::Narrowing>::holds
+<kernel::source_descriptor::Narrowing>::may_hold
+<kernel::source_descriptor::Narrowing>::new
+<kernel::source_descriptor::Narrowing>::page
+<kernel::source_descriptor::SourceDescriptorDetail as core::clone::Clone>::clone
+<kernel::source_descriptor::SourceDescriptorDetail as core::fmt::Debug>::fmt
+<kernel::source_descriptor::SourceDescriptorDetail as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::source_descriptor::SourceDescriptorDetail as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::source_descriptor::SourceDescriptorDetail>::is_consistent_with
+<kernel::source_descriptor::SourceDescriptorError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::source_descriptor::SourceDescriptorError as core::convert::From<kernel::source_identity::OccurrenceRefusal>>::from
+<kernel::source_descriptor::SourceDescriptorError as core::error::Error>::source
+<kernel::source_descriptor::SourceDescriptorError as core::fmt::Display>::fmt
+<kernel::source_descriptor::SourceDescriptorError>::poison
+<kernel::source_descriptor::SourceDescriptorPolicy as core::clone::Clone>::clone
+<kernel::source_descriptor::SourceDescriptorPolicy as core::fmt::Debug>::fmt
+<kernel::source_descriptor::SourceDescriptorPolicy as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::source_descriptor::SourceDescriptorPolicy as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::source_descriptor::SourceDescriptorPolicy as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::source_descriptor::SourceDescriptorPolicy as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::source_descriptor::SourceDescriptorPolicy>::validate_for
+<kernel::source_descriptor::ToolOutcome as core::clone::Clone>::clone
+<kernel::source_descriptor::ToolOutcome as core::fmt::Debug>::fmt
+<kernel::source_descriptor::ToolOutcome as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::source_descriptor::ToolOutcome as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::source_descriptor::ToolOutcome>::encode
+<kernel::source_descriptor::ToolOutcome>::validate
+<kernel::source_descriptor::ToolStatus as core::clone::Clone>::clone
+<kernel::source_descriptor::ToolStatus as core::cmp::PartialEq>::eq
+<kernel::source_descriptor::ToolStatus as core::fmt::Debug>::fmt
+<kernel::source_descriptor::ToolStatus as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+<kernel::source_descriptor::ToolStatus as serde_core::de::Deserialize>::deserialize::<serde::private::de::missing_field::MissingFieldDeserializer<serde_json::error::Error>>
+<kernel::source_descriptor::ToolStatus as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut alloc::vec::Vec<u8>>>
+<kernel::source_descriptor::ToolStatus as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>>
+<kernel::source_descriptor::ToolStatus>::as_str
+<kernel::source_descriptor::raw_descriptor as core::ops::function::FnMut<(&rusqlite::row::Row,)>>::call_mut
+<kernel::source_export::ExportWindow as core::cmp::PartialEq>::eq
+<kernel::source_export::ExportWindow as core::cmp::PartialEq>::ne
+<kernel::source_export::PageBound as core::fmt::Debug>::fmt
+<kernel::source_export::Preflight>::text_bytes
+<kernel::source_export::SourceExport>::materialize
+<kernel::source_export::SourceExport>::page
+<kernel::source_export::SourceExportError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::source_export::SourceExportError as core::convert::From<kernel::source_hold::SourceHoldError>>::from
+<kernel::source_export::SourceExportError as core::convert::From<rusqlite::error::Error>>::from
+<kernel::source_export::SourceExportError as core::error::Error>::source
+<kernel::source_export::SourceExportError as core::fmt::Display>::fmt
+<kernel::source_export::SourcePageCharge as core::default::Default>::default
+<kernel::source_export::SourceRow as core::fmt::Debug>::fmt
+<kernel::source_hold::Admitted>::materialize
+<kernel::source_hold::Descriptors>::cited_evidence_sql
+<kernel::source_hold::Descriptors>::predicate
+<kernel::source_hold::Descriptors>::registry_predicate
+<kernel::source_hold::Keyset>::after
+<kernel::source_hold::Keyset>::overflows::<kernel::source_hold::HeldDescriptor>
+<kernel::source_hold::Keyset>::params
+<kernel::source_hold::Keyset>::sql
+<kernel::source_hold::SourceHoldBinding as core::clone::Clone>::clone
+<kernel::source_hold::SourceHoldError as core::convert::From<kernel::open::KernelError>>::from
+<kernel::source_hold::SourceHoldError as core::convert::Into<kernel::source_export::SourceExportError>>::into
+<kernel::source_hold::SourceHoldError as core::error::Error>::cause
+<kernel::source_hold::SourceHoldError as core::error::Error>::description
+<kernel::source_hold::SourceHoldError as core::error::Error>::provide
+<kernel::source_hold::SourceHoldError as core::error::Error>::source
+<kernel::source_hold::SourceHoldError as core::error::Error>::type_id
+<kernel::source_hold::SourceHoldError as core::fmt::Debug>::fmt
+<kernel::source_hold::SourceHoldError as core::fmt::Display>::fmt
+<kernel::source_hold::SourceHoldError as thiserror::aserror::AsDynError>::as_dyn_error
+<kernel::source_hold::SourceHoldInvalidity as core::fmt::Debug>::fmt
+<kernel::source_hold::Window>::at_snapshot
+<kernel::source_hold::Window>::catch_up
+<kernel::source_hold::Window>::held_descriptors_sql
+<kernel::source_hold::Window>::unreferenced_evidence_sql
+<kernel::source_hold::corrupt<core::num::error::TryFromIntError> as core::ops::function::FnOnce<(core::num::error::TryFromIntError,)>>::call_once
+<kernel::source_hold::sqlite as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<kernel::source_identity::OccurrenceClass as core::cmp::PartialEq>::eq
+<kernel::source_identity::OccurrenceClass as core::cmp::PartialEq>::ne
+<kernel::source_identity::OccurrenceClass>::code
+<kernel::source_identity::OccurrenceClass>::from_code
+<kernel::source_identity::OccurrenceClass>::identity_fields
+<kernel::source_identity::OccurrenceClass>::representations
+<kernel::source_identity::OccurrenceRefusal>::name
+<kernel::source_identity::Span as core::cmp::PartialEq>::eq
+<kernel::use_outcome::ServeColumns>::of
+<kernel::use_outcome::ServeColumns>::serve
+<kernel::use_outcome::SessionRole>::as_str
+<kernel::use_outcome::SessionRole>::from_stored
+<kernel::use_outcome::UseOutcomeExpiry as core::default::Default>::default
+<kernel::use_outcome::UseOutcomeExpiry>::count
+<kernel::use_outcome::UseOutcomeExpiry>::merged
+<kernel::use_outcome::UseOutcomeSpec>::validated_retain_until
+<kernel::use_outcome::map_read as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+kernel::admission::ServedSelection::Named
+kernel::admission::admission_ceiling
+kernel::admission::allowed_classification_pairs
+kernel::admission::approval_chain_valid_at_snapshot_sql
+kernel::admission::approval_object_predicate
+kernel::admission::approval_qualifies_predicate
+kernel::admission::approval_row_fields
+kernel::admission::approval_validity_sql
+kernel::admission::assert_served_columns
+kernel::admission::authority_chain_cte
+kernel::admission::authority_chain_valid_sql
+kernel::admission::auto_admit_event
+kernel::admission::automatic_ceiling
+kernel::admission::automatic_ceiling_rank_sql
+kernel::admission::bytes_column
+kernel::admission::candidate_is_materialized
+kernel::admission::chunk_decision
+kernel::admission::class_differs::<kernel::admission::SourceClass>
+kernel::admission::class_differs::<kernel::admission::TaintClass>
+kernel::admission::column_bytes
+kernel::admission::decided_row
+kernel::admission::disposition_restrictiveness
+kernel::admission::domain_and_scope_rows_sql
+kernel::admission::domain_scope_rows_are_few
+kernel::admission::draft_approvals
+kernel::admission::egress_candidates_tx
+kernel::admission::enforce_approval_dependent_cap
+kernel::admission::enforce_lineage_bearer_cap
+kernel::admission::evaluate_admission
+kernel::admission::event_can_raise_support
+kernel::admission::event_effect
+kernel::admission::fold_history_row
+kernel::admission::history_row_rank
+kernel::admission::history_row_rank_sql
+kernel::admission::kept_scopes
+kernel::admission::latest_lineage_decision_sql
+kernel::admission::latest_own_decision_sql
+kernel::admission::latest_subject_decision_predicate
+kernel::admission::lineage_key
+kernel::admission::listed_scopes
+kernel::admission::load_approval_dependents
+kernel::admission::load_candidate_facts
+kernel::admission::load_lineage_facts
+kernel::admission::load_prior_decision
+kernel::admission::load_prior_for_key
+kernel::admission::load_subject_facts
+kernel::admission::matching_scopes
+kernel::admission::matching_scopes_sql
+kernel::admission::maturity_rank
+kernel::admission::maturity_rank_sql
+kernel::admission::non_restrictive_row_fields
+kernel::admission::own_history_inconsistent_sql
+kernel::admission::own_history_join_sql
+kernel::admission::qualifying_lineage_bearers
+kernel::admission::refuse_succession_events
+kernel::admission::registry_text_bytes
+kernel::admission::same_lineage_as_object
+kernel::admission::same_lineage_as_registry_object
+kernel::admission::scope_rows_are_few
+kernel::admission::scope_rows_sql
+kernel::admission::scoped_domain_commits_sql
+kernel::admission::sensitivity_floor
+kernel::admission::sensitivity_from_ledger
+kernel::admission::sensitivity_from_rank
+kernel::admission::sensitivity_rank_sql
+kernel::admission::served_chunk
+kernel::admission::served_classes
+kernel::admission::served_classes_selected
+kernel::admission::served_classes_sql
+kernel::admission::served_lineage_decision_sql
+kernel::admission::served_own_decision_sql
+kernel::admission::served_rows
+kernel::admission::served_visibility_row
+kernel::admission::source_allows_taint
+kernel::admission::stable_generation
+kernel::admission::stored_class::<kernel::admission::SourceClass>
+kernel::admission::stored_class::<kernel::admission::TaintClass>
+kernel::admission::strictest_lineage_decision_sql
+kernel::admission::strictest_sensitivity_branch_sql
+kernel::admission::strictest_sensitivity_sql
+kernel::admission::strictest_support_evidence_sql
+kernel::admission::subject_is_accepted_decision
+kernel::admission::supporting_approval_valid_sql
+kernel::admission::surface_visibility
+kernel::admission::taint_floor_class_sql
+kernel::admission::text_column
+kernel::admission::trigger_evidence_sensitivity_sql
+kernel::admission::trigger_sensitivity_sql
+kernel::admission::validate_approval
+kernel::admission::validate_provenance
+kernel::admission::validate_trigger
+kernel::admission::visibility_row
+kernel::admission::visible_row
+kernel::admission::walk_commits
+kernel::admission::walk_one_scope
+kernel::admission::would_qualify_as_bearer
+kernel::anchor::decode_captures
+kernel::anchor::encode_anchor_captures
+kernel::anchor::evaluate_non_git
+kernel::anchor::holds
+kernel::anchor::unowned_columns
+kernel::anchor_write::capture_holds_secret
+kernel::anchor_write::condition_at
+kernel::anchor_write::insert_row
+kernel::anchor_write::same_captures
+kernel::anchor_write::validate_anchor
+kernel::anchor_write::validate_anchor_row
+kernel::applicability::checkout::checkout_identity
+kernel::applicability::checkout::conflict_content_hash
+kernel::applicability::checkout::encode_path
+kernel::applicability::checkout::fingerprint_entries
+kernel::applicability::checkout::fold_file
+kernel::applicability::checkout::fold_open_file
+kernel::applicability::checkout::index_worktree_entry
+kernel::applicability::checkout::mode_tag
+kernel::applicability::checkout::normalized_blob_id::<&[u8]>
+kernel::applicability::checkout::normalized_blob_id::<std::fs::File>
+kernel::applicability::checkout::normalized_blob_id_in
+kernel::applicability::checkout::normalized_blob_matches
+kernel::applicability::checkout::open_isolated
+kernel::applicability::checkout::open_parent_beneath
+kernel::applicability::checkout::open_regular_no_follow_at::<&std::os::fd::owned::OwnedFd>
+kernel::applicability::checkout::open_regular_no_follow_at::<std::os::fd::owned::BorrowedFd>
+kernel::applicability::checkout::repository_state
+kernel::applicability::checkout::scan_dirty_entries
+kernel::applicability::checkout::snapshot_checkout
+kernel::applicability::checkout::strip_command_config
+kernel::applicability::checkout::submodule_hash
+kernel::applicability::checkout::submodule_hash_at
+kernel::applicability::checkout::submodule_repo_at
+kernel::applicability::checkout::tracked_mode_matches
+kernel::applicability::checkout::tree_index_entry
+kernel::applicability::checkout::worktree_content_hash
+kernel::applicability::checkout::worktree_hash
+kernel::applicability::checks::check_observation
+kernel::applicability::checks::config_contains_key
+kernel::applicability::checks::enclosing_gitlink
+kernel::applicability::checks::json_contains_key
+kernel::applicability::checks::key_segments
+kernel::applicability::checks::observation_matches_entry
+kernel::applicability::checks::observation_matches_index
+kernel::applicability::checks::present
+kernel::applicability::checks::quoted
+kernel::applicability::checks::read_bounded
+kernel::applicability::checks::run_cheap_check
+kernel::applicability::checks::split_at_delimiter
+kernel::applicability::checks::table_header
+kernel::applicability::checks::toml_keys
+kernel::applicability::checks::unevaluated
+kernel::applicability::checks::yaml_contains_key
+kernel::applicability::checks::yaml_documents_text
+kernel::applicability::checks::yaml_is_scalar
+kernel::applicability::checks::yaml_is_structured
+kernel::applicability::checks::yaml_root_opens_scalar
+kernel::applicability::demote_current
+kernel::applicability::demote_if_blocked
+kernel::applicability::demote_unfenced
+kernel::applicability::engine::anchor_row_exceeds_bounds
+kernel::applicability::engine::anchor_row_fingerprint
+kernel::applicability::engine::budget_exhausted
+kernel::applicability::engine::check_observations_digest
+kernel::applicability::engine::check_path_within_affected
+kernel::applicability::engine::declared_path
+kernel::applicability::engine::digest_anchor_row
+kernel::applicability::engine::digest_bytes
+kernel::applicability::engine::digest_field
+kernel::applicability::engine::digest_i64
+kernel::applicability::engine::digest_scope_term
+kernel::applicability::engine::dirty_gate
+kernel::applicability::engine::entry_overlaps
+kernel::applicability::engine::finish_inputs_digest
+kernel::applicability::engine::finished
+kernel::applicability::engine::historical_evidence
+kernel::applicability::engine::inputs_digest_prefix
+kernel::applicability::engine::is_under
+kernel::applicability::engine::paths_overlap
+kernel::applicability::engine::request_context_exceeds_bounds
+kernel::applicability::engine::scope_needs_graph
+kernel::applicability::engine::scope_terms_exceed_bounds
+kernel::applicability::engine::scoped_dirty_fingerprint
+kernel::applicability::engine::trim_trailing_slashes
+kernel::applicability::object_ids
+kernel::applicability::payloads::checkout_identity_digest
+kernel::applicability::repair::classify_row
+kernel::applicability::repair::commit_read_repair
+kernel::applicability::repair::committed_tip
+kernel::applicability::repair::evidence_for_payload
+kernel::applicability::repair::generation_for
+kernel::applicability::repair::load_repair_target
+kernel::applicability::repair::reduce_chunk
+kernel::applicability::repair::reduced_generation
+kernel::applicability::repair::revalidate_repair
+kernel::applicability::repair::scan_error
+kernel::applicability::resolve::budget_gate
+kernel::applicability::resolve::capture_anchor_representation
+kernel::applicability::resolve::compute_patch_id
+kernel::applicability::resolve::file_change_hash
+kernel::applicability::resolve::first_parent_blob_changes
+kernel::applicability::resolve::hash_normalized_content
+kernel::applicability::resolve::is_binary
+kernel::applicability::resolve::parent_shares_tree
+kernel::applicability::resolve::patch_id_from_changes
+kernel::applicability::uncertain_batch
+kernel::backup::assert_entry_is_descriptor
+kernel::backup::assert_purges_carried
+kernel::backup::assert_same_file
+kernel::backup::assert_self_contained
+kernel::backup::capture_state
+kernel::backup::capture_state_inner
+kernel::backup::classify_destination_filesystem
+kernel::backup::cleanup_backup_family
+kernel::backup::cleanup_backup_sidecars
+kernel::backup::cleanup_recovery_dir
+kernel::backup::copy_to_private_temp
+kernel::backup::displace_family
+kernel::backup::family_alone
+kernel::backup::family_member_names
+kernel::backup::filesystem_is_unsafe
+kernel::backup::is_restore_number
+kernel::backup::max_stored_sensitivity
+kernel::backup::open_live_family
+kernel::backup::open_private_regular_nofollow
+kernel::backup::owner_is_current
+kernel::backup::path_bytes
+kernel::backup::path_from_bytes
+kernel::backup::publish_restore_marker
+kernel::backup::read_valid_restore_marker
+kernel::backup::reap_orphan_restore_recovery
+kernel::backup::regular_file_present
+kernel::backup::release_capture_pin_in_tx
+kernel::backup::remove_family
+kernel::backup::remove_restore_marker
+kernel::backup::remove_restore_scratch
+kernel::backup::restore_displaced_family
+kernel::backup::restore_marker_digest
+kernel::backup::restore_marker_name
+kernel::backup::restore_number
+kernel::backup::restore_temp_path
+kernel::backup::resume_restore
+kernel::backup::rollback_capture_pin
+kernel::backup::seal_artifact_journal
+kernel::backup::secure_destination
+kernel::backup::sensitivity_bearing_tables
+kernel::backup::staged_contents
+kernel::backup::sync_child
+kernel::backup::valid_recovery_path
+kernel::backup::verify_database
+kernel::cas::artifact_error_message
+kernel::cas::artifact_reference
+kernel::cas::deletion::injected_storage_error
+kernel::cas::deletion::load_artifact_state
+kernel::cas::deletion::load_deletion_receipt
+kernel::cas::deletion::push_propagation_events
+kernel::cas::deletion::receipt_describes_deletion
+kernel::cas::deletion::replay_or_current
+kernel::cas::deletion::reported_barrier_id
+kernel::cas::deletion::result_from_state
+kernel::cas::deletion::staged_temp_digest
+kernel::cas::deletion::upsert_barrier
+kernel::cas::deletion::validate_request
+kernel::cas::directory_identity
+kernel::cas::exact_evidence
+kernel::cas::forget::forgotten_address
+kernel::cas::forget::is_forgotten_address
+kernel::cas::gc::delete_reclaiming_reservations
+kernel::cas::gc::digests_ended_at
+kernel::cas::gc::elapsed
+kernel::cas::gc::has_unacknowledged_replay
+kernel::cas::gc::is_pinned
+kernel::cas::gc::prepare_reclaim
+kernel::cas::gc::scan_shard
+kernel::cas::gc::stat_modified_ms
+kernel::cas::ingest::artifact_is_blocked
+kernel::cas::ingest::artifact_is_reclaiming
+kernel::cas::ingest::committed_digest
+kernel::cas::ingest::descriptor_budget_workers
+kernel::cas::ingest::detection_metadata
+kernel::cas::ingest::earlier_payload_digest
+kernel::cas::ingest::exact_text_refusal
+kernel::cas::ingest::exact_verdict
+kernel::cas::ingest::exhausts_storage
+kernel::cas::ingest::injected_storage_error
+kernel::cas::ingest::insert_reference
+kernel::cas::ingest::is_dot_entry
+kernel::cas::ingest::is_exact_retention
+kernel::cas::ingest::load_merged_classification
+kernel::cas::ingest::names_forgotten
+kernel::cas::ingest::next_dir_entry
+kernel::cas::ingest::object_is_present
+kernel::cas::ingest::open_shard_nofollow::<&core::ffi::c_str::CStr>
+kernel::cas::ingest::open_shard_nofollow::<&str>
+kernel::cas::ingest::refuse_withdrawn
+kernel::cas::ingest::regular_file_bytes
+kernel::cas::ingest::regular_file_bytes_concurrently
+kernel::cas::ingest::regular_file_bytes_on_workers
+kernel::cas::ingest::scan_failure
+kernel::cas::ingest::scan_payload
+kernel::cas::ingest::shard_bytes
+kernel::cas::ingest::stat_bytes
+kernel::cas::ingest::top_level_entries
+kernel::cas::ingest::unmarked_digest
+kernel::cas::ingest::verify_object
+kernel::cas::is_artifact_digest
+kernel::cas::prepare_layout
+kernel::cas::read::egress_facts_tx
+kernel::cas::read::eligibility_for
+kernel::cas::read::metadata_unavailable
+kernel::cas::read_capped::<std::fs::File>
+kernel::claim_causality::causal_class_at
+kernel::claim_causality::creation_operation
+kernel::claim_causality::decode_detail
+kernel::claim_causality::dependencies_match
+kernel::claim_causality::parents_existed
+kernel::claim_causality::record_object_id
+kernel::claim_causality::record_rows_sql
+kernel::claim_causality::registry_row_at
+kernel::claim_causality::uses_causality_namespace
+kernel::claim_facts::admission_sql
+kernel::claim_facts::check_claim_bounds
+kernel::claim_facts::check_claim_ids
+kernel::claim_facts::claim_identity
+kernel::claim_facts::column::<alloc::string::String>
+kernel::claim_facts::column::<bool>
+kernel::claim_facts::column::<core::option::Option<alloc::string::String>>
+kernel::claim_facts::column::<core::option::Option<bool>>
+kernel::claim_facts::column::<i64>
+kernel::claim_facts::interpret_admission
+kernel::claim_facts::interpret_admission::field::<kernel::admission::Disposition>
+kernel::claim_facts::interpret_admission::field::<kernel::admission::EventKind>
+kernel::claim_facts::interpret_admission::field::<kernel::admission::Maturity>
+kernel::claim_facts::interpret_admission::field::<kernel::admission::Outcome>
+kernel::claim_facts::interpret_admission::field::<kernel::admission::SourceClass>
+kernel::claim_facts::interpret_admission::field::<kernel::admission::TaintClass>
+kernel::claim_facts::interpret_admission::field::<kernel::admission::VisibilityRow>
+kernel::claim_facts::lifecycle_agrees_sql
+kernel::claim_facts::load_admission
+kernel::claim_facts::load_claim
+kernel::claim_facts::load_claims_in_tx
+kernel::claim_facts::load_claims_served_in_tx
+kernel::claim_facts::load_decision
+kernel::claim_facts::load_descriptor
+kernel::claim_facts::load_occurrences
+kernel::claim_facts::load_served
+kernel::claim_facts::load_standing
+kernel::claim_facts::load_standings_in_tx
+kernel::claim_facts::sensitivity_field
+kernel::claim_facts::standing_columns
+kernel::claim_facts::standing_from
+kernel::claim_facts::standing_joins
+kernel::claim_facts::standing_sql
+kernel::commit_read::commits_recorded_at_on
+kernel::commit_read::outbox_rows
+kernel::commit_read::shape
+kernel::commit_read::sqlite
+kernel::commit_read::tip
+kernel::commit_record::newest_slot
+kernel::commit_record::publish
+kernel::commit_record::slot_bytes
+kernel::commit_refusal::CommitTransition::Landed
+kernel::commit_refusal::note
+kernel::commit_refusal::noted
+kernel::current_input::revalidate
+kernel::current_time_ms
+kernel::durable_fs::StorageError::Other
+kernel::durable_fs::append_and_sync
+kernel::durable_fs::classify_errno
+kernel::durable_fs::classify_io
+kernel::durable_fs::classify_open
+kernel::durable_fs::create_new_file
+kernel::durable_fs::create_new_file_rw
+kernel::durable_fs::create_new_file_with
+kernel::durable_fs::create_secure_directory
+kernel::durable_fs::create_secure_directory_inner
+kernel::durable_fs::durable_unlink
+kernel::durable_fs::invalid_name
+kernel::durable_fs::next_unique_id
+kernel::durable_fs::open_new_owner_only_directory
+kernel::durable_fs::open_or_create_append_file
+kernel::durable_fs::open_or_create_append_file_inner
+kernel::durable_fs::open_or_create_secure_directory
+kernel::durable_fs::open_regular_nofollow
+kernel::durable_fs::open_regular_nofollow_with
+kernel::durable_fs::open_secure_directory
+kernel::durable_fs::publish_noreplace_between_locked
+kernel::durable_fs::publish_noreplace_locked
+kernel::durable_fs::sync_all_concurrently
+kernel::durable_fs::sync_directory
+kernel::durable_fs::sync_file
+kernel::durable_fs::temp_name
+kernel::durable_fs::unique_prefix
+kernel::durable_fs::unlink_temp
+kernel::durable_fs::validate_name
+kernel::durable_fs::validate_os_name
+kernel::durable_fs::write_and_sync
+kernel::earlier_build_ids::admitted
+kernel::eligibility::check_bounds
+kernel::eligibility::judge
+kernel::eligibility::judge_in_tx
+kernel::eligibility::judge_surface_in_tx
+kernel::eligibility::judge_surface_served_in_tx
+kernel::eligibility::judge_with_states_in_tx
+kernel::envelope::PreparedIntent
+kernel::envelope::SnapshotReader::Limited
+kernel::envelope::check_fence
+kernel::envelope::commit_affects_alignment
+kernel::envelope::domain_name_is_redacted
+kernel::envelope::guard_projection_generation
+kernel::envelope::insert_domain
+kernel::envelope::legacy_detections
+kernel::envelope::load_object
+kernel::envelope::load_object_any_generation
+kernel::envelope::load_object_state
+kernel::envelope::load_object_states
+kernel::envelope::object_row_from
+kernel::envelope::object_state_from
+kernel::envelope::object_state_sql
+kernel::envelope::object_states_on
+kernel::envelope::operation_identity
+kernel::envelope::operator_marker
+kernel::envelope::prefix_upper_bound
+kernel::envelope::provenance_witness
+kernel::envelope::record_projection_generation
+kernel::envelope::recorded_receipt
+kernel::envelope::replace_alignment_projection_tx
+kernel::envelope::rewrite_user_version
+kernel::envelope::self_detections
+kernel::envelope::settle_refusal
+kernel::envelope::sought_under
+kernel::envelope::stored_had_detections
+kernel::envelope::stored_receipt
+kernel::envelope::strip_legacy_candidate_verifiers
+kernel::envelope::token_check
+kernel::envelope::truncate_alignment_projection
+kernel::envelope::wrote_remediated_decision
+kernel::evidence_holder::check_holder
+kernel::evidence_holder::holder_in
+kernel::evidence_holder::project_of_key
+kernel::facts::consumer_horizon
+kernel::facts::file_len
+kernel::facts::outbox_lag_in
+kernel::local_file::cited_elsewhere
+kernel::local_file::expired_captures
+kernel::local_file::expired_captures_sql
+kernel::local_file::expiry_intent
+kernel::local_file::is_local_file_object
+kernel::local_file::is_relative_path
+kernel::local_file::live_capture_observations
+kernel::local_file::local_file_capture_id
+kernel::local_file::reserved_expiry_intent
+kernel::local_file::reserved_expiry_key
+kernel::local_file::retire_capture
+kernel::local_file::retire_expired_capture
+kernel::local_file::still_expired
+kernel::local_file::uses_local_file_namespace
+kernel::map_sqlite
+kernel::map_sqlite_to_io
+kernel::memory_reviewer_hold::add_references
+kernel::memory_reviewer_hold::admit_totals
+kernel::memory_reviewer_hold::corrupt::<core::num::error::TryFromIntError>
+kernel::memory_reviewer_hold::held_backing
+kernel::memory_reviewer_hold::insert_pin
+kernel::memory_reviewer_hold::is_covered
+kernel::memory_reviewer_hold::live_hold_of
+kernel::memory_reviewer_hold::load_hold
+kernel::memory_reviewer_hold::load_live_evidence
+kernel::memory_reviewer_hold::load_valid_hold
+kernel::memory_reviewer_hold::precharge
+kernel::memory_reviewer_hold::project_range
+kernel::memory_reviewer_hold::sqlite
+kernel::memory_reviewer_hold::transfer_target
+kernel::memory_reviewer_hold::validate_review_evidence_in
+kernel::note_corrupt
+kernel::object_write::insert_registry
+kernel::object_write::invalidate
+kernel::object_write::map_write_error
+kernel::object_write::record_fields
+kernel::object_write::record_registry_fields
+kernel::object_write::set_successor
+kernel::open::activate_wal
+kernel::open::apply_preclassification_profile
+kernel::open::assert_root_unchanged
+kernel::open::bootstrap
+kernel::open::busy_backoff
+kernel::open::check_direct_stop
+kernel::open::checked_database_incarnation_id
+kernel::open::classify_empty_family
+kernel::open::classify_header
+kernel::open::classify_open_kernel
+kernel::open::database_end
+kernel::open::database_incarnation_id_via
+kernel::open::durable_fence_epoch
+kernel::open::entry_exists
+kernel::open::expected_identity
+kernel::open::family_sidecars
+kernel::open::first_open_journal
+kernel::open::harden_family
+kernel::open::inspect_header
+kernel::open::is_unused_store
+kernel::open::kernel_baseline_digest
+kernel::open::map_lease_error
+kernel::open::map_unread_header
+kernel::open::map_unread_identity
+kernel::open::open_for_classification::<&std::path::Path>
+kernel::open::open_for_classification::<alloc::string::String>
+kernel::open::open_main_file
+kernel::open::open_read_pool
+kernel::open::open_reader
+kernel::open::open_root_directory
+kernel::open::open_writer
+kernel::open::prepare_private_dir
+kernel::open::prepare_root
+kernel::open::raise_writer_fence
+kernel::open::read_header
+kernel::open::read_valid_marker
+kernel::open::regular_entry_identity
+kernel::open::restore_marker_path
+kernel::open::stamp_writer_fence
+kernel::open::store_refused_by_its_record
+kernel::open::suffix_path
+kernel::open::unread_page
+kernel::open::verify_exact_identity
+kernel::outbox::acknowledge_outbox_in_tx
+kernel::outbox::barrier_identity
+kernel::outbox::complete_satisfied_barriers
+kernel::outbox::consumer_identity
+kernel::outbox::is_outbox_commit_boundary
+kernel::outbox::outbox_entry
+kernel::outbox::published_watermark
+kernel::pooled::corrupt_class_errors
+kernel::pooled::note_corrupt_class
+kernel::redaction::clear_owner
+kernel::redaction::clear_owner_kind
+kernel::redaction::contains_redaction_placeholder
+kernel::redaction::identity
+kernel::redaction::identity_field
+kernel::redaction::is_clean_identity
+kernel::redaction::payload_has_secret
+kernel::redaction::record
+kernel::redaction::redact
+kernel::redaction::redact_lossy
+kernel::redaction::redact_payload
+kernel::redaction::sql_contains_redaction_placeholder
+kernel::retention::abandon_expired
+kernel::retention::begin_fenced_write
+kernel::retention::delete_aged
+kernel::retention::latest_active_candidate_heartbeat
+kernel::retention::load_run_lifecycle
+kernel::retention::validate_lease
+kernel::review_acceptance::action_refusal
+kernel::review_acceptance::admit
+kernel::review_acceptance::apply
+kernel::review_acceptance::changed::<()>
+kernel::review_acceptance::changed::<(kernel::review_acceptance::Settlement, alloc::string::String)>
+kernel::review_acceptance::changed::<alloc::string::String>
+kernel::review_acceptance::changed::<context_core::memory_reviewer_policy_union::PolicyUnion>
+kernel::review_acceptance::changed::<core::option::Option<alloc::string::String>>
+kernel::review_acceptance::changed::<kernel::review_acceptance::SettlementEffect>
+kernel::review_acceptance::changed::<kernel::review_acceptance::Validated>
+kernel::review_acceptance::create
+kernel::review_acceptance::decision_derived
+kernel::review_acceptance::decode
+kernel::review_acceptance::descriptor_stands
+kernel::review_acceptance::fresh
+kernel::review_acceptance::hold_refusal
+kernel::review_acceptance::intent_refusal
+kernel::review_acceptance::member_stands
+kernel::review_acceptance::overwrite_accepted_text
+kernel::review_acceptance::proposal_text
+kernel::review_acceptance::read_refusal
+kernel::review_acceptance::revise
+kernel::review_acceptance::served
+kernel::review_acceptance::settlement_intent
+kernel::review_acceptance::subject_row_stands
+kernel::review_acceptance::subject_stands
+kernel::review_acceptance::target_stands
+kernel::review_acceptance::validate
+kernel::review_staging::ProposalTarget::Memory
+kernel::review_staging::ReviewPayload::Proposal
+kernel::review_staging::ReviewPayload::Subject
+kernel::review_staging::ReviewReadError::Store
+kernel::review_staging::ReviewStageError::Store
+kernel::review_staging::bound_review_row_in
+kernel::review_staging::check_digest
+kernel::review_staging::check_identity
+kernel::review_staging::check_references
+kernel::review_staging::check_secret_free
+kernel::review_staging::check_text
+kernel::review_staging::classify_replay
+kernel::review_staging::decode_witness
+kernel::review_staging::is_review_kind
+kernel::review_staging::is_review_witness
+kernel::review_staging::judge_stored_row
+kernel::review_staging::provisional_result_identity
+kernel::review_staging::stored_review_row
+kernel::schema::apply_kernel_connection_profile
+kernel::schema::apply_kernel_schema
+kernel::schema::is_well_formed_incarnation_id
+kernel::schema::kernel_schema_digest
+kernel::schema::kernel_schema_inventory
+kernel::schema::kernel_schema_object_inventory
+kernel::schema::verify_kernel_connection_contract
+kernel::scope::bool_outcome
+kernel::scope::check_scope_at
+kernel::scope::coerce_platform_version
+kernel::scope::coerce_version
+kernel::scope::comparator_interval
+kernel::scope::decode_term_value
+kernel::scope::demote_pre_to_build
+kernel::scope::insert_scope_terms
+kernel::scope::is_commit_oid
+kernel::scope::is_lower_hex_oid
+kernel::scope::load_scope_terms
+kernel::scope::parsed_version_req_interval
+kernel::scope::parsed_version_req_matches
+kernel::scope::range_bound_ge
+kernel::scope::range_bound_le
+kernel::scope::range_contains
+kernel::scope::ranges_overlap
+kernel::scope::req_names_prerelease
+kernel::scope::scope_equivalent
+kernel::scope::scope_matches
+kernel::scope::scope_overlaps
+kernel::scope::scope_subsumes
+kernel::scope::stored_scope_terms
+kernel::scope::term_matches
+kernel::scope::term_overlaps
+kernel::scope::term_subsumes
+kernel::scope::text
+kernel::scope::version_req_interval
+kernel::scope::version_req_matches
+kernel::slice::alignment::derive_alignment
+kernel::slice::alignment::load_alignment_input
+kernel::slice::alignment::rebuild_alignment_after_begin
+kernel::slice::alignment::rebuild_alignment_tx
+kernel::slice::alignment::rebuild_alignment_with_writer
+kernel::slice::alignment::resolve_decision
+kernel::slice::read::classify_row_error
+kernel::slice::read::decision_payload_sizes_on
+kernel::slice::read::decision_row_from
+kernel::slice::read::decisions_for_objects_on
+kernel::slice::read::limited
+kernel::slice::read::linked_evidence
+kernel::slice::read::load_decision_payload_sizes
+kernel::slice::read::load_decisions
+kernel::slice::read::load_decisions_for_objects
+kernel::slice::read::load_latest_folds
+kernel::slice::read::load_observation_for_object
+kernel::slice::read::load_observations
+kernel::slice::read::load_slice
+kernel::slice::read::observation_from_row
+kernel::slice::read::present::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+kernel::slice::read::snapshot_tip
+kernel::slice::write::fold_cited_evidence_class
+kernel::slice::write::insert_decision
+kernel::slice::write::insert_observation
+kernel::slice::write::load_live_decision_by_object
+kernel::slice::write::load_live_decision_object
+kernel::slice::write::load_live_typed_object
+kernel::slice::write::next_event_ordinal
+kernel::slice::write::optional_text
+kernel::slice::write::push_optional
+kernel::slice::write::require_live
+kernel::slice::write::require_live_decision_object
+kernel::slice::write::require_live_evidence
+kernel::slice::write::require_optional_live
+kernel::slice::write::require_parents
+kernel::slice::write::require_spec_fields
+kernel::slice::write::row_to_object
+kernel::slice::write::stored_event_payload
+kernel::slice::write::stored_scope
+kernel::slice::write::validate_successor
+kernel::source_descriptor::check_outcome
+kernel::source_descriptor::checked
+kernel::source_descriptor::descriptor_object_id
+kernel::source_descriptor::descriptor_rows
+kernel::source_descriptor::descriptor_rows_statement
+kernel::source_descriptor::detail_for
+kernel::source_descriptor::historical_head
+kernel::source_descriptor::lineage_range
+kernel::source_descriptor::newest_descriptor
+kernel::source_descriptor::raw_descriptor
+kernel::source_descriptor::readdressed
+kernel::source_descriptor::reencoded_identity
+kernel::source_descriptor::same_lineage
+kernel::source_descriptor::stored_detail
+kernel::source_descriptor::stored_outcome_ok
+kernel::source_descriptor::uses_descriptor_namespace
+kernel::source_export::bytes_unavailable
+kernel::source_export::catch_up_body
+kernel::source_export::malformed
+kernel::source_export::preflight
+kernel::source_hold::admit_references
+kernel::source_hold::check_coverage
+kernel::source_hold::check_window
+kernel::source_hold::corrupt::<()>
+kernel::source_hold::corrupt::<core::num::error::TryFromIntError>
+kernel::source_hold::descriptor_rows_sql
+kernel::source_hold::is_token
+kernel::source_hold::owner_id
+kernel::source_hold::release_consumer_holds_in_tx
+kernel::source_hold::sqlite
+kernel::source_hold::verification_time_upper_bound
+kernel::source_identity::canonical_revision
+kernel::source_identity::checks_only_well_formedness
+kernel::source_identity::derived_lineage_id
+kernel::source_identity::encode
+kernel::source_identity::encode_metadata
+kernel::source_identity::encode_preserving_span
+kernel::source_identity::finish
+kernel::source_identity::identity_digest
+kernel::source_identity::identity_prefix
+kernel::source_identity::is_derived_lineage_id
+kernel::source_identity::is_identity_digest
+kernel::source_identity::lineage_id_preserving_span
+kernel::source_identity::lower_hex
+kernel::source_identity::normalize_span
+kernel::source_identity::normalize_span_for_length
+kernel::source_identity::occurrence_id_preserving_span
+kernel::source_identity::occurrence_identity_matches
+kernel::source_identity::occurrence_tuple
+kernel::source_identity::push_str
+kernel::source_identity::select
+kernel::source_identity::span_encoding
+kernel::source_identity::spells
+kernel::source_identity::strip_str
+kernel::source_identity::validate_span
+kernel::source_identity::validated_prefix
+kernel::source_identity::well_formed_value
+kernel::source_identity::whole_buffer_lineage_digest
+kernel::sqlite_runtime::compute_marker_digest
+kernel::sqlite_runtime::evaluate_sqlite_runtime_gate
+kernel::sqlite_runtime::format_dotted_version
+kernel::sqlite_runtime::is_well_formed_source_id
+kernel::sqlite_runtime::parse_dotted_version
+kernel::sqlite_runtime::probe_sqlite_engine_identity_off_path
+kernel::sqlite_runtime::read_sqlite_engine_identity
+kernel::sqlite_runtime::sha256_hex
+kernel::sqlite_runtime::verify_sqlite_connection_contract
+kernel::use_outcome::decision_object_ids
+kernel::use_outcome::expired_page
+kernel::use_outcome::is_foreign_key_failure
+kernel::use_outcome::is_trigger_abort
+kernel::use_outcome::length_prefixed
+kernel::use_outcome::map_read
+kernel::use_outcome::page_key
+kernel::use_outcome::retire_due_use_outcome
+kernel::use_outcome::served_set_digest::<core::iter::adapters::map::Map<core::slice::iter::Iter<alloc::string::String>, <alloc::string::String>::as_str>>
+kernel::use_outcome::use_outcome_id
+kernel::wall_clock_step_ms

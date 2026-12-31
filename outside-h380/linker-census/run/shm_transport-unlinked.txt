@@ -1,0 +1,126 @@
+<shm_transport::backend::retained::LiveRanges>::overlaps
+<shm_transport::backend::retained::Mapping as core::fmt::Debug>::fmt
+<shm_transport::backend::retained::Retained as core::fmt::Debug>::fmt
+<shm_transport::backend::retained::Retained>::incarnation
+<shm_transport::backend::retained::Retained>::lane
+<shm_transport::backend::retained::Retained>::wake_signals
+<shm_transport::backend::retained::WakeError as core::fmt::Debug>::fmt
+<shm_transport::backend::retained::WakeError as core::fmt::Display>::fmt
+<shm_transport::backend::ring::ClassInventory as core::default::Default>::default
+<shm_transport::backend::ring::Doorbell>::counters
+<shm_transport::backend::ring::Doorbell>::wait_until
+<shm_transport::backend::ring::DuplexRing as core::fmt::Debug>::fmt
+<shm_transport::backend::ring::PoolGrant as core::fmt::Debug>::fmt
+<shm_transport::backend::ring::PoolGrant>::decode_slice
+<shm_transport::backend::ring::PoolGrant>::encoded_len
+<shm_transport::backend::ring::PoolGrant>::mapping_bytes
+<shm_transport::backend::ring::PoolInventory>::conserves
+<shm_transport::backend::ring::ProducerError as core::error::Error>::source
+<shm_transport::backend::ring::ProducerError as core::fmt::Debug>::fmt
+<shm_transport::backend::ring::ProducerError as core::fmt::Display>::fmt
+<shm_transport::backend::ring::ProducerReservation as core::fmt::Debug>::fmt
+<shm_transport::backend::ring::ProducerReservation>::abort
+<shm_transport::backend::ring::ProducerReservation>::advance
+<shm_transport::backend::ring::ProducerReservation>::capacity
+<shm_transport::backend::ring::ProducerReservation>::class
+<shm_transport::backend::ring::ProducerReservation>::identity
+<shm_transport::backend::ring::ProducerReservation>::remaining
+<shm_transport::backend::ring::ProducerReservation>::segment
+<shm_transport::backend::ring::ProducerReservation>::segment_count
+<shm_transport::backend::ring::ProducerReservation>::set_wire_header
+<shm_transport::backend::ring::ProducerReservation>::written
+<shm_transport::backend::ring::Ring as core::fmt::Debug>::fmt
+<shm_transport::backend::ring::Ring>::has_data
+<shm_transport::backend::ring::Ring>::inventory
+<shm_transport::backend::ring::Ring>::is_retired
+<shm_transport::backend::ring::Ring>::lease_span
+<shm_transport::backend::ring::Ring>::object_size
+<shm_transport::backend::ring::Ring>::probe
+<shm_transport::backend::ring::Ring>::reclaim_all_completions
+<shm_transport::backend::ring::Ring>::reserve_until
+<shm_transport::backend::ring::Ring>::reserve_until_in
+<shm_transport::backend::ring::Ring>::set_block_generation_for_test
+<shm_transport::backend::ring::Ring>::set_sequence_for_test
+<shm_transport::backend::ring::Ring>::syscall_counters
+<shm_transport::backend::ring::Ring>::try_reserve
+<shm_transport::backend::ring::Ring>::wait_for_data
+<shm_transport::backend::ring::RingAttachment as core::fmt::Debug>::fmt
+<shm_transport::backend::ring::RingAttachment>::attach
+<shm_transport::backend::ring::RingAttachment>::grant
+<shm_transport::backend::ring::RingError as thiserror::aserror::AsDynError>::as_dyn_error
+<shm_transport::backend::ring::RingError::Lease as core::ops::function::FnOnce<(shm_transport::lease::LeaseError,)>>::call_once
+<shm_transport::backend::ring::SyscallCounters>::add
+<shm_transport::backend::ring::SyscallCounters>::since
+<shm_transport::backend::ring::SyscallCounters>::total
+<shm_transport::descriptor::CompletionRecord as core::fmt::Debug>::fmt
+<shm_transport::descriptor::HardwareProfileId as core::convert::TryFrom<alloc::string::String>>::try_from
+<shm_transport::descriptor::HardwareProfileId as core::fmt::Debug>::fmt
+<shm_transport::descriptor::HardwareProfileId>::matches
+<shm_transport::descriptor::HardwareProfileId>::new::<alloc::string::String>
+<shm_transport::descriptor::Incarnation as core::fmt::Debug>::fmt
+<shm_transport::descriptor::PayloadIdentity as core::fmt::Debug>::fmt
+<shm_transport::descriptor::PayloadIdentity>::block
+<shm_transport::descriptor::PayloadIdentity>::generation
+<shm_transport::descriptor::PayloadIdentity>::incarnation
+<shm_transport::descriptor::PayloadIdentity>::lane
+<shm_transport::descriptor::PoolDescriptor as core::fmt::Debug>::fmt
+<shm_transport::descriptor::PoolDescriptor>::sequence
+<shm_transport::descriptor::TransportDescriptor as core::fmt::Debug>::fmt
+<shm_transport::descriptor::TransportDescriptor>::hardware_matches
+<shm_transport::descriptor::ValidatedDescriptor as core::fmt::Debug>::fmt
+<shm_transport::descriptor::ValidatedDescriptor>::placement
+<shm_transport::descriptor::ValidatedDescriptor>::sequence
+<shm_transport::lease::AccessShape>::word_containing
+<shm_transport::lease::AccessShape>::word_starts
+<shm_transport::lease::LeaseSpan as core::fmt::Debug>::fmt
+<shm_transport::lease::LeaseSpan>::as_mut_ptr
+<shm_transport::lease::LeaseSpan>::checksum
+<shm_transport::lease::LeaseSpan>::copy_to
+<shm_transport::lease::LeaseSpan>::is_empty
+<shm_transport::lease::LeaseSpan>::len
+<shm_transport::lease::LeaseSpan>::read_byte
+<shm_transport::lease::PayloadLease as core::fmt::Debug>::fmt
+<shm_transport::lease::PayloadLease>::identity
+<shm_transport::lease::PayloadLease>::retained
+<shm_transport::lifecycle::CloseState as core::cmp::PartialEq>::eq
+<shm_transport::lifecycle::CloseState as core::cmp::PartialEq>::ne
+<shm_transport::lifecycle::Lifecycle as core::default::Default>::default
+<shm_transport::lifecycle::Lifecycle>::advance
+<shm_transport::lifecycle::Lifecycle>::mark_prepared
+<shm_transport::lifecycle::Lifecycle>::must_fail_closed
+<shm_transport::lifecycle::Lifecycle>::new
+<shm_transport::lifecycle::Lifecycle>::reusable
+<shm_transport::lifecycle::Lifecycle>::state
+<shm_transport::lifecycle::LifecycleError as core::fmt::Debug>::fmt
+<shm_transport::lifecycle::LifecycleError as core::fmt::Display>::fmt
+<shm_transport::pool::BlockClass>::inventory
+<shm_transport::pool::ClassSpec as core::fmt::Debug>::fmt
+<shm_transport::pool::PoolGeometry as core::fmt::Debug>::fmt
+<shm_transport::profile::Admission as core::fmt::Debug>::fmt
+<shm_transport::profile::Admission>::quarantine
+<shm_transport::profile::AdmissionController>::can_admit
+<shm_transport::profile::AdmissionError as core::fmt::Debug>::fmt
+<shm_transport::profile::AdmissionError as core::fmt::Display>::fmt
+<shm_transport::profile::BackingAdmission as core::fmt::Debug>::fmt
+<shm_transport::profile::BackingAdmission>::is_active
+<shm_transport::profile::QuarantineRecord as core::fmt::Debug>::fmt
+<shm_transport::profile::TargetProfile as core::fmt::Debug>::fmt
+<shm_transport::profile::TargetProfile>::descriptor
+<shm_transport::profile::TargetProfile>::descriptor_depth
+<shm_transport::profile::TargetProfile>::worker_topology
+<shm_transport::profile::VerifiedPhysicalCores>::detect
+<shm_transport::profile::WorkerAdmission as core::fmt::Debug>::fmt
+<shm_transport::setup_auth::ProofMismatch as core::fmt::Display>::fmt
+shm_transport::backend::retained::overlaps_live_shared_mapping
+shm_transport::backend::ring::RingError::Lease
+shm_transport::backend::ring::body_header
+shm_transport::backend::sys::poll_readable
+shm_transport::harness::payload_completion
+shm_transport::harness::pool_descriptor
+shm_transport::harness::provider_grant
+shm_transport::harness::read_u64
+shm_transport::profile::allowed_linux_cpus
+shm_transport::profile::parse_cpu_list
+shm_transport::profile::pool_profile
+shm_transport::setup_auth::vectors::inputs
+shm_transport::setup_auth::verify_proof

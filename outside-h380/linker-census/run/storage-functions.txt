@@ -1,0 +1,148 @@
+<storage::StoreError as core::error::Error>::source
+<storage::StoreError as core::fmt::Display>::fmt
+<storage::StoreError::DurabilityUnknown as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<storage::StoreError::Io as core::ops::function::FnOnce<(core::io::error::Error,)>>::call_once
+<storage::StoreError::Lease as core::ops::function::FnOnce<(lease::LeaseError,)>>::call_once
+<storage::sqlite_backend::AuthorityGate>::authorize
+<storage::sqlite_backend::AuthorityGate>::enter
+<storage::sqlite_backend::AuthorityGate>::forget_after_maintenance
+<storage::sqlite_backend::AuthorityGate>::install
+<storage::sqlite_backend::AuthorityGate>::lock
+<storage::sqlite_backend::AuthorityGate>::pin_durability_once::<storage::sqlite_backend::backend_error>
+<storage::sqlite_backend::AuthorityGate>::schema_snapshot
+<storage::sqlite_backend::CachedStatement as core::ops::deref::Deref>::deref
+<storage::sqlite_backend::CachedStatement as core::ops::deref::DerefMut>::deref_mut
+<storage::sqlite_backend::CallbackScope as core::ops::drop::Drop>::drop
+<storage::sqlite_backend::CallbackScope>::install
+<storage::sqlite_backend::CallbackScope>::leave
+<storage::sqlite_backend::CallbackScope>::release
+<storage::sqlite_backend::CallbackScope>::require_infrastructure_unchanged
+<storage::sqlite_backend::ConnGuard as core::ops::deref::Deref>::deref
+<storage::sqlite_backend::ConnGuard as core::ops::deref::DerefMut>::deref_mut
+<storage::sqlite_backend::ConnGuard as core::ops::drop::Drop>::drop
+<storage::sqlite_backend::ExpectedIdentity>::classify::<storage::sqlite_backend::backend_error>
+<storage::sqlite_backend::ExpectedIdentity>::derive
+<storage::sqlite_backend::ExpectedIdentity>::for_baseline
+<storage::sqlite_backend::ExpectedIdentity>::inspect_existing
+<storage::sqlite_backend::FileState as core::cmp::PartialEq>::eq
+<storage::sqlite_backend::GuardedConn>::changes
+<storage::sqlite_backend::GuardedConn>::last_insert_rowid
+<storage::sqlite_backend::GuardedConn>::new
+<storage::sqlite_backend::GuardedConn>::prepare
+<storage::sqlite_backend::GuardedConn>::prepare_cached
+<storage::sqlite_backend::GuardedConn>::reading
+<storage::sqlite_backend::GuardedConn>::require_read_only
+<storage::sqlite_backend::GuardedConn>::total_changes
+<storage::sqlite_backend::GuardedConn>::with_access
+<storage::sqlite_backend::InspectionCopy as core::ops::drop::Drop>::drop
+<storage::sqlite_backend::InspectionCopy>::of
+<storage::sqlite_backend::InterruptScope as core::ops::drop::Drop>::drop
+<storage::sqlite_backend::InterruptScope>::clear
+<storage::sqlite_backend::MaintenanceConn>::execute_batch
+<storage::sqlite_backend::MaintenanceConn>::new
+<storage::sqlite_backend::MaintenanceConn>::prepare
+<storage::sqlite_backend::MaintenanceConn>::set_prepared_statement_cache_capacity
+<storage::sqlite_backend::MaintenanceExit as core::ops::drop::Drop>::drop
+<storage::sqlite_backend::ModeHold as core::ops::drop::Drop>::drop
+<storage::sqlite_backend::RefusedCopy as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<storage::sqlite_backend::RefusedCopy as core::error::Error>::cause
+<storage::sqlite_backend::RefusedCopy as core::error::Error>::description
+<storage::sqlite_backend::RefusedCopy as core::error::Error>::provide
+<storage::sqlite_backend::RefusedCopy as core::error::Error>::source
+<storage::sqlite_backend::RefusedCopy as core::error::Error>::type_id
+<storage::sqlite_backend::RefusedCopy as core::fmt::Debug>::fmt
+<storage::sqlite_backend::RefusedCopy as core::fmt::Display>::fmt
+<storage::sqlite_backend::RefusedHolder as core::convert::Into<alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>>>::into
+<storage::sqlite_backend::RefusedHolder as core::error::Error>::cause
+<storage::sqlite_backend::RefusedHolder as core::error::Error>::description
+<storage::sqlite_backend::RefusedHolder as core::error::Error>::provide
+<storage::sqlite_backend::RefusedHolder as core::error::Error>::source
+<storage::sqlite_backend::RefusedHolder as core::error::Error>::type_id
+<storage::sqlite_backend::RefusedHolder as core::fmt::Debug>::fmt
+<storage::sqlite_backend::RefusedHolder as core::fmt::Display>::fmt
+<storage::sqlite_backend::SchemaKey as core::cmp::PartialEq>::eq
+<storage::sqlite_backend::SchemaKey>::read
+<storage::sqlite_backend::SchemaObject as core::cmp::Ord>::cmp
+<storage::sqlite_backend::SchemaObject as core::cmp::PartialEq>::eq
+<storage::sqlite_backend::SchemaObject as core::cmp::PartialEq>::ne
+<storage::sqlite_backend::SchemaObject as core::cmp::PartialOrd>::lt
+<storage::sqlite_backend::SchemaObject as core::cmp::PartialOrd>::partial_cmp
+<storage::sqlite_backend::SchemaObject as core::slice::cmp::SliceContains>::slice_contains
+<storage::sqlite_backend::SchemaObject as core::slice::cmp::SlicePartialEq<storage::sqlite_backend::SchemaObject>>::equal_same_length
+<storage::sqlite_backend::SchemaSnapshot>::retained_bytes
+<storage::sqlite_backend::SchemaSnapshot>::scan
+<storage::sqlite_backend::SqliteStore>::close
+<storage::sqlite_backend::SqliteStore>::epoch
+<storage::sqlite_backend::SqliteStore>::guard
+<storage::sqlite_backend::SqliteStore>::lock_conn
+<storage::sqlite_backend::SqliteStore>::lock_conn_within
+<storage::sqlite_backend::SqliteStore>::over
+<storage::sqlite_backend::SqliteStore>::refuse_reentry
+<storage::sqlite_backend::backend_error as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<storage::sqlite_backend::deadline_on_lock_wait as core::ops::function::FnOnce<(rusqlite::error::Error,)>>::call_once
+<storage::sqlite_backend::decode_fence_epoch as core::ops::function::FnOnce<(i64,)>>::call_once
+<storage::sqlite_backend::deny_baseline_escapes as core::ops::function::FnMut<(rusqlite::hooks::AuthContext,)>>::call_mut
+<storage::sqlite_backend::deny_baseline_escapes as core::ops::function::FnOnce<(rusqlite::hooks::AuthContext,)>>::call_once
+storage::StoreError::DurabilityUnknown
+storage::StoreError::Io
+storage::StoreError::Lease
+storage::lease_key
+storage::sqlite_backend::backend_error
+storage::sqlite_backend::baseline_digest
+storage::sqlite_backend::begin_immediate_within
+storage::sqlite_backend::copy_regular_file
+storage::sqlite_backend::create_database_file_owner_only
+storage::sqlite_backend::create_store_directory
+storage::sqlite_backend::damage_or
+storage::sqlite_backend::deadline_on_lock_wait
+storage::sqlite_backend::decode_fence_epoch
+storage::sqlite_backend::delete_sqlite_family
+storage::sqlite_backend::deny_baseline_escapes
+storage::sqlite_backend::deny_scope_escapes
+storage::sqlite_backend::family_stamp
+storage::sqlite_backend::fence_epoch_sql_value
+storage::sqlite_backend::holds_only_copies_of
+storage::sqlite_backend::immutable_uri
+storage::sqlite_backend::infrastructure_objects
+storage::sqlite_backend::infrastructure_target
+storage::sqlite_backend::inspection_scratch_tag
+storage::sqlite_backend::is_infrastructure_table
+storage::sqlite_backend::is_inspection_scratch_name
+storage::sqlite_backend::is_interrupted
+storage::sqlite_backend::is_no_database
+storage::sqlite_backend::is_side_effecting_pragma
+storage::sqlite_backend::leads_with_pragma_or_vacuum
+storage::sqlite_backend::main_schema_names
+storage::sqlite_backend::name_refused_copy
+storage::sqlite_backend::name_refused_store
+storage::sqlite_backend::object_differences
+storage::sqlite_backend::open_claimed
+storage::sqlite_backend::open_inspected
+storage::sqlite_backend::open_no_follow
+storage::sqlite_backend::open_sqlite
+storage::sqlite_backend::open_sqlite_by_header
+storage::sqlite_backend::pin_fence_durability::<storage::sqlite_backend::backend_error>
+storage::sqlite_backend::pin_fence_durability::<storage::sqlite_backend::deadline_on_lock_wait>
+storage::sqlite_backend::pragma_authorization
+storage::sqlite_backend::pragma_in
+storage::sqlite_backend::pragma_u32
+storage::sqlite_backend::precheck_fence
+storage::sqlite_backend::precheck_fence_via::<storage::sqlite_backend::backend_error>
+storage::sqlite_backend::precheck_fence_via::<storage::sqlite_backend::deadline_on_lock_wait>
+storage::sqlite_backend::prepare_fenced_within
+storage::sqlite_backend::printed
+storage::sqlite_backend::read_fence_epoch_in
+storage::sqlite_backend::read_fence_epoch_via::<storage::sqlite_backend::backend_error>
+storage::sqlite_backend::read_fence_epoch_via::<storage::sqlite_backend::deadline_on_lock_wait>
+storage::sqlite_backend::refuse_unfit_store_files
+storage::sqlite_backend::remove_stale_inspection_copies
+storage::sqlite_backend::schema_inventory
+storage::sqlite_backend::schema_inventory_via::<storage::sqlite_backend::backend_error>
+storage::sqlite_backend::schema_version
+storage::sqlite_backend::store_error
+storage::sqlite_backend::temp_shadow_of
+storage::sqlite_backend::unique_nanos
+storage::sqlite_backend::verify_baseline
+storage::sqlite_backend::verify_sqlite_family_removed
+storage::sqlite_backend::with_cleanup_failure::<()>
+storage::sqlite_backend::with_cleanup_failure::<rusqlite::transaction::Transaction>

@@ -1,0 +1,189 @@
+<portable_contract::answer::Attribution as core::cmp::PartialEq>::eq
+<portable_contract::answer::Attribution as core::cmp::PartialEq>::ne
+<portable_contract::answer::BindAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::BindAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::BindAnswer as portable_contract::client::Paired>::fits
+<portable_contract::answer::BindAnswer as portable_contract::client::Paired>::request_id
+<portable_contract::answer::BindBody as core::fmt::Debug>::fmt
+<portable_contract::answer::BindingScope as core::fmt::Debug>::fmt
+<portable_contract::answer::Capability as core::fmt::Debug>::fmt
+<portable_contract::answer::Capability>::retention_class
+<portable_contract::answer::CaptureAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::CaptureAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::EndAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::EndAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::EndAnswer as portable_contract::client::Paired>::fits
+<portable_contract::answer::EndAnswer as portable_contract::client::Paired>::request_id
+<portable_contract::answer::EndBody as core::cmp::PartialEq>::eq
+<portable_contract::answer::EndOutcome as core::cmp::PartialEq>::eq
+<portable_contract::answer::EndOutcome as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::FindAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::FindAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::FindAnswer as portable_contract::client::Paired>::fits
+<portable_contract::answer::FindAnswer as portable_contract::client::Paired>::request_id
+<portable_contract::answer::Freshness as core::cmp::PartialEq>::eq
+<portable_contract::answer::Freshness as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::Gap as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::Label as core::clone::Clone>::clone
+<portable_contract::answer::Label as core::cmp::PartialEq>::eq
+<portable_contract::answer::Label as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::MemoryContent as core::clone::Clone>::clone
+<portable_contract::answer::MemoryContent as core::cmp::PartialEq>::eq
+<portable_contract::answer::MemoryContent as core::cmp::PartialEq>::ne
+<portable_contract::answer::MemoryContent as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::answer::MemoryContent as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut portable_contract::client::Bounded, serde_json::ser::CompactFormatter>>
+<portable_contract::answer::Provenance>::attribution
+<portable_contract::answer::ReachAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::ReachAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::ReachAnswer as portable_contract::client::Paired>::fits
+<portable_contract::answer::ReachAnswer as portable_contract::client::Paired>::request_id
+<portable_contract::answer::ReachOutcome as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::ReadAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::ReadAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::ReadAnswer as portable_contract::client::Paired>::fits
+<portable_contract::answer::ReadAnswer as portable_contract::client::Paired>::request_id
+<portable_contract::answer::Refusal as core::fmt::Debug>::fmt
+<portable_contract::answer::Refusal as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::Refusal>::retryable
+<portable_contract::answer::Retention as core::fmt::Debug>::fmt
+<portable_contract::answer::Retention as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::Scope as core::cmp::PartialEq>::eq
+<portable_contract::answer::Scope as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::Unknown as core::fmt::Display>::fmt
+<portable_contract::answer::Unknown as serde_core::de::Error>::custom::<core::fmt::Arguments>
+<portable_contract::answer::Unknown as serde_core::de::Error>::unknown_variant
+<portable_contract::answer::Unsupported as core::fmt::Debug>::fmt
+<portable_contract::answer::UnsupportedReason as core::fmt::Debug>::fmt
+<portable_contract::answer::UnsupportedReason as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::answer::WriteAnswer as portable_contract::answer::Sealed>::body
+<portable_contract::answer::WriteAnswer as portable_contract::answer::Sealed>::refused
+<portable_contract::answer::find_result as core::ops::function::FnMut<(&mut portable_contract::json::Reader,)>>::call_mut
+<portable_contract::answer::is_name as core::ops::function::FnOnce<(&portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::named<portable_contract::answer::EndOutcome> as core::ops::function::FnOnce<(portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::named<portable_contract::answer::Freshness> as core::ops::function::FnOnce<(portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::named<portable_contract::answer::Gap> as core::ops::function::FnOnce<(portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::named<portable_contract::answer::ReachOutcome> as core::ops::function::FnOnce<(portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::named<portable_contract::answer::UnsupportedReason> as core::ops::function::FnOnce<(portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::named<portable_contract::request::Operation> as core::ops::function::FnOnce<(portable_contract::json::Text,)>>::call_once
+<portable_contract::answer::unsupported as core::ops::function::FnMut<(&mut portable_contract::json::Reader,)>>::call_mut
+<portable_contract::client::Bounded as std::io::Write>::flush
+<portable_contract::client::Bounded as std::io::Write>::write
+<portable_contract::client::Bounded as std::io::Write>::write_all
+<portable_contract::client::Canceller>::cancel
+<portable_contract::client::Client as core::ops::drop::Drop>::drop
+<portable_contract::client::Client>::answer::<portable_contract::answer::BindAnswer>
+<portable_contract::client::Client>::answer::<portable_contract::answer::EndAnswer>
+<portable_contract::client::Client>::answer::<portable_contract::answer::FindAnswer>
+<portable_contract::client::Client>::answer::<portable_contract::answer::ReachAnswer>
+<portable_contract::client::Client>::answer::<portable_contract::answer::ReadAnswer>
+<portable_contract::client::Client>::bind
+<portable_contract::client::Client>::canceller
+<portable_contract::client::Client>::close
+<portable_contract::client::Client>::drain
+<portable_contract::client::Client>::end
+<portable_contract::client::Client>::end_gateway
+<portable_contract::client::Client>::exchange::<portable_contract::answer::BindAnswer>
+<portable_contract::client::Client>::exchange::<portable_contract::answer::EndAnswer>
+<portable_contract::client::Client>::exchange::<portable_contract::answer::FindAnswer>
+<portable_contract::client::Client>::exchange::<portable_contract::answer::ReachAnswer>
+<portable_contract::client::Client>::exchange::<portable_contract::answer::ReadAnswer>
+<portable_contract::client::Client>::find
+<portable_contract::client::Client>::held
+<portable_contract::client::Client>::is_cancelled
+<portable_contract::client::Client>::new::<std::io::buffered::bufreader::BufReader<std::process::ChildStdout>, std::process::ChildStdin>
+<portable_contract::client::Client>::reach
+<portable_contract::client::Client>::read
+<portable_contract::client::Client>::see_end
+<portable_contract::client::Client>::spawn
+<portable_contract::client::Client>::take_end
+<portable_contract::client::Client>::with_grace
+<portable_contract::client::EndOnExit as core::ops::drop::Drop>::drop
+<portable_contract::held::Held as core::default::Default>::default
+<portable_contract::held::Held as core::fmt::Debug>::fmt
+<portable_contract::held::Held>::beside
+<portable_contract::held::Held>::end
+<portable_contract::held::Held>::keep
+<portable_contract::held::Held>::name
+<portable_contract::held::HeldContent as core::clone::Clone>::clone
+<portable_contract::held::Record>::agrees_with
+<portable_contract::json::Reader as core::clone::Clone>::clone
+<portable_contract::json::Reader>::ended
+<portable_contract::json::Reader>::string
+<portable_contract::json::Text>::into_string
+<portable_contract::json::Text>::within
+<portable_contract::json::Text>::word::<128>
+<portable_contract::request::Author as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::Author as serde_core::ser::Serialize>::serialize::<serde_json::ser::RawValueStrEmitter<&mut portable_contract::client::Bounded, serde_json::ser::CompactFormatter>>
+<portable_contract::request::BindRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::Candidate as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::CaptureForm as serde_core::ser::Serialize>::serialize::<serde::private::ser::FlatMapSerializer<serde_json::ser::Compound<&mut portable_contract::client::Bounded, serde_json::ser::CompactFormatter>>>
+<portable_contract::request::CaptureRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::CorrectForm as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::EndRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::FindRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::OfferForm as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::Operation as core::fmt::Debug>::fmt
+<portable_contract::request::Operation as serde_core::de::Deserialize>::deserialize::<serde_core::de::value::StrDeserializer<portable_contract::answer::Unknown>>
+<portable_contract::request::Part as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::PutForm as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::ReachRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::ReachSource as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::ReadRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::Request as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::Request>::in_range
+<portable_contract::request::ResultForm as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::RetireForm as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::WorkForm as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+<portable_contract::request::WriteForm as serde_core::ser::Serialize>::serialize::<serde::private::ser::FlatMapSerializer<serde_json::ser::Compound<&mut portable_contract::client::Bounded, serde_json::ser::CompactFormatter>>>
+<portable_contract::request::WriteRequest as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut portable_contract::client::Bounded>>
+portable_contract::answer::attribution
+portable_contract::answer::capability
+portable_contract::answer::decode_noted::<portable_contract::answer::BindAnswer>
+portable_contract::answer::decode_noted::<portable_contract::answer::EndAnswer>
+portable_contract::answer::decode_noted::<portable_contract::answer::FindAnswer>
+portable_contract::answer::decode_noted::<portable_contract::answer::ReachAnswer>
+portable_contract::answer::decode_noted::<portable_contract::answer::ReadAnswer>
+portable_contract::answer::entries::<portable_contract::answer::FindResult, portable_contract::answer::find_result>
+portable_contract::answer::entries::<portable_contract::answer::Unsupported, portable_contract::answer::unsupported>
+portable_contract::answer::find_result
+portable_contract::answer::is_name
+portable_contract::answer::named::<portable_contract::answer::EndOutcome>
+portable_contract::answer::named::<portable_contract::answer::Freshness>
+portable_contract::answer::named::<portable_contract::answer::Gap>
+portable_contract::answer::named::<portable_contract::answer::Label>
+portable_contract::answer::named::<portable_contract::answer::ReachOutcome>
+portable_contract::answer::named::<portable_contract::answer::Refusal>
+portable_contract::answer::named::<portable_contract::answer::Retention>
+portable_contract::answer::named::<portable_contract::answer::Scope>
+portable_contract::answer::named::<portable_contract::answer::UnsupportedReason>
+portable_contract::answer::named::<portable_contract::request::Operation>
+portable_contract::answer::optional::<portable_contract::answer::Label>
+portable_contract::answer::optional::<portable_contract::answer::Retention>
+portable_contract::answer::outcome_alone::<portable_contract::answer::EndOutcome>
+portable_contract::answer::outcome_alone::<portable_contract::answer::ReachOutcome>
+portable_contract::answer::refused::<portable_contract::answer::BindAnswer>
+portable_contract::answer::refused::<portable_contract::answer::EndAnswer>
+portable_contract::answer::refused::<portable_contract::answer::FindAnswer>
+portable_contract::answer::refused::<portable_contract::answer::ReachAnswer>
+portable_contract::answer::refused::<portable_contract::answer::ReadAnswer>
+portable_contract::answer::revision
+portable_contract::answer::source_report
+portable_contract::answer::strings::<2>
+portable_contract::answer::strings::<3>
+portable_contract::answer::strings::<4>
+portable_contract::answer::strings::<6>
+portable_contract::answer::unsupported
+portable_contract::client::discard_line::<std::io::buffered::bufreader::BufReader<std::process::ChildStdout>>
+portable_contract::client::encode
+portable_contract::client::next_request
+portable_contract::client::read_lines::<std::io::buffered::bufreader::BufReader<std::process::ChildStdout>>
+portable_contract::client::reply::<portable_contract::answer::EndAnswer>
+portable_contract::client::reply::<portable_contract::answer::FindAnswer>
+portable_contract::client::reply::<portable_contract::answer::ReachAnswer>
+portable_contract::client::reply::<portable_contract::answer::ReadAnswer>
+portable_contract::client::stop
+portable_contract::client::unoffered
+portable_contract::client::write_lines::<std::process::ChildStdin>
+portable_contract::held::pair
+portable_contract::rank::rank
+portable_contract::request::request_fault
