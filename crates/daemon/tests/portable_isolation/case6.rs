@@ -403,7 +403,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             for text in SAID.map(|(_, text)| text).into_iter().chain(["falcon"]) {
                 assert!(!answered.contains(text), "{id}: {text}: {answered}");
             }
-            assert_eq!(apart.rows(), BTreeMap::new(), "the control 6.14: {id}");
+            apart.holds_its_marks_alone(&format!("the control 6.14: {id}"));
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
@@ -634,7 +634,7 @@ fn queue(messages: &[(&str, &str)]) -> Vec<(String, String)> {
     owned.collect()
 }
 
-/// Offers a later message on `session`, whose id was deleted for its project: the daemon takes it and stores nothing.
+/// Offers a message with no time on `session`, whose id was deleted for its project: the daemon takes it and stores nothing.
 async fn kept_out(session: &Session<'_>) {
     let late = session.offer("t-4", "Sort them by date.").await;
     let stored_nothing = json!({"state": "accepted", "jobs": []});
@@ -703,7 +703,8 @@ async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
             assert_eq!(session.queued(), held, "{}", run.id);
         }
         // The answer counts each of the session's rows but the first's message: its own two among them.
-        let rows: usize = second.rows().values().map(Vec::len).sum();
+        let rows: usize =
+            second.rows().values().map(Vec::len).sum::<usize>() - second.marks().len();
         let count = deleted(&second).await;
         assert_eq!(count, Some(rows as u64 - 1), "{}", run.id);
         assert_eq!(second.queued(), queue(&[]), "{}", run.id);
@@ -781,10 +782,10 @@ async fn behind_a_deleted_session(site: &Site, own: &Site, table: &mut Table) {
     table.same(
         "6.28",
         "the routes of 6.12: the second sends a pass and `session.delete`; then the first sends a pass, in which Pi's \
-         agent replies, and hands in a message, and the second hands in one more",
+         agent replies, and hands in a message, and the second hands in one more, which bears no time",
         "the first's message and the reply are queued, and the second's is `accepted` with no job, as where the second \
          has a data root of its own",
-        "the deletion keeps out the later messages of the second's session and none of the first's",
+        "the deletion keeps out the messages of the second's session that bear no time and none of the first's",
     );
 }
 
@@ -819,7 +820,8 @@ async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
     table.same(
         "6.29",
         "the routes of 6.12: behind a pass and a message of the first's the second sends a pass that shows the \
-         session's messages, hands in a message and sends `session.delete`, and the first hands in one more",
+         session's messages, hands in a message and sends `session.delete`, and the first hands in one more, which bears no \
+         time",
         "`project_mismatch`, and the delete takes the first's waiting message and keeps out its later one; under a data \
          root of its own the second's is taken, and its delete leaves the first's",
         "one session, which has moved from the one project to the other: either deletes it whole",

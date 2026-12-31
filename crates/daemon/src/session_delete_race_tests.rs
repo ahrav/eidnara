@@ -150,7 +150,7 @@ fn another_delete_ends(
         is_marked: true,
     };
     let own = [own.reader().reader_key()];
-    let ended = store.delete_session_of("ses", "no-notes", &own, asked);
+    let ended = store.delete_session_of("ses", "no-notes", &own, asked, BTreeSet::new(), now_ms());
     let projects = ended.unwrap().expect("its own session").projects;
     let number = handler.source_capture.epoch() + 1;
     gate.insert("ses", number, projects.clone());
@@ -551,8 +551,9 @@ fn two_are_spared() -> String {
     format!("{ended}\nhis|{THURSDAY}||waits\ntheirs|{THURSDAY}|{PLAN}|waits")
 }
 
+/// The messages that the queue holds. The marks that a deletion leaves are none.
 fn messages_left(store: &MemoryStore) -> i64 {
-    let rows = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let rows = "SELECT COUNT(*) FROM memory_capture_jobs WHERE message_id<>''";
     let left = store.with_conn_for_test(|conn| conn.query_row(rows, [], |row| row.get(0)));
     left.unwrap()
 }

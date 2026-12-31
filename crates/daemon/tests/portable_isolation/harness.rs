@@ -125,6 +125,8 @@ pub struct Session<'a> {
     pub project: &'a Path,
     profile: &'static str,
     pub id: String,
+    /// The person that the session's route names.
+    person: Option<String>,
     route: ClientRoute,
 }
 
@@ -143,6 +145,7 @@ impl<'a> Session<'a> {
             project,
             profile,
             id: id.to_owned(),
+            person: person.map(str::to_owned),
             route: open_route(&site.client, project, harness, id, person).await,
         }
     }
@@ -210,7 +213,7 @@ impl<'a> Session<'a> {
     }
 
     /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
-    /// and the text of each, in their order.
+    /// and the text of each, in their order. The mark of a delete is none.
     pub fn queued(&self) -> Vec<(String, String)> {
         self.queued_under(None)
     }
@@ -224,9 +227,10 @@ impl<'a> Session<'a> {
     fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
-            let sql = "SELECT message_id, text FROM memory_capture_jobs \
-                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
-            let mut statement = store.prepare(sql)?;
+            let mut statement = store.prepare(&format!(
+                "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
+                 AND (?2 IS NULL OR project = ?2) AND NOT {IS_MARK} ORDER BY message_id, text"
+            ))?;
             let rows =
                 statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()
@@ -283,8 +287,45 @@ impl<'a> Session<'a> {
         answer
     }
 
-    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
-    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    /// The queue's key of each mark that a `session.delete` left under the session's id, sorted.
+    pub fn marks(&self) -> Vec<String> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = format!(
+                "SELECT project FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} ORDER BY project"
+            );
+            let mut statement = store.prepare(&sql)?;
+            let keys = statement.query_map([&self.id], |row| row.get(0))?;
+            keys.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the marks are not read: {error}", self.id))
+    }
+
+    /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
+    /// that delete: one under the digest of the session's project and, where the route names a person, one under that
+    /// person's key of the project, by the wire document's rule for a principal's term. Any other row fails, and so does
+    /// a mark under another project or another person.
+    pub fn holds_its_marks_alone(&self, probe: &str) {
+        let mut rows = self.rows();
+        let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
+        assert_eq!(rows, SessionRows::new(), "{probe}: {}", self.id);
+        let (digest, marks) = (
+            sha256_hex(self.project.as_os_str().as_bytes()),
+            self.marks(),
+        );
+        assert_eq!(queue.len(), marks.len(), "{probe}: {}: {queue:?}", self.id);
+        let persons = self.person.as_ref().map(|name| {
+            let len = (name.len() as u64).to_be_bytes();
+            let named = [&b"eidnara.principal.v1"[..], &len[..], name.as_bytes()].concat();
+            format!("{digest}:principal:{}", sha256_hex(&named))
+        });
+        let expected: Vec<String> = [Some(digest), persons].into_iter().flatten().collect();
+        assert_eq!(marks, expected, "{probe}: {}", self.id);
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the
+    /// columns of `pass_trace` that the daemon settles behind a pass's answer. A store with no `cache_state` fails, since
+    /// its search shows nothing.
     pub fn rows(&self) -> SessionRows {
         self.rows_in(MEMORY_STORE)
     }
@@ -348,6 +389,11 @@ pub struct PluginRead {
 
 /// The kernel's store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
+
+/// Whether a row of the capture's queue is the mark that a `session.delete` leaves: an ended row with the error of a drop
+/// and a time, which holds no message id, no text, no plan and no commit. A row that waits is none, whatever it lacks.
+const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms) = 'integer' \
+                       AND last_error IS 'dropped_by_user' AND prepared_json IS NULL AND commit_seq IS NULL)";
 
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";

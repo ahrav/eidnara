@@ -13,6 +13,11 @@ use sha2::{Digest, Sha256};
 const MANIFEST: &str = "release/contract-release.json";
 const HOST_REVISION: &str = "release-check";
 
+/// The SHA-256 of the pinned build's own `eidnara-host`, as this line prints it at the repository's root:
+/// `base32 -d release/contract-build-linux-x64-gnu.tar.xz.b32 | tar -xJO build/payload/bin/eidnara-host | sha256sum`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const PROGRAM: &str = "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0";
+
 fn repository() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::fs::canonicalize(root).expect("the repository's root")
@@ -373,6 +378,7 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     );
     assert_eq!(json!(report.not_served), manifest["not_served"]);
     assert_eq!(report.build, manifest["build"]["sha256"]);
+    assert_eq!(report.program.as_deref(), Some(PROGRAM));
 }
 
 /// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts

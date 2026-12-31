@@ -33,10 +33,13 @@ describe("test selection arguments", () => {
         expect(parseArgs(["--mode", "rust", "--jobs", "3"]).jobs).toBe(3);
     });
 
-    it("accepts the two parts and no other name", () => {
+    it("accepts the whole parts and both fixture shards", () => {
         expect(parseArgs(["--mode", "rust", "--part", "payload"]).part).toBe("payload");
         expect(parseArgs(["--mode", "rust", "--part", "fixture"]).part).toBe("fixture");
-        for (const part of [["Payload"], [""], []]) {
+        for (const shard of ["fixture-1", "fixture-2"] as const) {
+            expect(parseArgs(["--mode", "rust", "--part", shard]).part).toBe(shard);
+        }
+        for (const part of [["Payload"], ["fixture-3"], [""], []]) {
             expect(() => parseArgs(["--mode", "rust", "--part", ...part])).toThrow(UsageError);
         }
     });
@@ -51,6 +54,20 @@ describe("test selection arguments", () => {
             "tests/payload-fused-search.test.ts",
             "tests/payload-gateway-memory.test.ts",
         ]);
+    });
+
+    it("runs each fixture file once across the two CI shards and no payload files", () => {
+        const fixture = selectedTestFiles("rust", "fixture");
+        const first = selectedTestFiles("rust", "fixture-1");
+        const second = selectedTestFiles("rust", "fixture-2");
+        expect([...first, ...second].sort()).toEqual(fixture);
+        const order = startOrder(fixture);
+        for (const [index, file] of order.entries()) {
+            const shard = index % 2 === 0 ? first : second;
+            expect(shard[Math.floor(index / 2)]).toBe(file);
+        }
+        expect(first.length).toBe(Math.ceil(fixture.length / 2));
+        expect(second.length).toBe(Math.floor(fixture.length / 2));
     });
 
     it("rejects every mode other than rust as a usage error", () => {

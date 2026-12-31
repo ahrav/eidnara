@@ -831,11 +831,13 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - the Memory Store delete test seeds every session table and
-asserts each is swept; the Kernel copy `last_transform_at` survives the delete
+asserts each is swept, but for the marks that the delete leaves in
+`memory_capture_jobs`; the Kernel copy `last_transform_at` survives the delete
 Guarantee: The per-session pass timestamp `last_committed_pass_at_ms` lives on
 Memory Store session meta and is deleted with the session.
 Check: `always` - after `delete_session`, no row of the session remains in any
-session-keyed table.
+session-keyed table but a mark of the delete in `memory_capture_jobs`, which holds
+the session's id, a queue's key and the time and no pass timestamp.
 Fault/timing angle: none
 Required faults and enabling state: A session with committed passes, then
 `session.delete`.
