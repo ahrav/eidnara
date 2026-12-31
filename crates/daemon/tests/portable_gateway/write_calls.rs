@@ -22,7 +22,7 @@ use super::write_effects::{
     put, refused, retire, said, write_request, writing,
 };
 use super::{
-    ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, decoded, handle_of,
+    ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, WAIT, decoded, handle_of,
     insert_decision, request_json, start,
 };
 
@@ -825,9 +825,11 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
 }
 
 /// The review round's C7: the time that encoding a call's body takes is taken from the call's limit, so a commit whose
-/// limit is spent by then is not sent. The body here takes three times its limit to encode, by the test's own
-/// measure; the scripted host sees no commit, where it saw one while the limit was handed on whole. The same commit with
-/// a second to spare reaches the host.
+/// limit is spent by then is not sent. The scripted host sees no commit, where it saw one while the limit was handed on
+/// whole. The limit is 16 milliseconds at most, under a third of what an unoptimized build takes over the body on an
+/// idle core of the hosts that run this test; a wait for a core only lengthens the encoding inside the call, so no load
+/// of such a host lets the commit through. On a host or a build that encodes faster, a third of the shorter of two
+/// measures lowers the limit. The same commit under [`WAIT`], which no load spends, reaches the host.
 #[tokio::test]
 async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
     let host = ScriptedHost::start();
@@ -835,13 +837,14 @@ async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
     let root = Path::new(ALPHA_ROOT);
     let route = wire.open(root, "s-1", None).await.expect("a route");
     let padded = json!({"op": "retire_decision", "object_id": "k", "padding": vec![7; 400_000]});
-    // The shorter of two measures, so that a pause of the thread inside one of them lengthens no limit.
+    // The shorter of two measures, so that a pause of the thread inside one of them lengthens no limit, and no more than
+    // the bound, so that a wait which lengthens both does not either.
     let measured = [(); 2].map(|()| {
         let began = std::time::Instant::now();
         (padded.to_string().len(), began.elapsed())
     });
     let encoded = measured[0].0;
-    let limit = measured[0].1.min(measured[1].1) / 3;
+    let limit = (measured[0].1.min(measured[1].1) / 3).min(Duration::from_millis(16));
     assert!(
         encoded < 1 << 20 && limit > Duration::ZERO,
         "{encoded} {limit:?}"
@@ -868,7 +871,7 @@ async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
     // A frame that was handed to the client reaches the host within this.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(commits(), 0);
-    let in_time = wire.commit(&route, commit(padded), Duration::from_secs(1));
+    let in_time = wire.commit(&route, commit(padded), WAIT);
     assert!(in_time.await.is_ok());
     assert_eq!(commits(), 1);
 }
