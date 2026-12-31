@@ -2829,6 +2829,11 @@ exception and no precedent.
   in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
   `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.
+- Changed by the pull request that adds this line: the ids of statements that had a line and have since been replaced,
+  marked stale, disputed or taken out stay beside m0 too, up to the bound of the block's section that tells of them, and
+  a pass asks what became of those. Two sentences of this entry change with it: a later pass reads the kept ids and asks
+  for the head of each changed one, and a pass of a session with none in its block asks nothing only where it keeps no
+  changed id either.
 
 ### D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone
 
@@ -2975,6 +2980,9 @@ exception and no precedent.
   elements of the block leave together, and what the read still shows is told again. The stored hint loses the text in
   the commit of the same pass. A correction that waits for a rebuild would be cheaper, and the model would follow the
   words that the user took back.
+- The inventory lists the lines of `<CHANGED_SINCE_STATED>` as well, so a held block is composed anew where one of them
+  joins, changes or goes. Such a line can quote the new rule of another session, and a user who takes that rule back
+  expects the words to go.
 - No memory of another project or person is told. The rows are those of the pass's own read, for its project and its
   reader, and a session's own captured statements are not among them.
 - The bounds of an element (8 memories, 2,048 bytes) and of what elements add to one block (24 lines, 8,192 bytes) are

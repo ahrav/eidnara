@@ -22,7 +22,9 @@ this record. A reference by name holds at the current head.
   `crates/daemon/src/transform.rs#m0_inventory_unit`).
   The unit holds the project, the oversized mark and the digest of each line
   the block renders for a stored object
-  (`crates/daemon/src/canonical_memory.rs:40`), so no path or text
+  (`crates/daemon/src/canonical_memory.rs:40`), and since #1993 that of each
+  line on a changed rule of the session's own
+  (`crates/daemon/src/canonical_memory.rs#telling`), so no path or text
   stands in it for the store's redaction to rewrite. Two lists of ids stand
   there as well: the object ids of the session's own statements, and since #1993
   the ids of the text blocks whose hints told a memory. The store scans the

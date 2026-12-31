@@ -2517,6 +2517,47 @@ fn behind_a_restart_a_note_waits_for_the_next_user_message() {
     }
 }
 
+/// Rejects a hold that goes by the lines of the memories alone: a line that tells what became of a rule of the session's
+/// own would join, change or go at the next rebuild of another cause.
+#[test]
+fn a_held_block_is_composed_anew_for_each_change_of_a_line_on_the_sessions_own_rules() {
+    let telling = |known_as_of: i64, line: Option<&str>| {
+        let Some(CanonicalMemoryRead::Available(read)) = canonical_read(known_as_of, &[FIRST])
+        else {
+            unreachable!()
+        };
+        let lines = line.map(|line| CanonicalMemory {
+            object_id: "mem_own".to_owned(),
+            category: CHANGED_SINCE_STATED_SECTION.to_owned(),
+            mark: String::new(),
+            content: line.to_owned(),
+        });
+        let read = read.telling(lines.into_iter().collect());
+        Some(CanonicalMemoryRead::Available(read))
+    };
+    let quoting = "mem_own: replaced by mem_new; the new rule: \"Paint it blue.\"";
+    let named = "mem_own: replaced by mem_new";
+    for profile in NATIVE {
+        let mut s = holding(profile, telling(5, None));
+        for (known_as_of, line) in [(7, Some(quoting)), (9, Some(named)), (11, None)] {
+            s.ctx.project_memory = telling(known_as_of, line);
+            let pass = s.pass(1_000);
+            assert_eq!(outcome(&pass), HARD_EPOCH, "{profile} {line:?}");
+            assert_eq!(
+                count(&pass, "Paint it blue."),
+                usize::from(line == Some(quoting))
+            );
+            assert_eq!(
+                count(&pass, named),
+                usize::from(line.is_some()),
+                "{profile}"
+            );
+            assert_eq!(count(&pass, ADDED_TAG), 0, "{profile}");
+            steady_pass(&s, &["u1"], 1_000);
+        }
+    }
+}
+
 /// Rejects an element of ids beside lines that open with numbers.
 #[test]
 fn a_numbered_block_gets_no_note() {

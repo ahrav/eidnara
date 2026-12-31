@@ -27,7 +27,7 @@ session-delete checks that name the maintenance pass are of #2285 and outside
 that run, as are those that other later changes added. The
 definitions in `canonical_memory.rs` are cited by name and resolve in the
 current tree. The line numbers into `crates/kernel/src/open.rs` are those of
-`1a18b44f8`. The five tests of `canonical_memory.rs` that
+`1a18b44f8`. The tests that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -168,15 +168,16 @@ Reachability: default-production - the numbered-handle clause is reached
 through `RowHandle::Number` in a snapshot or a binding whose
 `memory_numbered_block` holds, both built in tests
 Status: active
-Exercised: yes - nine unit tests in `canonical_memory.rs` vary each rendered
+Exercised: yes - ten unit tests in `canonical_memory.rs` vary each rendered
 input and each non-input
-Guarantee: The composition revision is a digest over the rendered rows after
-the token-budget trim, in the digest's own order: the `NAMED_FILES` rows in
+Guarantee: The composition revision is a digest over the rendered rows, which
+are those the token-budget trim kept and behind them the lines of the
+`CHANGED_SINCE_STATED` element, in the digest's own order: the `NAMED_FILES` rows in
 the supplied order, each line up to its last-change clause, the
 positive-category rows sorted by object id across their categories, rows of
 one id in category order, then the `CURRENT_WORK` rows in the supplied
-order, then the lines of the `ALSO_IN_MEMORY` element in the supplied
-order. The block groups the positive-category rows by category, and the
+order, then the lines of the `ALSO_IN_MEMORY` element and those of the
+`CHANGED_SINCE_STATED` element, each in the supplied order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest. Under
 the numbered handle (`RowHandle::Number`, which a Pi or OpenCode session takes
@@ -189,7 +190,8 @@ Check: `always` - two snapshots with equal ordered digest inputs and one
 handle have equal revisions, the same rows under the two handles have two,
 and a change to any rendered row outside a last-change clause, or
 to the order of the `NAMED_FILES` or the `CURRENT_WORK` rows, or to which
-lines the `ALSO_IN_MEMORY` element holds and their order, changes it; a
+lines the `ALSO_IN_MEMORY` or the `CHANGED_SINCE_STATED` element holds and
+their order, changes it; a
 row the block does not render and a last-change clause contribute no byte to
 it, and how the supplied-order sections interleave in the input, and
 which of two rows of one id in two categories the input holds first, change
@@ -200,7 +202,8 @@ renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
 `NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
 input order of two rows of one id in two categories, or the presence,
-wording, and order of the `ALSO_IN_MEMORY` lines.
+wording, and order of the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED`
+lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
 read at `crates/daemon/src/canonical_memory.rs#with_row_handle`; the revision is a
@@ -223,7 +226,9 @@ Existing check: `revision_changes_only_when_the_rendered_inputs_change`
 `rows_of_one_id_enter_the_revision_in_category_order`
 (`crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+(`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -828,11 +833,13 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - the Memory Store delete test seeds every session table and
-asserts each is swept; the Kernel copy `last_transform_at` survives the delete
+asserts each is swept, but for the marks that the delete leaves in
+`memory_capture_jobs`; the Kernel copy `last_transform_at` survives the delete
 Guarantee: The per-session pass timestamp `last_committed_pass_at_ms` lives on
 Memory Store session meta and is deleted with the session.
 Check: `always` - after `delete_session`, no row of the session remains in any
-session-keyed table.
+session-keyed table but a mark of the delete in `memory_capture_jobs`, which holds
+the session's id, a queue's key and the time and no pass timestamp.
 Fault/timing angle: none
 Required faults and enabling state: A session with committed passes, then
 `session.delete`.
@@ -1327,12 +1334,12 @@ Status: active
 Exercised: yes - the recorded ids equal the ids of the stored objects the
 fold's snapshot renders, before and after a composition change and a
 dispute, and the record a CAS retry writes names the retry's persisted
-composition; a snapshot unit test shows the lines of the `ALSO_IN_MEMORY`
-element add no id
+composition; two snapshot unit tests show the lines of the `ALSO_IN_MEMORY`
+and of the `CHANGED_SINCE_STATED` element add no id
 Guarantee: The stored decision set equals, as a set, the object ids of the
 snapshot rows that deliver a stored object, which are the rendered rows
-outside the `ALSO_IN_MEMORY` element, of the composition the same fold
-persisted.
+outside the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED` element, of the
+composition the same fold persisted.
 Check: `always` - for every committed serve, the stored ids equal the ids
 of the stored objects the frozen snapshot of that attempt renders.
 Fault/timing angle: A CAS retry; a composition change between passes.
@@ -1354,6 +1361,8 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/canonical_memory.rs#rows_past_the_memory_budget_are_neither_injected_nor_digested`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
 (`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+(`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`);
 Kernel half:

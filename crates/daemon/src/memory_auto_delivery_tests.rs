@@ -28893,3 +28893,11 @@ async fn a_typed_rule_reaches_the_other_open_session_in_a_note_and_its_own_sessi
         assert!(!served.contains(text), "{text}: {served}");
     }
 }
+
+/// A lasting statement of the user that repeats the memory `target`.
+pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
+    Extracted {
+        duplicate_of: Some(target.to_string()),
+        ..classed(quote, "lasting")
+    }
+}
