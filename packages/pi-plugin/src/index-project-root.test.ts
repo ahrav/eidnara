@@ -8,6 +8,7 @@ import {
     SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
 } from "@eidnara/opencode/shared/memory-capture";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import { MEMORY_STATUS_KEY } from "./status-line";
@@ -144,6 +145,31 @@ describe("Pi project config resolves from the checkout root", () => {
             expect(configLoadMessages(logSpy).some((m) => m.includes(configPath))).toBe(true);
         } finally {
             logSpy.mockRestore();
+        }
+    });
+});
+
+describe("Pi's log of its start", () => {
+    // Rejects a line on the researcher that shows its model as resolved.
+    it("holds no byte of a researcher's model that a variable gives", async () => {
+        const value = ["quokka", "zephyr", "obelisk"].join("-");
+        const { root } = checkoutWithProjectConfig();
+        isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        const settings = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+        mkdirSync(settings, { recursive: true });
+        writeFileSync(join(settings, "value.txt"), value);
+        const researcher = { disable: false, model: "openai/{file:./value.txt}" };
+        const text = JSON.stringify({ context_researcher: researcher });
+        writeFileSync(join(settings, "eidnara.jsonc"), text);
+        process.chdir(root);
+        const logged = everyLogCall(spyOn);
+        try {
+            await eidnaraPiExtension(createCountingPi().pi);
+            expect(logged.text()).toContain("registered /eidnara-aug (context_researcher on)");
+            for (const part of value.split("-")) expect(logged.text()).not.toContain(part);
+        } finally {
+            logged.restore();
         }
     });
 });

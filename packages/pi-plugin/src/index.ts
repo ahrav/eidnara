@@ -1135,7 +1135,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     );
     info(
         bootProjectDeps.context_researcherConfig
-            ? `registered /eidnara-aug (context_researcher model=${bootProjectDeps.context_researcherConfig.model})`
+            ? "registered /eidnara-aug (context_researcher on)"
             : "registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)",
     );
 

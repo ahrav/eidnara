@@ -282,6 +282,29 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
+    // Rejects a log line with the model, which a variable can have put into the user's file.
+    it("logs no byte of the researcher's model as it runs", async () => {
+        const value = ["quokka", "zephyr", "obelisk"].join("-");
+        const runner = installRunner(FOUND);
+        const logged = everyLogCall(spyOn);
+        try {
+            const fake = createFakePi();
+            registerCtxAugCommand(fake.pi as never, { model: `test/${value}` }, noText);
+            const command = fake.commands.get("eidnara-aug") as {
+                handler: (args: string, ctx: never) => Promise<void>;
+            };
+
+            await command.handler("implement feature", fakeContext("ses-aug") as never);
+
+            expect(runner.run).toHaveBeenCalledTimes(1);
+            expect(logged.text()).toContain("/eidnara-aug: spawning context_researcher");
+            for (const part of value.split("-")) expect(logged.text()).not.toContain(part);
+        } finally {
+            logged.restore();
+            runner.constructor.mockRestore();
+        }
+    });
+
     it("notifies the user when the session directory has no project identity", async () => {
         const runner = installRunner({ ok: true, assistantText: "unused", durationMs: 1 });
         const home = mkdtempSync(join(tmpdir(), "eidnara-pi-eidnara-aug-home-"));

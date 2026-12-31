@@ -125,9 +125,7 @@ export function registerCtxAugCommand(
                 "info",
             );
 
-            sessionLog(sessionLabel, "/eidnara-aug: spawning context_researcher", {
-                model: currentConfig.model,
-            });
+            sessionLog(sessionLabel, "/eidnara-aug: spawning context_researcher");
 
             const projectIdentity = resolveProjectIdentityForSession(
                 ctx.cwd,
