@@ -24,7 +24,8 @@ use serde_json::{Value, json};
 
 use super::{
     CapturedMemory, ExistingCaptureMemory, Lifetime, MAX_CAPTURE_MEMORY_BYTES, Prose, SPAN_BREAK,
-    Speaker, capture_json_text, joined_speaker, quotes_user_written_text, unattributed,
+    Speaker, capture_json_text, joined_speaker, native::PlanKind, quotes_user_written_text,
+    unattributed,
 };
 use crate::memory_render::MEMORY_CATEGORY_ORDER;
 
@@ -251,8 +252,9 @@ pub(super) fn parse_changes(
 pub(super) const MAX_READ_STATEMENTS: usize = 16;
 /// The output allowance of one reading.
 pub(super) const READING_MAX_OUTPUT_TOKENS: u32 = 4096;
-/// A reading is issued at most this many times for one source. The
-/// reading then adds nothing to the source's extraction.
+/// A reading is issued at most this many times for one source, an issue
+/// that was taken back not counted. The reading then adds nothing to the
+/// source's extraction.
 pub(super) const MAX_READING_ISSUES: u8 = 2;
 /// The daemon holds readings for at most this many sources, the overall
 /// limit of pending sources.
@@ -411,10 +413,30 @@ pub(super) fn own_statements(
         .collect()
 }
 
+/// The issues of a reading while it has no answer.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Issues {
+    /// Those that were not taken back.
+    counted: u8,
+    /// Whether one was taken back ([`Readings::take_back`]).
+    has_taken_back: bool,
+    /// Whether a claim looks for work in the place of the lease that holds
+    /// the last one, whose route is gone. The reading is then open to be
+    /// found, whatever its count.
+    pub(super) is_left: bool,
+}
+
+impl Issues {
+    fn are_spent(self) -> bool {
+        self.counted >= MAX_READING_ISSUES && !self.is_left
+    }
+}
+
 /// What the daemon holds of one source's reading until the source completes.
 enum Reading {
-    /// The count of times the reading was issued while it has no answer.
-    Issued(u8),
+    /// The times the reading was issued while it has no answer, without
+    /// those that were taken back.
+    Issued(Issues),
     /// The statements the reading named: none when it named none, when
     /// its answer was unusable, and when its model failed.
     Read(Vec<CapturedMemory>),
@@ -427,10 +449,13 @@ struct Held {
     /// The session the source belongs to, by a hash of [`super::session_in`] ([`Readings::forget_session`]).
     session: u64,
     reading: Reading,
-    /// The count of times the change reading was issued, or `None` once
-    /// it is settled: answered, found to have no delivered statement to
-    /// compare with, or given up.
-    change_issues: Option<u8>,
+    /// The times the change reading was issued, without those that were
+    /// taken back, or `None` once it is settled: answered, found to have no
+    /// delivered statement to compare with, or given up.
+    change_issues: Option<Issues>,
+    /// The issues of both readings that were taken back. The source's wait
+    /// behind the next one follows from them.
+    ends: u32,
     /// The changes the change reading named, held apart from the read
     /// statements so that each joins an extraction under its own switch.
     changes: Vec<CapturedMemory>,
@@ -489,11 +514,13 @@ fn charge(statements: &[CapturedMemory]) -> usize {
 
 impl Readings {
     /// Whether the source's reading is settled: an answer is recorded, or
-    /// the reading was issued [`MAX_READING_ISSUES`] times.
+    /// the reading was issued [`MAX_READING_ISSUES`] times, an issue that was
+    /// taken back not counted. The reading of a lease that a claim displaced
+    /// is not.
     pub(super) fn settled(&self, rowid: i64) -> bool {
         match self.held.get(&rowid).map(|held| &held.reading) {
             Some(Reading::Read(_)) => true,
-            Some(Reading::Issued(issues)) => *issues >= MAX_READING_ISSUES,
+            Some(Reading::Issued(issues)) => issues.are_spent(),
             None => false,
         }
     }
@@ -531,8 +558,9 @@ impl Readings {
             Held {
                 queue,
                 session: session_key(session_id),
-                reading: Reading::Issued(0),
-                change_issues: Some(0),
+                reading: Reading::Issued(Issues::default()),
+                change_issues: Some(Issues::default()),
+                ends: 0,
                 changes: Vec::new(),
             },
         );
@@ -546,8 +574,54 @@ impl Readings {
             ..
         }) = self.held.get_mut(&rowid)
         {
-            *issues = issues.saturating_add(1);
+            issues.counted = issues.counted.saturating_add(1);
         }
+    }
+
+    /// The issues of the source's reading of `kind`, or `None` once that has
+    /// an answer or is given up.
+    pub(super) fn issues(&mut self, rowid: i64, kind: PlanKind) -> Option<&mut Issues> {
+        let held = self.held.get_mut(&rowid)?;
+        match (kind, &mut held.reading) {
+            (PlanKind::Reading, Reading::Issued(issues)) => Some(issues),
+            (PlanKind::Changes, _) => held.change_issues.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// How many issues of the source's two readings were taken back.
+    pub(super) fn ends(&self, rowid: i64) -> u32 {
+        self.held.get(&rowid).map_or(0, |held| held.ends)
+    }
+
+    /// Takes back an issue of the source's reading of `kind` that ended with
+    /// no answer of a model, and counts the end.
+    pub(super) fn take_back(&mut self, rowid: i64, kind: PlanKind) {
+        if let Some(issues) = self.issues(rowid, kind) {
+            issues.counted = issues.counted.saturating_sub(1);
+            issues.has_taken_back = true;
+            issues.is_left = false;
+        }
+        if let Some(held) = self.held.get_mut(&rowid) {
+            held.ends = held.ends.saturating_add(1);
+        }
+    }
+
+    /// Why the source's reading of `kind` is to be given up, if it is: two
+    /// issues count, or one was taken back and the source `is_late`. That of
+    /// a lease that a claim displaced is not.
+    pub(super) fn cause_to_give_up(
+        &mut self,
+        rowid: i64,
+        kind: PlanKind,
+        is_late: bool,
+    ) -> Option<&'static str> {
+        let issues = self.issues(rowid, kind)?;
+        if issues.are_spent() {
+            return Some("issued twice with no answer");
+        }
+        (is_late && issues.has_taken_back && !issues.is_left)
+            .then_some("no answer within six hours")
     }
 
     /// Records the statements the reading named for a source that holds a
@@ -581,14 +655,15 @@ impl Readings {
 
     /// Whether the source awaits its change reading: its reading is
     /// settled and its change reading was issued fewer than
-    /// [`MAX_READING_ISSUES`] times with no answer.
+    /// [`MAX_READING_ISSUES`] times with no answer, an issue that was taken
+    /// back not counted.
     pub(super) fn awaits_changes(&self, rowid: i64) -> bool {
         self.settled(rowid)
             && self
                 .held
                 .get(&rowid)
                 .and_then(|held| held.change_issues)
-                .is_some_and(|issues| issues < MAX_READING_ISSUES)
+                .is_some_and(|issues| !issues.are_spent())
     }
 
     /// Counts one more issue of the source's change reading.
@@ -598,7 +673,7 @@ impl Readings {
             ..
         }) = self.held.get_mut(&rowid)
         {
-            *issues = issues.saturating_add(1);
+            issues.counted = issues.counted.saturating_add(1);
         }
     }
 
@@ -1389,6 +1464,78 @@ mod tests {
         readings.forget(1);
         assert!(!readings.settled(1));
         assert_eq!(readings.bytes, 0);
+    }
+
+    #[test]
+    fn an_issue_that_is_taken_back_does_not_count() {
+        for kind in [PlanKind::Reading, PlanKind::Changes] {
+            let mut readings = Readings::default();
+            assert!(readings.reserve(1, 0, "ses"));
+            if kind == PlanKind::Changes {
+                readings.record(1, Vec::new());
+            }
+            let issue = |readings: &mut Readings| match kind {
+                PlanKind::Changes => readings.issue_changes(1),
+                _ => readings.issue(1),
+            };
+            let is_open = |readings: &Readings| match kind {
+                PlanKind::Changes => readings.awaits_changes(1),
+                _ => !readings.settled(1),
+            };
+            let in_time = |readings: &mut Readings| readings.cause_to_give_up(1, kind, false);
+            let late = |readings: &mut Readings| readings.cause_to_give_up(1, kind, true);
+            // One that counts, and the claim behind it is late: no issue was taken back.
+            issue(&mut readings);
+            assert_eq!(late(&mut readings), None);
+            for end in 0..5 {
+                assert_eq!(readings.ends(1), end);
+                issue(&mut readings);
+                readings.take_back(1, kind);
+                assert!(is_open(&readings));
+                assert_eq!(in_time(&mut readings), None);
+                assert_eq!(late(&mut readings), Some("no answer within six hours"));
+            }
+            // While a claim looks in the place of its lease the second one is no end yet.
+            issue(&mut readings);
+            readings.issues(1, kind).unwrap().is_left = true;
+            assert!(is_open(&readings));
+            assert_eq!(late(&mut readings), None);
+            readings.issues(1, kind).unwrap().is_left = false;
+            assert!(!is_open(&readings));
+            for late in [false, true] {
+                let cause = readings.cause_to_give_up(1, kind, late);
+                assert_eq!(cause, Some("issued twice with no answer"));
+            }
+        }
+    }
+
+    #[test]
+    fn the_ends_of_both_readings_are_one_count_and_leave_the_answers_as_they_are() {
+        let mut readings = Readings::default();
+        readings.take_back(1, PlanKind::Reading);
+        assert_eq!(readings.ends(1), 0, "a source with no slot counts none");
+        assert!(readings.reserve(1, 0, "ses"));
+        readings.issue(1);
+        readings.take_back(1, PlanKind::Reading);
+        readings.issue(1);
+        readings.record(1, vec![proposal("x", None, Speaker::User)]);
+        assert!(readings.settled(1));
+        assert_eq!(readings.cause_to_give_up(1, PlanKind::Reading, true), None);
+        assert_eq!(readings.statements(1, MESSAGE, None).len(), 1);
+
+        assert!(readings.awaits_changes(1));
+        assert_eq!(
+            readings.cause_to_give_up(1, PlanKind::Changes, true),
+            None,
+            "no issue of this one was taken back"
+        );
+        readings.issue_changes(1);
+        readings.take_back(1, PlanKind::Changes);
+        assert_eq!(readings.ends(1), 2);
+        readings.issue_changes(1);
+        readings.settle_changes(1, vec![change("Thanks!", "mem_go")]);
+        assert_eq!(readings.cause_to_give_up(1, PlanKind::Changes, true), None);
+        assert_eq!(readings.statements(1, MESSAGE, Some(&|_| true)).len(), 2);
     }
 
     #[test]

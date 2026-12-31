@@ -622,6 +622,10 @@ impl CaptureSinceOpen {
 /// value it reads the whole plan. The two terms under a `+` test the row itself, as those of
 /// [`pending_window_sql`] do.
 const OVERVIEW_SQL: &str = "SELECT rowid,CASE WHEN prepared_json IS NULL THEN 0 ELSE 1 END,CASE WHEN prepared_json IS NULL THEN attempts ELSE 0 END,CASE WHEN prepared_json IS NULL THEN paused_until_ms ELSE 0 END,created_at_ms FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL";
+/// What a source keeps in the place of an error whose statement reading, or change reading, was given up: it is extracted
+/// without it. Its freeze and its completion keep the code, and any later error of the source writes over it.
+pub const READING_GIVEN_UP_ERRORS: [&str; 2] = ["reading_given_up", "change_reading_given_up"];
+
 /// The codes that an abandoned row holds where the queue gave its source up, by which
 /// [`MemoryStore::memory_capture_overview`] counts it. A new code of such an end is added here.
 /// A code of an end on purpose, as `dropped_by_user`, is left out.
@@ -1784,8 +1788,9 @@ impl MemoryStore {
             }
             prepared => prepared?,
         };
+        let [reading, change_reading] = READING_GIVEN_UP_ERRORS;
         let (stored, counts) = write.execute(&self.inner, |tx| {
-            let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=NULL,retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,output,row.rowid])?;
+            let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=iif(last_error IN (?5,?6),last_error,NULL),retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,output,row.rowid,reading,change_reading])?;
             let stored = tx.tx().query_row("SELECT prepared_json FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL",params![row.project,row.job_id,row.rowid],|row| row.get(0)).optional()?.flatten();
             // A write that lost the race stored nothing, so it owes no audit.
             Ok(if changed == 1 {
@@ -1871,9 +1876,10 @@ impl MemoryStore {
                 "invalid capture commit sequence".into(),
             ));
         }
+        let [reading, change_reading] = READING_GIVEN_UP_ERRORS;
         let counts = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
+            let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=iif(last_error IN (?5,?6),last_error,NULL) WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid,reading,change_reading])?;
             if changed == 1 {
                 retire_capture_scans(tx, &self.memory_capture_said_at, row.project, row.job_id)?;
                 self.mark_text_cleared();
@@ -4131,6 +4137,43 @@ mod tests {
             "the extraction window holds 64 KiB of source text whatever the plan window retained, \
              and stops ahead of a short source that would fit"
         );
+    }
+
+    /// The freeze and the completion clear the last error of a source, but for the codes of a reading that was given up.
+    /// A later error writes over such a code, and the next freeze clears that.
+    #[test]
+    fn the_code_of_a_reading_given_up_stays_through_the_freeze_and_the_completion() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for (errors, kept) in [
+            (&["reading_given_up"][..], Some("reading_given_up")),
+            (
+                &["change_reading_given_up"],
+                Some("change_reading_given_up"),
+            ),
+            (&["reading_given_up", "cancelled"], None),
+            (&["provider_unavailable"], None),
+        ] {
+            let text = format!("Use staging port {}.", errors.join(" "));
+            let queued = store.enqueue_memory_capture(source(&text), 1);
+            let id = accepted(queued.unwrap());
+            let job = store.capture_row_for_test("/project", &id);
+            let error = || -> Option<String> {
+                let sql = "SELECT last_error FROM memory_capture_jobs WHERE job_id=?1";
+                let read = |conn: &GuardedConn<'_>| conn.query_row(sql, [&id], |row| row.get(0));
+                store.with_conn_for_test(read).unwrap()
+            };
+            for code in errors {
+                store.fail_memory_capture(job, code, 0, false, 1).unwrap();
+                assert_eq!(error().as_deref(), Some(*code));
+            }
+            assert!(store.prepare_memory_capture(job, "[1]").unwrap().is_some());
+            assert_eq!(error().as_deref(), kept, "{errors:?}: the freeze");
+            assert!(store.complete_memory_capture(job, 7).unwrap());
+            assert_eq!(error().as_deref(), kept, "{errors:?}: the completion");
+        }
+        let status = store.memory_capture_status("/project").unwrap();
+        assert_eq!((status.pending, status.completed, status.failed), (0, 4, 0));
     }
 
     /// A refusal or a conflict names the plan the commit read and the

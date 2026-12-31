@@ -28913,7 +28913,7 @@ mod tests {
     #[tokio::test]
     async fn a_statement_reading_delivers_the_standing_words_of_a_message_the_extractor_left_out() {
         let state = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
+        let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         handler.bind_route(
             test_route(7),
@@ -29197,8 +29197,8 @@ mod tests {
         };
         assert_eq!(delivered(), rows);
 
-        // A reading that is cancelled is issued again; after its second
-        // issue the message is extracted with no reading.
+        // A reading that is cancelled is issued again behind the source's
+        // wait, as often as that happens.
         assert_eq!(
             tool_body(
                 handler
@@ -29214,13 +29214,29 @@ mod tests {
                 Ok(nothing(prompt))
             }
         };
-        assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
-        assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
+        for _ in 0..3 {
+            assert_eq!(drain_capture(&handler, &cancelled).await, [reading]);
+            end_waits(&store);
+        }
+        let answered = |system: &str, prompt: &Value| {
+            if system == reading {
+                Ok(json!({"statements":[]}).to_string())
+            } else {
+                Ok(nothing(prompt))
+            }
+        };
         assert_eq!(
-            drain_capture(&handler, &cancelled).await,
-            [changes, extraction]
+            drain_capture(&handler, &answered).await,
+            [reading, changes, extraction]
         );
         assert_eq!(delivered(), rows);
+    }
+
+    /// Ends the wait that each source of the queue has stored.
+    fn end_waits(store: &MemoryStore) {
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
     }
 
     #[tokio::test]
@@ -29790,7 +29806,7 @@ mod tests {
     #[tokio::test]
     async fn a_held_change_is_issued_again_after_a_cancel_and_applies_only_while_changes_are_on() {
         let state = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
+        let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         let bind = |changes: bool| {
             handler.bind_route(
@@ -29896,8 +29912,10 @@ mod tests {
             (work["system"].as_str(), reply.as_str()),
             (Some(reading), "processed")
         );
-        // A cancelled change reading settles nothing and is issued again.
+        // A cancelled change reading settles nothing and is issued again
+        // behind the source's wait.
         let (work, reply) = step(Err("cancelled")).await;
+        end_waits(&store);
         assert_eq!(
             (work["system"].as_str(), reply.as_str()),
             (Some(changes), "pending")
@@ -30818,6 +30836,409 @@ mod tests {
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
         assert_eq!((status.pending, status.completed), (0, 1));
         assert_eq!(calls(), 1);
+    }
+
+    /// What a source's reading left on its row: the stored deadline, the error, and the counts of dispatches and of
+    /// failures.
+    type ReadingRow = (i64, Option<String>, i64, i64);
+
+    /// A project whose messages are read for their statements, and with `changes` for what they change. Its harness is
+    /// the session `ses`, on one route behind another.
+    struct ReadingRig {
+        handler: Handler,
+        store: Arc<MemoryStore>,
+        project: PathBuf,
+        _dir: tempfile::TempDir,
+    }
+
+    impl ReadingRig {
+        const FIRST: &str = "we tag quokka releases from the wombat branch";
+        const SECOND: &str = "we tag quokka releases from the numbat branch now";
+
+        /// The rig with the message `u2` in the queue. With `changes` its reading is answered, and the statement of an
+        /// earlier one is delivered, so the change reading is its next work.
+        async fn start(changes: bool) -> Self {
+            let (handler, store, dir, project) =
+                handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+            let rig = Self {
+                handler,
+                store,
+                project,
+                _dir: dir,
+            };
+            rig.dial(7, true, changes);
+            if changes {
+                rig.offer("u1", Self::FIRST).await;
+                for kind in ["reading", "extraction"] {
+                    let work = rig.next(7).await;
+                    assert_eq!(rig.answer(7, &work).await, "processed", "{kind}");
+                }
+            }
+            rig.offer("u2", Self::SECOND).await;
+            if changes {
+                let work = rig.next(7).await;
+                assert_eq!(Self::kind(&work), "reading");
+                assert_eq!(rig.answer(7, &work).await, "processed");
+            }
+            rig
+        }
+
+        fn dial(&self, route: u16, enabled: bool, changes: bool) {
+            let mut binding = capture_binding(&self.project, "pi");
+            binding.config.statement_reading = crate::config::StatementReadingConfig {
+                enabled,
+                changes,
+                model: None,
+            };
+            self.handler.bind_route(test_route(route), binding);
+        }
+
+        async fn offer(&self, id: &str, text: &str) {
+            let messages = json!([{"id":id,"role":"user","text":text}]);
+            let offer = json!({"method":"memory.capture","session_id":"ses","messages":messages});
+            let offered = self
+                .handler
+                .handle_memory_capture(test_route(7), &offer)
+                .await;
+            assert_eq!(tool_body(offered)["state"], "accepted");
+        }
+
+        async fn next(&self, route: u16) -> Value {
+            capture_next(&self.handler, route, "ses").await
+        }
+
+        /// The kind of `work`, or the state of an answer that hands out none.
+        fn kind(work: &Value) -> &str {
+            match work["system"].as_str() {
+                Some(memory_capture::STATEMENT_READING_SYSTEM_PROMPT) => "reading",
+                Some(memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT) => "changes",
+                Some(_) => "extraction",
+                None => work["state"].as_str().unwrap(),
+            }
+        }
+
+        async fn submit(&self, route: u16, work: &Value, member: &str, value: String) -> String {
+            let mut submission =
+                json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"]});
+            submission[member] = json!(value);
+            if member == "output" {
+                submission["model"] = work["model"].clone();
+            }
+            let handler = &self.handler;
+            let told = handler
+                .handle_native_capture_submit(test_route(route), &submission)
+                .await;
+            tool_body(told)["state"].as_str().unwrap().to_owned()
+        }
+
+        /// Answers `work` as a model that names the whole message as a lasting statement, and as one that replaces the
+        /// delivered one, and that extracts nothing.
+        async fn answer(&self, route: u16, work: &Value) -> String {
+            let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+            let said = &prompt["message"];
+            let output = match Self::kind(work) {
+                "reading" => {
+                    json!({"statements":[{"quote":said,"holds":"lasting","speaker":"user"}]})
+                }
+                "changes" => {
+                    json!({"changes":[{"quote":said,"changes":"s1","how":"replaces","speaker":"user","sure":true}]})
+                }
+                _ => {
+                    json!({"version":1,"decisions":[{"message_id":"source_1","memories":[]}]})
+                }
+            };
+            self.submit(route, work, "output", output.to_string()).await
+        }
+
+        async fn cancel(&self, route: u16, work: &Value) -> String {
+            self.submit(route, work, "error", "cancelled".to_owned())
+                .await
+        }
+
+        fn native(&self) -> std::sync::MutexGuard<'_, memory_capture::NativeCaptureState> {
+            self.handler.native_capture.lock().unwrap()
+        }
+
+        fn row(&self) -> ReadingRow {
+            let sql = "SELECT retry_at_ms,last_error,attempts,failures FROM memory_capture_jobs WHERE message_id='u2'";
+            self.store
+                .with_conn_for_test(|conn| {
+                    conn.query_row(sql, [], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })
+                })
+                .unwrap()
+        }
+
+        /// Holds the row of `u2` to a wait of `delay_ms` behind a reading that was taken back between `since_ms` and
+        /// now, with no dispatch and no failure recorded, and ends the wait.
+        fn waited(&self, since_ms: i64, delay_ms: i64) {
+            let (retry_at_ms, error, attempts, failures) = self.row();
+            let ended_ms = since_ms..=now_ms();
+            assert!(
+                ended_ms.contains(&(retry_at_ms - delay_ms)),
+                "{retry_at_ms} is not {delay_ms} behind {ended_ms:?}"
+            );
+            assert_eq!(
+                (error.as_deref(), attempts, failures),
+                (Some("cancelled"), 0, 0)
+            );
+            end_waits(&self.store);
+        }
+
+        fn delivered(&self) -> Vec<String> {
+            let binding = kernel_routes::ProjectBinding::new(&self.project);
+            canonical_memory::read_project_memory(&self.handler.kernel, &binding, "later", 4000.0)
+                .rows()
+                .iter()
+                .map(|row| row.text_and_mark())
+                .collect()
+        }
+    }
+
+    /// A lease that runs out behind the end of its route is taken back: no such issue counts, and the source waits from the
+    /// end of the lease, twice as long each time. The claim that finds one ran out may be of any queue and time.
+    #[tokio::test]
+    async fn a_reading_whose_lease_runs_out_behind_its_route_is_taken_back() {
+        for changes in [false, true] {
+            let kind = if changes { "changes" } else { "reading" };
+            let rig = ReadingRig::start(changes).await;
+            for (end, delay_ms) in [1_000, 2_000, 4_000].into_iter().enumerate() {
+                let route = 7 + end as u16;
+                let work = rig.next(route).await;
+                assert_eq!(ReadingRig::kind(&work), kind, "issue {end}");
+                rig.handler.unbind_route(test_route(route));
+                rig.dial(route + 1, true, changes);
+                let since_ms = now_ms();
+                rig.native().run_out_for_test(Duration::ZERO);
+                let claimed = rig.next(route + 1).await;
+                assert_eq!(ReadingRig::kind(&claimed), "pending", "the source waits");
+                rig.waited(since_ms, delay_ms);
+                assert_eq!(rig.answer(route + 1, &work).await, "stale");
+            }
+            // The lease ran out ten seconds ago, so the wait of eight behind its end is over.
+            let work = rig.next(10).await;
+            assert_eq!(ReadingRig::kind(&work), kind);
+            rig.handler.unbind_route(test_route(10));
+            rig.dial(11, true, changes);
+            rig.native().run_out_for_test(Duration::from_secs(10));
+            let work = rig.next(11).await;
+            assert_eq!(ReadingRig::kind(&work), kind);
+            assert_eq!(rig.answer(11, &work).await, "processed");
+            let work = rig.next(11).await;
+            assert_eq!(ReadingRig::kind(&work), "extraction");
+            assert_eq!(rig.answer(11, &work).await, "processed");
+            let stored = format!("User stated: {}", ReadingRig::SECOND);
+            assert_eq!(rig.delivered(), [stored]);
+        }
+    }
+
+    /// What is said of two issues that ran out while their harness was there. The route of the second one leaves behind
+    /// the end of its lease, which changes nothing. A child process runs the test, and its parent reads the log.
+    #[test]
+    fn a_reading_whose_two_issues_ran_out_is_given_up_with_a_record() {
+        let name = stringify!(a_reading_whose_two_issues_ran_out_is_given_up_with_a_record);
+        let log = log_of_a_child(name, || async {
+            for (changes, age_ms) in [(false, 0), (true, 0), (false, 7), (true, 7)]
+                .map(|(changes, hours)| (changes, hours * 60 * 60 * 1000))
+            {
+                let kind = if changes { "changes" } else { "reading" };
+                let rig = ReadingRig::start(changes).await;
+                let age = "UPDATE memory_capture_jobs SET created_at_ms=created_at_ms-";
+                rig.store
+                    .execute_tag_sql_for_test(&format!("{age}{age_ms}"))
+                    .unwrap();
+                for route in [7, 7] {
+                    let work = rig.next(route).await;
+                    assert_eq!(ReadingRig::kind(&work), kind);
+                    rig.native().run_out_for_test(Duration::ZERO);
+                }
+                rig.handler.unbind_route(test_route(7));
+                assert_eq!(rig.row().1, None, "an issue that counts stores nothing");
+                rig.dial(8, true, changes);
+                let work = rig.next(8).await;
+                assert_eq!(ReadingRig::kind(&work), "extraction");
+                let code = if changes {
+                    "change_reading_given_up"
+                } else {
+                    "reading_given_up"
+                };
+                assert_eq!(rig.row().1.as_deref(), Some(code));
+                assert_eq!(rig.answer(8, &work).await, "processed");
+                assert_eq!(rig.row().1.as_deref(), Some(code), "the source completed");
+                assert_eq!(rig.next(8).await["state"], "ready");
+                let status = rig
+                    .store
+                    .memory_capture_status(&capture_key(&rig.project))
+                    .unwrap();
+                assert_eq!((status.pending, status.failed), (0, 0));
+            }
+        });
+        let Some(log) = log else { return };
+        let said = |line: &String| {
+            line.split_once(" daemon: ")
+                .map(|(_, said)| said.to_owned())
+        };
+        let given_up: Vec<_> = log.iter().filter_map(said).collect();
+        let given_up: Vec<_> = given_up
+            .iter()
+            .filter(|said| said.contains("given up"))
+            .collect();
+        let lines = [
+            "statement reading given up: issued twice with no answer",
+            "change reading given up: issued twice with no answer",
+        ];
+        assert_eq!(given_up, [lines, lines].concat());
+        for word in ["quokka", "wombat", "numbat"] {
+            assert!(!log.iter().any(|line| line.contains(word)), "{log:#?}");
+        }
+    }
+
+    /// The harness that left comes back with its answer behind a claim that found the reading as its work, or while that
+    /// claim looks for it. The claim has ended the lease, so nothing of the answer is taken, and a word of the end counts
+    /// no second one.
+    #[tokio::test]
+    async fn an_answer_behind_the_claim_that_found_its_own_reading_is_stale() {
+        for (changes, meets_it) in [(false, false), (true, false), (false, true), (true, true)] {
+            let case = format!("changes: {changes}, meets the claim: {meets_it}");
+            let kind = if changes { "changes" } else { "reading" };
+            let rig = ReadingRig::start(changes).await;
+            let left = rig.next(7).await;
+            assert_eq!(ReadingRig::kind(&left), kind, "{case}");
+            rig.handler.unbind_route(test_route(7));
+            rig.dial(8, true, changes);
+            let since_ms = now_ms();
+            if meets_it {
+                let begun = Arc::new(tokio::sync::Notify::new());
+                let (release, held) = std::sync::mpsc::channel::<()>();
+                let held = Mutex::new(held);
+                let begins = Arc::clone(&begun);
+                rig.native().preparing_for_test = Some(Arc::new(move || {
+                    begins.notify_one();
+                    let _ = held.lock().unwrap().recv();
+                }));
+                let mut claim = Box::pin(rig.next(8));
+                tokio::select! {
+                    claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
+                    () = begun.notified() => {}
+                }
+                let mut answer = Box::pin(rig.answer(8, &left));
+                let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
+                assert!(early.is_err(), "{case}: the answer waits, {early:?}");
+                release.send(()).unwrap();
+                assert_eq!(claim.await["state"], "pending", "{case}");
+                assert_eq!(answer.await, "stale", "{case}");
+                rig.native().preparing_for_test = None;
+            } else {
+                assert_eq!(rig.next(8).await["state"], "pending", "{case}");
+                assert_eq!(rig.answer(8, &left).await, "stale", "{case}");
+            }
+            assert_eq!(rig.cancel(8, &left).await, "stale", "{case}");
+            rig.waited(since_ms, 1_000);
+
+            let since_ms = now_ms();
+            let work = rig.next(8).await;
+            assert_eq!(ReadingRig::kind(&work), kind, "{case}");
+            assert_eq!(rig.cancel(8, &work).await, "pending", "{case}");
+            rig.waited(since_ms, 2_000);
+        }
+    }
+
+    /// An issue that ran out counts, and the next one is left by its harness. The claim that finds it gives it up no more
+    /// than one behind that: one issue counts. A second one that runs out ends the reading.
+    #[tokio::test]
+    async fn a_reading_left_behind_a_counted_issue_is_issued_again() {
+        for changes in [false, true] {
+            let kind = if changes { "changes" } else { "reading" };
+            let rig = ReadingRig::start(changes).await;
+            let work = rig.next(7).await;
+            assert_eq!(ReadingRig::kind(&work), kind);
+            rig.native().run_out_for_test(Duration::ZERO);
+            let work = rig.next(7).await;
+            assert_eq!(ReadingRig::kind(&work), kind);
+            rig.handler.unbind_route(test_route(7));
+            rig.dial(8, true, changes);
+            let since_ms = now_ms();
+            assert_eq!(rig.next(8).await["state"], "pending");
+            rig.waited(since_ms, 1_000);
+            let work = rig.next(8).await;
+            assert_eq!(ReadingRig::kind(&work), kind);
+            rig.native().run_out_for_test(Duration::ZERO);
+            let work = rig.next(8).await;
+            assert_eq!(ReadingRig::kind(&work), "extraction");
+        }
+    }
+
+    /// A claim on a route with the reading off takes the source of a harness that left for its extraction. The reading's
+    /// end counts, and the deadline that the dispatch has stored stands, though the wait would be longer.
+    #[tokio::test]
+    async fn a_reading_displaced_by_the_extraction_of_its_source_leaves_the_deadline_of_that() {
+        for changes in [false, true] {
+            let kind = if changes { "changes" } else { "reading" };
+            let rig = ReadingRig::start(changes).await;
+            for delay_ms in [1_000, 2_000] {
+                let since_ms = now_ms();
+                let work = rig.next(7).await;
+                assert_eq!(rig.cancel(7, &work).await, "pending");
+                rig.waited(since_ms, delay_ms);
+            }
+            let left = rig.next(7).await;
+            assert_eq!(ReadingRig::kind(&left), kind);
+            rig.handler.unbind_route(test_route(7));
+            rig.dial(8, changes, false);
+            let work = rig.next(8).await;
+            assert_eq!(ReadingRig::kind(&work), "extraction");
+            let (retry_at_ms, _, attempts, _) = rig.row();
+            assert_eq!(attempts, 1);
+            assert!(
+                retry_at_ms <= now_ms() + 1_000,
+                "the first dispatch waits a second"
+            );
+            assert_eq!(rig.answer(8, &left).await, "stale");
+            assert_eq!(rig.cancel(8, &work).await, "pending");
+            end_waits(&rig.store);
+
+            // The fourth end of the source's readings, and not the third.
+            rig.dial(9, true, changes);
+            let since_ms = now_ms();
+            let work = rig.next(9).await;
+            assert_eq!(ReadingRig::kind(&work), kind);
+            assert_eq!(rig.cancel(9, &work).await, "pending");
+            let waits_ms = rig.row().0 - 8_000;
+            assert!((since_ms..=now_ms()).contains(&waits_ms));
+        }
+    }
+
+    /// The lease of a harness that left runs out while a claim that gets no work looks in its place. The next claim
+    /// counts the end and stores the wait.
+    #[tokio::test]
+    async fn a_reading_whose_lease_runs_out_under_a_claim_is_taken_back() {
+        let rig = ReadingRig::start(false).await;
+        let left = rig.next(7).await;
+        assert_eq!(ReadingRig::kind(&left), "reading");
+        rig.handler.unbind_route(test_route(7));
+        rig.dial(8, true, false);
+        // The claim finds no source that is due.
+        let holds = format!(
+            "UPDATE memory_capture_jobs SET retry_at_ms={}",
+            now_ms() + 60_000
+        );
+        rig.store.execute_tag_sql_for_test(&holds).unwrap();
+        let native = Arc::clone(&rig.handler.native_capture);
+        rig.native().preparing_for_test = Some(Arc::new(move || {
+            native.lock().unwrap().run_out_for_test(Duration::ZERO);
+        }));
+        let since_ms = now_ms();
+        assert_eq!(rig.next(8).await["state"], "pending");
+        rig.native().preparing_for_test = None;
+        assert_eq!(rig.answer(8, &left).await, "stale");
+        assert_eq!(rig.next(8).await["state"], "pending");
+        rig.waited(since_ms, 1_000);
+        let work = rig.next(8).await;
+        assert_eq!(ReadingRig::kind(&work), "reading");
+        let since_ms = now_ms();
+        assert_eq!(rig.cancel(8, &work).await, "pending");
+        rig.waited(since_ms, 2_000);
     }
 
     /// A harness that lost or closed its route with a batch in flight answers on a route that it opens
@@ -58637,9 +59058,27 @@ mod tests {
         )
     }
 
-    /// What `case` reports of the runs of `ses`. The case runs in a child process that holds the test `name` alone, so its
-    /// parent reads the log; the child itself gets `None`.
+    /// What `case` reports of the runs of `ses`, as [`log_of_a_child`] reads it.
     fn run_reports_of_a_child<F: Future<Output = ()>>(
+        name: &str,
+        case: impl FnOnce() -> F,
+    ) -> Option<Vec<String>> {
+        let log = log_of_a_child(name, case)?;
+        let of_a_run = ["cancel", "start", "firing", "close"];
+        let reports = log
+            .iter()
+            .filter_map(|line| line.split_once(" daemon: history_summarizer "));
+        let reports = reports.map(|(_, report)| report.to_string());
+        Some(
+            reports
+                .filter(|report| of_a_run.iter().any(|words| report.starts_with(words)))
+                .collect(),
+        )
+    }
+
+    /// The log of `case`. The case runs in a child process that holds the test `name` alone, so its
+    /// parent reads the log; the child itself gets `None`.
+    fn log_of_a_child<F: Future<Output = ()>>(
         name: &str,
         case: impl FnOnce() -> F,
     ) -> Option<Vec<String>> {
@@ -58684,16 +59123,7 @@ mod tests {
             child.status.success() && stdout.contains("1 passed"),
             "{stdout}\n{log:#?}"
         );
-        let of_a_run = ["cancel", "start", "firing", "close"];
-        let reports = log
-            .iter()
-            .filter_map(|line| line.split_once(" daemon: history_summarizer "));
-        let reports = reports.map(|(_, report)| report.to_string());
-        Some(
-            reports
-                .filter(|report| of_a_run.iter().any(|words| report.starts_with(words)))
-                .collect(),
-        )
+        Some(log)
     }
 
     /// The runner takes the cancel and never answers it, nor the close behind it. The delete waits for the bound and
