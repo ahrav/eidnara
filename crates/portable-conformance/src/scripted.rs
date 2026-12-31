@@ -138,7 +138,7 @@ struct Binding {
 struct Reference {
     /// The `order` of the last `refer` that took effect.
     order: u64,
-    /// The key, the revision and the fields, until a `retire`.
+    /// The key, the revision and the fields, until a `retire` or a delete of the workspace.
     standing: Option<Candidate>,
 }
 
@@ -918,13 +918,22 @@ impl Provider for ScriptedProvider {
                 Ok(None)
             }
             Statement::Delete { workspace } => {
-                let Store { owners, rows, .. } = &mut self.store;
+                let Store {
+                    owners,
+                    rows,
+                    references,
+                    ..
+                } = &mut self.store;
                 let owner = (owners.get(workspace))
                     .filter(|owner| matches!(owner, Owner::Workspace(_)))
                     .ok_or_else(|| ProviderError(DELETES_NO_PROJECT.into()))?;
                 (rows.iter_mut())
                     .filter(|row| row.owner == *owner)
                     .for_each(|row| row.live = false);
+                // The order of each stands, as behind a `retire`.
+                (references.iter_mut())
+                    .filter(|(of, _)| of.0 == *owner)
+                    .for_each(|(_, held)| held.standing = None);
                 Ok(None)
             }
             Statement::Caution {

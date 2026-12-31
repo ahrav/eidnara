@@ -150,6 +150,10 @@ enum Fault {
     CountsEveryPrincipal,
     CountsEveryWorkspace,
     CountsRetired,
+    /// A delete of the workspace leaves what was handed in for it, or takes its orders too, or bars its keys for good.
+    LeavesPointersAtADelete,
+    ForgetsTheOrderAtADelete,
+    BarsAKeyAtADelete,
 }
 
 /// The scripted provider with the fault, and what it was sent.
@@ -169,6 +173,8 @@ struct Faulty {
     stored: Option<Stored>,
     /// How many `write`s came ahead of the latest restart.
     restarted: Option<usize>,
+    /// How many came ahead of the latest delete.
+    deleted: Option<usize>,
 }
 
 impl Faulty {
@@ -184,6 +190,7 @@ impl Faulty {
             scan_bound: usize::MAX,
             stored: None,
             restarted: None,
+            deleted: None,
         }
     }
 
@@ -265,6 +272,9 @@ impl Provider for Faulty {
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
         let stored = self.inner.seed(statement)?;
+        if matches!(statement, Statement::Delete { .. }) {
+            self.deleted = Some(self.writes.len());
+        }
         if !self.shares_a_key() {
             return Ok(stored);
         }
@@ -458,6 +468,7 @@ impl Provider for Faulty {
         let is_restarted = self.restarted.is_some();
         let forgets = match self.fault {
             Fault::ForgetsTheOrder => answer.body == missing,
+            Fault::ForgetsTheOrderAtADelete => answer.body == missing && self.deleted.is_some(),
             Fault::ForgetsAtARestart => answer.body == missing && is_restarted,
             Fault::ForgetsAStandingOrderAtARestart => is_changed && is_restarted,
             Fault::OrdersForItsSessionAlone => {
@@ -565,6 +576,9 @@ impl Provider for Faulty {
                     }
                 }
             }
+            Fault::BarsAKeyAtADelete if is_written && self.deleted.is_some() => {
+                answer.body = missing;
+            }
             Fault::MissesARetired if is_retire && is_again && is_written => answer.body = missing,
             Fault::RetiresAtAnyRevision if is_retire && is_changed => answer.body = written,
             Fault::RetiresByTheName
@@ -655,6 +669,20 @@ impl Provider for Faulty {
             Fault::CutsAheadOfTheOwner if theirs.len() < sent.request.limit as usize => {}
             Fault::CutsAheadOfTheOwner => results.clear(),
             Fault::LosesAtARestart if self.restarted == Some(self.writes.len()) => results.clear(),
+            Fault::LeavesPointersAtADelete if self.deleted == Some(self.writes.len()) => {
+                let left = self.writes.iter().map(|(_, write, _)| &write.form);
+                let left = left.filter_map(|form| match form {
+                    WriteForm::Refer(it) => Some((it.key.clone(), it.revision)),
+                    _ => None,
+                });
+                results.extend(left.map(|(key, revision)| FindResult {
+                    source: SOURCE.to_owned(),
+                    key,
+                    revision,
+                    label: None,
+                    provenance: None,
+                }));
+            }
             _ => results.extend(theirs),
         }
         let referred = |write: &&(String, WriteRequest, WriteBody)| {
@@ -792,7 +820,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 86] = {
+const ROWS: [(Fault, &str, usize); 89] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -806,6 +834,7 @@ const ROWS: [(Fault, &str, usize); 86] = {
     let read = "reference-read";
     let scan = "reference-under-a-scan-bound";
     let beside = "reference-beside-a-memory";
+    let delete = "reference-behind-a-delete";
     [
         (Fault::AnswersAHostName(None), name, 8),
         (Fault::AnswersAHostName(Some(malformed)), name, 8),
@@ -901,6 +930,9 @@ const ROWS: [(Fault, &str, usize); 86] = {
         (Fault::SaysCurrent, scan, 6),
         (Fault::RetiresAcrossSources("memory"), beside, 6),
         (Fault::RetiresAcrossSources(SOURCE), beside, 6),
+        (Fault::LeavesPointersAtADelete, delete, 7),
+        (Fault::ForgetsTheOrderAtADelete, delete, 8),
+        (Fault::BarsAKeyAtADelete, delete, 9),
     ]
 };
 

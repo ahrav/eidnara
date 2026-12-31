@@ -3176,7 +3176,7 @@ fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_serve
     ];
     let of_version_1 = of_version_1.map(|file| version_2_case(file).name);
     cases.retain(|case| !of_version_1.contains(&case.name));
-    assert_eq!(cases.len(), 80);
+    assert_eq!(cases.len(), 81);
     for order in ["the files' order", "its reverse"] {
         let unserved: Vec<Value> = (cases.iter())
             .map(|case| json!({"case": case.name, "capability": {"version": 2}}))
