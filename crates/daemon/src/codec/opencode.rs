@@ -150,13 +150,14 @@ fn own_id(value: &Value) -> Option<&str> {
 }
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
-/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`
+/// and, in a message of the model's, but for what an answer to one would withhold.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
             || {
-                let kept = tools.without_results(message);
+                let kept = tools.named_by(message);
                 let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
                 Cow::Owned(format!("opencode-hash-{hash}"))
             },

@@ -162,6 +162,46 @@ impl TransientTools {
         .then(|| without(self, record, false))
     }
 
+    /// What names `record`, a row of OpenCode that holds no id of its own: the row without the results of these tools
+    /// ([`Self::without_results`]), or `None` where the row as it is names itself. The name is a key of the session's
+    /// rows, and an answer is known by it, so it is made before any answer is: where the user lists any tool, a row of
+    /// the model's is named by what an answer keeps of it, whose it is, when it was made, and the ids, the names, the
+    /// states and the times of its calls, and by nothing that it says or gives a call.
+    pub(crate) fn named_by(&self, record: &Value) -> Option<Value> {
+        // The decoder reads the role in the same two places.
+        let info = match record.get("info") {
+            Some(info @ (Value::Object(_) | Value::Array(_))) => info,
+            _ => record,
+        };
+        let role = |of: &Value| of.get("role").and_then(Value::as_str).map(str::to_owned);
+        let role = role(info).or_else(|| role(record));
+        if self.is_empty() || role.as_deref() != Some("assistant") {
+            return self.without_results(record);
+        }
+        let kept = |of: Option<&Value>, names: &[&str]| {
+            let fields = names
+                .iter()
+                .filter_map(|name| Some(((*name).to_owned(), of?.get(name)?.clone())));
+            Value::Object(fields.collect())
+        };
+        let parts = record.get("parts").and_then(Value::as_array);
+        let is_a_call = |part: &&Value| part.get("type").and_then(Value::as_str) == Some("tool");
+        let calls = parts.into_iter().flatten().filter(is_a_call).map(|part| {
+            // Each name under which the decoder finds a call's id, its tool and its state.
+            const OF_A_CALL: [&str; 8] = [
+                "type", "callID", "callId", "id", "tool", "toolName", "name", "status",
+            ];
+            let mut call = kept(Some(part), &OF_A_CALL);
+            call["state"] = kept(part.get("state"), &["status", "time"]);
+            call
+        });
+        Some(serde_json::json!({
+            "role": role,
+            "info": kept(Some(info), &["sessionID", "parentID", "time"]),
+            "parts": calls.collect::<Vec<_>>(),
+        }))
+    }
+
     /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
