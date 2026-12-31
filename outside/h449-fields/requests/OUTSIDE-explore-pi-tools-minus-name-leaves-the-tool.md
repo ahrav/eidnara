@@ -2,9 +2,11 @@ OUTSIDE explore: in a new session of Pi 1.10.0 the switch that the plugin's noti
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead, met beside the bet: the lattice needed an arm in Pi without `eidnara_search` or `eidnara_memory`. This text replaces the one filed at 15:50 UTC, whose title and whose paragraph on the statement read the notice more widely than my runs bear; the runs and their words are unchanged.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+The finding was met beside the bet: the lattice needed an arm in Pi without `eidnara_search` or `eidnara_memory`. This text replaces the one filed at 15:50 UTC, whose title and whose paragraph on the statement read the notice more widely than my runs bear; the runs and their words are unchanged.
 
 Seat h449 (explore, fields; the source's statement O6.5), host x86_64 (`uname -m`), 15:35 to 15:47 UTC on 31 December. Build: the default branch at `0c8b9e4804` with the outside seat h419's branch merged in (`eid-outside/eid-1/outside-h449-fields`); Pi 1.10.0 (the copy that the tree's harness pins under `~/.cache/eidnara/e2e`), Node 24.24.0; the comparison's arm `eidnara` in Pi (`piArmLaunch`, `packages/e2e-tests/src/ab-eval/arms.ts`), with one hook of mine that adds words to Pi's command line (`H449_PI_ARGS`).
 
