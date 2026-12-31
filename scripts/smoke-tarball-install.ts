@@ -632,7 +632,7 @@ function checkReadmeInstall(packsDir: string, umask: "022" | "002"): void {
         packsDir,
     );
     writeFileSync(join(project, "package.json"), manifest);
-    // With an empty npm cache, npm's audit adds about 90 seconds to this install.
+    // With an empty npm cache and stand-in tarballs, npm's audit added about 90 seconds to this install.
     const install = run(["sh", "-c", command], {
         cwd: project,
         env: { ...env, npm_config_audit: "false" },
