@@ -784,6 +784,9 @@ organizations, a shared project, a revoked membership and identical names), with
 isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
 [registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
+It needs [`cargo-nextest`](https://nexte.st) in the version that `.config/nextest.toml` names or a newer one. This target
+tests this repository's own gateway and plugins and takes no host of yours; run the case files of the conformance suite
+through your client instead.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
 refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
@@ -795,7 +798,9 @@ cases that gives the two sides a data root each gets the answer that isolation r
 contract settles; a project that both work on is then two memories, one under each root. Within one data root the
 contract knows no organization: two hosts that bind one workspace id and map no project, or that map one project, which
 is the path of its root, reach one memory, and a harness's session id and an object id are names of the whole store. So
-the names that two organizations choose must differ there.
+the names that two organizations choose must differ there. So must a `principal`: a note kept for one is served to
+each session and each version 2 binding that reaches the same memory under the same name, whichever organization it acts
+for.
 
 A sensitivity class protects the bytes in the workspace that declared it. The scan for secrets is no promise that every confidential byte is known. A record that another workspace's class hid on a shared data root before this release stays hidden.
 
