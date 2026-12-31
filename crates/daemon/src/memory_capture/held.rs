@@ -58,6 +58,7 @@ impl Offered {
                 lead: &self.beside.lead,
                 tail: &self.beside.tail,
             },
+            self.beside.said_at_ms,
             now_ms(),
         )
     }

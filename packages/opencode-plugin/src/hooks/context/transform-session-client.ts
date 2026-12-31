@@ -119,6 +119,8 @@ export interface RustModeModuleClient {
     generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
+    /** Whether the next call could only wait for the daemon's first start under its data root. */
+    awaitsFirstStart?(): boolean;
 }
 
 /** Retained outputs are bounded to the sessions one process keeps active. An evicted session captures its next pass in full and has no `previous` source. */
@@ -139,6 +141,12 @@ if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no 
  * request without a boundary that did not fit, since no answer has come since.
  */
 const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
+/**
+ * What a walk has whose call could only wait for the daemon's first start under its data root: the time to ask for
+ * that start, which goes on by itself. It bounds the wait for the start, and not the copy of the launcher that this
+ * process makes ahead of its own first one.
+ */
+const FIRST_START_BUDGET_MS = 100;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
 const INVOCATION_HEADROOM_PERMILLE = 250;
 const HOST_BYTES_BEFORE_CHUNK = 32;
@@ -2397,20 +2405,21 @@ export function createTransformSessionClient(
         };
         /**
          * Walks `transform.boundary` newest first to an anchor the host holds; an empty
-         * page sends `null`. Budget (from the pass start, so a rerun gets what is left), timeout, a
+         * page sends `null`. Budget (from the pass start, so a rerun gets what is left; from the walk's
+         * own where it only asks for a first start), timeout, a
          * malformed or repeated page, or a daemon without the method declines, never `null`.
          */
         const discover = async (
             projectRoot: string,
         ): Promise<{ boundary: TransformBoundary | null; index: number }> => {
             const waitsLonger = state.passCount === 1 || state.unanswered !== false;
-            // A daemon that needs longer than a look has would never answer one that waits for it.
-            const budgetMs = rerun?.absent
-                ? TRANSFORM_SEND_TIMEOUT_MS
-                : waitsLonger
-                  ? FIRST_DISCOVERY_BUDGET_MS
-                  : DISCOVERY_BUDGET_MS;
-            const deadline = passStartedAt + budgetMs;
+            const deadline = rerun?.absent
+                ? // A daemon that needs longer than a look has would never answer one that waits for it.
+                  passStartedAt + TRANSFORM_SEND_TIMEOUT_MS
+                : options.moduleClient.awaitsFirstStart?.()
+                  ? // Also behind a slow step: with no time left the walk would place no call.
+                    performance.now() + FIRST_START_BUDGET_MS
+                  : passStartedAt + (waitsLonger ? FIRST_DISCOVERY_BUDGET_MS : DISCOVERY_BUDGET_MS);
             let filter: Uint32Array | undefined;
             let before: number | undefined;
             for (;;) {

@@ -86,6 +86,21 @@ export interface HostStatusSnapshot {
     sharedMemory?: Record<string, unknown>;
 }
 
+/** One project of `host.projects` (wire doc 7.24). A client of the daemon chose `path` and the names in `waiting`. */
+export interface StoredProject {
+    digest: string;
+    /** Absent where the stores hold no session root of the digest; `directory` stands beside it alone. */
+    path?: string;
+    directory?: "present" | "absent";
+    /** What is stored: neither what a session's list shows nor what a block can read. */
+    memories: number;
+    waiting: Readonly<Record<string, number>>;
+}
+
+export type HostProjectsSnapshot =
+    | { state: "unavailable" }
+    | { state: "available"; projects: StoredProject[]; more: number };
+
 /**
  * `AuthenticatedPeer` retains handshake-authenticated identity separately from connection-file metadata.
  * Connection-file `daemon_ver` and `pid` are untrusted metadata.
