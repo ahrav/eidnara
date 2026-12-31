@@ -1,0 +1,51 @@
+{
+ "turns": [
+  {
+   "turn": 1,
+   "answerInTheRequest": 1,
+   "dropped": []
+  },
+  {
+   "turn": 2,
+   "answerInTheRequest": 1,
+   "dropped": []
+  },
+  {
+   "turn": 3,
+   "answerInTheRequest": 1,
+   "dropped": []
+  },
+  {
+   "turn": 4,
+   "answerInTheRequest": 1,
+   "dropped": []
+  },
+  {
+   "turn": 5,
+   "answerInTheRequest": 1,
+   "dropped": []
+  },
+  {
+   "turn": 6,
+   "answerInTheRequest": 1,
+   "dropped": []
+  },
+  {
+   "turn": 7,
+   "answerInTheRequest": 0,
+   "dropped": []
+  },
+  {
+   "turn": 8,
+   "answerInTheRequest": 0,
+   "dropped": []
+  }
+ ],
+ "screen": {
+  "answerLeftTheRequestAtTurn": 7,
+  "screenWordsDropped": 0,
+  "screenWordsEidnara": 0,
+  "screenWordsReduce": 7,
+  "toastsOfTheSession": 0
+ }
+}

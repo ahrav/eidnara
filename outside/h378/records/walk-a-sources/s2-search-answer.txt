@@ -1,0 +1,43 @@
+§4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.
+
+Found 10 results for "quokka wombat numbat bilby possum dingo galah kookaburra koala echidna taipan wallaby":
+
+[1] [memory] score=0.08 id=mem_cedc4188cef3410e628af29c4d0bf0c2 category=PROJECT_RULES match=lexical
+  User stated: Always keep the galah-1007 header in this file.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:85a81b4982efac2c21de0be078843caae4e190d7798ae6e081e4895732bb743b"],"lifetime":"lasting","message":"opencode-line-comment#prt_2c96b1137003R90huvI1huC0Do","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Always keep the galah-1007 header in this file.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=0.08 id=mem_f041a4bf8292930123a5199130aa2bc2 category=PROJECT_RULES match=lexical
+  User stated: The second one, always, with the wallaby-1013 preset.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:f0d48e208ca94466e5b830e205523084773e733c8e636ab925c78c17c7ed8829"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b0f00001K1kjFD0woZfuUm#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"The second one, always, with the wallaby-1013 preset.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[3] [memory] score=0.08 id=mem_774a9975a7154f0954d8df515cf333ec category=PROJECT_RULES match=lexical
+  User stated: No, never do that here; ask in the channel taipan-1012 first.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:ae50368965e29969543a6e26931dc4a1f2a07f6af7d8d0ff36d8326083c48d7d"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b0c92001pKe5pBM56n7EvM#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"No, never do that here; ask in the channel taipan-1012 first.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[4] [memory] score=0.08 id=mem_14e007bd3d322e3659d6cfeb5a753053 category=PROJECT_RULES match=lexical
+  User stated: pnpm with --frozen-echidna-1011, always.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:9d6b3807549f607f088a4bc7ecd6c9893b96a76b26100e144b3c1d732c6b1d10"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b0a3a001QMpHdEkBP06Vk2#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"pnpm with --frozen-echidna-1011, always.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[5] [memory] score=0.08 id=mem_864aadb80b4a36e2c75373b2e6439cfa category=PROJECT_RULES match=lexical
+  User stated: Nightly, but only the koala-1010 build of it
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:ecacc36dabbf78448d8f7c7c2e0e1b9fc90bff22da5913a924ad30c7794c6e51"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b07f80013YM2ZvJl6W3OwC#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Nightly, but only the koala-1010 build of it","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[6] [memory] score=0.08 id=mem_a36923abb388bc2d20c0cee24ae09e1f category=PROJECT_RULES match=lexical
+  User stated: Never deploy on a Friday without the dingo-1006 sign-off.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:e0682fcb5f1503f77cc51170b4b9de79cbd35007adf85f41430d04df72f73e9f"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b057a0012MJWHJhSZXJyCZ#1#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Never deploy on a Friday without the dingo-1006 sign-off.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[7] [memory] score=0.08 id=mem_80eeaa1a75b0ead1bbe948e8bc172477 category=PROJECT_RULES match=lexical
+  User stated: Always run the possum-1005 check before a push.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:c8c36df972d28f395d97c71f4d696e97e903eb211839088510b6047cd523253e"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b031b001f1emLq0NIK0Z6m#0#1","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Always run the possum-1005 check before a push.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[8] [memory] score=0.08 id=mem_fa2cf9afb3b10c41d100f034e3015b69 category=PROJECT_RULES match=lexical
+  User stated: Always lint with bilby-1004
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:81500726f43ad1fd76d512604c981d60d1fab76e050de5f85f69db0ed64e6af8"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96b00c3001ZZWf6sLq37QKQs#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Always lint with bilby-1004","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[9] [memory] score=0.08 id=mem_f8fc881c3ebab27da78fa06b09b9f859 category=PROJECT_RULES match=lexical
+  User stated: Always use the wombat-1002 package manager in this repository.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:9dc1192ae0f932f1e38f347343c6a246881859931fdbcf4d3af89171d621f67c"],"lifetime":"lasting","message":"opencode-question-answer#prt_2c96afc120011u6D13m4tnlIHx#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Always use the wombat-1002 package manager in this repository.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}
+
+[10] [memory] score=0.08 id=mem_29336c6008e9113d7174f5113227e6b4 category=PROJECT_RULES match=lexical
+  User stated: Always run the quokka-1001 suite before a commit.
+  {"anchor":"head_unavailable","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:065ac3f7abd2c921f6b2aa5ee2d378461b69f9279165bc5bc3633cca5bfe53fc"],"lifetime":"lasting","message":"msg_2c96afb9f0013bg3ZNm9BSxpvP","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Always run the quokka-1001 suite before a commit.","session":"ses_d36951c78ffe5cXVECt1VmyAKE","source":"memory_capture","speaker":"user"}

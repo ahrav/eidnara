@@ -79,14 +79,14 @@ For the statement's first half I can say only what a person sees: no surface con
 
 | sentence | what a run showed | |
 |---|---|---|
-| README l. 14-15: "an answer that you type when the agent asks you something and a comment that you write on a line count as your words too; an option that you choose does not" | true of the `question` tool in 8 of 8 typed answers and 1 of 1 choice; not true of the line typed at OpenCode's permission question (0 of 2), which the sentence does not set apart | contradicted as a person reads it |
+| README l. 14-15: "an answer that you type when the agent asks you something and a comment that you write on a line count as your words too; an option that you choose does not" | true of the `question` tool in 8 of 8 typed answers and 1 of 1 choice. Corrected by `OUTSIDE-use-refusal-line-correction`: the line typed at a permission question is not reachable in the person's own session at the terminal, and is not read where it is reachable (a subagent's call, or a client that sends it) | holds in the person's own session; narrower than it reads for a subagent's call |
 | README, "Where a rule came from": `show` says "the session and the message it was captured from" | for an answer it prints `message: opencode-question-answer#prt_...#0#0`, which is no message of OpenCode's | imprecise |
 | README l. 55: "A rule that you typed as an answer to the agent's question, or as a comment on a line, stays out of its own session [...] type it as a message of its own" | holds; it is also what makes case 1 lasting, and it costs the person the rule typed twice | holds, wastes a step |
 | README, transient tools: "Where `question` is listed [...] Eidnara keeps it nowhere and makes no memory of it" | 0 bytes under the data root | holds |
 | README: "Undo takes a message out of the conversation and not out of memory" | holds for an answer, twice | holds |
 | the tool's own answer: "Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop." | it lists §9§ as queued; the status counts 3 | misleads the agent, not the person |
 
-I bet on two or more contradicted sentences of the README and found one, with one that is imprecise.
+I bet on two or more contradicted sentences of the README and found none that a person meets at the terminal in their own session (corrected, see `OUTSIDE-use-refusal-line-correction`), and one that is imprecise.
 
 ### Limits
 

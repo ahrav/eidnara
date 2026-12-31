@@ -1,0 +1,20 @@
+{
+ "id": "prt_2c9740de70011YuRvkWt6sId0e",
+ "sessionID": "ses_d368c5660ffeLvuIAmAmR64KnJ",
+ "messageID": "msg_2c9740dc5001dnDN0MkIqxPATq",
+ "type": "tool",
+ "callID": "tooluse_h378_2",
+ "tool": "bash",
+ "state": {
+  "status": "error",
+  "input": {
+   "command": "rm -f package-lock.json",
+   "description": "Remove the lockfile"
+  },
+  "error": "The user rejected permission to use this specific tool call.",
+  "time": {
+   "start": 1798676155883,
+   "end": 1798676159949
+  }
+ }
+}

@@ -1,0 +1,3 @@
+data root /data/tsw/tmp/opencode-e2e-myat81omn9x6/data
+project /data/tsw/tmp/opencode-e2e-myat81omn9x6/work
+base /data/tsw/tmp/opencode-e2e-myat81omn9x6

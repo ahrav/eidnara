@@ -1,0 +1,17 @@
+[
+ {
+  "session": "ses_d36901f29ffeoL7D69gRDyeZkv",
+  "state": {
+   "status": "error",
+   "input": {
+    "command": "rm -f package-lock.json",
+    "description": "Remove the lockfile"
+   },
+   "error": "The user rejected permission to use this specific tool call with the following feedback: Always keep the platypus-1014 lockfile.",
+   "time": {
+    "start": 1798675882254,
+    "end": 1798675889760
+   }
+  }
+ }
+]

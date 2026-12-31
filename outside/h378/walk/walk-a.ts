@@ -12,7 +12,7 @@ const QUESTION = "What is left to do here?";
 const SEARCH = "Search the memory for the rules of the cells.";
 const ECHO = `User has answered your questions: "Which shell should I use?"="${S.c7}". You can now continue with the user's answers in mind.`;
 
-const g = await ground(process.env.H378_NAME ?? "walk-a", process.env.H378_TRANSIENT === "1" ? { retention: { transient_tools: ["question"] } } : {}, (_caller, body) => {
+const g = await ground(process.env.H378_NAME ?? "walk-a", process.env.H378_TRANSIENT === "1" ? { retention: { transient_tools: ["question"] } } : process.env.H378_SOURCES === "1" ? { source_capture: { enabled: true } } : {}, (_caller, body) => {
     const typed = lastTyped(body);
     const last = body?.messages?.at(-1);
     const isResult = (last?.content ?? []).some((block: { toolResult?: unknown }) => block?.toolResult);

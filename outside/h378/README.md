@@ -30,6 +30,10 @@ user instruction stays distinct from untrusted tool output) and the records that
 | `walk-h.ts` | the turn with the typed answer taken back, at once and (`H378_WAIT=1`) behind memory's read | `records/walk-h`, `walk-h-wait` |
 | `walk-i.ts` | a fold that is published while the answer box is open; with `H378_WRAPUP=1` the person's own `/eidnara-wrapup 2` meanwhile | `records/walk-i`, `walk-i-wrapup` |
 | `walk-j.ts` | the person answers and then stops the agent while the model's answer is on its way; with `H378_CONTROL=1` a typed message's turn stopped | `records/walk-j`, `walk-j-control` |
+| `walk-k.ts` | OpenCode's terminal itself (`opencode attach` at a pseudo terminal): the answer box and the permission question answered with keys, and the screen while the agent's drop takes the answer out; with `H378_TUI=1` the terminal has Eidnara's terminal plugin | `records/walk-k`, `walk-k-run2`, `walk-k-tui` |
+| `walk-k2.ts` | the terminal at a subagent's refused permission, where it takes a typed line | `records/walk-k2` |
+| `walk-a.ts` with `H378_SOURCES=1` | walk A with `source_capture.enabled` | `records/walk-a-sources` |
+| `walk-e.ts` with `H378_KEEP=1` | walk E with the plugin's log kept | `records/walk-e-log` |
 | `walk-b.ts` with `H378_MODE=reduce H378_NODROP=1 H378_FILLERS=16` | the session of walk B with no call of `eidnara_reduce`, sixteen turns | `records/walk-b-nodrop` |
 | walks A, B (both modes), D and G again | on an install of the default branch's tip of 23:51 UTC, `f33db02f65` (`walk/build-tip2.sh`) | `records/tip2-*` |
 

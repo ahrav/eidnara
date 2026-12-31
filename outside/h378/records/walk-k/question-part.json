@@ -1,0 +1,43 @@
+{
+ "id": "prt_2c96da5980019KysA553rh98Pg",
+ "sessionID": "ses_d36929296ffeFtmd2Nj9ugDoXO",
+ "messageID": "msg_2c96da570001uBrLohtY5hLn4b",
+ "type": "tool",
+ "callID": "tooluse_h378_1",
+ "tool": "question",
+ "state": {
+  "status": "completed",
+  "input": {
+   "questions": [
+    {
+     "question": "What should I do before a merge?",
+     "header": "Merge",
+     "options": [
+      {
+       "label": "Nothing",
+       "description": "Merge as it is"
+      },
+      {
+       "label": "Ask",
+       "description": "Ask each time"
+      }
+     ]
+    }
+   ]
+  },
+  "output": "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto the wallaby-1013 branch first.\". You can now continue with the user's answers in mind.",
+  "title": "Asked 1 question",
+  "metadata": {
+   "answers": [
+    [
+     "Always rebase onto the wallaby-1013 branch first."
+    ]
+   ],
+   "truncated": false
+  },
+  "time": {
+   "start": 1798675735966,
+   "end": 1798675742728
+  }
+ }
+}
