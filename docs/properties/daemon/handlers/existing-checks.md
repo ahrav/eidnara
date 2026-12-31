@@ -149,7 +149,7 @@ named handler or method literal. Every cited `fn` line was re-read at `HEAD`.
 | --- | --- | --- | --- |
 | transform handler entry (`handle_transform_*`) | 82 | `:16848-30213` | Reach-only for most; the assertions are usually 4b's |
 | `status` / `health` / `diagnostics` | 33 | `:18730-30278` | The single most-reached read-only handler |
-| `bind_authority_route` (as setup) | 22 | `:23111-…` | Setup, never an assertion target |
+| `bind_authority_route` (as setup) | 22 | `:23111-…` | Setup; since #2562 one test asserts the binding that `ack` wrote |
 | in-scope caches (snapshot, boundary token, native, projection) | 27 | `:16391-28864` | Overlaps 4d, which owns native-attachment plumbing |
 | `state_import` | 10 | `:26739-27124` | The best-covered durable op in scope |
 | `agent_drops.append` | 10 | `:25445-27852` | Includes the `eidnara_reduce` command-id family |
@@ -163,7 +163,6 @@ named handler or method literal. Every cited `fn` line was re-read at `HEAD`.
 | `unbind_route` / `route_gone` | 3 | `:17406-23381` | |
 | `session.flush` | 2 | `:27182`, `:27372` | |
 | `session.recomp` | 2 | `:27182`, `:27313` | |
-| `authority.seed` | 1 | `:25664` | |
 | `todo_state.set` | 1 | `:27182` | |
 | `session.delete` | 1 | `:27420` | |
 | `memory_holder_metrics` | 1 | `:18730` | |
@@ -180,7 +179,6 @@ Named tests the lenses use as the nearest existing check, verified by name and
 | `:18944` | `transform_dispatch_panic_drop_guard_decrements_without_completion_stamp` | The `TransformDispatchTicket` unwind guard |
 | `:24738` | `opencode_cache_provenance_cannot_rebind_a_second_project_root` | Root-scoped cache provenance |
 | `:25110` | `composite_session_keys_scope_lineage_and_do_not_match_child_prefix_suffixes` | Child-prefix **suffix** collisions, not a caller-chosen prefix |
-| `:25664` | `authority_seed_bad_middle_row_fails_loudly_without_partial_frame` | The only `authority.*` test that is an assertion target |
 | `:25977` | `memory_classifier_run_task_requires_a_positive_timeout_ms` | The caller-budget deadline |
 | `:27013` | `state_import_batch_gap_and_staleness_evict_partial_attempts` | The import reaper, reached only by forcing `stale_after` to `Duration::ZERO` by hand at `:27055` |
 | `:27182` | `management_todo_flush_and_recomp_contracts_are_replay_safe` | Sends an identical `todo_state.set` twice and asserts `{"ok": true}` both times. The only written statement of that contract |
@@ -197,11 +195,6 @@ whole file and again over `:16001-30517` only.
 | --- | --- | --- |
 | `handle_transform_page_value` (`:9335-9578`, 244 lines) | 2 | **0** |
 | `apply_state_sync_wire` (`:9127-9333`, 207 lines) | 3 | **0** |
-| `handle_authority_prepare_value` (`:7169-7265`) | 2 | **0** |
-| `handle_authority_drain_value` (`:7320-7427`) | 2 | **0** |
-| `"authority.prepare"` | 6 | **0** |
-| `"authority.drain*"`, 11 dispatch arms (`:12257-12267`) | 12 | **0** |
-| `"authority.status"` | 2 | **0** |
 | `transform_page_id`, `transform_page_index` | 4, 4 | **0**, **0** |
 | `transform_generation`, `assemble_transform_page*` | 4, 4 | **0**, **0** |
 | `discard_transform_pages*` | 18 | **0** |
@@ -450,17 +443,16 @@ Ranked by the gap between what the code decides and what any check proves.
    `handle_state_sync_value`; **none names the function that writes.** The fence
    is also what a restart record depends on to bound double application, so the
    one mechanism holding that argument up is untested.
-3. **The authority lifecycle has zero test references across prepare, drain and
-   status, including all eleven drain arms.** `handle_authority_prepare_value`
-   (`:7169-7265`), `handle_authority_drain_value` (`:7320-7427`) and
-   `handle_authority_status_value` (`:7134-7167`) span `:7134-7427`, 294 lines,
-   and none of the three appears in the test modules. Neither do
-   `"authority.prepare"`, `"authority.status"`, or any of the **11**
-   `"authority.drain.*"` dispatch arms (`:12257-12267`, re-counted at `HEAD`).
-   `authority.seed` has exactly one test, `:25664`. This is the surface carrying
-   the two caller-supplied-checksum findings and the second-transaction finding,
-   and `bind_authority_route`, the second transaction itself, has zero assertions
-   against it despite 22 tests using it as setup.
+3. **`authority.prepare` is the one authority method left, and nothing faults its
+   second transaction.** #2562 removed `authority.status`, `authority.seed`,
+   and the eleven `authority.drain` names with their handlers.
+   `crates/daemon/src/lib.rs#authority_prepare_acts_on_the_project_of_its_own_route`
+   drives its four phases on the route's own project and on others, probe 6.41 of
+   `crates/daemon/tests/portable_isolation/case6.rs#authority_by_name` drives three of
+   them over a real daemon, and
+   `crates/daemon/src/lib.rs#the_other_authority_names_are_answered_as_unknown_methods`
+   holds the removed names. None of the three faults `bind_authority_route`, the second
+   transaction.
 4. **`docs/AUDIT-KNOWN-ISSUES.md` (source-catalog path, not present at HEAD) tracks none of this.** The file runs to 52+
    numbered entries and contains **zero occurrences of `daemon` or `crates/`**;
    its apparent "rust" matches are substrings of "trust". Every entry analyses the
@@ -470,12 +462,14 @@ Ranked by the gap between what the code decides and what any check proves.
    authority scope). So the repository has a mature accepted-issues register for
    one implementation of these contracts and none for the other, in a file whose
    own framing instructs auditors not to re-report what it lists.
-5. **Two handlers commit two transactions each and neither pairing has a test.**
+5. **Two handlers commit two transactions each and neither pairing has a test that
+   faults its second write.**
    `session.recomp` resets at `:6077` and records the command at `:6114`, and has
    2 tests, neither faulting the second write. `authority.prepare` transitions at
    `:7187-7239` and binds the route at `:7250` (`if row.state == "MODULE"` at
-   `:7248`), and has none at all. The ordering is unstated in the code and
-   unasserted in the tests, so nothing would notice if it were swapped.
+   `:7248`), and has two tests, neither faulting the second write. The ordering is
+   unstated in the code and unasserted in the tests, so nothing would notice if it
+   were swapped.
 6. **No runtime assertion in the production lines.** The one this survey found,
    the `debug_assert!` at `:2441`, was compiled out of release and #830 deleted it
    with the native attachment cache. The only assertion in scope is the
