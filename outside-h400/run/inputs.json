@@ -1,0 +1,11 @@
+{
+    "time": { "pace_ms": 0, "session_gap_ms": 0, "history_deadline_ms": 120000, "task_deadline_ms": 120000 },
+    "permissions": {
+        "tools": {
+            "h400": { "none": ["bash"], "keyed": ["bash", "mcp__keyed__lookup", "mcp__keyed__search"], "eidnara": ["bash", "mcp__eidnara__memory_find", "mcp__eidnara__memory_read"] },
+            "claude-code": { "none": ["Bash"], "eidnara": ["Bash", "mcp__eidnara__memory_find", "mcp__eidnara__memory_read"] }
+        }
+    },
+    "model": { "identifier": "h400.scripted-model-v1", "output_tokens": 1024 },
+    "budget": { "max_model_calls": 8, "max_tool_calls": 8, "max_tokens_in": 100000, "max_tokens_out": 1024, "max_no_progress_iterations": 3, "context_window_tokens": 100000 }
+}

@@ -1,0 +1,59 @@
+{
+    "note": "h400, a small command-line harness of the outside seat h400 with tool access alone. Version 1 of its file, written from the table of docs/evaluator.md and the tracked claude-code.json alone.",
+    "name": "h400",
+    "version": "0.1.0",
+    "driver": "command",
+    "memory": ["none", "eidnara"],
+    "eidnara": "tools",
+    "tools": {
+        "name": "mcp__{server}__{tool}",
+        "register": ["mcp", "add", "{server}", "--env", "XDG_DATA_HOME={data_root}", "--", "{launch}"],
+        "allow": ["--allow", "{names}"]
+    },
+    "command": {
+        "executable": "h400",
+        "versionCheck": {
+            "argv": ["--version"],
+            "stdout": "h400 0.1.0"
+        },
+        "env": {
+            "PATH": "{path}",
+            "HOME": "{home}"
+        },
+        "model": {
+            "api": "anthropic-messages",
+            "baseUrlEnv": "H400_BASE_URL",
+            "keyEnv": "H400_API_KEY",
+            "argv": ["--model", "{model}"]
+        },
+        "prompt": {
+            "first": ["run", "{prompt}"],
+            "next": ["run", "{prompt}", "--resume", "{session}"]
+        },
+        "answer": {
+            "lines": true,
+            "textAt": "result",
+            "sessionAt": "session_id",
+            "callsAt": "message.content.name"
+        },
+        "dataDirs": [".h400"]
+    },
+    "capabilities": {
+        "tool_access": {
+            "state": "yes",
+            "reason": "Find and Read through the tool mode"
+        },
+        "memory_writes": {
+            "state": "no",
+            "reason": "no tool of the tool mode writes"
+        },
+        "automatic_capture": {
+            "state": "no",
+            "reason": "the tool mode serves tool access alone"
+        },
+        "history_editing": {
+            "state": "no",
+            "reason": "the tool mode serves tool access alone"
+        }
+    }
+}

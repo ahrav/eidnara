@@ -1,0 +1,199 @@
+#!/usr/bin/env bun
+// h400: a small command-line harness of the outside seat h400 (use, usability), with tool access alone.
+// It keeps a session's messages under $HOME/.h400, registers tool servers of the Model Context Protocol by a command
+// line, and asks a model through Bedrock's ConverseStream interface at H400_BASE_URL with the key H400_API_KEY.
+//
+//   h400 --version
+//   h400 mcp add <name> [--env NAME=VALUE]... -- <launch words>
+//   h400 mcp list
+//   h400 run <prompt> [--resume <session>] [--model <id>] [--allow <tool names joined by commas>]
+//
+// H400_SHELL_TOOL names its own shell tool to the model (default `bash`).
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const VERSION = "0.1.0";
+const { HOME = "", H400_BASE_URL = "", H400_API_KEY = "", H400_SHELL_TOOL = "bash" } = process.env;
+const [verb, ...rest] = process.argv.slice(2);
+const dir = join(HOME, ".h400");
+const file = (name) => join(dir, name);
+const load = (name, fallback) => (existsSync(file(name)) ? JSON.parse(readFileSync(file(name), "utf8")) : fallback);
+const save = (name, value) => {
+    mkdirSync(join(dir, "sessions"), { recursive: true });
+    writeFileSync(file(name), JSON.stringify(value, null, 1));
+};
+const print = (value) => console.log(JSON.stringify(value));
+const die = (text) => {
+    console.error(`h400: ${text}`);
+    process.exit(2);
+};
+
+if (verb === "--version") {
+    console.log(`h400 ${VERSION}`);
+    process.exit(0);
+}
+
+if (verb === "mcp") {
+    const [act, name, ...words] = rest;
+    const servers = load("servers.json", {});
+    if (act === "list") {
+        print(servers);
+        process.exit(0);
+    }
+    if (act !== "add" || !name) die("mcp add <name> [--env NAME=VALUE]... -- <launch words>");
+    const at = words.indexOf("--");
+    if (at < 0 || at === words.length - 1) die("mcp add needs `--` and the server's launch behind it");
+    const env = {};
+    for (let i = 0; i < at; i += 2) {
+        if (words[i] !== "--env" || !words[i + 1]?.includes("=")) die(`unknown word ${words[i]}`);
+        const [key, ...value] = words[i + 1].split("=");
+        env[key] = value.join("=");
+    }
+    servers[name] = { env, launch: words.slice(at + 1) };
+    save("servers.json", servers);
+    process.exit(0);
+}
+
+if (verb !== "run" || rest[0] === undefined) die("run <prompt> [--resume <session>] [--model <id>] [--allow <names>]");
+const flag = (name) => (rest.includes(name, 1) ? rest[rest.indexOf(name, 1) + 1] : undefined);
+const prompt = rest[0];
+const model = flag("--model") ?? die("--model has to be given");
+const allowed = (flag("--allow") ?? "").split(",").filter(Boolean);
+if (!H400_BASE_URL) die("H400_BASE_URL is not set");
+
+/** One tool server of the protocol, spoken to in lines on its standard input and output. */
+async function connect(name, { env, launch }) {
+    const child = Bun.spawn(launch, { stdin: "pipe", stdout: "pipe", stderr: "inherit", env: { ...process.env, ...env } });
+    const reader = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
+    let held = "";
+    let id = 0;
+    const line = async () => {
+        while (!held.includes("\n")) {
+            const { done, value } = await reader.read();
+            if (done) throw new Error(`the tool server ${name} ended ahead of its reply`);
+            held += value;
+        }
+        const at = held.indexOf("\n");
+        const text = held.slice(0, at);
+        held = held.slice(at + 1);
+        return text;
+    };
+    const ask = async (method, params) => {
+        const mine = ++id;
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: mine, method, params })}\n`);
+        for (;;) {
+            const reply = JSON.parse(await line());
+            if (reply.id !== mine) continue;
+            if (reply.error) throw new Error(`${name} ${method}: ${JSON.stringify(reply.error)}`);
+            return reply.result;
+        }
+    };
+    const hello = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "h400", version: VERSION } };
+    await ask("initialize", hello);
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    const { tools } = await ask("tools/list", {});
+    return { name, tools, call: (tool, args) => ask("tools/call", { name: tool, arguments: args }), end: () => child.kill() };
+}
+
+// The tools: its own shell, and each allowed tool of a registered server under `mcp__<server>__<tool>`.
+const servers = [];
+const offered = [
+    {
+        toolSpec: {
+            name: H400_SHELL_TOOL,
+            description: "Run one shell command in the project's directory and return what it printed.",
+            inputSchema: { json: { type: "object", properties: { command: { type: "string" } }, required: ["command"] } },
+        },
+    },
+];
+const route = new Map();
+for (const [name, entry] of Object.entries(load("servers.json", {}))) {
+    const seen = (tool) => `mcp__${name}__${tool}`;
+    if (!allowed.some((word) => word.startsWith(seen("")))) continue;
+    const server = await connect(name, entry);
+    servers.push(server);
+    for (const tool of server.tools) {
+        if (!allowed.includes(seen(tool.name))) continue;
+        route.set(seen(tool.name), { server, tool: tool.name });
+        const json = tool.inputSchema ?? { type: "object" };
+        offered.push({ toolSpec: { name: seen(tool.name), description: tool.description ?? "", inputSchema: { json } } });
+    }
+}
+
+/** The events of one answer: Amazon's event stream, a frame of two lengths, a sum, headers, a JSON payload and a sum. */
+function events(bytes) {
+    const found = [];
+    for (let at = 0; at + 16 <= bytes.length; ) {
+        const total = bytes.readUInt32BE(at);
+        const headers = bytes.readUInt32BE(at + 4);
+        const payload = bytes.subarray(at + 12 + headers, at + total - 4).toString("utf8");
+        if (payload) found.push(JSON.parse(payload));
+        at += total;
+    }
+    return found;
+}
+
+async function converse(messages) {
+    const answered = await fetch(`${H400_BASE_URL}/model/${encodeURIComponent(model)}/converse-stream`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${H400_API_KEY}` },
+        body: JSON.stringify({ messages, toolConfig: { tools: offered }, inferenceConfig: { maxTokens: 1024 } }),
+    });
+    const bytes = Buffer.from(await answered.arrayBuffer());
+    if (!answered.ok) throw new Error(`the model answered ${answered.status}: ${bytes.toString("utf8").slice(0, 400)}`);
+    let text = "";
+    const uses = new Map();
+    for (const event of events(bytes)) {
+        const at = event.contentBlockIndex ?? 0;
+        if (event.start?.toolUse) uses.set(at, { ...event.start.toolUse, input: "" });
+        if (typeof event.delta?.text === "string") text += event.delta.text;
+        if (typeof event.delta?.toolUse?.input === "string" && uses.has(at)) uses.get(at).input += event.delta.toolUse.input;
+    }
+    return { text, uses: [...uses.values()] };
+}
+
+async function runTool(name, input) {
+    if (name === H400_SHELL_TOOL) {
+        const done = spawnSync("/bin/sh", ["-c", String(input.command ?? "")], { encoding: "utf8", timeout: 60_000 });
+        return [{ text: `${done.stdout ?? ""}${done.stderr ?? ""}`.slice(0, 20_000) || `(status ${done.status})` }];
+    }
+    const to = route.get(name);
+    if (!to) return [{ text: `h400 has no tool ${name}` }];
+    const result = await to.server.call(to.tool, input);
+    return (result.content ?? []).flatMap((block) => (typeof block.text === "string" ? [{ text: block.text }] : []));
+}
+
+const session = flag("--resume") ?? crypto.randomUUID();
+const stored = `sessions/${session}.json`;
+if (flag("--resume") && !existsSync(file(stored))) die(`no session ${session}`);
+const messages = load(stored, []);
+print({ type: "system", session_id: session, tools: offered.map(({ toolSpec }) => toolSpec.name) });
+messages.push({ role: "user", content: [{ text: prompt }] });
+save(stored, messages);
+let status = 0;
+try {
+    for (let calls = 0; ; calls++) {
+        if (calls > 24) throw new Error("more than 24 calls of the model in one prompt");
+        const { text, uses } = await converse(messages);
+        const content = [...(text ? [{ text }] : []), ...uses.map(({ toolUseId, name, input }) => ({ toolUse: { toolUseId, name, input: input ? JSON.parse(input) : {} } }))];
+        messages.push({ role: "assistant", content });
+        if (uses.length === 0) {
+            save(stored, messages);
+            print({ type: "result", result: text, session_id: session });
+            break;
+        }
+        const results = [];
+        for (const { toolUse } of content.filter((block) => block.toolUse)) {
+            print({ type: "assistant", message: { content: [{ type: "tool_use", name: toolUse.name }] } });
+            results.push({ toolResult: { toolUseId: toolUse.toolUseId, content: await runTool(toolUse.name, toolUse.input) } });
+        }
+        messages.push({ role: "user", content: results });
+        save(stored, messages);
+    }
+} catch (error) {
+    console.error(`h400: ${error.message}`);
+    status = 1;
+}
+for (const server of servers) server.end();
+process.exit(status);

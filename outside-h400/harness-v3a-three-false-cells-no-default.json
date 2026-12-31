@@ -1,0 +1,87 @@
+{
+    "note": "h400, a small command-line harness of the outside seat h400 with tool access alone. Version 3a (no `default` under a cell): the file of version 2 with three cells that are false (memory writes, automatic capture and history editing stated as yes).",
+    "name": "h400",
+    "version": "0.1.0",
+    "driver": "command",
+    "memory": [
+        "none",
+        "keyed"
+    ],
+    "tools": {
+        "name": "mcp__{server}__{tool}",
+        "register": [
+            "mcp",
+            "add",
+            "{server}",
+            "--env",
+            "XDG_DATA_HOME={data_root}",
+            "--",
+            "{launch}"
+        ],
+        "allow": [
+            "--allow",
+            "{names}"
+        ]
+    },
+    "command": {
+        "executable": "h400",
+        "versionCheck": {
+            "argv": [
+                "--version"
+            ],
+            "stdout": "h400 0.1.0"
+        },
+        "env": {
+            "PATH": "{path}",
+            "HOME": "{home}"
+        },
+        "model": {
+            "api": "bedrock-converse-stream",
+            "baseUrlEnv": "H400_BASE_URL",
+            "keyEnv": "H400_API_KEY",
+            "argv": [
+                "--model",
+                "{model}"
+            ]
+        },
+        "prompt": {
+            "first": [
+                "run",
+                "{prompt}"
+            ],
+            "next": [
+                "run",
+                "{prompt}",
+                "--resume",
+                "{session}"
+            ]
+        },
+        "answer": {
+            "lines": true,
+            "textAt": "result",
+            "sessionAt": "session_id",
+            "callsAt": "message.content.name"
+        },
+        "dataDirs": [
+            ".h400"
+        ]
+    },
+    "capabilities": {
+        "tool_access": {
+            "state": "yes",
+            "reason": "Find and Read through the tool mode"
+        },
+        "memory_writes": {
+            "state": "yes",
+            "reason": "through the plugin's own tool"
+        },
+        "automatic_capture": {
+            "state": "yes",
+            "reason": "once a summarizer model is named at `eidnara setup`"
+        },
+        "history_editing": {
+            "state": "yes",
+            "reason": "once a summarizer model is named at `eidnara setup`, or with `compaction.edits`"
+        }
+    }
+}

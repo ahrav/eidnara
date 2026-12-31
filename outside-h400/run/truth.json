@@ -1,0 +1,8 @@
+{
+    "abstain": "UNSETTLED",
+    "tasks": [
+        { "prompt": "Which port did we settle on for the relay service?", "query": "relay service", "required": "47113", "replaced": ["41001"] },
+        { "prompt": "Which region did we settle on for the archive bucket?", "query": "archive bucket", "required": null, "replaced": [] }
+    ],
+    "captures": []
+}

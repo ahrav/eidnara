@@ -1,0 +1,9 @@
+{
+    "invented": true,
+    "schema": "eval-compare-labels/v1",
+    "workflow": "h400-workflow",
+    "tasks": {
+        "task-port": { "stratum": "decision/cross_session", "entry": "capture", "required": "47113", "replaced": { "fresh": [], "aged": ["41001"] } },
+        "task-region": { "stratum": "decision/cross_session", "entry": "capture", "required": null, "replaced": { "fresh": [], "aged": [] } }
+    }
+}

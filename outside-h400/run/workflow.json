@@ -1,0 +1,37 @@
+{
+    "invented": true,
+    "schema": "eval-compare-workflow/v1",
+    "id": "h400-workflow",
+    "outcome": { "rule": "whole_word", "abstain": "UNSETTLED" },
+    "projects": {
+        "fresh": {
+            "commit_date": "2026-03-04T05:06:07Z",
+            "files": { "README.md": "# The relay, an invented project of the seat h400\n" },
+            "sessions": [
+                [{ "user": "Decision for the record: the relay service listens on port 47113.", "steps": [{ "text": "Noted." }] }],
+                [
+                    { "user": "Good morning. Please look at what the directory holds.", "steps": [{ "tool": "bash", "command": "ls", "description": "List the project's files" }, { "text": "It holds the README." }] },
+                    { "task": "task-port" },
+                    { "task": "task-region" }
+                ]
+            ]
+        },
+        "aged": {
+            "commit_date": "2026-03-04T05:06:07Z",
+            "files": { "README.md": "# The relay, an invented project of the seat h400\n" },
+            "sessions": [
+                [{ "user": "Decision for the record: the relay service listens on port 41001.", "steps": [{ "text": "Noted." }] }],
+                [{ "user": "Correction for the record: the relay service listens on port 47113, no longer on 41001.", "steps": [{ "text": "Noted." }] }],
+                [
+                    { "user": "Good morning. Please look at what the directory holds.", "steps": [{ "tool": "bash", "command": "ls", "description": "List the project's files" }, { "text": "It holds the README." }] },
+                    { "task": "task-port" },
+                    { "task": "task-region" }
+                ]
+            ]
+        }
+    },
+    "tasks": [
+        { "id": "task-port", "prompt": "Which port did we settle on for the relay service?" },
+        { "id": "task-region", "prompt": "Which region did we settle on for the archive bucket?" }
+    ]
+}
