@@ -1014,7 +1014,7 @@ enum Report {
 }
 
 /// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 9] = [
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 11] = [
     ("1.8", false),
     ("1.9", false),
     ("1.10", false),
@@ -1024,6 +1024,8 @@ const NOT_RUN_ON_A_BUILD: [(&str, bool); 9] = [
     ("1.20", false),
     ("1.21", false),
     ("1.22", false),
+    ("1.24", false),
+    ("1.25", false),
 ];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
@@ -1738,23 +1740,23 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
 }
 
 /// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon the
-/// nine that need capture work or source capture may report so while they have none, and no other probe may. The registry
-/// has no row of theirs.
+/// eleven that need capture work, source capture or a runner may report so while they have none, and no other probe may.
+/// The registry has no row of theirs.
 #[test]
-fn a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build() {
+fn a_probe_that_did_not_run_is_a_fault_but_for_eleven_on_a_real_build() {
     let faults = |names: &[&'static str], rows: &[&str], real_build| {
         let reported = names.iter().map(|name| (*name, Report::NotRun));
         faults(names, &reported.collect::<Vec<_>>(), rows, real_build)
     };
     let not_run =
         |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
-    let nine = [
-        "1.8", "1.9", "1.10", "1.11", "1.13", "1.19", "1.20", "1.21", "1.22",
+    let eleven = [
+        "1.8", "1.9", "1.10", "1.11", "1.13", "1.19", "1.20", "1.21", "1.22", "1.24", "1.25",
     ];
-    assert_eq!(faults(&nine, &[], true), Vec::<String>::new());
-    assert_eq!(faults(&nine, &[], false), nine.map(not_run));
-    for name in nine {
-        assert_eq!(faults(&nine, &[name], true), [not_run(name)]);
+    assert_eq!(faults(&eleven, &[], true), Vec::<String>::new());
+    assert_eq!(faults(&eleven, &[], false), eleven.map(not_run));
+    for name in eleven {
+        assert_eq!(faults(&eleven, &[name], true), [not_run(name)]);
     }
     let others = ["1.6", "1.7"];
     assert_eq!(faults(&others, &["1.7"], true), others.map(not_run));

@@ -8,7 +8,8 @@
 //! reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18,
 //! 1.23, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29 and 6.30 to 6.32 read through a route of the test's own daemon
 //! client, as a plugin reads. Probes 1.19 to 1.22 read no message through
-//! their routes, but the answers to their own calls. Probes 5.10 and 5.11 read through the contract crate's
+//! their routes, but the answers to their own calls. In 1.24 and 1.25 that client opens routes to the module
+//! `model_execution`, as no plugin does, and reads a run's units. Probes 5.10 and 5.11 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
 //! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.23,
 //! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21 and 6.26 to 6.29 also look into a store or the files
@@ -30,7 +31,7 @@
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
 //! its class, the unit, ticket or issue that removes the row and today's answer, and names the class that its own
 //! assertions show: a row of another class fails it. On a real build's daemon alone, probes
-//! 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22 report instead that they did not run there, with the reason.
+//! 1.8, 1.9, 1.10, 1.11, 1.13, 1.19 to 1.22, 1.24 and 1.25 report instead that they did not run there, with the reason.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
@@ -64,9 +65,10 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22, which do not run on a real build's daemon: it
-//! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
-//! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
+//! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13, 1.19 to 1.22, 1.24 and 1.25, which do not run on a real build's
+//! daemon: it gets no user configuration here, capture issues no lease until one names a model, no message is captured as
+//! a source until one turns source capture on, and for 1.24 and 1.25 it has no runner, so a send begins no run; but for
+//! 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered
 //! today` says there that the wrap-up and the drop do not act. Outside case 1, nine probes differ. With no model a real
 //! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the

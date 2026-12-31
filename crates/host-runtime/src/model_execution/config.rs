@@ -42,6 +42,7 @@ pub const MAX_BOUND_ROUTES: usize = 1024;
 /// Deriving headroom from the `control` validation constants prevents a raised identity bound from under-declaring the reservation.
 pub const MAX_ROUTE_PROJECT_ROOT_BYTES: usize = crate::control::MAX_PROJECT_ROOT_LEN;
 pub const MAX_ROUTE_SESSION_BYTES: usize = crate::control::MAX_SESSION_LEN;
+pub const MAX_ROUTE_PRINCIPAL_BYTES: usize = crate::control::MAX_PRINCIPAL_LEN;
 pub const MAX_ROUTE_CREDENTIAL_FINGERPRINTS: usize = crate::control::MAX_CREDENTIAL_FINGERPRINTS;
 
 /// Each fingerprint entry stores a provider name of at most 16 bytes and a 64-byte hex digest.
@@ -56,6 +57,7 @@ const FINGERPRINT_ENTRY_BYTES: u64 = 16 + 64;
 pub const ROUTE_IDENTITY_HEADROOM_BYTES: u64 = (MAX_BOUND_ROUTES as u64)
     * (MAX_ROUTE_PROJECT_ROOT_BYTES as u64
         + MAX_ROUTE_SESSION_BYTES as u64
+        + MAX_ROUTE_PRINCIPAL_BYTES as u64
         + MAX_ROUTE_CREDENTIAL_FINGERPRINTS as u64 * FINGERPRINT_ENTRY_BYTES
         + 1024);
 
@@ -95,7 +97,9 @@ pub const KEY_META_OVERHEAD_BYTES: usize = 128;
 /// Uncharged tombstone keys remain outside the retained budget until expiry or cap eviction.
 /// The host reserves this headroom in addition to the retained budget.
 pub const DELETION_TOMBSTONE_HEADROOM_BYTES: u64 = (MAX_TERMINAL_SESSIONS as u64)
-    * ((MAX_ROUTE_PROJECT_ROOT_BYTES as u64 + MAX_ROUTE_SESSION_BYTES as u64)
+    * ((MAX_ROUTE_PROJECT_ROOT_BYTES as u64
+        + MAX_ROUTE_SESSION_BYTES as u64
+        + MAX_ROUTE_PRINCIPAL_BYTES as u64)
         * SESSION_IDENTITY_COPIES as u64
         + KEY_META_OVERHEAD_BYTES as u64);
 

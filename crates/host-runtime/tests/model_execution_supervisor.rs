@@ -34,6 +34,7 @@ fn key(session: &str) -> SessionKey {
         project_root: "/workspace/project".into(),
         harness: Harness::OpenCode,
         session: session.to_owned(),
+        principal: None,
     }
 }
 
@@ -348,8 +349,9 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     // `Supervisor` charges its 64 MiB retention budget only for retained run data; route metadata, backend capture, tombstones, environment snapshots, adapter-owned spawn variables, and the address kept for each of two harnesses and four providers are outside that budget.
     // Each term reads its owner (`SubprocessLimits::default`, the identity bounds, the key overhead) so a change to any owner changes the expected value here.
     let capture = host_runtime::model_execution::subprocess::SubprocessLimits::default();
-    let identity_bytes =
-        (config::MAX_ROUTE_PROJECT_ROOT_BYTES + config::MAX_ROUTE_SESSION_BYTES) as u64;
+    let identity_bytes = (config::MAX_ROUTE_PROJECT_ROOT_BYTES
+        + config::MAX_ROUTE_SESSION_BYTES
+        + config::MAX_ROUTE_PRINCIPAL_BYTES) as u64;
     assert_eq!(
         resources.retained_resident_bytes,
         limits.max_retained_bytes
@@ -372,9 +374,10 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     assert_eq!(capture.max_stderr_bytes, 64 * 1024);
     assert_eq!(config::MAX_ROUTE_PROJECT_ROOT_BYTES, 4096);
     assert_eq!(config::MAX_ROUTE_SESSION_BYTES, 256);
+    assert_eq!(config::MAX_ROUTE_PRINCIPAL_BYTES, 256);
     // One fingerprint row per supported provider: anthropic, amazon-bedrock, gemini, openai.
     assert_eq!(config::MAX_ROUTE_CREDENTIAL_FINGERPRINTS, 4);
-    assert_eq!(resources.retained_resident_bytes, 292_814_848);
+    assert_eq!(resources.retained_resident_bytes, 293_273_600);
     assert_eq!(resources.route_class, host_runtime::RouteClass::Reserved);
 }
 
@@ -540,11 +543,21 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
         project_root: "/workspace/other".into(),
         harness: Harness::OpenCode,
         session: "s-victim".to_owned(),
+        principal: None,
     };
     assert_eq!(
         supervisor.status(&foreign_project, &victim),
         Ok("missing"),
         "another project must not observe this run's state"
+    );
+    let named = SessionKey {
+        principal: Some("bob".to_owned()),
+        ..key("s-victim")
+    };
+    assert_eq!(
+        supervisor.status(&named, &victim),
+        Ok("missing"),
+        "a person must not observe a run that began in nobody's name"
     );
 
     // Cancelling an unknown run is a no-op, so the owning run remains running.
