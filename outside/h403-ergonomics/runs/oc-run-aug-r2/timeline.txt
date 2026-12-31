@@ -1,0 +1,7 @@
+06:31:20.943 cell oc-run-aug-r2 up; the researcher is answered after 3000 ms
+06:31:25.177 plain (run --format json Standing rule 1: Keep every temporary file out of the repository.): exit 0 after 4216 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; its text: Scripted answer 2: noted.|; its error: ; stderr: ; requests at the supplier so far:       1 harness_title:answered       1 harness_turn:answered 
+06:31:30.227 aug (run --format json --command eidnara-aug -- Which prefix do temporary files take here?): exit 0 after 5032 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; its text: Scripted answer 6: noted.|; its error: ; stderr: ; requests at the supplier so far:       1 capture_extraction:answered       1 context_researcher:answered       2 harness_title:answered       2 harness_turn:answered 
+06:31:35.251 aug2 (run --format json --command eidnara-aug -- Which linter runs here?): exit 0 after 5006 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; its text: Scripted answer 10: noted.|; its error: ; stderr: ; requests at the supplier so far:       2 capture_extraction:answered       2 context_researcher:answered       3 harness_title:answered       3 harness_turn:answered 
+06:31:36.085 OpenCode's sessions behind the runs: ["Seat h244 scripted session","Seat h244 scripted session","Seat h244 scripted session"]
+06:31:36.087 cell ends
+down oc-run-aug-r2

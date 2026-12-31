@@ -12,7 +12,7 @@ for d in "$RUNS"/pi-* "$RUNS"/oc-* "$RUNS"/void-*; do
     for f in "$d"/timeline.txt "$d"/meter.jsonl "$d"/meter.tsv "$d"/act-time.txt "$d"/where.json "$d"/*.jsonl \
         "$d"/stats-*.json "$d"/state-*.json "$d"/status-*.txt "$d"/books-* "$d"/ledger-*.json "$d"/sessions-*.json \
         "$d"/exit-run*.json "$d"/store-jobs.txt "$d"/global-session-events.txt "$d"/aug-code.txt "$d"/bg-code.txt \
-        "$d"/bg-answer.json "$d"/aborted.txt; do
+        "$d"/bg-answer.json "$d"/aborted.txt "$d"/messages-later.json "$d"/*.out "$d"/*.err; do
         [ -f "$f" ] && cp "$f" "$here/runs/$name/"
     done
     # What OpenCode's event stream of all directories said of sessions and in toasts, without the rest.

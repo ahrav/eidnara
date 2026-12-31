@@ -1,0 +1,1 @@
+STAGE READY {"harness":"pi","dataRoot":"/data/tsw/tmp/h403-d-XgfQmO","workdir":"/data/tsw/tmp/pi-e2e-1798692570948-ac0jv8/work","sessionsDir":"/data/tsw/tmp/pi-e2e-1798692570948-ac0jv8/.pi/agent/sessions","connectionFile":"/data/tsw/tmp/h403-d-XgfQmO/eidnara/run/connection.json","ocPort":46388,"controlPort":46389,"stagePid":15851}

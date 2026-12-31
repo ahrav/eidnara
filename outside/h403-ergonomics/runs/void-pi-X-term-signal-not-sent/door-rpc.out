@@ -1,0 +1,13 @@
+DOOR READY 46270 child 16587
+ 98 |                 child.stdin.end();
+ 99 |                 return new Response("eof\n");
+100 |             case "/signal": {
+101 |                 const sig = q.get("sig") ?? "TERM";
+102 |                 put("signal", { rec: { sig } });
+103 |                 child.kill(sig as never);
+                            ^
+TypeError: signal must be one of 'SIGHUP', 'SIGINT', 'SIGQUIT', 'SIGILL', 'SIGTRAP', 'SIGABRT', 'SIGBUS', 'SIGFPE', 'SIGKILL', 'SIGUSR1', 'SIGSEGV', 'SIGUSR2', 'SIGPIPE', 'SIGALRM', 'SIGTERM', 'SIG16', 'SIGCHLD', 'SIGCONT', 'SIGSTOP', 'SIGTSTP', 'SIGTTIN', 'SIGTTOU', 'SIGURG', 'SIGXCPU', 'SIGXFSZ', 'SIGVTALRM', 'SIGPROF', 'SIGWINCH', 'SIGIO', 'SIGPWR' or 'SIGSYS'
+ code: "ERR_INVALID_ARG_TYPE"
+
+      at fetch (/data/tsw/checkout/outside/h403-ergonomics/rpc-door.ts:103:23)
+POST - /signal?sig=TERM failed

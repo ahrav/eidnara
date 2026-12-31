@@ -39,6 +39,7 @@ stands at the supplier.
   harness's own configuration, and which of the product's calls it bounds. Pi's cell is void for that question: the
   limit did not bound Pi's own turn.
 - `oc-oneshot.sh <base-port> [suffix]`: the program that runs `opencode run` once a prompt.
+- `oc-run-aug.sh <base-port> [suffix]`: `/eidnara-aug` typed into `opencode run`, a run that ends by itself.
 - `sig.sh <cell>...`: a cell's outcome as one line, to hold two runs against each other.
 - `test-at-tip.txt`, `test-with-prototype.txt`: the output of
   `bun test src/hooks/context/memory-capture-native.test.ts` in `packages/opencode-plugin` with the seat's two test
