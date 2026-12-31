@@ -22,6 +22,7 @@ import type {
 import {
     contextResearcherOffText,
     isCompactionEnabled,
+    isReduceOffered,
 } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -63,7 +64,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import {
     BARE_NOTICE,
     NOT_UP_NOTICE,
-    OVER_LIMIT_NOTICE,
+    overLimitNotice,
     refusedNotice,
     UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -75,13 +76,19 @@ import {
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
+import {
+    createRouteNotices,
+    foldsNothing,
+    unservedByAnswer,
+} from "@eidnara/opencode/shared/credential-notice";
+import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -89,6 +96,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -111,6 +119,7 @@ import {
     piMessageText,
     piTypedRecord,
     piTypedRecordData,
+    piTypedWords,
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
@@ -143,6 +152,7 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -168,7 +178,13 @@ import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./tools";
+import {
+    giveBackTools,
+    hostKeepsTool,
+    isTodowriteTaken,
+    keepsOwnTodowrite,
+    registerEidnaraTools,
+} from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -332,6 +348,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
     );
     shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
+
+/** As the ones above, for the notice of a list of transient tools that cannot be read. */
+const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -617,6 +636,9 @@ export const __test = {
     resetHomeDirectoryNotice(): void {
         delete (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN];
     },
+    resetUnreadListNotice(): void {
+        delete (globalThis as Record<symbol, unknown>)[PI_UNREAD_LIST_NOTICE_SHOWN];
+    },
     raiseStartRefusal(reason: string, remediation: string | null): void {
         startRefusals.refused(reason, remediation);
     },
@@ -684,6 +706,9 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     }
 }
 
+/** As `PI_HOME_NOTICE_SHOWN`, for the notice that a session has its tools again. */
+const PI_TOOLS_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
+
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
 async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
     // The boot project affects only initial config loading and logging.
@@ -703,7 +728,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
-    configurePrincipal(config.principal);
+    configurePrincipal(loaded.person);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
@@ -713,6 +738,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
+    const reduceOff = !PI_TRANSFORM_AVAILABLE || !isReduceOffered(config);
     // Pi configures child-runner extensions once at boot because the allowlist is user-tier only.
     // The returned merged config strips project-level subagent extension settings.
     configurePiSubagentExtensions(config.pi?.subagent_extensions);
@@ -743,11 +769,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;
+    let isUnfolded = false;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
         (answer, daemonId, moved) => {
             unserved = unservedByAnswer(config, answer, moved, named);
+            // Without the addresses the daemon calls no model for the session.
+            isUnfolded = moved === undefined || foldsNothing(config, answer);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             // A daemon serves this process, so what waits and says that it gets none is over.
@@ -761,8 +790,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff: compactionOffText(foldAuthorityOf(loaded)),
+        foldAuthority: pluginFoldAuthority(projectDir, loaded, () => {}),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
+        foldsNothing: () => isUnfolded,
     };
 
     type ResolvedPiProjectDeps = {
@@ -770,6 +801,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectIdentity: string;
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
+        unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -791,13 +823,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission }: LoadPiConfigResult,
+        { config: cfg, admission, unreadTransientTools }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
             projectIdentity: identity,
             config: cfg,
             admission,
+            unreadTransientTools,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -863,16 +896,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         isLoading: true,
         todowriteEnabled,
         todowriteCommandEnabled: true,
-        compactionOff,
+        compactionOff: reduceOff,
+        editsAlone: daemonSessionDeps.foldAuthority?.editsAlone,
         foldsIn: (projectRoot) =>
             PI_TRANSFORM_AVAILABLE &&
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
+        // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
+        captureOff: (projectRoot) => {
+            const deps = projectDepsByDir.get(projectRoot);
+            return deps && captureOffCause(deps.config);
+        },
+        namesPerson: loaded.person !== undefined,
     });
     info(
-        compactionOff
+        reduceOff
             ? todowriteEnabled
                 ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
                 : "registered tools: eidnara_search, eidnara_memory, eidnara_note (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)"
@@ -880,6 +920,30 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
               ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos"
               : "registered tools: eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce (todowrite disabled)",
     );
+
+    // Behind the handler that registers todowrite, by which the name is Eidnara's or taken. A step in the tree restores the
+    // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
+    // step, and a notice of it would be gone.
+    const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
+        const isStart = event.type === "session_start";
+        try {
+            const names = giveBackTools(pi, ctx, { isStart, compactionOff: reduceOff }).join(", ");
+            if (names === "") return;
+            info(`gave back tools: ${names} (they were off in this session)`);
+            const shown = globalThis as Record<symbol, unknown>;
+            const isRedrawn = !isStart && ctx.mode === "tui";
+            if (isRedrawn || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN]) return;
+            ctx.ui.notify(
+                `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
+                "warning",
+            );
+            shown[PI_TOOLS_BACK_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "tools not given back, or not said:", error);
+        }
+    };
+    pi.on("session_start", giveBack);
+    pi.on("session_tree", giveBack);
 
     pi.on("session_start", async (event, ctx) => {
         await handlePiCloneSessionStart(event, ctx, {});
@@ -918,7 +982,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * cancels, or whose run ends after it, keeps its events.
      */
     interface TypingEvent {
+        /** The line as Pi gave it, which the pairing compares. */
         text: string;
+        /** What of it is offered where `typed`: {@link piTypedWords}. */
+        words: string | null;
         /**
          * The prompt given to `/eidnara-aug`, which sent `text`, and when it was typed: offered in the
          * event's place where `typed`, and of that time in the place of the event's.
@@ -977,7 +1044,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * whose candidates each came behind those of every taker of a kept event of its text. The
          * count's known limit: an entry that counts and owns none of the marked events can let the
          * event of a template still in its handlers go, and that template, where a later read
-         * finds its entry, is then offered its body, or the line of a lone event that waits.
+         * finds its entry, is then offered its body, or what a lone event that waits offers.
          */
         silenced: number;
         /**
@@ -1076,7 +1143,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
                 standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
-                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                unreadFileNotice: [
+                    unreadProjectFileNotice(ctx.cwd),
+                    deps.unreadTransientTools?.stored,
+                ]
+                    .filter((text) => text !== undefined)
+                    .join("\n"),
                 beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
@@ -1150,6 +1222,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
+    pi.on("session_start", (_event, ctx) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        if (!ctx.hasUI || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
+        try {
+            const unread = resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
+            if (unread === undefined) return;
+            ctx.ui.notify(`Eidnara config warning: ${unread}`, "warning");
+            shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
         }
     });
 
@@ -1229,14 +1313,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
+    const stateNoticed = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
-    const stateNoticed = new Set<string>();
+    const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1256,7 +1342,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
-            if (!eidnaraFolds && !deps.projectIdentity) {
+            if (!isReduceOffered(deps.config) && !deps.projectIdentity) {
                 showPass(ctx, sessionId, false);
                 return undefined;
             }
@@ -1326,7 +1412,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         providerId: model?.provider ?? null,
                         modelKey,
                         systemPromptHash,
-                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
+                        reduceRegistered: !reduceOff && hostKeepsTool(pi, "eidnara_reduce"),
                         todowriteRegistered: keepsOwnTodowrite(pi),
                         messages,
                         completedAtMs,
@@ -1343,6 +1429,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             const refused = outcome && refusedNotice(outcome, "pi");
+            const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
             if (refused && !ctx.signal?.aborted) {
                 refusedNotices.set(sessionId, refused);
@@ -1363,13 +1450,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const unresolved = declined?.sessionUnresolved;
+            const statedWindow = windowUnderFloor(model?.contextWindow);
+            const noWindow =
+                statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
             for (const [isDue, noticed, notice] of [
-                [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
+                [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
+                [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
@@ -1448,10 +1541,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typing.runStartSeq = undefined;
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         // A prompt whose handlers outlast a whole run of a later prompt loses its event here and
-        // is offered its stored text, or the line of a lone event that waits when its entry is
+        // is offered its stored text, or what a lone event that waits offers when its entry is
         // read, or nothing while an input typed between its message's stamp and its entry waits.
         // The lone event's own entry is then offered nothing where no event waits when it is
-        // read, and where one waits, the waiting event's line: the stated limit of #1477, since
+        // read, and where one waits, what that event offers: the stated limit of #1477, since
         // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
@@ -1673,8 +1766,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // a dialog can be answered, and no session without one counts as typed.
             const source =
                 event.source === "interactive" || event.source === "rpc" || own !== undefined;
+            // A Pi that gives no list, or fails to, keeps every line as typed, and the event is kept in any case.
+            let words: string | null = event.text;
+            try {
+                words = piTypedWords(event.text, pi.getCommands?.() ?? []);
+            } catch {}
             typing.waiting.push({
                 text: event.text,
+                words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
@@ -1726,7 +1825,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * between a typed line's input and its entry times the entry below its own event. An entry
      * left over takes its candidate by age only where it has exactly one, that event is not
      * marked, and no loss mark stands. An entry that takes an
-     * event is offered the prompt the event carries, else the event's text, where the event counts
+     * event is offered the prompt the event carries, else the words of the event's text, where the event counts
      * as typing, and nothing otherwise.
      * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
      * read offers what the latest record on the branch that names it holds, where that is not its
@@ -1803,7 +1902,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             const { typed, given } = input;
-            const text = typed ? (given?.prompt ?? input.text) : null;
+            const text = typed ? (given ? given.prompt : input.words) : null;
             const at = given?.at ?? input.at;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             // The stored message says enough: its text, and a stamp that is not late.
@@ -2066,10 +2165,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
             return latest.ctx.hasUI;
         };
+        /** Shows `notice` where the session that `asked` is the one on the screen. */
+        const tellAsked = (asked: MemoryCaptureScope, notice: string): void => {
+            // A session can go on in another folder under its id, and the contexts of a
+            // session left behind keep answering.
+            const ctx = contextInUse;
+            if (!ctx?.hasUI) return;
+            const shown = captureScope(ctx);
+            if (shown?.sessionId === asked.sessionId && shown.projectRoot === asked.projectRoot)
+                ctx.ui.notify(notice, "warning");
+        };
         const drain = createMemoryCaptureDrain(
             captureClient,
-            async (work, signal) => {
-                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+            async (...asked) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(...asked);
                 obstacle = undefined;
                 return answer;
             },
@@ -2090,16 +2199,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onRepeats: (asked, memories, isUnattended, starts) => {
                     info(rejectedRepeatNotice(memories));
-                    // A session can go on in another folder under its id, and the contexts of a
-                    // session left behind keep answering.
-                    const ctx = contextInUse;
-                    if (isUnattended || !ctx?.hasUI) return;
-                    const shown = captureScope(ctx);
-                    if (
-                        shown?.sessionId === asked.sessionId &&
-                        shown.projectRoot === asked.projectRoot
-                    )
-                        ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
+                    if (!isUnattended) tellAsked(asked, rejectedRepeatNotice(memories, starts));
+                },
+                onCorrection: (asked, { notice }, isUnattended) => {
+                    info(notice);
+                    if (!isUnattended) tellAsked(asked, notice);
                 },
                 onFailed: ({ sessionId }, error, isLossTold) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
@@ -2610,7 +2714,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
 
     const servesTags = (ctx: unknown): boolean => {
-        if (compactionOff) return false;
+        if (reduceOff) return false;
         const sessionId = sessionIdFromContext(ctx);
         return sessionId !== undefined && taggedSessions.has(sessionId);
     };
@@ -2703,6 +2807,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
+        unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);

@@ -48,6 +48,51 @@ describe("native capture exchange", () => {
         expect(executed).toBe(items);
     });
 
+    // The daemon counts a harness's own call by what the submit says it took. A pump that drops the tally leaves the
+    // call without a report, and one that sends a tally the executor did not give states a count nobody took.
+    it("hands the daemon what the executor says the call took, and nothing where it says nothing", async () => {
+        const usage = { input: 31, output: 17, cache_read: 5, cache_write: 2 };
+        const submitted: Array<Record<string, unknown>> = [];
+        const answers = [{ usage }, {}];
+        const result = await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const request = body as Record<string, unknown>;
+                    if (request.method !== "memory.capture.submit")
+                        return answers.length > 0 ? work : { state: "ready" };
+                    submitted.push(request);
+                    return { state: "processed" };
+                },
+            },
+            scope,
+            async (request, _signal, reportUsage) => {
+                const said = answers.shift()?.usage;
+                if (said) reportUsage?.(said);
+                return { model: request.model, text: "{}" };
+            },
+        );
+        expect(result).toBe("ready");
+        expect(submitted.map((sent) => sent.usage)).toEqual([usage, undefined]);
+        const calls: unknown[] = [];
+        const cut = flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    calls.push(body);
+                    return work;
+                },
+            },
+            scope,
+            async (_work, _signal, reportUsage) => {
+                reportUsage?.(usage);
+                throw new NativeCaptureError("output_limit");
+            },
+        );
+        await expect(cut).rejects.toThrow("output_limit");
+        const { method, session_id, project_root } = submitted[0] ?? {};
+        const common = { method, session_id, project_root };
+        expect(calls[1]).toEqual({ ...common, lease: work.lease, error: "output_limit", usage });
+    });
+
     it("uses native model execution but trusts only daemon completion", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const replies = [work, { state: "processed" }, { state: "ready" }];
@@ -570,6 +615,81 @@ describe("memory capture drain", () => {
             ],
             ["seventh", [first], []],
         ]);
+    });
+
+    // Rejects a notice for one of the two members alone, ids on the line of the sentence, and a word for an absent member.
+    it("hands one notice of what an answer tells of corrections to the hook, with the session that asked", async () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const kept = "Memory kept what you said for search and did not replace";
+        const answers: Record<string, unknown>[] = [
+            { state: "ready", replaced: [first] },
+            {
+                state: "pending",
+                replaced: [second, "", "\ud83d", 7, first, second],
+                not_replaced: [first, first],
+            },
+            { state: "ready", not_replaced: [second, first] },
+            { state: "ready", retired: [first] },
+            { state: "ready", not_replaced: ["mem-agent"] },
+            { state: "ready", replaced: ["a memo\n\u202e"] },
+            { state: "ready", replaced: first, not_replaced: [] },
+            { state: "disabled", replaced: [first] },
+            { state: "stale", not_replaced: [first] },
+        ];
+        const told: unknown[] = [];
+        const failed: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => answers.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: (_scope, error) => failed.push(error),
+            onGivenUp: ignoreGivenUp,
+            onCorrection: (asked, { notice }, isUnattended) =>
+                told.push([asked.sessionId, notice, isUnattended]),
+        });
+        for (let at = 1; answers.length > 0; at++) {
+            drain.schedule({ ...scope, sessionId: `s${at}`, isUnattended: () => at === 3 });
+            await drain.settle();
+        }
+        expect(failed).toEqual([]);
+        expect(told).toEqual([
+            ["s1", `Memory replaced this rule with what you said:\n${first}`, false],
+            [
+                "s2",
+                `Memory replaced these rules with what you said:\n${second}\n${first}\n${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
+                false,
+            ],
+            [
+                "s3",
+                `${kept} these rules, which still stand; a correction in a plain sentence of its own can replace one:\n${second}\n${first}`,
+                true,
+            ],
+            [
+                "s5",
+                `${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\nmem-agent`,
+                false,
+            ],
+            [
+                "s6",
+                "Memory replaced this rule with what you said:\n--id=a%20memo%0A%E2%80%AE",
+                false,
+            ],
+        ]);
+    });
+
+    it("drops what an answer behind the close tells of a correction", async () => {
+        const answer = Promise.withResolvers<unknown>();
+        const told: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: () => answer.promise }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: () => undefined,
+            onGivenUp: ignoreGivenUp,
+            onCorrection: (...heard) => told.push(heard),
+        });
+        drain.schedule(scope);
+        const closed = drain.close();
+        const id = `mem_${"a".repeat(32)}`;
+        answer.resolve({ state: "ready", replaced: [id], not_replaced: [id] });
+        await closed;
+        expect(told).toEqual([]);
     });
 
     it("quotes how each repeat starts, and shows the id alone of one without a start", () => {

@@ -1232,7 +1232,7 @@ fn read_rows() -> Vec<Row> {
             read(latest.clone(), json!({"expect": {"equal_to": "x"}})),
         ]))
     };
-    const LOST: &str = "a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not";
+    const LOST: &str = "a Read of memory to which the store is lost answers unavailable, and one to which it stands does not";
     let malformed = |members: Value| {
         let mut call = read(latest.clone(), members);
         call["read"]["extra"] = json!({"verbose": true});
@@ -1249,7 +1249,7 @@ fn read_rows() -> Vec<Row> {
                 read(latest.clone(), json!({"expect": {"equal_to": "x"}})),
             ])),
             Refused(
-                "a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not",
+                "a Read of memory to which the store is lost answers unavailable, and one to which it stands does not",
             ),
         ),
         (
@@ -2096,12 +2096,7 @@ fn the_reference_provider_serves_the_copy_s_source_to_a_gateway_bound_to_it_behi
 fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_longer_holds() {
     let mut provider = ScriptedProvider::new();
     provider.open(None).unwrap();
-    let workspace = Statement::Workspace {
-        workspace: "a".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("a");
     provider.seed(&workspace).unwrap();
     let memory = Memory {
         content: MemoryContent {
