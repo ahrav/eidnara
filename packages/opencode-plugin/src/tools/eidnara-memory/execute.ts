@@ -7,6 +7,7 @@
 
 import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
+    type CommitOperation,
     type CommitResult,
     type DecisionSpecInput,
     deriveObjectId,
@@ -717,6 +718,53 @@ function earlierDelivery(
     });
 }
 
+/** Whether the daemon holds a receipt under this call's key with another digest: of other arguments, of an erased text, or of a build that took its digest from the operations it derived. */
+function isKeySpent(result: CommitResult): boolean {
+    return !isAvailable(result) && stateKey(result.state) === "invalid:operation_key_reused";
+}
+
+/**
+ * The answer of the receipt that a build before `statedDigest` stored for this call, or `undefined`. Such a build
+ * took its digest from the operations that it derived, so `operations` are the ones it sent, rebuilt, and the commit
+ * goes without a digest of the caller's, as that build's did. It is sent only behind `isKeySpent`: the daemon then
+ * either answers from the receipt, where the bytes are that build's, or refuses again, and writes nothing. It goes
+ * out with the support of calls that such a build delivered.
+ */
+async function earlierBuildDelivery(
+    client: KernelClient,
+    { requestDigest: _stated, ...mutation }: MutationArgs,
+    targets: readonly string[],
+    operations: CommitOperation[],
+): Promise<Extract<CommitResult, { state: { kind: "available" } }> | undefined> {
+    const tokens = targets.map((id) => ({ object_id: id, known_as_of: 0 }));
+    const probe = await client.commit({ ...mutation, tokens, operations });
+    return isAvailable(probe) && probe.receipt.replayed ? probe : undefined;
+}
+
+/** The spec of the successor that an earlier build's revise or merge committed, rebuilt from the row that it wrote: the daemon stores every field of a spec as it came, and the digest fixes the order of the keys. */
+function earlierBuildSpec(identity: RootedWriteIdentity, successor: ReadRow): DecisionSpecInput {
+    const { object, decision } = successor;
+    return {
+        decision_id: derivedId("dec", identity, 0),
+        object_id: object.object_id,
+        domain_id: EIDNARA_MEMORY_DOMAIN_ID,
+        decision_kind: decision?.decision_kind ?? object.object_kind,
+        payload: {
+            summary: decision?.payload.summary ?? "",
+            rationale: decision?.payload.rationale ?? "",
+        },
+        source_id: object.source_id,
+        source_revision: object.source_revision,
+        sensitivity: object.sensitivity,
+        ...(isOwnRow(successor) ? { principal_only: true } : {}),
+    };
+}
+
+/** `mutation` under the source kind of `successor`: a revise and a merge commit under their record's kind, which the earlier build's digest covers. */
+function ofKind(mutation: MutationArgs, successor: ReadRow): MutationArgs {
+    return { ...mutation, sourceKind: successor.object.source_kind as SourceKind };
+}
+
 /** What the answer from the receipt of an earlier delivery says of the memory that the delivery wrote, where no read serves that memory any more. */
 const EARLIER_NOTE =
     "An earlier delivery of this call wrote it, and this delivery wrote nothing. Another change has replaced it or taken it out since: read it with get, which names a newer version where one stands.";
@@ -996,9 +1044,14 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         };
         const result = await client.create(spec, createMutation);
         const written = writtenMemory(client, spec);
+        if (isKeySpent(result)) {
+            const operations: CommitOperation[] = [{ op: "insert_decision", spec }];
+            const earlier = await earlierBuildDelivery(client, createMutation, [], operations);
+            if (earlier) return renderCommit(action, earlier, [], written);
+        }
         let answer = renderCommit(action, result, [], written);
         // The key is spent under another digest: other arguments, another build's delivery, or a revise or a merge under this tool-call id. Where a row stands under the id that this call writes under, the refusal names it.
-        if (stateKey(result.state) === "invalid:operation_key_reused") {
+        if (isKeySpent(result)) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
             if (read.ok && read.rows.some((row) => row.object.object_id === spec.object_id)) {
                 answer = `${answer} ${unmatchedWriteText(spec.object_id)}`;
@@ -1036,6 +1089,18 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, []);
             }
+            if (isKeySpent(probe)) {
+                const operations: CommitOperation[] = [
+                    { op: "retire_decision", object_id: target },
+                ];
+                const earlier = await earlierBuildDelivery(
+                    client,
+                    archiveMutation,
+                    [target],
+                    operations,
+                );
+                if (earlier) return renderCommit(action, earlier, []);
+            }
             if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
@@ -1065,6 +1130,20 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 const written = earlierWritten(client, read.rows, writtenId);
                 return renderCommit(action, probe, [], written);
+            }
+            const successor = read.rows.find((row) => row.object.object_id === writtenId);
+            if (isKeySpent(probe) && successor) {
+                const spec = earlierBuildSpec(identity, successor);
+                const operations: CommitOperation[] = [
+                    { op: "supersede_decision", replaced_object_id: target, spec },
+                ];
+                const earlier = await earlierBuildDelivery(
+                    client,
+                    ofKind(mutation, successor),
+                    [target],
+                    operations,
+                );
+                if (earlier) return renderCommit(action, earlier, [], writtenMemory(client, spec));
             }
             if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
@@ -1151,6 +1230,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const probe = await earlierDelivery(client, mutation, identity);
         if (isAvailable(probe) && probe.receipt.replayed) {
             return renderCommit(action, probe, [], earlierWritten(client, read.rows, writtenId));
+        }
+        const successor = read.rows.find((row) => row.object.object_id === writtenId);
+        if (isKeySpent(probe) && successor) {
+            const spec = earlierBuildSpec(identity, successor);
+            const operations: CommitOperation[] = targets.map((id) => ({
+                op: "supersede_decision",
+                replaced_object_id: id,
+                spec,
+            }));
+            const earlier = await earlierBuildDelivery(
+                client,
+                ofKind(mutation, successor),
+                targets,
+                operations,
+            );
+            if (earlier) return renderCommit(action, earlier, [], writtenMemory(client, spec));
         }
         if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }

@@ -2,9 +2,11 @@ import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
 import {
+    type CommitOperation,
     ConnectionIdentityChangedError,
     KernelClient,
     LaneFullError,
+    type SourceKind,
 } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -152,14 +154,58 @@ describe("the ids of a write", () => {
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
         const again = await call("create", { category: "NAMING", content: CONTENT });
         expect(again).toStartWith("Error: The operation key was already used");
+        // The create, and behind its refusal the same operations under the digest that a build before `statedDigest` took of them.
         const keys = transport.calls
             .filter(({ method }) => method === "kernel.commit")
             .map(({ body }) => (body as Commit).intent.operation_key);
-        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
         const got = await call("get", { objectIds: [objectId] });
         expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
         expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    // Rejects a build that knows no write of the build before it again: that build took its digest from the operations it derived, and its receipt answers `operation_key_reused` to the digest of the call's arguments. Also rejects a rebuilt commit that leaves out the record's source kind, which that digest covers.
+    test.each([
+        ["create", { category: "NAMING", content: "Both." }, "assistant"],
+        ["revise", { objectId: "mem_a", content: "Both." }, "assistant"],
+        ["revise", { objectId: "mem_a", content: "Both." }, "model"],
+        ["merge", { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." }, "model"],
+        ["archive", { objectId: "mem_a" }, "assistant"],
+    ] as const)("a %s that the build before this one delivered answers as already applied (%j, records of kind %s)", async (action, args, source_kind) => {
+        const seeded = () => {
+            const made = harness();
+            for (const object_id of ["mem_a", "mem_b"]) {
+                made.kernel.seedDecision({
+                    object_id,
+                    decision_kind: "NAMING",
+                    summary: ".",
+                    source_kind,
+                });
+            }
+            return made;
+        };
+        // What this build sends for the call, taken from a store of its own.
+        const scratch = seeded();
+        const sent = JSON.parse(await run(scratch.client, action, args, "call-1")) as CommitReply;
+        expect(sent.outcome).toBe("applied");
+        const { operations, source_kind: sourceKind } = scratch.transport.calls.findLast(
+            ({ method }) => method === "kernel.commit",
+        )?.body as { operations: CommitOperation[]; source_kind: SourceKind };
+        // The build before this one sent the same operations with the digest of those operations.
+        const { kernel, client } = seeded();
+        const first = await client.commit({
+            actor: EIDNARA_MEMORY_ACTOR,
+            operationId: `${SESSION}\u001fcall-1`,
+            cause: "call-1",
+            operations,
+            sourceKind,
+        });
+        expect(first.state.kind).toBe("available");
+        const stored = JSON.stringify([...kernel.objects]);
+        const again = JSON.parse(await run(client, action, args, "call-1")) as CommitReply;
+        expect(again).toEqual({ ...sent, outcome: "already applied" });
+        expect(JSON.stringify([...kernel.objects])).toBe(stored);
     });
 
     test.each([
