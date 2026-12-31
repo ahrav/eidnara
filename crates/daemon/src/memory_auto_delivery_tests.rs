@@ -9268,6 +9268,86 @@ async fn a_held_capture_gate_leaves_the_plan_as_it_was_and_the_drain_still_issue
     holder.join().unwrap();
 }
 
+/// Queues a message of the session `s1` and freezes, by the store's own calls, the plan that saves its memory.
+async fn enqueue_with_a_plan(handler: &Handler, store: &MemoryStore, project: &Path) -> String {
+    let jobs = enqueue(handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+    let project = kernel_routes::ProjectBinding::new(project);
+    let row = store.capture_row_for_test(project.digest(), &jobs[0]);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    let plan = store.prepare_memory_capture(row, &statement_plan(THURSDAY));
+    assert!(plan.unwrap().is_some());
+    jobs[0].clone()
+}
+
+/// Counts what waits in the project of `s1`, or drops it as the answer to the question that `counted`.
+async fn drop_waiting(handler: &Handler, counted: Option<&Value>) -> Value {
+    let mut request = json!({"method": "memory.capture.drop", "session_id": "s1", "all": false, "preview": counted.is_none()});
+    if let Some(counted) = counted {
+        request["through"] = counted["through"].clone();
+    }
+    body(
+        handler
+            .handle_memory_capture_drop(test_route(FIRST), &request)
+            .await,
+    )
+}
+
+/// A person drops what waits, and a model has already written the memory of one message. The count names that message, the
+/// drop clears its text and its plan, and no later claim saves the memory. It rejects a count or a drop that passes over
+/// a message with a plan, a bound of the count that does, and a drop that clears the text alone.
+#[tokio::test]
+async fn a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves_it() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    let counted = drop_waiting(&handler, None).await;
+    let dropped = drop_waiting(&handler, Some(&counted)).await;
+    let again = drop_waiting(&handler, Some(&counted)).await;
+    let status = json!({"method": "memory.capture.status", "session_id": "s1"});
+    let status = body(handler.handle_memory_capture_status(test_route(FIRST), &status));
+    let (_, _, _, _, text, plan) = queue_row(&store, &job);
+    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+    let next = handler.handle_native_capture_next(test_route(SECOND), &next);
+    let next = body(next.await);
+    let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(
+        json!({
+            "counted": counted["count"], "dropped": dropped["count"], "dropped again": again["count"],
+            "prepared": status["prepared"], "text": text, "plan": plan, "next": next["state"], "saved": saved,
+        }),
+        json!({
+            "counted": 1, "dropped": 1, "dropped again": 0,
+            "prepared": 0, "text": "", "plan": null, "next": "ready", "saved": [],
+        })
+    );
+}
+
+/// A drop waits for the capture gate, which a publication holds while it saves a memory, and its wait ends within four
+/// waits of a publication. Where the gate stays held it says that it failed and leaves the message whole. The next drop
+/// takes the message, also behind a panic under the gate. It rejects a drop that takes no gate, one that gives up at the
+/// first look, one that waits without an end, and one that a poisoned gate ends.
+#[tokio::test]
+async fn a_drop_beside_a_held_capture_gate_fails_and_leaves_the_message_to_the_next_drop() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    let whole = queue_row(&store, &job);
+    let counted = drop_waiting(&handler, None).await;
+    let gate = hold_capture_gate(&handler);
+    let mut failed = std::pin::pin!(drop_waiting(&handler, Some(&counted)));
+    let at_once = tokio::time::timeout(Duration::from_millis(100), &mut failed).await;
+    assert!(at_once.is_err(), "it waits for the gate: {at_once:?}");
+    let failed = tokio::time::timeout(memory_capture::COMMIT_WAIT * 4, failed).await;
+    assert_eq!(
+        failed.expect("the wait for the gate ends"),
+        json!({"state": "store_failed"})
+    );
+    assert_eq!(queue_row(&store, &job), whole);
+    gate.release();
+    poison(&handler.capture_commit_gate);
+    assert_eq!(drop_waiting(&handler, Some(&counted)).await["count"], 1);
+    let (_, _, _, _, text, plan) = queue_row(&store, &job);
+    assert_eq!((text.as_str(), plan), ("", None));
+}
+
 /// One submission answers three sources while another writer holds the
 /// Kernel. Every answer is frozen, the submission returns inside one
 /// allowance, the plan the allowance did not reach is as frozen, and the
