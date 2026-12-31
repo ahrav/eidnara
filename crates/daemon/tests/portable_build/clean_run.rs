@@ -17,10 +17,13 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, StoreState, Stored};
-use portable_contract::MemoryContent;
+use portable_contract::{
+    BindBody, BindReply, BindRequest, CONTRACT_VERSION, Client, DEADLINE_MS, FindBody, FindRequest,
+    LIMIT, MemoryContent, Reply,
+};
 use serde_json::{Value, json};
 
 use super::resumed_task::{Task, ended, is_of_the_log};
@@ -37,6 +40,8 @@ const NO_WORD: &str = "the cobalt mark is where each firing stops from now on";
 /// A record on another subject that holds both of the query's words.
 const UNRELATED: &str = "keep the kiln glaze buckets on the lower shelf";
 const RATIONALE: &str = "the shelves warp beyond it";
+/// A record on another subject that holds neither of the query's words (seat h447's worlds with `H447_AHEAD`).
+const AHEAD: &str = "the drying racks stay by the north wall";
 
 /// One change between the task's two starts.
 #[derive(Clone, Copy)]
@@ -116,18 +121,24 @@ struct Ended {
     said: Vec<String>,
     /// How long the start that printed took, or the one that failed.
     millis: u128,
+    /// The same in microseconds, 0 where the start was not timed so.
+    micros: u128,
 }
 
 impl Ended {
-    /// The summary that the task printed, or what it said where it printed none.
+    /// The summary that the task printed, or what it said where it printed none or, with seat h447's option, a result
+    /// that holds no record.
     fn shows(&self) -> String {
-        match &self.printed {
-            Some(printed) => printed["content"]["summary"]
-                .as_str()
-                .expect("a summary")
-                .to_owned(),
-            None => format!("no result ({})", self.said.join("; ")),
+        match (&self.printed, self.used()) {
+            (_, Some(summary)) => summary.to_owned(),
+            (Some(_), None) => format!("no record ({})", self.said.join("; ")),
+            (None, None) => format!("no result ({})", self.said.join("; ")),
         }
+    }
+
+    /// The summary of the record that the task printed as the one it uses.
+    fn used(&self) -> Option<&str> {
+        (self.printed.as_ref()).and_then(|printed| printed["content"]["summary"].as_str())
     }
 
     fn told(&self) -> &str {
@@ -168,13 +179,39 @@ impl Ended {
             .map(|record| record["alike"].as_u64().expect("hundredths"))
             .collect()
     }
+
+    /// The summaries of the records that were made behind the saved pair, as seat h447's prototype prints them, the
+    /// newest first.
+    fn made(&self) -> Vec<String> {
+        let made = (self.printed.as_ref()).and_then(|printed| printed["made_since"].as_array());
+        (made.into_iter().flatten())
+            .map(|record| {
+                record["content"]["summary"]
+                    .as_str()
+                    .expect("a summary")
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    /// How near each record of [`Ended::made`] is to the task's record, in hundredths, in that order.
+    fn made_alike(&self) -> Vec<u64> {
+        let made = (self.printed.as_ref()).and_then(|printed| printed["made_since"].as_array());
+        (made.into_iter().flatten())
+            .map(|record| record["alike"].as_u64().expect("hundredths"))
+            .collect()
+    }
+
+    /// Whether the prototype says that more was made since than it names.
+    fn made_cut(&self) -> bool {
+        (self.printed.as_ref()).is_some_and(|printed| printed["made_since_cut"] == true)
+    }
 }
 
-fn command(task: &Task, listing: bool) -> Command {
+/// The task's command line with the example's leading `options` ahead of its principal.
+fn command_with(task: &Task, options: &[&str]) -> Command {
     let mut command = Command::new(task.program);
-    if listing {
-        command.arg("--listing");
-    }
+    command.args(options);
     if let Some(principal) = task.principal {
         command.args(["--principal", principal]);
     }
@@ -188,9 +225,14 @@ fn command(task: &Task, listing: bool) -> Command {
 
 /// Starts the task again, or for the first time behind a first half that ended, to its end.
 fn second_start(task: &Task, listing: bool) -> Ended {
+    second_start_with(task, if listing { &["--listing"] } else { &[] })
+}
+
+/// [`second_start`] with the example's leading `options`.
+fn second_start_with(task: &Task, options: &[&str]) -> Ended {
     let began = Instant::now();
-    let (code, mut printed, mut said) = ended(command(task, listing));
-    let millis = began.elapsed().as_millis();
+    let (code, mut printed, mut said) = ended(command_with(task, options));
+    let (millis, micros) = (began.elapsed().as_millis(), began.elapsed().as_micros());
     said.retain(|line| !is_of_the_log(line));
     assert!(printed.len() <= 1, "{printed:?}");
     Ended {
@@ -198,14 +240,20 @@ fn second_start(task: &Task, listing: bool) -> Ended {
         printed: printed.pop(),
         said,
         millis,
+        micros,
     }
 }
 
 /// Runs the first half of a task to its half-way line, where it is killed. Where the first half ends by itself, as it
 /// does where its Find names no result, that end is the task's.
 fn first_half(task: &Task, listing: bool) -> Result<(), Ended> {
+    first_half_with(task, if listing { &["--listing"] } else { &[] })
+}
+
+/// [`first_half`] with the example's leading `options`.
+fn first_half_with(task: &Task, options: &[&str]) -> Result<(), Ended> {
     let began = Instant::now();
-    let mut child = command(task, listing)
+    let mut child = command_with(task, options)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -231,6 +279,7 @@ fn first_half(task: &Task, listing: bool) -> Result<(), Ended> {
             printed: None,
             said,
             millis: began.elapsed().as_millis(),
+            micros: 0,
         });
     }
     let input = child.stdin.as_mut().expect("standard input");
@@ -325,6 +374,9 @@ struct World {
     root: String,
     program: std::path::PathBuf,
     lines: Vec<String>,
+    /// With `H447_AHEAD` set: a record on another subject, which holds no word of the query, is stated behind each
+    /// decision and ahead of the first halves, so that the decision is not the newest record when the task stops.
+    ahead: bool,
 }
 
 impl World {
@@ -339,6 +391,7 @@ impl World {
             root,
             program,
             lines: Vec::new(),
+            ahead: std::env::var_os("H447_AHEAD").is_some(),
         }
     }
 
@@ -354,6 +407,9 @@ impl World {
         };
         self.provider.seed(&stated).expect("the project is stated");
         let head = put(&mut self.provider, name, DECISION);
+        if self.ahead {
+            put(&mut self.provider, name, AHEAD);
+        }
         (directory, head)
     }
 
@@ -370,8 +426,9 @@ impl World {
         let (directory, head) = self.decided(name, has_repository);
         let data_root = self.build.data_root();
         let scratch = self.build.scratch.path().to_owned();
-        let [state_file, listing_state, clean_state] =
-            ["state", "listing", "clean"].map(|kind| scratch.join(format!("{name}.{kind}")));
+        let [state_file, listing_state, clean_state, mark_state] =
+            ["state", "listing", "clean", "mark"]
+                .map(|kind| scratch.join(format!("{name}.{kind}")));
         let task = Task {
             program: &self.program,
             principal: None,
@@ -384,10 +441,17 @@ impl World {
             state_file: &listing_state,
             ..task
         };
+        // Seat h447's arm: a task of its own, begun and started again with the mark.
+        let marking = Task {
+            state_file: &mark_state,
+            ..task
+        };
         task.stopped_half_way();
         let begun = first_half(&listing, true);
         assert!(begun.is_ok(), "{name}: the first half with the listing");
-        let state_bytes = [&state_file, &listing_state]
+        let begun = first_half_with(&marking, &["--since"]);
+        assert!(begun.is_ok(), "{name}: the first half with the mark");
+        let state_bytes = [&state_file, &listing_state, &mark_state]
             .map(|file| std::fs::metadata(file).expect("a state file").len());
         let stands = play(&mut self.provider, name, head, acts);
         if restarts {
@@ -395,6 +459,7 @@ impl World {
             restarted.expect("the daemon is restarted");
         }
         let resumed = second_start(&task, false);
+        let marked = second_start_with(&marking, &["--since"]);
         let listed = second_start(&listing, true);
         let clean = clean_run(&Task {
             state_file: &clean_state,
@@ -412,20 +477,26 @@ impl World {
                 .filter(|word| text.contains(word))
                 .count()
         });
-        let met = |ended: &Ended| match &ended.printed {
-            Some(_) => ended.shows() == expected,
+        let met = |ended: &Ended| match ended.used() {
+            Some(summary) => summary == expected,
             None => expected == "no result",
         };
         let (since, since_ahead) = (listed.since(false), listed.since(true));
         // The prototype's result holds what the person expects, in its record or among those named since.
         let holds = met(&listed) || since.contains(&expected);
         let holds_ahead = met(&listed) || since_ahead.contains(&expected);
+        // The same for the mark: in the task's record or among the records made since.
+        let made = marked.made();
+        let marked_holds = met(&marked) || made.contains(&expected);
+        // The records that the mark names and that are not the statement a person expects to stand.
+        let made_other = made.iter().filter(|text| **text != expected).count();
         let same = resumed.code == clean.code
             && resumed.record() == clean.record()
             && resumed.printed.as_ref().map(|it| &it["content"])
                 == clean.printed.as_ref().map(|it| &it["content"]);
         let line = json!({
             "kind": named, "place": if has_repository { "checkout" } else { "folder" }, "restarted": restarts,
+            "ahead_world": self.ahead,
             "expected": expected, "stands_in": stands_in, "words": words, "state_bytes": state_bytes,
             "resumed": {"code": resumed.code, "told": resumed.told(), "shows": resumed.shows(),
                 "record": resumed.record(), "ms": resumed.millis, "meets": met(&resumed)},
@@ -433,18 +504,23 @@ impl World {
                 "record": listed.record(), "ms": listed.millis, "meets": met(&listed),
                 "since": since, "holds": holds, "since_ahead": since_ahead, "holds_ahead": holds_ahead,
                 "alike": listed.alike(), "said": listed.said},
+            "marked": {"code": marked.code, "told": marked.told(), "shows": marked.shows(),
+                "record": marked.record(), "ms": marked.millis, "meets": met(&marked),
+                "made": made, "holds": marked_holds, "made_other": made_other, "cut": marked.made_cut(),
+                "alike": marked.made_alike(), "said": marked.said},
             "clean": {"code": clean.code, "shows": clean.shows(), "record": clean.record(),
                 "ms": clean.millis, "meets": met(&clean)},
             "same": same,
         });
-        println!("H399 {line}");
+        println!("H447 {line}");
         self.lines.push(line.to_string());
     }
 
-    /// Stops the daemon and, with `H399_RECORDS` set, writes the lines to that file as well.
+    /// Stops the daemon and, with `H447_RECORDS` or `H399_RECORDS` set, writes the lines to that file as well.
     fn close(mut self) {
         self.provider.stop().expect("the daemon stops");
-        if let Some(records) = std::env::var_os("H399_RECORDS") {
+        let records = std::env::var_os("H447_RECORDS").or_else(|| std::env::var_os("H399_RECORDS"));
+        if let Some(records) = records {
             std::fs::write(records, self.lines.join("\n") + "\n").expect("the records are written");
         }
     }
@@ -886,6 +962,351 @@ fn a_correction_kept_under_a_name_beside_the_project_s_decision() {
             println!("H399 {line}");
             world.lines.push(line.to_string());
         }
+    }
+    world.close();
+}
+
+// The road by time (outside seat h447, explore, fields): a mark is a pair that the task holds, and the prototype's
+// gateway names what was made behind it. The histories above run it as the arm `marked`; the instruments below are its
+// own.
+
+/// A memory of the project `name` that is kept for `person` alone.
+fn put_own(provider: &mut BuildProvider, name: &str, person: &str, summary: &str) -> Stored {
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".to_owned(),
+            summary: summary.to_owned(),
+            rationale: RATIONALE.to_owned(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+        author: Some(person.to_owned()),
+        own: true,
+    };
+    let workspace = name.to_owned();
+    let stored = provider.seed(&Statement::Put { workspace, memory });
+    stored.expect("the memory is seeded").expect("a pair")
+}
+
+/// The query of a Find that carries the mark `key` at `revision`, as the example sends it.
+fn mark_query(key: &str, revision: u64) -> String {
+    format!("\u{1e}since\u{1e}{revision}\u{1e}{key}")
+}
+
+/// A gateway of this build that is bound, under version 1 and no person's name, to the project at `directory`.
+struct Bound {
+    client: Client,
+    handle: String,
+}
+
+impl Bound {
+    fn to(data_root: &Path, directory: &str) -> Self {
+        let mut gateway = Command::new(BIN);
+        gateway
+            .arg("gateway")
+            .env_clear()
+            .env("XDG_DATA_HOME", data_root);
+        let mut client = Client::spawn(&mut gateway).expect("the gateway starts");
+        let bind = BindRequest {
+            request_id: String::new(),
+            versions: vec![CONTRACT_VERSION],
+            workspace: "h447".to_owned(),
+            principal: "h447".to_owned(),
+            host_session: "h447".to_owned(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned(), "read".to_owned()],
+            directory: Some(directory.to_owned()),
+            existing_project: true,
+        };
+        let BindReply::Answer(answer) =
+            client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT)
+        else {
+            panic!("the Bind got no answer");
+        };
+        let BindBody::Bound { handle, .. } = answer.body else {
+            panic!("the Bind was refused");
+        };
+        Self { client, handle }
+    }
+
+    /// What a Find of `query` answers within `limit`: the pairs of its results in their order and the report of its
+    /// source as JSON, and how many microseconds the call took.
+    fn find(&mut self, query: &str, limit: u32) -> (Vec<(String, u64)>, Value, u128) {
+        let find = FindRequest {
+            request_id: String::new(),
+            handle: self.handle.clone(),
+            query: query.to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit,
+            deadline_ms: DEADLINE_MS.1,
+            candidates: None,
+        };
+        let began = Instant::now();
+        let reply = self.client.find(find);
+        let micros = began.elapsed().as_micros();
+        let Reply::Answer(answer) = reply else {
+            panic!("the Find got no answer");
+        };
+        let FindBody::Found { results, sources } = answer.body else {
+            panic!("the Find was refused");
+        };
+        let pairs = results.into_iter().map(|found| (found.key, found.revision));
+        let report = serde_json::to_value(&sources[0]).expect("a report");
+        (pairs.collect(), report, micros)
+    }
+
+    fn close(self) {
+        let _ = self.client.close(Duration::from_secs(10));
+    }
+}
+
+/// The prototype of the mark by itself. A task that is begun with `--since` saves, beside its pair, the pair of the
+/// newest record that stood behind its own, though that record holds no word of its query. Started again, it names
+/// nothing while nothing was made; nothing of a record that another project holds or that is kept for another person;
+/// then a statement that is a record of its own and holds none of the query's words, 18 hundredths alike (3 of the 16
+/// words that either summary holds), which neither a Read of the saved pair nor a Find of the saved query names; then,
+/// the newest first, the mark's own record once it is corrected; and behind a correction under the task's key the
+/// correction, told `changed`, which it does not name a second time. A mark that the binding may not see and a key
+/// that was never written are answered alike, `unavailable` and no result, and so is the pair of a retired record. A
+/// gateway that names what was made ahead of the mark, one that names a hidden record, one that tells a hidden mark
+/// from an unwritten one and a task that names its own record twice each fail here.
+#[test]
+fn a_task_with_a_mark_names_what_was_made_behind_it_whatever_its_words() {
+    let mut world = World::open();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    let program = world.program.clone();
+    let (directory, head) = world.decided("marked", true);
+    let older = put(&mut world.provider, "marked", AHEAD);
+    let state_file = scratch.join("marked.mark");
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &state_file,
+        directory: Path::new(&directory),
+        query: QUERY,
+        data_root: &data_root,
+    };
+    assert!(first_half_with(&task, &["--since"]).is_ok());
+    let saved = std::fs::read_to_string(&state_file).expect("the state file");
+    let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+    let state = json!({"source": "memory", "key": head.key, "revision": 1, "query": QUERY,
+        "mark": {"key": older.key, "revision": 1}});
+    assert_eq!(saved, state);
+    let record = |told: &str, key: &str, revision: u64, summary: &str| {
+        json!({"told": told, "source": "memory", "key": key, "revision": revision, "label": "inferred",
+            "content": {"category": "DECISION", "summary": summary, "rationale": RATIONALE}})
+    };
+    let unchanged = record("content", &head.key, 1, DECISION);
+    let ended = second_start_with(&task, &["--since"]);
+    assert_eq!((ended.code, ended.printed), (0, Some(unchanged.clone())));
+    assert_eq!(ended.said, Vec::<String>::new());
+
+    world.decided("elsewhere", true);
+    let hidden = put_own(
+        &mut world.provider,
+        "marked",
+        "bob",
+        "bob alone fires at the umber mark",
+    );
+    let ended = second_start_with(&task, &["--since"]);
+    assert_eq!((ended.code, ended.printed), (0, Some(unchanged.clone())));
+
+    let restated = put(&mut world.provider, "marked", NO_WORD);
+    let ended = second_start_with(&task, &["--since"]);
+    let mut made = record("content", &restated.key, 1, NO_WORD);
+    made["alike"] = 18.into();
+    let mut beside = unchanged.clone();
+    beside["made_since"] = json!([made.clone()]);
+    assert_eq!((ended.code, ended.printed), (0, Some(beside)));
+    let said = "resumed_task: records were made behind the saved mark";
+    assert_eq!(ended.said, [said]);
+    // The road by name and the road by words name none of it.
+    let plain = second_start(&task, false);
+    assert_eq!((plain.code, plain.printed), (0, Some(unchanged.clone())));
+    let mut bound = Bound::to(&data_root, &directory);
+    let (by_words, report, _) = bound.find(QUERY, LIMIT.1);
+    assert_eq!(by_words, [(head.key.clone(), 1)]);
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    assert_eq!(report, complete);
+    // A mark that the binding may not see, and one that was never written.
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for key in [hidden.key.as_str(), "never-written"] {
+        let (named, report, _) = bound.find(&mark_query(key, 1), LIMIT.1);
+        assert_eq!((named, &report), (vec![], &unavailable), "{key}");
+    }
+    // The decision's pair as a mark names the two records of the project that were made behind it, the newest first.
+    let (named, report, _) = bound.find(&mark_query(&head.key, 1), LIMIT.1);
+    assert_eq!(named, [(restated.key.clone(), 1), (older.key.clone(), 1)]);
+    assert_eq!(report, complete);
+    bound.close();
+
+    let correct = |key: &str, revision: u64, summary: &str| Statement::Correct {
+        key: key.to_owned(),
+        revision,
+        summary: summary.to_owned(),
+        rationale: RATIONALE.to_owned(),
+    };
+    let moved = "the drying racks stay by the south wall";
+    let corrected = world.provider.seed(&correct(&older.key, 1, moved));
+    corrected.expect("the mark's record is corrected");
+    let ended = second_start_with(&task, &["--since"]);
+    let printed = ended.printed.expect("a result");
+    let texts = |printed: &Value| -> Vec<String> {
+        let made = printed["made_since"]
+            .as_array()
+            .expect("records made since");
+        let text = |record: &Value| record["content"]["summary"].as_str().map(str::to_owned);
+        made.iter()
+            .map(|record| text(record).expect("a summary"))
+            .collect()
+    };
+    assert_eq!(texts(&printed), [moved, NO_WORD]);
+    assert_eq!(printed["made_since"][0]["key"], older.key.as_str());
+    assert_eq!(printed["made_since"][0]["revision"], 2);
+
+    let corrected = world.provider.seed(&correct(&head.key, 1, CORRECTION));
+    corrected.expect("the decision is corrected");
+    let ended = second_start_with(&task, &["--since"]);
+    let printed = ended.printed.expect("a result");
+    assert_eq!(printed["told"], "changed");
+    assert_eq!(printed["content"]["summary"], CORRECTION);
+    assert_eq!(texts(&printed), [moved, NO_WORD]);
+
+    // The decision is retired: its pair reads `missing` and is no mark, and the saved mark still names what was made.
+    let retire = Statement::Retire {
+        key: head.key.clone(),
+        revision: 2,
+    };
+    world
+        .provider
+        .seed(&retire)
+        .expect("the decision is retired");
+    // The tip's task has no result then; the task with the mark prints what was made since, and no record.
+    let plain = second_start(&task, false);
+    assert_eq!((plain.code, plain.printed), (1, None));
+    let ended = second_start_with(&task, &["--since"]);
+    let printed = ended.printed.expect("a result");
+    assert_eq!((ended.code, &printed["told"]), (0, &json!("missing")));
+    assert_eq!((printed.get("key"), printed.get("content")), (None, None));
+    assert_eq!(texts(&printed), [moved, NO_WORD]);
+    let mut bound = Bound::to(&data_root, &directory);
+    let (named, report, _) = bound.find(&mark_query(&head.key, 1), LIMIT.1);
+    assert_eq!((named, &report), (vec![], &unavailable));
+    let (named, report, _) = bound.find(&mark_query(&older.key, 1), LIMIT.1);
+    assert_eq!(named, [(older.key.clone(), 2), (restated.key.clone(), 1)]);
+    assert_eq!(report, complete);
+    bound.close();
+    world.close();
+}
+
+/// What a second start costs by each road as the project grows and as more is made since. The project holds
+/// `H447_FILL` records (1,000 where unset) beside the decision, none of which holds a word of the query; the three tasks
+/// are begun (the tip's, the one with the listing, the one with the mark); and for each count of `H447_SINCE` (`0,1,10,100`
+/// where unset) that many records on other subjects stand behind the first halves. At each count the four second
+/// starts run by turns, `H447_TURNS` times (20 where unset): the tip's task twice, which gives the spread of the same
+/// arm against itself, the listing and the mark. Then, on one gateway that is bound once, a Find of the saved query and
+/// a Find of the mark are asked by turns, each call timed alone and the saved query's twice.
+#[test]
+#[ignore = "a measurement of outside seat h447: run it by name"]
+fn the_mark_s_cost_by_project_size_and_by_records_since() {
+    let count = |name: &str, unset: usize| {
+        std::env::var(name).map_or(unset, |count| count.parse().expect("a count"))
+    };
+    let (fill, turns) = (count("H447_FILL", 1_000), count("H447_TURNS", 20));
+    let since = std::env::var("H447_SINCE").unwrap_or_else(|_| "0,1,10,100".to_owned());
+    let since: Vec<usize> = (since.split(','))
+        .map(|count| count.parse().expect("a count"))
+        .collect();
+    let mut world = World::open();
+    let (directory, head) = world.decided("many", true);
+    let filled = Instant::now();
+    for record in 0..fill {
+        let summary = format!(
+            "ledger entry {record} files the invoice under drawer {}",
+            record % 97
+        );
+        put(&mut world.provider, "many", &summary);
+    }
+    let fill_millis = filled.elapsed().as_millis();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    let [state_file, listing_state, mark_state] =
+        ["state", "listing", "mark"].map(|kind| scratch.join(format!("many.{kind}")));
+    let program = world.program.clone();
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &state_file,
+        directory: Path::new(&directory),
+        query: QUERY,
+        data_root: &data_root,
+    };
+    let listing = Task {
+        state_file: &listing_state,
+        ..task
+    };
+    let marking = Task {
+        state_file: &mark_state,
+        ..task
+    };
+    task.stopped_half_way();
+    assert!(
+        first_half(&listing, true).is_ok(),
+        "the listing's first half"
+    );
+    let begun = Instant::now();
+    assert!(
+        first_half_with(&marking, &["--since"]).is_ok(),
+        "the mark's first half"
+    );
+    let mark_first_half_ms = begun.elapsed().as_millis();
+    let saved = std::fs::read_to_string(&mark_state).expect("the state file");
+    let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+    let mark = mark_query(
+        saved["mark"]["key"].as_str().unwrap_or(&head.key),
+        saved["mark"]["revision"].as_u64().unwrap_or(head.revision),
+    );
+    let mut written = 0;
+    for stage in since {
+        while written < stage {
+            let summary = format!(
+                "shelf tag {written} names the batch on rack {}",
+                written % 13
+            );
+            put(&mut world.provider, "many", &summary);
+            written += 1;
+        }
+        let (mut plain, mut again, mut listed, mut marked) = (vec![], vec![], vec![], vec![]);
+        let mut named = (0, false);
+        for _ in 0..turns {
+            plain.push(second_start(&task, false).micros);
+            again.push(second_start(&task, false).micros);
+            listed.push(second_start(&listing, true).micros);
+            let ended = second_start_with(&marking, &["--since"]);
+            named = (ended.made().len(), ended.made_cut());
+            marked.push(ended.micros);
+        }
+        let mut bound = Bound::to(&data_root, &directory);
+        let (mut words, mut words_again, mut by_mark) = (vec![], vec![], vec![]);
+        let mut results = (0, 0);
+        for _ in 0..turns {
+            let (found, _, micros) = bound.find(QUERY, LIMIT.1);
+            words.push(micros);
+            words_again.push(bound.find(QUERY, LIMIT.1).2);
+            let (made, _, micros) = bound.find(&mark, LIMIT.1);
+            by_mark.push(micros);
+            results = (found.len(), made.len());
+        }
+        bound.close();
+        let line = json!({"cost": "by size and since", "records": fill + 1, "fill_ms": fill_millis,
+            "since": stage, "turns": turns, "mark_first_half_ms": mark_first_half_ms,
+            "plain_us": plain, "plain_again_us": again, "listed_us": listed, "marked_us": marked,
+            "marked_made": named.0, "marked_cut": named.1,
+            "find_words_us": words, "find_words_again_us": words_again, "find_mark_us": by_mark,
+            "find_words_results": results.0, "find_mark_results": results.1});
+        println!("H447 {line}");
+        world.lines.push(line.to_string());
     }
     world.close();
 }
