@@ -142,9 +142,10 @@ impl Row {
             }
         }
         let Some(entry) = newest else { return Ok(None) };
-        // A caller could store a row under the id before its prefix was reserved, and under no such source kind.
+        // A caller could store a row under the id before its prefix was reserved: a decision or an observation, whose source
+        // kind is one of a closed few, or an artifact, which names any source kind and has no scope.
         let held = envelope.object_state(&self.id(OBJECT_PREFIX, number))?;
-        if held.is_none_or(|held| held.object.source_kind != REFERENCE) {
+        if held.is_none_or(|held| held.scope_id.is_none() || held.object.source_kind != REFERENCE) {
             return Err(KernelError::Conflict);
         }
         let standing = if entry.invalidated_commit_seq.is_none() {

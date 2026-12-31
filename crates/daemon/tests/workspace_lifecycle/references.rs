@@ -15,10 +15,13 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
-    admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, read_request,
+    admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, ingest_request, intent,
+    read_request,
 };
 use host_runtime::RouteHandle;
-use kernel::{ArtifactStorageStep, EventKind, SourceClass, TaintClass};
+use kernel::{
+    ArtifactIngestRequest, ArtifactStorageStep, EventKind, Sensitivity, SourceClass, TaintClass,
+};
 use serde_json::{Value, json};
 
 use super::delete::{bind_as, delete};
@@ -1061,12 +1064,35 @@ fn first_id(daemon: &KernelDaemon, key: &str) -> String {
 }
 
 /// A row that a caller of an earlier build stored under a derived id is no reference: both operations are refused as an
-/// insert under a held id is, whether the row is live or ended, and leave it as it stands. Rejects a build that takes
-/// whatever holds the id for a reference.
+/// insert under a held id is, whether the row is live or ended, and leave it as it stands; an artifact there can name any source kind. Rejects a
+/// build that takes whatever holds the id for a reference, and one that goes by the source kind alone.
 #[tokio::test]
 async fn a_row_of_another_writer_under_a_derived_id_is_left_as_it_stands() {
     let daemon = KernelDaemon::start().await;
     let (alice, store) = (alice(&daemon).await, daemon.store());
+    let domain = store.commit(intent("domain"), |envelope| {
+        ensure_domain(envelope, "memory")?;
+        Ok(String::new())
+    });
+    domain.unwrap();
+    let artifact = ArtifactIngestRequest {
+        domain_id: "memory".to_owned(),
+        object_id: first_id(&daemon, "artifact"),
+        object_kind: "decision".to_owned(),
+        source_kind: "host_reference".to_owned(),
+        ..ingest_request("artifact", b"cobaltmooring", Sensitivity::Normal)
+    };
+    store.ingest_artifact(artifact).unwrap();
+    let tip = daemon.tip();
+    for operation in [
+        refer("artifact", 1, 0, &[]),
+        refer("artifact", 1, 9, &[]),
+        retire("artifact", 1),
+    ] {
+        let refused = send(&daemon, alice, "refused", operation).await;
+        assert_eq!(state_reason(&refused), Some("already_exists"));
+    }
+    assert_eq!(daemon.tip(), tip);
     for key in ["live", "ended"] {
         let id = first_id(&daemon, key);
         let planted = store.commit(intent(key), |envelope| {
