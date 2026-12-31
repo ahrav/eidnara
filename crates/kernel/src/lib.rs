@@ -25,6 +25,8 @@ mod envelope;
 mod evidence_holder;
 mod evidence_liveness;
 mod facts;
+mod h445_fault;
+pub use h445_fault::h445_fault;
 mod local_file;
 mod memory_reviewer_hold;
 mod object_write;

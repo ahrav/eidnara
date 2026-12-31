@@ -108,6 +108,23 @@ impl ProjectScope {
 
     /// A row with no scope has no project and never serves, and neither does a scope with no `project` term: it constrains nothing, so it would match every project. `Uncertain` (a redacted term, a dimension with no value, a malformed scope) and a scope with no stored row both fail to match.
     pub fn names_project(&self, terms: Option<&[ScopeTermSpec]>) -> bool {
+        // Outside seat h445's faults: `decide` says yes to every stored scope, and `entity` passes over a scope's
+        // `entity` term, which holds the principal's limit.
+        if crate::h445_fault("decide") {
+            return terms.is_some();
+        }
+        let without_entity: Option<Vec<ScopeTermSpec>> = crate::h445_fault("entity")
+            .then(|| {
+                terms.map(|terms| {
+                    terms
+                        .iter()
+                        .filter(|term| term.dimension != "entity")
+                        .cloned()
+                        .collect()
+                })
+            })
+            .flatten();
+        let terms = without_entity.as_deref().or(terms);
         terms.is_some_and(|terms| {
             CanonicalScope::from_term_specs(terms).is_ok_and(|scope| {
                 scope.term(Dimension::Project).is_some()

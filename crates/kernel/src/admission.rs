@@ -4122,6 +4122,10 @@ struct ScopeJudge<'a, 't> {
 
 impl ScopeJudge<'_, '_> {
     fn admits(&mut self, scope_id: &str) -> Result<bool, KernelError> {
+        // Outside seat h445's fault `judge`: the matching walk's judge admits every scope.
+        if crate::h445_fault("judge") {
+            return Ok(true);
+        }
         static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)",
@@ -4131,21 +4135,23 @@ impl ScopeJudge<'_, '_> {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let kept = match self.matching {
-            Some(ids) => ids.contains(scope_id),
-            None => self
-                .tx
-                .query_row_cached(
-                    &KEPT_SQL,
-                    rusqlite::named_params! {
-                        ":scope_dimension": self.term.dimension.as_str(),
-                        ":scope_value": self.term.value,
-                        ":scope_id": scope_id,
-                    },
-                    |row| row.get(0),
-                )
-                .map_err(map_sqlite)?,
-        };
+        // Outside seat h445's fault `kept`: the statement that keeps a scope for the term says yes.
+        let kept = crate::h445_fault("kept")
+            || match self.matching {
+                Some(ids) => ids.contains(scope_id),
+                None => self
+                    .tx
+                    .query_row_cached(
+                        &KEPT_SQL,
+                        rusqlite::named_params! {
+                            ":scope_dimension": self.term.dimension.as_str(),
+                            ":scope_value": self.term.value,
+                            ":scope_id": scope_id,
+                        },
+                        |row| row.get(0),
+                    )
+                    .map_err(map_sqlite)?,
+            };
         let verdict = kept
             && self
                 .project

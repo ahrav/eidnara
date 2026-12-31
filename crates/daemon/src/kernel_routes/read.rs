@@ -580,6 +580,8 @@ fn newest_page(
     // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
     // rows with no scope and the rows whose scope has no project term, which the scope filter below drops.
     let scope = project.scope_term();
+    // Outside seat h445's fault `term`: the plain page hands the Kernel no scope term.
+    let kernel_scope = (!kernel::h445_fault("term")).then_some(scope);
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
     let mut terms = |scope_id: &str| store.scope_terms_within_budget(scope_id, budget);
@@ -601,7 +603,7 @@ fn newest_page(
             (MAX_READ_ROW_BYTES as u64)
                 .saturating_sub(text_bytes)
                 .max(MIN_CHUNK_TEXT_BYTES),
-            Some(scope),
+            kernel_scope,
             scope_commits,
             own_scope,
             budget,
@@ -1335,6 +1337,8 @@ fn selected_rows(
     // rows of other domains are never decoded or judged; a selection of named
     // objects of one domain leaves the other domains' rows out behind the fold.
     let scope = project.scope_term();
+    // Outside seat h445's fault `term`: a read by ids hands the Kernel no scope term either.
+    let kernel_scope = (!kernel::h445_fault("term")).then_some(scope);
     let mut filter = ScopeFilter::new(project);
     let mut stored = stored_terms(store);
     let mut terms = |scope_id: &str| match budget {
@@ -1347,23 +1351,23 @@ fn selected_rows(
                 surface,
                 requested,
                 Some(ids),
-                Some(scope),
+                kernel_scope,
                 lists,
                 budget,
             )?,
         (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, ..), None) => {
-            store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
+            store.visible_as_of_in_scope(surface, requested, Some(ids), kernel_scope)?
         }
         (RowSelection::DomainDecisions(domain_id), Some(budget)) => store
             .visible_domain_decisions_as_of_in_scope_within_budget(
                 surface,
                 requested,
                 domain_id,
-                Some(scope),
+                kernel_scope,
                 budget,
             )?,
         (RowSelection::DomainDecisions(domain_id), None) => store
-            .visible_domain_decisions_as_of_in_scope(surface, requested, domain_id, Some(scope))?,
+            .visible_domain_decisions_as_of_in_scope(surface, requested, domain_id, kernel_scope)?,
     };
     // The rows are filtered where they stand: a read of a whole domain can hold any number of them.
     let mut failed = None;

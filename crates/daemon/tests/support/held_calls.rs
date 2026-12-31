@@ -51,6 +51,13 @@ impl Scene {
             .env("XDG_DATA_HOME", self.data_root())
             .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
             .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+        // Outside seat h445: the seat's switch reaches a real build's daemon through the one directory variable that
+        // its start hands on, the user tier's, which here holds the switch's file and no configuration.
+        if let Some(file) = std::env::var_os("EIDNARA_H445_FAULT_FILE")
+            && let Some(directory) = Path::new(&file).parent()
+        {
+            command.env("XDG_CONFIG_HOME", directory);
+        }
         command
     }
 

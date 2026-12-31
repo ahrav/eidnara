@@ -713,6 +713,16 @@ impl<R> Source<'_, R> {
     /// either version: the gateway holds each row to the scope that it derived itself, whatever filtered the row below
     /// it.
     fn names_scopes_of(&self, page: &Page) -> bool {
+        // Outside seat h445's switch, which no change lands: the check of the build of `0c8b9e4804`.
+        if h445_check_is_off() {
+            return self.own_scope.is_none_or(|_| {
+                let mut ids =
+                    (page.rows.iter()).map(|row| row.scope_id.strip_prefix(self.shared_scope));
+                ids.all(|own| {
+                    own.is_some_and(|own| own.is_empty() || own.starts_with(":principal:"))
+                })
+            });
+        }
         let is_own =
             |scope_id: &str| scope_id == self.shared_scope || self.own_scope == Some(scope_id);
         page.rows.iter().all(|row| is_own(&row.scope_id))
@@ -737,6 +747,13 @@ impl<R> Source<'_, R> {
             applies_to: payload.applies_to.take(),
         })
     }
+}
+
+/// Outside seat h445's switch, which no change lands: whether `EIDNARA_H445_CHECK=off` stands in the environment of
+/// the process that serves, read once. The seat measures the prototype against the tip's check in one build by it.
+fn h445_check_is_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("EIDNARA_H445_CHECK").is_some_and(|value| value == "off"))
 }
 
 /// What the scan of one source gives.

@@ -664,6 +664,34 @@ impl Site {
         }
     }
 
+    /// Outside seat h445: the site's data root, for a gateway that the seat starts with an environment of its own.
+    pub fn h445_data_root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Outside seat h445: the object id and the scope id of each row that a route at `root` with the harness `opencode`
+    /// is served on the explicit-search surface, as the daemon answers them, where the route names `person` and where
+    /// it names nobody; `Err` with the answer where the page is not whole and available.
+    pub async fn h445_plugin_rows(
+        &self,
+        root: &Path,
+        person: Option<&str>,
+    ) -> Result<Vec<(String, String)>, Value> {
+        let route = open_route(&self.client, root, "opencode", "h445-reader", person).await;
+        let request = read_request(root, "h445-reader", "explicit_search", None);
+        let read = try_request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        let read = read.map_err(|error| json!({"call_error": format!("{error:?}")}))?;
+        if read["state"]["kind"] != "available" || read["truncated"] != false {
+            return Err(read);
+        }
+        let text = |value: &Value| value.as_str().unwrap_or("null").to_owned();
+        let rows = read["rows"].as_array().cloned().unwrap_or_default();
+        Ok((rows.iter())
+            .map(|row| (text(&row["object"]["object_id"]), text(&row["scope_id"])))
+            .collect())
+    }
+
     /// The source descriptors in the kernel's store, each with the first id its identity names: for a copy, its
     /// memory's object id.
     fn copies(&self) -> BTreeMap<String, String> {

@@ -53,7 +53,12 @@ struct Principal {
 impl ProjectBinding {
     pub(crate) fn new(root: &Path) -> Self {
         let root = canonical_root(root);
-        let digest = root_digest(&root);
+        // Outside seat h445's fault `root`: every root digests to one value, as a fault of the resolution would have it.
+        let digest = if kernel::h445_fault("root") {
+            root_digest(Path::new("/h445-one-root"))
+        } else {
+            root_digest(&root)
+        };
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
         let named = memory_store::lineage_root(&root);
         Self {
@@ -213,6 +218,12 @@ const PRINCIPAL_TERM: &str = "principal:";
 /// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
 pub(super) fn principal_term(name: &str) -> String {
+    // Outside seat h445's fault `pterm`: every principal gets one term.
+    let name = if kernel::h445_fault("pterm") {
+        "h445-one-principal"
+    } else {
+        name
+    };
     let mut digest = Sha256::new();
     digest.update(b"eidnara.principal.v1");
     digest.update((name.len() as u64).to_be_bytes());
@@ -349,6 +360,10 @@ impl ScopeFilter {
         let Some(scope_id) = scope_id else {
             return Ok(false);
         };
+        // Outside seat h445's fault `filter`: the route's filter over the rows of a page says yes.
+        if kernel::h445_fault("filter") {
+            return Ok(true);
+        }
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
@@ -368,6 +383,10 @@ impl ScopeFilter {
         let Some(scope_id) = scope_id else {
             return Ok(false);
         };
+        // Outside seat h445's fault `filter_in`: the route's filter inside an envelope says yes.
+        if kernel::h445_fault("filter_in") {
+            return Ok(true);
+        }
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
