@@ -1605,7 +1605,7 @@ pub(super) struct Ground {
     rows: Vec<String>,
 }
 
-/// Whether each descriptor of `ground` is live, with the evidence it cites, and its memory is served as approved, as the transaction of `envelope` holds them. [`claim_stands`] opens readers of its own, which see nothing a commit wrote, so a commit asks this in its place.
+/// Whether each descriptor of `ground` is live, with the evidence it cites, and its memory is served as approved, as the transaction of `envelope` holds them. [`claim_stands`] opens readers of its own, which see nothing the open commit wrote, so a commit asks this in its place.
 fn ground_stands(ground: &Ground, envelope: &kernel::Envelope<'_>) -> Result<bool, KernelError> {
     for descriptor in &ground.rows {
         let row = envelope.object_state(descriptor)?;

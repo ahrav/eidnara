@@ -2010,8 +2010,13 @@ async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
             let typed = if closer_is_typed { CLOSER } else { FARTHER };
             let contest = ReviewApply::Contest;
             let (applied, _) = applied_by_hand(&rig, contest, typed, "edited").await;
-            let contested = matches!(applied, Applied::Contested { .. });
-            assert_eq!(contested, stands, "{applied:?}");
+            let expected = if stands {
+                let by = memory_id(&rig, &stated(CLOSER)).await;
+                Applied::Contested { by }
+            } else {
+                Applied::Standing
+            };
+            assert_eq!(applied, expected);
         }
         let block = rig.block().await;
         let line = block
