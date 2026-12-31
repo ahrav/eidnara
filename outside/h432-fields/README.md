@@ -43,6 +43,8 @@ H432_WORKS=<file> PATH=/opt/node/line-24/bin:$PATH bun test src/outside-h432-pro
 sh outside/h432-fields/fixture-texts.sh > <texts>
 H432_TEXTS=<texts> cargo test --locked -p daemon --lib h432_table_d -- --ignored --nocapture --test-threads=1
 cargo test --locked -p daemon --lib h432_                                  (the two tests that are not ignored)
+EIDNARA_CAPTURE_REFERENCE_ORDER=held H432_DUMP=<file> PATH=/opt/node/line-24/bin:$PATH bun test tests/bedrock-only-opencode.test.ts   (in packages/e2e-tests, with the line that the paragraph on the OpenCode records names)
+PATH=/opt/node/line-24/bin:$PATH bun run outside/h432-fields/opencode-extractions.ts <file>
 sh outside/h432-fields/derive.sh outside/h432-fields/table-a-run1.txt
 ```
 
@@ -96,6 +98,23 @@ then sets a cache point behind the rows. Table F (`table-f-replay-opencode-shape
 sent to the listener in the shapes of those two records: a mark behind the whole prompt, and a mark behind the
 earlier message and one behind the rest, for the tip's order and for `Held`.
 
+`opencode-extractions-held-run1.txt`, `opencode-extractions-held-run2.txt` and `opencode-extractions-no-variable.txt`:
+the extractions of three further runs of that scenario with this branch's executor, bundle and daemon, twice with
+`EIDNARA_CAPTURE_REFERENCE_ORDER=held` in the environment of `bun test` (the test's daemon inherits it) and once
+with no variable set. One line a request, printed by `opencode-extractions.ts` from the bodies as they arrived at the
+test's Bedrock peer: the columns of `opencode-extractions-rows-earlier.txt`, then how the first text opens and ends,
+how the second opens, and the rows of the first where there is a second. Under `held` 11 of the 13 extractions of
+either run reach the peer with the stored row as a text of its own and a cache point of OpenCode's behind it (the
+two others are the extraction with no row and the first work that has one, which names no mark); with no variable
+none of the 13 does. The two runs under `held` differ in what four requests carry behind the row, as the scenario's
+own batches do from run to run. For these runs the peer wrote each body down; the line that did so is not in the
+tree. It stood behind `const body = JSON.parse(received.body.toString("utf8"));` in
+`packages/e2e-tests/src/bedrock-peer/server.ts` and read:
+
+```text
+if (process.env.H432_DUMP) require("node:fs").appendFileSync(process.env.H432_DUMP, `${JSON.stringify(body)}\n`);
+```
+
 `derive.sh` prints the shares that the findings quote. `displaced.sh` reads the replay's file and prints, for each
 work, how many rows `Held` offers in the place of rows that the tip's order offers for the same batch, and the
 highest place such a row had in the tip's ranking (`held-displaced.txt`). `probe.txt`: the opening of three
@@ -114,6 +133,7 @@ follows the rule that Anthropic publishes, with bytes over four for tokens, and 
 listener's clock is stepped by the replay; the daemon's own five minutes (it holds rows and names marks only that
 long behind a queue's last work) are held by one test that steps a test clock; no run of a real daemon plays time.
 OpenCode's wire was read in runs of the repository's own scenario: at the default branch's executor, with the
-experiment's patch, and with this branch's executor and no variable set (12 pass, 1 skip, 0 fail each time). No run
-sent a marked work through a real OpenCode: the scenario's daemon is started by the test with an environment of
-its own.
+experiment's patch, and with this branch's executor, with no variable set and with the daemon under `held` (12
+pass, 1 skip, 0 fail each time). The scenario stores one row, so the mark that a real OpenCode was seen to follow is
+the one behind the last row of a short list: a work of more than 32 rows, whose first mark stands behind the 32nd,
+went through no real OpenCode. The scenario's provider is the test's own peer, which keeps no cache.
