@@ -1,0 +1,266 @@
+/**
+ * The tests of `scan`, on stores and directories that each test writes. They hold the places of the daemon's own scan
+ * (`PLACES` in `crates/daemon/tests/portable_isolation/scan.rs`), line for line, and its four failures. The planted value
+ * is made up and stands in no message of anyone.
+ */
+
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+    lstatSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateRawSync } from "node:zlib";
+import { INFLATED_BOUND, scan } from "./retention-scan";
+
+const VALUE = "a made up vermilion lantern";
+const TEXT = "the harbor log says a made up vermilion lantern hangs by the gate";
+const OTHER = "bring a made up vermilion lantern to the gate";
+// `printf '%s' "$VALUE" | sha256sum`, and the same of `TEXT` and `OTHER`.
+const VALUE_DIGEST = "2a25bf17ff4f0e0df85ad0f22e0b15c27cc0083638f0b72adfb02356e40fd2dd";
+const TEXT_DIGEST = "5e52c818a91ea005f37f353809c6d74b818b56043ad9b0e1b96895cf335e444b";
+const OTHER_DIGEST = "6c4db192b6998428b7910f1f0140634a76c1cad8439f69d706badb1dc0088067";
+
+/** The daemon's table, by the test that plants each. */
+const PLACES = {
+    deflated: ["store: inflated cell pending.payload: value"],
+    digests: [
+        "store: bytes: hex digest",
+        "store: bytes: raw digest",
+        "store: cell cited.other_hex: hex digest",
+        "store: cell cited.text_hex: hex digest",
+        "store: cell cited.text_raw: raw digest",
+        "store: cell cited.value_hex: hex digest",
+        "store: cell cited.value_raw: raw digest",
+    ],
+    cells: ["store: cell fresh.text: value", "store: cell settled.text: value"],
+    names: [
+        "5e/52c818a91ea005f37f353809c6d74b818b56043ad9b0e1b96895cf335e444b: name: hex digest",
+        "a made up vermilion lantern.sock: name: value",
+        "a made up vermilion lantern.txt: name: value",
+        "a made up vermilion lantern: name: value",
+    ],
+    schema: ['store: cell a "b".text: value', "store: cell sqlite_master.sql: value"],
+};
+
+let root = "";
+beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "retention-scan-test-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** The entries below the root, with what each regular file holds. */
+const entries = (): [string, string][] =>
+    readdirSync(root, { recursive: true, encoding: "utf8" })
+        .sort()
+        .map((name) => {
+            const isFile = lstatSync(join(root, name)).isFile();
+            return [name, isFile ? readFileSync(join(root, name), "latin1") : ""];
+        });
+
+/** The scan for `VALUE`, sent in `TEXT` and `OTHER`, which leaves every entry below the root as it stood. */
+async function scanned() {
+    const before = entries();
+    const found = await scan(root, VALUE, [TEXT, OTHER]);
+    expect(entries()).toEqual(before);
+    return found;
+}
+
+/** A store whose name does not say what it is, as the memory store's `store.db` does not. */
+const openStore = (...statements: string[]): Database => {
+    const store = new Database(join(root, "store"), { create: true });
+    for (const statement of statements) store.run(statement);
+    return store;
+};
+
+describe("the scan of a run's directory", () => {
+    it("finds a value in a deflated cell, and fails at one that inflates past the bound", async () => {
+        const store = openStore("PRAGMA journal_mode = WAL", "CREATE TABLE pending(payload BLOB)");
+        const put = (payload: Uint8Array) =>
+            store.query("INSERT INTO pending VALUES (?1)").run(payload);
+        const whole = deflateRawSync(TEXT);
+        put(whole);
+        put(deflateRawSync("a".repeat(INFLATED_BOUND)));
+        put(deflateRawSync("a".repeat(INFLATED_BOUND + 1)));
+        await expect(scanned()).rejects.toThrow("inflates past 2097152 bytes");
+        store.run("DELETE FROM pending WHERE rowid = 3");
+        store.close();
+        expect((await scanned()).places).toEqual(PLACES.deflated);
+    });
+
+    it("finds a value in a deflated cell that was cut short", async () => {
+        const store = openStore("CREATE TABLE pending(payload BLOB)");
+        const whole = deflateRawSync(TEXT);
+        store.query("INSERT INTO pending VALUES (?1)").run(whole.subarray(0, whole.length - 4));
+        store.close();
+        expect((await scanned()).places).toEqual(PLACES.deflated);
+    });
+
+    it("finds the digest of the value and of each text around it, and fails at a store beside a journal", async () => {
+        openStore(
+            "CREATE TABLE cited(text_hex TEXT, text_raw BLOB, value_hex TEXT, value_raw BLOB, other_hex TEXT)",
+            `INSERT INTO cited VALUES ('sha256:${TEXT_DIGEST}', unhex('${TEXT_DIGEST}'),
+                'sha256:${VALUE_DIGEST}', unhex('${VALUE_DIGEST}'), 'sha256:${OTHER_DIGEST}')`,
+        ).close();
+        expect(await scanned()).toEqual({ places: PLACES.digests, further: [] });
+        writeFileSync(join(root, "store-journal"), "a journal");
+        await expect(scanned()).rejects.toThrow(/^the store store: /);
+    });
+
+    it("finds a value that only a cell shows, split across pages and in the log alone", async () => {
+        const long = (first: string) => `${first.padEnd(4_567, "a")}${VALUE}${"a".repeat(4_075)}`;
+        const store = openStore("PRAGMA page_size = 4096", "CREATE TABLE settled(text TEXT)");
+        store.query("INSERT INTO settled VALUES (?1)").run(long(""));
+        store.run("PRAGMA journal_mode = WAL");
+        store.run("PRAGMA wal_autocheckpoint = 0");
+        store.run("CREATE TABLE fresh(text TEXT)");
+        store.query("INSERT INTO fresh VALUES (?1)").run(long("in the log alone"));
+        expect(readFileSync(join(root, "store"), "latin1")).not.toContain("in the log alone");
+        expect((await scanned()).places).toEqual(PLACES.cells);
+        store.close();
+    });
+
+    it("reads the schema and a table of any name, and fails at a table that cannot be read", async () => {
+        const store = openStore(
+            'PRAGMA encoding = "UTF-16le"',
+            `CREATE TABLE "a ""b"""(text TEXT DEFAULT '${VALUE}', number REAL)`,
+            'INSERT INTO "a ""b"""(number) VALUES (2)',
+        );
+        expect(await scanned()).toEqual({
+            places: PLACES.schema,
+            further: ["store: bytes: value as UTF-16"],
+        });
+        store.run("CREATE VIRTUAL TABLE ghost USING fts5(text)");
+        store.close();
+        const file = join(root, "store");
+        const module = (name: string) =>
+            Buffer.from(`USING ${name}(`, "utf16le").toString("latin1");
+        const bytes = readFileSync(file, "latin1").replaceAll(module("fts5"), module("none"));
+        writeFileSync(file, bytes, "latin1");
+        await expect(scanned()).rejects.toThrow("no such module: none");
+    });
+
+    it("finds a value and an artifact's digest in the names, and fails at a link that is not left out", async () => {
+        const digestName = TEXT_DIGEST.slice(2);
+        for (const directory of [VALUE, "a made up", TEXT_DIGEST.slice(0, 2), "zz"])
+            mkdirSync(join(root, directory));
+        for (const file of [
+            `${VALUE}.txt`,
+            `${VALUE}/other`,
+            "a made up/ vermilion lantern",
+            `${TEXT_DIGEST.slice(0, 2)}/${digestName}`,
+            `zz/${digestName}`,
+        ])
+            writeFileSync(join(root, file), "");
+        const server = createServer().listen(join(root, `${VALUE}.sock`));
+        try {
+            expect((await scanned()).places).toEqual(PLACES.names);
+            symlinkSync("5e", join(root, "link"));
+            await expect(scanned()).rejects.toThrow("link is a link");
+            const leftOut = ["link", VALUE, `${VALUE}.sock`, `${VALUE}.txt`];
+            const { places } = await scan(root, VALUE, [TEXT], { leftOut });
+            expect(places).toEqual(PLACES.names.slice(0, 1));
+        } finally {
+            server.close();
+        }
+    });
+
+    it("finds a value behind a null byte in a file and in a cell", async () => {
+        writeFileSync(join(root, "log"), `ahead\0${VALUE}\0behind`);
+        const store = openStore("CREATE TABLE tags(text TEXT)");
+        store.query("INSERT INTO tags VALUES (?1)").run(`ahead\0${VALUE}`);
+        store.close();
+        expect((await scanned()).places).toEqual([
+            "log: bytes: value",
+            "store: bytes: value",
+            "store: cell tags.text: value",
+        ]);
+    });
+
+    it("reads the files again while a daemon changes them, and fails where they never stand still", async () => {
+        const file = join(root, "log");
+        writeFileSync(file, "a".repeat(64 * 1024 * 1024));
+        const write = ["sh", "-c", `while :; do printf a >> "$1"; done`, "sh", file];
+        const writer = Bun.spawn(write);
+        try {
+            await expect(scan(root, VALUE, [])).rejects.toThrow(
+                "changed under each of three passes",
+            );
+            const settling = scan(root, VALUE, []);
+            await Bun.sleep(50);
+            writer.kill();
+            expect(await settling).toEqual({ places: [], further: [] });
+        } finally {
+            writer.kill();
+            await writer.exited;
+        }
+    });
+
+    it("reads the files again where one was gone, and where a checkpoint came behind the first read of a store", async () => {
+        const store = openStore("CREATE TABLE settled(text TEXT)");
+        store.query("INSERT INTO settled VALUES (?1)").run(VALUE);
+        store.close();
+        for (const [first, reads] of [
+            [() => readFileSync(join(root, "gone")), 3],
+            [
+                () =>
+                    Buffer.concat([
+                        readFileSync(join(root, "store")).subarray(0, 100),
+                        Buffer.alloc(9),
+                    ]),
+                4,
+            ],
+        ] as const) {
+            let count = 0;
+            const read = (file: string) => {
+                count += 1;
+                return count === 1 ? first() : readFileSync(file);
+            };
+            const { places } = await scan(root, VALUE, [], { read });
+            expect(places).toEqual(["store: bytes: value", "store: cell settled.text: value"]);
+            expect(count).toBe(reads);
+        }
+    });
+
+    it("finds the further forms in a group of their own", async () => {
+        const quoted = 'a made up "vermilion" lantern';
+        const sent = `the log says ${quoted}`;
+        const hash = (algorithm: string, text: string) =>
+            new Bun.CryptoHasher(algorithm as "sha1").update(text).digest("hex");
+        const written: Record<string, string | Uint8Array> = {
+            utf16: Buffer.from(sent, "utf16le"),
+            hex: Buffer.from(sent).toString("hex"),
+            json: JSON.stringify({ sent }),
+            base64_0: Buffer.from(`xyz${quoted}!`).toString("base64"),
+            base64_1: Buffer.from(`xyzx${quoted}!!`).toString("base64"),
+            base64_2: Buffer.from(`xyzxy${quoted}`).toString("base64"),
+            line: hash("sha256", `${sent}\n`),
+            spelled: hash("md5", JSON.stringify(sent)),
+            sha1: hash("sha1", sent),
+        };
+        for (const [name, text] of Object.entries(written)) writeFileSync(join(root, name), text);
+        expect(await scan(root, quoted, [sent])).toEqual({
+            places: [],
+            further: [
+                "base64_0: bytes: value as base64",
+                "base64_1: bytes: value as base64",
+                "base64_2: bytes: value as base64",
+                "hex: bytes: value as hex",
+                "json: bytes: value as JSON",
+                "line: bytes: hex digest, sha256 of a text with a line end",
+                "sha1: bytes: hex digest, sha1 of a text",
+                "spelled: bytes: hex digest, md5 of a text as JSON",
+                "utf16: bytes: value as UTF-16",
+            ],
+        });
+    });
+});
