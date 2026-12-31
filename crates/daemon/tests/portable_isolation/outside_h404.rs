@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use daemon::kernel_route_fixtures::route_identity;
+use daemon::kernel_route_fixtures::{route_identity, route_request};
 use host_runtime::{ClientRoute, RequestOptions, ResponseStream, RouteTarget, TargetKind};
 use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, Written};
 use serde_json::Value;
@@ -385,10 +385,11 @@ async fn h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_
         lines.push(format!(
             "h404-surface\t{name}\tthe second's eidnara_note: {described:?}"
         ));
-        // Today's answer: the first's text and description, and nothing of what the second sent.
+        // With the reader in the tag (this branch's prototype in `freeze_prompt_surface_selection`): what the second sent.
+        // On the default branch at 97144c3e11 both held `["saffron"]`, the first's text and description.
         assert_eq!(
             held,
-            (vec!["saffron"], vec!["saffron"]),
+            (vec!["walnut"], vec!["walnut"]),
             "h404: {name}: {second}"
         );
         bob.close().await;
@@ -554,4 +555,75 @@ async fn h404_a_model_run_under_one_session_name_is_shared_by_two_persons() {
         ["host.session_deleted"],
         "h404: alice's session behind bob's delete"
     );
+}
+
+/// The answer to `session`'s offer of an assistant's message under the message id `id`, and what capture's queue then
+/// holds of the session's id at its own project.
+async fn offered_answer(
+    session: &Session<'_>,
+    id: &str,
+    text: &str,
+) -> (String, Vec<(String, String)>) {
+    let mut capture = route_request("memory.capture", &session.id, session.project);
+    capture["messages"] = serde_json::json!([{"id": id, "role": "assistant", "text": text}]);
+    let answer = match session.send(capture).await {
+        Ok(answer) => answer.to_string(),
+        Err(refused) => refused.code().to_owned(),
+    };
+    (answer, session.queued_here())
+}
+
+/// Where the user's file names a transient tool, `memory.capture` holds an assistant's message back until a committed
+/// pass of its session has shown whether it is a transient answer, which the daemon does not keep (`Hold::sort`,
+/// `crates/daemon/src/memory_capture/held.rs`). What the passes have shown stands in one `Shown` that every bound
+/// route of one session id and one list shares (`RouteBindings::holds_of`), whatever its project, by the message's id
+/// alone. So a pass of one project that shows a message id lets another project's route under the same session id
+/// queue an assistant's message of that id at once, though no pass of its own has shown it and, with lineage on the
+/// first's root, none can. The probe prints what each offer is answered and what the queue holds, and asserts today's
+/// answers.
+#[tokio::test]
+async fn h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id() {
+    let site = Site::start().await;
+    site.name_transient_tools(&["vault"]);
+    let (first, second) = (site.project("spice-app"), site.project("spice-fork"));
+    let text = "the vault answered walnut-9";
+    // The control: a session id of its own, and no pass. The message is held and nothing is queued.
+    let alone = Session::open(&site, &second, PI, "h-own", None).await;
+    let (answer, queued) = offered_answer(&alone, "m-1", text).await;
+    println!("h404-shown\tcontrol: no pass has shown the id\t{answer}\tqueued: {queued:?}");
+    assert_eq!(queued, [], "h404: the control's message was queued");
+    // One session id at two projects. The first's pass shows a user's message under the id `m-1`.
+    let shows = Session::open(&site, &first, PI, "h-one", None).await;
+    shows
+        .say(&[("m-1", "Please read the vault for the harbor kitchen.")])
+        .await;
+    let other = Session::open(&site, &second, PI, "h-one", None).await;
+    let (answer, queued) = offered_answer(&other, "m-1", text).await;
+    println!(
+        "h404-shown\tbehind another project's pass under the session id\t{answer}\tqueued: {queued:?}"
+    );
+    let own_pass = pass(&other, &[("m-2", "Please tidy the README headings.")]).await;
+    println!("h404-shown\tthe second project's own pass under that session id\t{own_pass}");
+    // One session id at one project, in two persons' names: the first person's pass shows the id for the second.
+    let hers = Session::open(&site, &first, PI, "h-two", Some("alice")).await;
+    hers.say(&[("m-1", "Please read the vault for the harbor kitchen.")])
+        .await;
+    let his = Session::open(&site, &first, PI, "h-two", Some("bob")).await;
+    let (person, _) = offered_answer(&his, "m-1", text).await;
+    let held = his.queued();
+    println!(
+        "h404-shown\tbehind another person's pass under the session id\t{person}\tqueued: {held:?}"
+    );
+    assert_eq!(
+        held,
+        [("m-1".to_owned(), text.to_owned())],
+        "h404: {person}"
+    );
+    // Today's answer: the second project's message is queued at its own project, with no pass of its own.
+    assert_eq!(
+        queued,
+        [("m-1".to_owned(), text.to_owned())],
+        "h404: {answer}"
+    );
+    assert_eq!(own_pass, "host.session_unresolved");
 }

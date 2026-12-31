@@ -432,6 +432,14 @@ impl Site {
         }));
     }
 
+    /// Outside seat h404: [`Self::name_a_model`], with `tools` as the transient tools of the user's file.
+    pub fn name_transient_tools(&self, tools: &[&str]) {
+        self.user_tier(json!({
+            "history_summarizer": {"model": "test/model"},
+            "retention": {"transient_tools": tools},
+        }));
+    }
+
     /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
     /// none.
     fn user_tier(&self, config: Value) {

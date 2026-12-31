@@ -3256,7 +3256,9 @@ pub struct HandlerCore {
     boundary_tokens: Mutex<BoundaryTokenCache>,
     scheduler_observations: Mutex<HashMap<String, SchedulerObservation>>,
     guidance_dates: Mutex<HashMap<String, String>>,
-    prompt_surface_epochs: Mutex<HashMap<String, PromptSurfaceSelection>>,
+    /// By session id, and within it by the reader of the route that asked (`ProjectBinding::reader_key`): a route of
+    /// another project or of another person under one session id is given the selection that it sent itself.
+    prompt_surface_epochs: Mutex<HashMap<String, HashMap<String, PromptSurfaceSelection>>>,
     query_route: Mutex<Option<Arc<query_route::QueryRouteLimits>>>,
     /// The verified composition the dense lane ranks through; absent, the lane runs the exhaustive producer.
     dense_vectors: Mutex<Option<query_route::DenseVectors>>,
@@ -10384,20 +10386,24 @@ impl HandlerCore {
     fn freeze_prompt_surface_selection(
         &self,
         session_id: &str,
+        binding: &SessionBinding,
         requested: PromptSurfaceSelection,
     ) -> PromptSurfaceSelection {
+        let reader = binding.reader().reader_key();
         let mut epochs = self
             .prompt_surface_epochs
             .lock()
             .expect("prompt surface epoch mutex");
-        if let Some(frozen) = epochs.get(session_id)
+        let frozen = epochs.get(session_id).and_then(|held| held.get(&reader));
+        if let Some(frozen) = frozen
             && frozen.model_key == requested.model_key
             && prompt_surface::selection_freeze_identity(frozen)
                 == prompt_surface::selection_freeze_identity(&requested)
         {
             return frozen.clone();
         }
-        epochs.insert(session_id.to_string(), requested.clone());
+        let held = epochs.entry(session_id.to_string()).or_default();
+        held.insert(reader, requested.clone());
         requested
     }
 
@@ -10519,9 +10525,9 @@ impl HandlerCore {
             Err(error) => return error,
         };
         if requested.guidance_override.is_none() {
-            requested.guidance_override = binding.config.prompt_surface_guidance_override;
+            requested.guidance_override = binding.config.prompt_surface_guidance_override.clone();
         }
-        let selection = self.freeze_prompt_surface_selection(session_id, requested);
+        let selection = self.freeze_prompt_surface_selection(session_id, &binding, requested);
         let tools = prompt_surface::session_tools(&selection);
         respond(json!({
             "ok": true,
@@ -10599,9 +10605,11 @@ impl HandlerCore {
         };
         let has_no_summaries = binding.config.edits_alone();
         if requested_selection.guidance_override.is_none() {
-            requested_selection.guidance_override = binding.config.prompt_surface_guidance_override;
+            requested_selection.guidance_override =
+                binding.config.prompt_surface_guidance_override.clone();
         }
-        let selection = self.freeze_prompt_surface_selection(session_id, requested_selection);
+        let selection =
+            self.freeze_prompt_surface_selection(session_id, &binding, requested_selection);
         // The full variant explains the `§N§` tags and `eidnara_reduce`; it goes to every
         // profile whose transform renders that overlay, which is Claude Code, OpenCode, and Pi.
         let active = tagging_surface_active(profile, tool_present);
@@ -11160,8 +11168,11 @@ impl HandlerCore {
             guidance_override: parsed.prompt_surface_guidance_override.clone(),
             tool_descriptions: parsed.prompt_surface_tool_descriptions.clone(),
         };
-        let frozen_prompt_surface =
-            self.freeze_prompt_surface_selection(&parsed.session_id, requested_prompt_surface);
+        let frozen_prompt_surface = self.freeze_prompt_surface_selection(
+            &parsed.session_id,
+            &binding,
+            requested_prompt_surface,
+        );
         parsed.prompt_surface_preset = frozen_prompt_surface.preset;
         parsed.prompt_surface_model_key = frozen_prompt_surface.model_key;
         parsed.prompt_surface_config_identity = frozen_prompt_surface.config_identity;
