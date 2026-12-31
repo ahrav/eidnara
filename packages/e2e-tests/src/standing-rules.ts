@@ -361,6 +361,24 @@ export async function correctedSession(
     return { folded: folded as CapturedBedrockRequest, told };
 }
 
+/**
+ * The session in which the user states [`CORRECTED`] and which no fold takes. The user types the correction in another
+ * session and goes on in this one, whose message with the rule still stands. Returns this session's next request, the
+ * first that is told of the correction where one of [`MAX_LOOKS`] is.
+ */
+export async function goneOnWith(talk: Talk): Promise<CapturedBedrockRequest> {
+    const sessionId = await stateIn(talk, [CORRECTED]);
+    await inMemory(talk, sessionId, CORRECTED);
+    const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
+    const later = await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
+    await inMemory(talk, later, CORRECTION);
+    await talk.reopen(sessionId);
+    let request = await ask(talk, "Go on with the log files.");
+    for (let looks = 1; looks < MAX_LOOKS && changedRules(request).length === 0; looks += 1)
+        request = await ask(talk, "Go on with the log files.");
+    return request;
+}
+
 /** Waits until `rule` is stored. The project has read messages before, so their count does not tell that this one was offered. */
 async function inMemory(talk: Talk, sessionId: string, rule: Rule): Promise<void> {
     await waitFor(

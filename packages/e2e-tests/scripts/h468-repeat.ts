@@ -8,7 +8,7 @@
  * one sequence is four runs behind one another in ONE world: one data root, one daemon, one home of Pi and one of
  * OpenCode, a checkout and a directory with no repository beside it. So the second run meets what the first left.
  *
- * A sequence is named `<way>:<state>:<order>`:
+ * A sequence is named `<way>:<state>:<order>[:<sessions>][:<flag>...]`:
  *
  * - way `literal`: every run types the same two sentences; `next`: every run types a new value of the same subject and
  *   then its correction; `subject`: every run has a subject of its own;
@@ -19,7 +19,10 @@
  *   `e`: all four in the directory;
  * - optionally `:resumed`: each opening of a harness goes on with that harness's last session of the place, as
  *   `pi -c` and `opencode -c` do, where the walk else begins a session each time; or `:open`: no harness is closed
- *   before the sequence ends, and its session of a place is the one that was opened there first.
+ *   before the sequence ends, and its session of a place is the one that was opened there first;
+ * - optionally the flags `:unmanaged` (both harnesses run with `compaction.enabled` set to `false`, so that the
+ *   harness manages the context window itself) and `:cure` (in each run the person says the correction once more in
+ *   the first harness's session, behind its first request there, and asks again).
  *
  * Run it from `packages/e2e-tests`, built as the header of `typed-walk.ts` says, with `TMPDIR` set to a directory of
  * the run whose real path has 41 bytes at most, and `H468_OUT` to a directory for the records:
@@ -51,17 +54,28 @@ import { createInterface } from "node:readline";
 import { requireTrustedAncestors } from "../src/atomic-publish";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
-import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { startBedrockProduct } from "../src/bedrock-peer/product";
-import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scenario";
+import {
+    AWS_ENV,
+    CREDENTIALS,
+    MODEL,
+    MODEL_REF,
+    type Peers,
+    peerDiagnostics,
+} from "../src/bedrock-peer/scenario";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
 import { type Disposable, disposeAll } from "../src/harness-primitives";
 import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-runner/spawn";
+import { PiRpcClient } from "../src/pi-runner/rpc-client";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
-import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
-import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
+import {
+    buildDirectHostFixture,
+    detectRustModePrereqs,
+    type HermeticHostStack,
+} from "../src/rust-runner/hermetic-host";
 import {
     changedRules,
     memoryBlock,
@@ -88,6 +102,12 @@ type Order = "a" | "b" | "c" | "d" | "e";
  * closes.
  */
 type Sessions = "fresh" | "resumed" | "open";
+/**
+ * `unmanaged`: both harnesses run with `compaction.enabled` set to `false`, so that the harness manages the context
+ * window itself; `cure`: in each run the person says the correction once more in the first harness's session, behind
+ * its first request there, and asks again.
+ */
+type Flag = "unmanaged" | "cure";
 
 const QUESTION = "What is left to do here?";
 const NOUNS = ["temporary", "log", "cache", "backup"] as const;
@@ -426,6 +446,8 @@ interface Reading {
     readonly corrected: { stored: boolean; rows: readonly string[]; notices: readonly string[] };
     /** The first harness's first request behind the second restart. */
     readonly after: BlockReading;
+    /** With the flag `cure`: the rows that stood once the correction was said again there, and the request behind it. */
+    readonly cured?: { readonly rows: readonly string[]; readonly asked: BlockReading };
     readonly read: ToolReading;
     readonly list: string;
     readonly resumed: Start;
@@ -433,6 +455,92 @@ interface Reading {
     /** The ids of the run's three sessions. */
     readonly sessions: readonly string[];
     readonly seconds: number;
+}
+
+/**
+ * `piTalk` of `src/bedrock-peer/pi-talk.ts` with further members of Eidnara's configuration, which that one takes none
+ * of: Pi over its RPC mode with the plugin that `env` links, one process for each session.
+ */
+function piTalkWith(
+    peers: Peers,
+    env: PiIsolatedEnv,
+    host: HermeticHostStack,
+    { extraArgs, config }: { extraArgs?: readonly string[]; config: Record<string, unknown> },
+): Talk & { client(): PiRpcClient; close(): Promise<void>; readonly notices: readonly string[] } {
+    let rpc: PiRpcClient | undefined;
+    const notices: string[] = [];
+    const diagnostics = (): string =>
+        `${peerDiagnostics(peers)}\npi stderr:\n${rpc?.getStderr().slice(-3_000)}\nhost log:\n${host.hostLog().slice(-6_000)}`;
+    const close = async (): Promise<void> => {
+        await rpc?.shutdown();
+        rpc = undefined;
+    };
+    const client = (): PiRpcClient => {
+        if (!rpc) throw new Error("no session is open");
+        return rpc;
+    };
+    return {
+        client,
+        host,
+        peer: peers.live,
+        diagnostics,
+        close,
+        notices,
+        async open() {
+            await close();
+            rpc = new PiRpcClient({
+                extraArgs,
+                mockProviderURL: peers.sentinel.http1Url,
+                env,
+                extraEnv: { PWD: env.workdir },
+                promptTemplates: true,
+                modelContextLimit: 30_000,
+                bedrock: {
+                    baseUrl: peers.live.h2Url,
+                    model: MODEL,
+                    env: AWS_ENV,
+                    anthropicSentinelUrl: peers.sentinel.http1Url,
+                },
+                eidnaraConfig: {
+                    host: { connection_file: host.connectionFile },
+                    execute_threshold_percentage: 25,
+                    history_summarizer: { model: MODEL_REF },
+                    memory: {
+                        enabled: true,
+                        auto_capture: true,
+                        auto_search: { enabled: false },
+                        git_commit_indexing: { enabled: false },
+                    },
+                    ...config,
+                },
+            });
+            rpc.onEvent((event) => {
+                if (event.type === "extension_ui_request" && event.method === "notify")
+                    notices.push(String(event.message));
+            });
+            await rpc.start();
+            const { data } = await rpc.sendCommand<{ sessionId?: string }>("get_state");
+            if (typeof data?.sessionId !== "string")
+                throw new Error(`Pi began no session\n${diagnostics()}`);
+            return data.sessionId;
+        },
+        async reopen() {
+            throw new Error("a session of Pi is gone on with by `-c`");
+        },
+        async prompt(text) {
+            const timeoutMs = 180_000;
+            const end = client().waitForEvent((event) => event.type === "agent_end", {
+                timeoutMs,
+                label: "agent_end",
+            });
+            end.catch(() => undefined);
+            const response = await client().sendCommand("prompt", { message: text }, { timeoutMs });
+            if (response.success === false)
+                throw new Error(`prompt failed: ${JSON.stringify(response)}\n${diagnostics()}`);
+            await end;
+        },
+        identity: (session) => ({ project_root: env.workdir, harness: "pi", session }),
+    };
 }
 
 /** `probe` asked every 250 ms until it holds or `ms` have gone. */
@@ -446,6 +554,7 @@ async function within(ms: number, probe: () => Promise<boolean>): Promise<boolea
 async function walk(
     runs: readonly Run[],
     sessions: Sessions,
+    flags: readonly Flag[],
     fixtureBin: string,
     stop: AbortSignal,
     print: (line: string) => void,
@@ -481,6 +590,8 @@ async function walk(
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
 
+        /** With the flag `unmanaged`, the harness manages the context window itself: `compaction.enabled` is `false`. */
+        const window = flags.includes("unmanaged") ? { compaction: { enabled: false } } : {};
         /** The last session of each harness in each place, by `<harness> <directory>`. */
         const last = new Map<string, string>();
         const goesOn = (harness: Harness, at: string): string | undefined =>
@@ -489,7 +600,10 @@ async function walk(
             if (harness === "Pi") {
                 // `pi -c` goes on with the last session of the working directory.
                 const how = goesOn(harness, at) ? { extraArgs: ["-c"] } : {};
-                const talk = piTalk(product.peers, { ...pi, workdir: at }, host, how);
+                const talk = piTalkWith(product.peers, { ...pi, workdir: at }, host, {
+                    ...how,
+                    config: window,
+                });
                 const list = async (): Promise<string> => {
                     const client = talk.client();
                     const told: string[] = [];
@@ -560,6 +674,7 @@ async function walk(
                 eidnaraConfig: {
                     history_summarizer: { model: MODEL_REF },
                     memory: { auto_capture: true, auto_search: { enabled: false } },
+                    ...window,
                 },
                 extraEnv: {
                     ...AWS_ENV,
@@ -725,7 +840,15 @@ async function walk(
             await restart();
 
             await open(run.first, dir);
+            from = await queue();
             const after = blockOf(await say(QUESTION));
+            // With the flag `cure`, the person says the correction once more in the first harness's session and asks again.
+            let cured: Reading["cured"];
+            if (flags.includes("cure")) {
+                await say(run.correction);
+                const { rows: stood } = await settle(run.correction, from, 2);
+                cured = { rows: stood, asked: blockOf(await say(QUESTION)) };
+            }
             const read = await readByTools(env.dataDir, dir, queryOf(run.noun));
             const list = await running().list();
             await end();
@@ -738,6 +861,7 @@ async function walk(
                 before,
                 corrected,
                 after,
+                ...(cured ? { cured } : {}),
                 read,
                 list,
                 resumed,
@@ -842,15 +966,17 @@ async function main(): Promise<number> {
     mkdirSync(out, { recursive: true });
     const all = WAYS.flatMap((way) =>
         STATES.flatMap((state) =>
-            (Object.keys(ORDERS) as Order[]).flatMap((order) =>
-                ["", ":resumed", ":open"].map((sessions) => `${way}:${state}:${order}${sessions}`),
-            ),
+            (Object.keys(ORDERS) as Order[]).map((order) => `${way}:${state}:${order}`),
         ),
     );
     /** What a run with no argument walks: the three orders over both places, a session begun at each opening. */
     const first = all.filter((name) => /:[abc]$/.test(name));
     const names = process.argv.length > 2 ? process.argv.slice(2) : first;
-    for (const name of names) if (!all.includes(name)) throw new Error(`no sequence ${name}`);
+    // A name is one of `all`, then the sessions where they are not begun anew, then flags.
+    const NAME = /^[a-z]+:[a-z]+:[a-e](:(fresh|resumed|open))?(:(unmanaged|cure))*$/;
+    for (const name of names)
+        if (!NAME.test(name) || !all.includes(name.split(":").slice(0, 3).join(":")))
+            throw new Error(`no sequence ${name}`);
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "rp-"))));
     process.env.TMPDIR = own;
     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
@@ -874,16 +1000,19 @@ async function main(): Promise<number> {
         const fixtureBin = resolve(await buildDirectHostFixture());
         for (const name of names) {
             stop.signal.throwIfAborted();
-            const [way, state, order, sessions = "fresh"] = name.split(":") as [
+            const [way, state, order, ...rest] = name.split(":") as [
                 Way,
                 State,
                 Order,
-                Sessions?,
+                ...string[],
             ];
+            const sessions = (["resumed", "open"] as const).find((kind) => rest.includes(kind));
+            const flags = (["unmanaged", "cure"] as const).filter((flag) => rest.includes(flag));
             console.log(`sequence ${name}`);
             const { readings, fault } = await walk(
                 sequenceOf(way, state, order),
-                sessions,
+                sessions ?? "fresh",
+                flags,
                 fixtureBin,
                 stop.signal,
                 console.log,
@@ -897,17 +1026,26 @@ async function main(): Promise<number> {
             const file = name.replaceAll(":", "-");
             // The two requests of each run stand whole in files of their own, and the record names them.
             const light = readings.map((reading, at) => {
-                const kept = (which: "before" | "after") => {
-                    const { request, ...rest } = reading[which];
-                    const path = `requests/${file}-run${at + 1}-${which}.txt`;
+                const pathOf = (which: string) => `requests/${file}-run${at + 1}-${which}.txt`;
+                const write = (which: string, { request, ...rest }: BlockReading) => {
                     mkdirSync(join(out, "requests"), { recursive: true });
                     writeFileSync(
-                        join(out, path),
+                        join(out, pathOf(which)),
                         `=== system ===\n${request.system}\n=== messages ===\n${request.messages}\n`,
                     );
-                    return { ...rest, request: path };
+                    return { ...rest, request: pathOf(which) };
                 };
-                return { ...reading, before: kept("before"), after: kept("after") };
+                const kept = (which: "before" | "after") => write(which, reading[which]);
+                const cured = reading.cured && {
+                    rows: reading.cured.rows,
+                    asked: write("cured", reading.cured.asked),
+                };
+                return {
+                    ...reading,
+                    before: kept("before"),
+                    after: kept("after"),
+                    ...(cured ? { cured } : {}),
+                };
             });
             const record = {
                 sequence: name,

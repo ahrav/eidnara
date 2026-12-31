@@ -597,6 +597,22 @@
             ]
         },
         {
+            "path": "tests/h468-session-goes-on-pi.test.ts",
+            "tier": "rust-only",
+            "rationale": "an outside seat's failing test, on a branch that no ticket lands: a Pi session that stated a rule and was not folded goes on behind a correction from another session; its request holds the correction in the block and the user's old message behind it, and the case that asks for a line of the change fails",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/h468-session-goes-on-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "an outside seat's failing test, on a branch that no ticket lands: the same in OpenCode's own server",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/statement-roads-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a later Pi session is given as the user's statement only what the user typed (#2290): not what a shell command printed, a file or a rule file held, the model answered or wrote with eidnara_memory, also under capture's label; and what the user typed is given also where the same words came first by another road",
