@@ -1538,6 +1538,13 @@ fn find_signature(value: &Value) -> Option<String> {
     }
 }
 
+/// The file to which OpenCode saved the whole of the result of `call` in the row `message`, where it shortened that.
+pub(crate) fn saved_copy<'m>(message: &'m Value, call: &str) -> Option<&'m str> {
+    let mut parts = message.get("parts")?.as_array()?.iter();
+    let part = parts.find(|part| part.get("callID").and_then(Value::as_str) == Some(call))?;
+    part.pointer("/state/metadata/outputPath")?.as_str()
+}
+
 pub(crate) fn tool_name(part: &Value) -> String {
     string_field(part, "tool")
         .or_else(|| string_field(part, "toolName"))

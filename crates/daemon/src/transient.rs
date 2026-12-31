@@ -11,10 +11,13 @@
 //! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its
 //! row and the summarizer have the line with its output's size in the output's place.
 //!
-//! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
+//! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]). So is a result that brings
+//! what a transient one held: that of a later call whose arguments name the file to which the harness saved the whole of a
+//! transient result that it shortened.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
@@ -197,11 +200,13 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) is_reset: bool,
 }
 
-/// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
+/// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, since no list names its tool.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
-    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a call that it repeats ([`repeats_its_call`]), and a shell line of the user's that is a transient result.
+    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a call that it repeats ([`repeats_its_call`]), a shell line of the user's that is a transient result, and a result that brings what a transient one held.
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
+    /// The calls whose results bring what a transient one held, or were withheld under an earlier list, by the id of the message that holds the result. One that repeats an answer's call is not among them.
+    bringing: Arc<BTreeMap<String, BTreeSet<String>>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
@@ -237,11 +242,17 @@ impl TransientAnswers {
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
+        let rows = native.iter().map(|row| Some((row_id(row, tools)?, &**row)));
+        let rows: BTreeMap<_, _> = rows.flatten().collect();
+        let mut bringing: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        // The files to which the harness saved a transient result so far, and whether each call names one.
+        let (mut copies, mut naming) = (Vec::new(), BTreeMap::new());
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
+            let row = rows.get(&*message.mid).copied();
             // The word is read here of an assistant's message alone: a shell line goes by the list.
             let mut withheld = match &*message.ck.role {
                 "assistant" => withheld_before(content, stored),
@@ -262,6 +273,7 @@ impl TransientAnswers {
                 if block.shell_output.is_some() && tools.marks(block) {
                     is_awaited = true;
                     withheld.insert(index);
+                    copies.extend(saved_copies(row, ""));
                 }
                 if let BlockKind::ToolResult {
                     id,
@@ -278,11 +290,21 @@ impl TransientAnswers {
                                 && stored.get(index).is_some_and(is_the_word)
                         }
                     };
-                    if is_of_an_answer {
+                    let call = execution_id(block, id);
+                    // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
+                    let brings_one = !tools.marks(block)
+                        && (naming.get(call) == Some(&true)
+                            || (!is_of_an_answer && was_withheld(content, stored, index)));
+                    if is_of_an_answer || brings_one {
                         withheld.insert(index);
                     }
-                    if tools.marks(block) {
+                    if brings_one && !is_of_an_answer {
+                        let calls = bringing.entry(message.mid.clone()).or_default();
+                        calls.insert(call.to_owned());
+                    }
+                    if brings_one || tools.marks(block) {
                         is_awaited = true;
+                        copies.extend(saved_copies(row, call));
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
                             (is_withheld, says) = (true, false);
@@ -304,6 +326,11 @@ impl TransientAnswers {
                 {
                     repeated.insert(execution_id(block, id), withheld.contains(&index));
                 }
+                if let BlockKind::ToolCall { id, input, .. } = kind {
+                    // A later turn can use an id again.
+                    let names_one = copies.iter().any(|copy| holds(input, copy));
+                    naming.insert(execution_id(block, id), names_one);
+                }
                 says |= !matches!(kind, BlockKind::Opaque(_));
                 // What broke off behind a step that has its own end is a later one.
                 if is_withheld && says && (!is_broken_off || is_mark(kind, "step-finish")) {
@@ -319,6 +346,7 @@ impl TransientAnswers {
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
         Self {
             blocks: Arc::new(blocks),
+            bringing: Arc::new(bringing),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
         }
@@ -359,7 +387,7 @@ impl TransientAnswers {
         Ok(Self::of(&request.messages, native, tools, &known, last))
     }
 
-    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold one. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]).
+    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold something withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
@@ -370,15 +398,27 @@ impl TransientAnswers {
             return (window, answers);
         }
         for row in &mut window {
-            if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
+            let mid = row_id(row, tools).map(Cow::into_owned);
+            let Some(mid) = mid.filter(|mid| self.include(mid)) else {
                 continue;
-            }
+            };
             // No source is made of a shell line, so none is left out.
             if row.pointer("/message/role").and_then(Value::as_str) == Some("bashExecution") {
                 continue;
             }
             answers += 1;
             let row = Arc::make_mut(row);
+            let parts = row.get_mut("parts").and_then(Value::as_array_mut);
+            if let Some((parts, calls)) = parts.zip(self.bringing.get(&mid)) {
+                for part in parts {
+                    if part["callID"].as_str().is_some_and(|id| calls.contains(id)) {
+                        part[IS_WITHHELD] = Value::Bool(true);
+                    }
+                }
+                if !self.is_an_answer(&mid) {
+                    continue;
+                }
+            }
             // Pi's to-do tool keeps the list here too.
             if let Some(details) = row.pointer_mut("/message/details") {
                 *details = Value::Null;
@@ -413,7 +453,12 @@ impl TransientAnswers {
         let of_message = |(mid, blocks): (&String, &BTreeSet<usize>)| {
             mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
-        2 * ARC_ALLOCATION_OVERHEAD_BYTES
+        let calls = self.bringing.values().flatten();
+        let ids = self.bringing.keys().chain(calls.clone());
+        3 * ARC_ALLOCATION_OVERHEAD_BYTES
+            + btree_map_allocation_bytes::<String, BTreeSet<String>>(self.bringing.len())
+            + btree_map_allocation_bytes::<String, ()>(calls.count())
+            + ids.map(String::capacity).sum::<usize>()
             + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.blocks.len())
             + self.blocks.iter().map(of_message).sum::<usize>()
             + btree_map_allocation_bytes::<String, ()>(self.not_ended.len())
@@ -435,9 +480,15 @@ impl TransientAnswers {
         (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
     }
 
-    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line.
+    /// Whether something of the message `mid` is withheld here, or it is an answer without a block.
     pub(crate) fn include(&self, mid: &str) -> bool {
         self.blocks.contains_key(mid)
+    }
+
+    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line. One in which nothing is withheld but a result that brings what a transient one held is none.
+    pub(crate) fn is_an_answer(&self, mid: &str) -> bool {
+        let bringing = self.bringing.get(mid).map_or(0, BTreeSet::len);
+        (self.blocks.get(mid)).is_some_and(|blocks| blocks.is_empty() || blocks.len() > bringing)
     }
 
     /// Whether the message `mid` can still come to hold an answer.
@@ -537,14 +588,28 @@ fn is_of_an_answer(stored: &BlockIdentity) -> bool {
     stored.kind_tag != "tool_result" && is_the_word(stored)
 }
 
+/// Whether the blocks of `content` are those that a pass has `stored`, and what came behind them.
+fn line_up(content: &[WireBlock], stored: &[BlockIdentity]) -> bool {
+    let mut both = stored.iter().zip(content);
+    stored.len() <= content.len()
+        && both.all(|(stored, block)| stored.kind_tag == block.kind().tag())
+}
+
+/// Whether a pass has `stored` the fixed word of the result at `index` of `content`. Where a block was taken out or put in since, it is one that the word of any result there can be of.
+fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -> bool {
+    let is_one = |at: &BlockIdentity| at.kind_tag == "tool_result" && is_the_word(at);
+    match line_up(content, stored) {
+        true => stored.get(index).is_some_and(is_one),
+        false => stored.iter().any(is_one),
+    }
+}
+
 /// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
 fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
     if !stored.iter().any(is_of_an_answer) {
         return BTreeSet::new();
     }
-    let mut both = stored.iter().zip(content);
-    let lines_up = stored.len() <= content.len()
-        && both.all(|(stored, block)| stored.kind_tag == block.kind().tag());
+    let lines_up = line_up(content, stored);
     let mut is_behind = false;
     let said = content.iter().enumerate().filter(|(index, block)| {
         is_behind &= !is_mark(block.kind(), "step-start");
@@ -552,6 +617,27 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
         (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
     });
     said.map(|(index, _)| index).collect()
+}
+
+/// The files to which the harness saved the whole of what `row` shows shortened of the result of `call`, or of a shell line. A tool's own output can hold the form of a notice, so what cannot be a file's whole path is none.
+fn saved_copies<'r>(row: Option<&'r Value>, call: &str) -> Vec<&'r str> {
+    let mut copies = match row.map(|row| (row, row.get("message"))) {
+        Some((_, Some(message))) => codec::pi::saved_copies(message),
+        Some((row, None)) => Vec::from_iter(codec::opencode::saved_copy(row, call)),
+        None => Vec::new(),
+    };
+    copies.retain(|copy| Path::new(copy).is_absolute() && Path::new(copy).file_name().is_some());
+    copies
+}
+
+/// Whether a text of a call's `arguments` holds `path`.
+fn holds(arguments: &Value, path: &str) -> bool {
+    match arguments {
+        Value::String(text) => text.contains(path),
+        Value::Array(items) => items.iter().any(|item| holds(item, path)),
+        Value::Object(fields) => fields.values().any(|value| holds(value, path)),
+        _ => false,
+    }
 }
 
 /// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message.

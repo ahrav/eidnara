@@ -30,7 +30,9 @@
 //! ([`crate::transient`]), by the name that the result itself has, and one of
 //! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
-//! and an unmarked one resolves none while the tool is listed.
+//! and an unmarked one resolves none while the tool is listed. Nor is a
+//! result that the route withholds under another tool's name, such as that
+//! of a command that names the saved copy of a transient result.
 //!
 //! A record's id derives from the session entry that holds the result and
 //! from the tool call's id, so the daemon records the results of a harness
@@ -239,7 +241,7 @@ struct Candidate<'a> {
     output: &'a OutputKind,
     /// When the harness began the message that holds the call, in milliseconds.
     called_at_ms: Option<i64>,
-    /// The call stands in a transient answer, so its command is one of what that withholds.
+    /// The call stands in a transient answer, so its command is one of what that withholds, or the result itself is withheld.
     is_withheld: bool,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
@@ -1448,7 +1450,7 @@ fn command_results<'a>(
         let held = entry_row(row);
         // Each tool call block takes the next tool call part of its row.
         let mut parts = native_call_parts(row);
-        for block in message.ck.content() {
+        for (index, block) in message.ck.content().iter().enumerate() {
             match block.kind() {
                 BlockKind::ToolCall {
                     id, name, input, ..
@@ -1494,7 +1496,7 @@ fn command_results<'a>(
                             command: waiting.command,
                             output: &output.kind,
                             called_at_ms: waiting.called_at_ms,
-                            is_withheld: waiting.is_withheld,
+                            is_withheld: waiting.is_withheld || answers.hold(&message.mid, index),
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }

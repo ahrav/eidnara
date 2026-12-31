@@ -139,7 +139,7 @@ pub struct FlatBlock {
     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
     #[serde(skip_serializing)]
     pub content_hash: [u8; 32],
-    /// The result of a transient tool of the route, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
+    /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
     pub synthetic: bool,

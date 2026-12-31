@@ -246,6 +246,8 @@ pub struct ServedMessage {
     nesting_depth: usize,
     /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
     holds_an_answer: bool,
+    /// The ids of the calls whose results are withheld in it.
+    withheld_results: Vec<String>,
 }
 
 impl ServedMessage {
@@ -335,6 +337,13 @@ impl ServedMessage {
                     _ => true,
                 }
         });
+        let withheld = projected.iter().filter(|block| block.transient);
+        let withheld_results = withheld.filter_map(|block| match block.wire.kind() {
+            wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
+            _ => None,
+        });
+        let withheld_results: Vec<String> = withheld_results.collect();
+        let ids: usize = withheld_results.iter().map(String::capacity).sum();
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
         let retained_bytes =
@@ -343,9 +352,10 @@ impl ServedMessage {
             message,
             canonical_bytes,
             block_fingerprints,
-            retained_bytes,
+            retained_bytes: retained_bytes + size_of_val(&*withheld_results) + ids,
             nesting_depth,
             holds_an_answer,
+            withheld_results,
         }
     }
 
@@ -3422,7 +3432,7 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-/// A transient result, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+/// A transient result, one that brings what such a one held, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
     tools: &TransientTools,
@@ -3468,7 +3478,9 @@ fn served_output_fingerprints(
                             repeats_its_call(tool_name)
                         }
                         _ => true,
-                    });
+                    })
+                || matches!(block.kind(), wire::BlockKind::ToolResult { id, .. }
+                    if message.withheld_results.contains(id));
             let (content_hash, serialized_len) = match is_withheld {
                 true => (TRANSIENT_DIGEST, 0),
                 // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
@@ -5730,9 +5742,11 @@ fn apply_once(
         &identity_enforcement,
         &held_edits,
     );
-    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone.
-    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.include(mid))
+    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
+    // go of the tool of a result that no other pass has shown.
+    if let Some(mid) = provisional_tail_mid
         && let Some(vector) = projection.identity_by_mid.get(mid)
+        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -5747,7 +5761,7 @@ fn apply_once(
             // A shell line of the user's needs no row to be known again, as an answer does.
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
-                    || !req.transient_answers.include(&message.mid))
+                    || !req.transient_answers.is_an_answer(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -7539,7 +7553,7 @@ fn enforce_block_identity(
         if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
-        // No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's. One that is stored is of a pass
+        // No pass keeps the identity of the message that the turn can still be writing, but for one that holds something withheld. One that is stored is of a pass
         // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
         // that can compare the two: it takes the identity away.
         let is_provisional = provisional_tail_mid == Some(mid.as_str());
@@ -7738,8 +7752,8 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 }
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results, and those of its transient shell lines, by which none is told. A pass of a session that the harness folds
-/// writes no other.
+/// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
+/// transient shell lines, by which none is told. A pass of a session that the harness folds writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7765,7 +7779,7 @@ fn new_answer_identities(
 }
 
 /// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
-/// native-folds session writes those of its transient answers and of its transient shell lines alone ([`new_answer_identities`]).
+/// native-folds session writes those alone that [`new_answer_identities`] names.
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
@@ -7797,7 +7811,7 @@ fn apply_ingress_identities(
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
     // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
-    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's, so that one says nothing here.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for one that holds something withheld, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
@@ -8803,6 +8817,9 @@ fn covered_system_messages_for_coverage(
         .live_messages()
         .filter(|message| message.ck.role == "system" && covered(message.ordinal))
     {
+        // A result that stays withheld under another list is one of a tool that this one does not name.
+        let every = (req.transient_answers.include(&message.mid)).then(TransientTools::every);
+        let tools = every.as_ref().unwrap_or(tools);
         let Some(content) = system_content_for_m0(&message.ck, tools) else {
             continue;
         };
@@ -25554,8 +25571,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// The result of a listed `question` is transient by the list. What the step says beside it is no answer, so a pass sees
-    /// a change of that.
+    /// The result of a listed `question` is transient by the list, and one that the walk withholds by itself is where the list
+    /// does not name its tool. What the step says beside it is no answer, so a pass sees a change of that.
     #[test]
     fn a_durable_step_with_a_listed_question_keeps_its_own_fingerprints() {
         let content = json!([{ "kind": { "type": "text", "text": "t" } },
@@ -25564,14 +25581,16 @@ pub(crate) mod tests {
         let step =
             json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
         let request = req("ses", "cfg", vec![serde_json::from_value(step).unwrap()]);
-        let tools = TransientTools::every();
-        let projection = window_projection(&request).project(&tools).unwrap();
-        let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
-        let step = request.messages[0].ck.clone();
-        let served = ServedMessage::from_message_reusing(step, Some(&blocks));
-        let served = served_output_fingerprints(&[served], &tools).into_iter();
-        let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
-        assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        for tools in [&TransientTools::every(), TransientTools::none()] {
+            let mut projection = window_projection(&request).project(tools).unwrap();
+            projection.blocks[2].transient = true;
+            let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
+            let step = request.messages[0].ck.clone();
+            let served = ServedMessage::from_message_reusing(step, Some(&blocks));
+            let served = served_output_fingerprints(&[served], tools).into_iter();
+            let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
+            assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        }
     }
 
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off

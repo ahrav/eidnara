@@ -97,8 +97,9 @@ function stringField(value: Json, key: string): string | undefined {
 
 /**
  * `message` without its `details`. An extension puts what it likes there, such as a date or a map, until Pi reads the
- * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session, and
- * the daemon reads nothing of that field. No code of the message is called.
+ * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session. The
+ * daemon reads of that field where Pi saved the whole of a shortened result, which the result's text names too. No code
+ * of the message is called.
  */
 export function withoutDetails(message: Json): Json {
     if (types.isProxy(message)) return message;

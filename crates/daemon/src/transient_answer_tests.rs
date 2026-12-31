@@ -312,7 +312,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
                 ["m6", "text", TRANSIENT_DIGEST],
             ]),
             None,
-            "m6#0",
+            "m5#0 m6#0",
             false,
         ),
         (
@@ -396,6 +396,47 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "a part ahead of a withheld result was taken out",
+            ["opencode", "m0"],
+            "step, call lathe | ask",
+            &stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "text", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            None,
+            "m3#2",
+            true,
+        ),
+        (
+            "a part was put ahead of a withheld result",
+            ["opencode", "m0"],
+            "step, say, call lathe | ask",
+            &stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            None,
+            "m3#3",
+            true,
+        ),
+        (
+            "the text of an answer was taken out, and the result of its call is kept",
+            ["opencode", "m0"],
+            "step, call lathe | step, say",
+            &stored(&[
+                ["m3", "opaque", word],
+                ["m3", "text", word],
+                ["m3", "tool_call", word],
+                ["m3", "tool_result", digest],
+            ]),
+            None,
+            "m3#0 m3#1",
+            false,
+        ),
+        (
             "the message that held the result has gone on to answer it",
             ["opencode", "m3"],
             "step, call vault, step, say | step, say",
@@ -453,7 +494,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let known = stored(&[["m3", kind_tag, TRANSIENT_DIGEST]]);
         let last = LastWindow::default();
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
-        assert_eq!(answers.include("m3"), is_an_answer, "{kind_tag}");
+        assert_eq!(answers.is_an_answer("m3"), is_an_answer, "{kind_tag}");
     }
 }
 

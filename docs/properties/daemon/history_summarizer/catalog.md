@@ -480,9 +480,10 @@ Open questions:
   (#2491), and none of its text
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
-  id, which call the summary names it with. Where a pass under a changed list takes
-  the message in between the fire and the commit, the two sides differ and the
-  commit is rejected. The guarantee holds for every other block.
+  id, which call the summary names it with. Where a pass under a list that names
+  its tool anew, or under an empty one, takes the message in between the fire and
+  the commit, the two sides differ and the commit is rejected. The guarantee holds
+  for every other block.
 - Update, 2026-12-29 (#2073): neither does the fence see an edit of a transient
   answer, the model's first answer to such a result
   (`crates/daemon/src/transient.rs#TransientAnswers`): each of its blocks but the
@@ -493,6 +494,15 @@ Open questions:
   user ran in Pi where the list takes `bash`: its one block has the fixed word
   (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,
   how it ended and the output's size, so an edit can make these stale.
+- Update, 2026-12-31 (#2396): nor of the result of a call that names the file to
+  which the harness saved a transient result that it shortened, whatever its tool
+  (`crates/daemon/src/transient.rs#TransientAnswers`), which has the fixed
+  word, and the summarizer is shown it as it is shown a listed tool's result,
+  so an edit can make the same stale. A result that a pass has withheld has the word
+  under a changed list too, as long as that names a tool
+  (`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`),
+  so the two sides stay equal over such a change and the commit is no longer
+  rejected for it. No test fires a run between two lists.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid
