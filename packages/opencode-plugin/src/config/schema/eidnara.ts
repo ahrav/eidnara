@@ -72,10 +72,11 @@ export const LanguageCodeSchema = z
 
 /**
  * A text in the form of a token that nothing replaced: a shell's `$NAME`, `${NAME}` or `$(command)`, `%NAME%`, a
- * placeholder in angle brackets, and `env` or `file` behind a brace in another spelling than `{env:NAME}` and
- * `{file:path}`. Taken as a name it would be one name for everyone who writes it, each of them told "for this user alone".
+ * placeholder in angle brackets that is no address, and `env` or `file` behind a brace in another spelling than
+ * `{env:NAME}` and `{file:path}`. Taken as a name it would be one name for everyone who writes it, each of them told
+ * "for this user alone".
  */
-const UNREPLACED_TOKEN = /^\$|^%[^%]+%$|^<[^<>]*>$|\{\s*(?:env|file)\b/i;
+const UNREPLACED_TOKEN = /^\$|^%[^%]+%$|^<[^<>@]*>$|\{\s*(?:env|file)\b/i;
 const UNREPLACED_TOKEN_MESSAGE = "principal is written as a token that Eidnara does not replace";
 
 /** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. A token that nothing closes stands for no name. */

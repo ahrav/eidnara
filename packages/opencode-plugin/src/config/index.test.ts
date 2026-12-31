@@ -1659,7 +1659,14 @@ describe("loadPluginConfig — user-only settings", () => {
     });
 
     it("keeps a name that holds such a character and is no token", () => {
-        for (const principal of ["a$b", "50%", "<3 alice", "{mirel}", "alice {environment}"])
+        for (const principal of [
+            "a$b",
+            "50%",
+            "<3 alice",
+            "<alice@example.com>",
+            "{mirel}",
+            "alice {environment}",
+        ])
             expect(loadWithUserConfig(JSON.stringify({ principal })).principal).toBe(principal);
     });
 
