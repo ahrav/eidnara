@@ -1629,11 +1629,10 @@ version 2 for every request but a `write` and a `capture`. What a `write` of `me
 the store, behind a correction and a retirement of its record too. Only an operator's erase replaces its summary and
 its rationale, and Deployment says what an erase does not reach. Of a `reference` source a provider keeps what the
 paragraph on retention classes below gives. What tells a `write` of `memory` sent again is kept for as long as the
-store stands. A host sends no `write` of content that the store may not keep. But for a part of `tool` of which the
-provider keeps nothing, the parts that an `offer` handed in are kept beyond the binding's life, in the store, at least
-until their work is done or given up; what the work's output yields is kept as a `write`'s content is; and what tells a
-part handed in again is kept for the time that the section on what a build serves states. A host hands in no part that
-the store may not keep.
+store stands. A host sends no `write` of content that the store may not keep. The parts that the provider queued from
+an `offer` are kept beyond the binding's life, in the store, at least until their work is done or given up; what the
+work's output yields is kept as a `write`'s content is; and what tells a queued part handed in again is kept for the
+time that the section on what a build serves states. A host hands in no part that the store may not keep.
 
 If a host uses a separate writer to make a new record from text it read here, the new record has the standing given by that write; Find and Read do not transfer the original record's approval, caution or history to it.
 
@@ -1962,11 +1961,12 @@ says so.
   capture if the configuration read at Bind turned it off. Whether Bind came before or during the archive, a `capture`
   that finds its workspace is archived answers `denied` without ending a lease; restore lifts only that refusal.
   Neither Bind nor an answer to a `capture` tells the host when capture was turned
-  off or came on again. The build dates each part so, and it keeps nothing of a part whose date is not later than the
-  last change of the user's file, whatever that changed, or than the time at which capture came on again; the `offer`
-  answers `accepted` all the same, so where the system clock is set back behind that time, parts are left out with no
-  word of it until the clock has passed it. Such a part, handed in again once its date is later, is queued as if for
-  the first time. The build keeps nothing of a part of `tool`, and as a rule makes one piece of work of the parts that
+  off or came on again. The build dates each part by the arrival of its `offer` line and leaves it out unless its date
+  is later than each of these times that the build knows: the last change of the user's file, whatever changed; the
+  time capture came on again; and the bound project's last restore from an archive. The `offer` still answers
+  `accepted` when every part is left out, as when the clock is set back. A part first left out for its date alone can
+  be queued as new when handed in again past those times. The build keeps nothing of a part of `tool`, and as a rule
+  makes one piece of work of the parts that
   wait; the user's file can ask for further readings. A lease lasts at most 180 seconds. The build holds one lease at a
   time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon, those of
   the product's integrations among them. It gives a part up at the ninth counted extraction failure; an unusable
