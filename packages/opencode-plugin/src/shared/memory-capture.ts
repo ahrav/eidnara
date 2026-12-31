@@ -395,9 +395,9 @@ export function projectCaptureOffText(
  * `named` as OpenCode gave it. A load that said yes adds no no. A no stands until a new start, one in a wrong form too,
  * but where a `false` at the project's `memory.auto_capture` alone was the load's: that one stands for as long as the
  * files say no, which are read at each call. It stands as well for a session of another project or of none that is named,
- * for one whose text goes to the daemon under the `route` of another folder, where a file gives no object or holds an
- * unknown key, unless it is a project's that is not the user's alone, and where the read fails. A file that the loader
- * reads and refuses for the folds alone, as one behind a link, counts by what it says: a new start takes it so on
+ * for one whose text goes to the daemon under the `route` of another folder, where a file gives no object, where the
+ * user's file, or a project's that is the user's alone, holds an unknown key, and where the read fails. A file that the
+ * loader reads and refuses for the folds alone, as one behind a link, counts by what it says: a new start takes it so on
  * purpose, and the daemon judges it by its own read.
  */
 export function captureNoStands(

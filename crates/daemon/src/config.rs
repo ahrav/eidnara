@@ -1683,7 +1683,8 @@ impl ConfigCache {
                 None => user.as_ref().and_then(without_authority_blocks),
             }
         };
-        // What counted of a file that others could write stands in for no refused one. It stays held for the save gap.
+        // What counted of a file that others could write stands in for no refused one. It stays held for the save gap, at its
+        // place in the order, so beside such a file it gives way to other roots as if this load had not been.
         let stands_in = |held: &Admitted| project_rejections.is_empty() || !held.tier.is_noes_alone;
         let retained = self
             .admitted_projects
@@ -14678,7 +14679,7 @@ mod users_own {
         assert_eq!(load_of_route(home.path(), project.path()).1, [LOOK]);
     }
 
-    /// The file is opened to others between the look at its path and its read. Rejects a look that goes by the path.
+    /// The file is open to others at its read alone, and not at the look at its path ahead of that or behind it. Rejects a look that goes by the path.
     #[test]
     fn the_look_judges_the_file_that_was_read() {
         let project = tempfile::tempdir().unwrap();
@@ -14687,7 +14688,9 @@ mod users_own {
             let base = root?.join(".eidnara/eidnara");
             let identity = discover_tier(base.clone());
             set_mode(&base.with_extension("jsonc"), 0o666);
-            Some(read_discovered(root, identity, held))
+            let read = read_discovered(root, identity, held);
+            set_mode(&base.with_extension("jsonc"), 0o644);
+            Some(read)
         };
         let (_, tier) = read_project(&read, project.path(), &Arc::default(), directory_status);
         assert!(tier.is_noes_alone);

@@ -1933,7 +1933,8 @@ and raise the length from which on it shortens one (`min_chars`) and not lower i
 it on. A project's file sets them only where you own the project's root, its `.eidnara` directory and the file and no
 other account can write them; anywhere else it can only turn `memory.enabled`, `memory.auto_promote`,
 `memory.auto_capture` and `memory.auto_search.enabled`, and the review (`memory_reviewer.enabled`), off. Such a file
-stops no start and, unless it is itself a link, no folding; no earlier version stands in for it, and a warning names it.
+stops no start and no folding, no earlier version stands in for it, and a warning names it; a link in its place, where
+the root and its `.eidnara` are yours alone, is still refused.
 A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
 delete the keys you did not choose. Some keys are accepted and have no effect: the schema says so of each, and
 `eidnara doctor` names those that you have set. The keys a user is most likely to change:
