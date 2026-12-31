@@ -828,10 +828,11 @@ What a fresh install does:
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
-  it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness
+  it. `/eidnara-memory-mark drop-waiting` drops the messages that wait to become memories, also one that a model has read
+  already, and with `all` those of every project of this harness
   under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
-  from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context
+  from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed. Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
@@ -839,8 +840,8 @@ What a fresh install does:
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
   said from the store of sources, which keeps it that long and which a drop leaves as it is, so they can send what you
-  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. What a model has
-  read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
+  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. A memory that was
+  saved before the drop stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
   a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
