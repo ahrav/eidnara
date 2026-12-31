@@ -8,6 +8,7 @@ use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::route_request;
 use kernel::CommitIntent;
 use portable_gateway::unmapped_root;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::command::printed;
@@ -19,11 +20,11 @@ use super::support::gateway_process::{
     show_command, workspace_command,
 };
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_reason,
+    KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_reason,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
-const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it\n";
+const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it\n";
 const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
 const OPEN: &str = "{\"state\":\"open\"}\n";
 const SUBJECT: &str = "workspace-a";
@@ -31,7 +32,7 @@ const SUBJECT: &str = "workspace-a";
 /// Runs `workspace archive` or `workspace restore` as `operator`: its status and both of its streams.
 fn act(root: &Path, act: &str, workspace: &str, operator: &str) -> (i32, String, String) {
     let args = ["--workspace", workspace, "--operator", operator];
-    ended(workspace_command(root, act, &args))
+    ended_under(root, workspace_command(root, act, &args))
 }
 
 pub fn archive(root: &Path, workspace: &str) {
@@ -305,7 +306,7 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
             "--operator",
             OPERATOR,
         ];
-        ended(erase_command(&root, &args))
+        ended_under(&root, erase_command(&root, &args))
     };
     let erased = erase(SUBJECT, "ours-other");
     assert_eq!((erased.0, printed(&erased.1)), (0, done()), "{erased:?}");
@@ -419,7 +420,7 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
     let texts = needles(&root, &["ours-other"]);
-    let show = || ended(show_command(&root, &["--workspace", SUBJECT]));
+    let show = || ended_under(&root, show_command(&root, &["--workspace", SUBJECT]));
     let read = "eidnara-host workspace: read; nothing was written\n";
     let shown = |memories: usize, state: &str| {
         let line = format!("{{\"memories\":{memories},\"kept_for_one_person\":0,{state}}}\n");
@@ -571,6 +572,43 @@ async fn an_archive_creates_no_scope_and_takes_the_key_of_an_erased_write() {
     ask("write").await;
 }
 
+/// While another connection holds the store of the captured messages, a restore answers `unavailable` at its deadline and
+/// the project stays archived; the same request under the same key opens it once the store is free. Rejects a restore that
+/// opens the project over messages it could not abandon, and one whose repeat answers from the receipt alone.
+#[tokio::test]
+async fn a_restore_over_a_held_message_store_leaves_the_archive_and_a_repeat_ends_it() {
+    let daemon = KernelDaemon::start().await;
+    let operator = daemon.bind_another(9, "cli").await;
+    let project = daemon.project();
+    let archive = commit_request(project, "archive", "archive", vec![set("operator-1", true)]);
+    let archived = daemon.call_on(operator, archive).await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    let mut restore = commit_request(
+        project,
+        "restore",
+        "restore",
+        vec![set("operator-1", false)],
+    );
+    // Long enough for the request's own commit on most hosts. Where it stands, the repeat replays its receipt.
+    restore["deadline_ms"] = json!(3_000);
+    let tip = daemon.tip();
+    let writer = Connection::open(daemon.data_home().join(super::delete::MEMORY_STORE)).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let refused = daemon.call_on(operator, restore.clone()).await;
+    assert_eq!(refused["state"]["kind"], "unavailable", "{refused}");
+    let show = envelope("kernel.project.show", project, json!({}));
+    let shown = daemon.call_on(operator, show).await;
+    assert_eq!(shown["archive"], archived["archive"], "{shown}");
+    let has_receipt = daemon.tip() > tip;
+    writer.execute_batch("ROLLBACK").unwrap();
+    restore["deadline_ms"] = json!(30_000);
+    let restored = daemon.call_on(operator, restore).await;
+    assert_eq!(restored["archive"], json!({"state": "open"}), "{restored}");
+    if has_receipt {
+        assert_eq!(restored["receipt"]["replayed"], true, "{restored}");
+    }
+}
+
 /// A harness's route archives an open project and cannot end the archive, which a `cli` route does. Under the archive
 /// that route answers the policy to a disposition's preview and to a write that was applied ahead of it, whose receipt
 /// answers again behind the restore; a body of another shape is refused ahead of the policy. Rejects an archive that asks
@@ -678,7 +716,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     assert_eq!(shown().await, "archived");
     let tip = daemon.tip();
     let mark = json!({"op": "disposition", "object_id": "note", "event": "mark_stale"});
-    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark]);
+    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark.clone()]);
     preview["preview"] = json!(true);
     let refused = daemon.call(preview).await;
     assert_eq!(
@@ -689,6 +727,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     for (key, operation) in [
         ("late", insert("late", "late")),
         ("retire", retire_decision("note")),
+        ("stale", mark),
     ] {
         let refused = daemon.commit(key, vec![operation]).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"), "{key}");
@@ -792,16 +831,19 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
     std::os::unix::fs::symlink(&below, above.join("plain/link")).unwrap();
     let refused = |act: &str, directory: Option<&Path>, line: String| {
         let mut args = vec!["--workspace", "zebrine", "--operator", OPERATOR];
+        if act == "export" {
+            args.extend(["--to", "/nowhere/zebrine"]);
+        }
         args.extend(
             directory
                 .iter()
                 .flat_map(|path| ["--directory", path.to_str().unwrap()]),
         );
         let line = format!("eidnara-host workspace: {act} {line}; nothing was written\n");
-        let ended = ended(workspace_command(&root, act, &args));
+        let ended = ended_under(&root, workspace_command(&root, act, &args));
         assert_eq!(ended, (1, String::new(), line));
     };
-    for act in ["archive", "restore"] {
+    for act in ["archive", "restore", "export"] {
         refused(act, None, "refused with daemon_unreachable".to_owned());
     }
     let daemon = start(&root);
@@ -817,6 +859,11 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
             "restore",
             format!("bring back all memory of {above}"),
             "bring back",
+        ),
+        (
+            "export",
+            format!("write all memory of {above} to a file"),
+            "write to a file",
         ),
     ] {
         let line = format!(

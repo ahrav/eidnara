@@ -337,6 +337,9 @@ fn part_key(id: &str) -> Cow<'_, str> {
     }
 }
 
+/// How the capture id of what the person typed into OpenCode's `question` tool begins.
+pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
+
 /// What the user typed in answer to OpenCode's `question` tool, each with its capture id; a chosen option holds the agent's words and is none. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
 fn question_answers<'v>(
     session_id: &str,
@@ -345,7 +348,7 @@ fn question_answers<'v>(
     state: &'v Value,
 ) -> Option<Vec<(String, &'v str)>> {
     let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
-    let proven = text(part, "tool")? == "question"
+    let proven = text(part, "tool")? == crate::tool_vocabulary::QUESTION_TOOL
         && text(state, "status")? == "completed"
         && text(part, "sessionID")? == session_id
         && text(part, "messageID")? == message_id;
@@ -372,7 +375,7 @@ fn question_answers<'v>(
             .collect::<Option<Vec<_>>>()?;
         for (place, answer) in given.iter().enumerate() {
             if !labels.contains(answer) && !is_blank(answer) {
-                let id = format!("opencode-question-answer#{key}#{index}#{place}");
+                let id = format!("{QUESTION_ANSWER_ID}{key}#{index}#{place}");
                 typed.push((id, *answer));
             }
         }
@@ -603,7 +606,8 @@ pub fn opencode_units_within(
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
                 // One settled tool part carries one output string: its only output block.
-                if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
+                let is_withheld = part.get(crate::transient::IS_WITHHELD).is_some();
+                if !is_withheld && !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
                 if role == "assistant" && is_young(&tool.result_revision) {
@@ -1856,6 +1860,14 @@ fn publish_prepared(
                     replayed: false,
                     admission,
                 });
+            }
+            // A document's replaced text ends with the revision that replaces it. Judged behind the batch's last row, for units of one text share their evidence.
+            let documents = (pending.iter().zip(&published)).filter(|(index, _)| {
+                units[**index].1.class == OccurrenceClass::RepositoryDocuments
+            });
+            for replaced in documents.filter_map(|(_, unit)| unit.replaced_object_id.as_deref()) {
+                let cited = envelope.source_descriptor_evidence(replaced)?;
+                retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
             }
             Ok(main_result.expect("the batch commits a write or a unit"))
         })

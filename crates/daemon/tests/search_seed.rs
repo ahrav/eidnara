@@ -323,6 +323,19 @@ async fn a_quiesced_seed_reopens_without_its_wal_and_stages_exactly_its_verified
     };
     assert_eq!(seed.verification().stage_manifest(), expected_manifest);
     let predicted = expected_manifest.digest();
+    // Another lock than an exclusive one is refused ahead of any removal.
+    let elsewhere = store_root();
+    drop(LifecycleTransactionLock::acquire_exclusive(Some(elsewhere.path())).unwrap());
+    let shared = LifecycleTransactionLock::acquire_shared(Some(elsewhere.path()));
+    let shared = shared.unwrap().expect("the shared lock");
+    let stale = dir.path().join("seed-report.json.tmp");
+    fs::write(&stale, b"stale").unwrap();
+    let refused = stage(&seed, &store, &shared, dir.path(), &BTreeSet::new());
+    assert!(
+        matches!(refused, Err(SeedRefusal::Staging(_))),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(&stale).unwrap(), b"stale");
     let staged = stage(&seed, &store, &tx, dir.path(), &BTreeSet::new()).unwrap();
     assert_eq!(staged.digest, predicted);
     assert!(
