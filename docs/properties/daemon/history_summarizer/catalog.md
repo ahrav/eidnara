@@ -476,7 +476,8 @@ Open questions:
   fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
   of a digest, in the stored row and in the selected range alike, so both sides
   stay equal over an edit. The summarizer is shown that result's status and size
-  beside the call that it answers, and none of its text
+  beside the call that it answers, the fixed words `output withheld` behind them
+  (#2491), and none of its text
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
   id, which call the summary names it with. Where a pass under a changed list takes

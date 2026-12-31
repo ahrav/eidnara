@@ -39,7 +39,7 @@ source, and package contents are equal across the three #859 slices.
   `pluginConfig.enabled` only on `disable`
   (`packages/opencode-plugin/src/index.ts:308-313` in the current tree);
   the Desktop warning uses it
-  (`packages/opencode-plugin/src/index.ts:440-447` in the current tree;
+  (`packages/opencode-plugin/src/index.ts:442-450` in the current tree;
   `plugin/conflict-warning-hook.ts:290`);
   TUI startup shows the dialog for any non-`none` result and returns only on
   `disable` (`tui/index.tsx:1110-1120`, dialog wording `:81`); setup

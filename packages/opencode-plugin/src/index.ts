@@ -389,6 +389,7 @@ const server: Plugin = async (ctx) => {
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
+        withholdsResults: loadedPluginConfig.withholdsResults,
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
