@@ -6,7 +6,8 @@
 //! Modes: `scripted-plain`, the release set on the suite's scripted provider with each answer line as sent;
 //! `scripted-varied`, the same behind far ends that write each line under every `Variation`; `release`, the release
 //! set on the pinned build of release 1 (`BuildProvider::from_release`), with a data root of its own inside the scratch
-//! directory, which the run removes once the daemon is stopped; `release-varied`, the same behind varied far ends.
+//! directory, which the run removes once the daemon is stopped; `release-varied`, the same behind varied far ends;
+//! `release-place`, the program in a gateway's place on the pinned build behind a launcher, as the README gives it.
 
 use std::ffi::OsString;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -14,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use portable_conformance::{
-    BuildProvider, CaseResult, Report, ScriptedProvider, ThroughProgram, Variation, fixtures_dir,
-    load_cases, run,
+    BuildProvider, CaseResult, Launch, Report, ScriptedProvider, ThroughProgram, Variation,
+    fixtures_dir, load_cases, run,
 };
 
 const HOST_REVISION: &str = "outside-h461";
@@ -131,9 +132,57 @@ fn main() {
             let failed = failed(&through);
             (through, failed)
         }
+        // The program in a gateway's place on the pinned build, behind a launcher as the README's paragraph gives it:
+        // a `gateway` call without `--seed` runs through the program, and every other call goes to the build's own
+        // launcher. `H461_PINNED_HOST` names that launcher in a build unpacked as the README's first block unpacks it,
+        // `H461_PINNED_PAYLOAD` its payload directory and `H461_PINNED_DIGEST` the payload manifest's digest.
+        "release-place" => {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            let pinned =
+                |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is set"));
+            let host = pinned("H461_PINNED_HOST");
+            let quoted = |word: &OsString| format!("'{}'", word.to_string_lossy());
+            let words: Vec<String> = program.iter().map(quoted).collect();
+            let script = format!(
+                "#!/bin/sh\nif [ \"$1\" = gateway ] && [ \"$2\" != --seed ]; then\n  exec {} '{host}' \"$@\"\nfi\nexec '{host}' \"$@\"\n",
+                words.join(" ")
+            );
+            let launcher = pipes.join("launcher");
+            let mut file = std::fs::OpenOptions::new();
+            let file = file
+                .write(true)
+                .create_new(true)
+                .mode(0o700)
+                .open(&launcher);
+            std::io::Write::write_all(&mut file.expect("a new launcher"), script.as_bytes())
+                .expect("the launcher's text");
+            let data = scratch.join(format!("d-{label}"));
+            private.create(&data).expect("a data root");
+            let mut env = env;
+            env.push(("PATH".into(), std::env::var_os("PATH").unwrap_or_default()));
+            let launch = Launch {
+                launcher,
+                start_args: vec![
+                    "--payload-dir".into(),
+                    pinned("H461_PINNED_PAYLOAD").into(),
+                    "--payload-manifest-digest".into(),
+                    pinned("H461_PINNED_DIGEST").into(),
+                ],
+                env,
+            };
+            let mut provider = BuildProvider::new(launch, &data).expect("the launcher");
+            let through = run(&mut provider, &cases, HOST_REVISION);
+            if let Err(error) = provider.stop() {
+                println!("{label}\t{mode}\tthe daemon did not stop: {}", error.0);
+            }
+            drop(provider);
+            let _ = std::fs::remove_dir_all(&data);
+            let failed = failed(&through);
+            (through, failed)
+        }
         _ => {
             eprintln!(
-                "suite-run: the mode is scripted-plain, scripted-varied, release or release-varied"
+                "suite-run: the mode is scripted-plain, scripted-varied, release, release-varied or release-place"
             );
             std::process::exit(2);
         }

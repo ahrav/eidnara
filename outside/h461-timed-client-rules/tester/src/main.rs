@@ -315,6 +315,8 @@ struct Owed {
     want: Want,
     from: u64,
     until: u64,
+    /// The gateway's output had ended when the request was handed over.
+    behind_the_end: bool,
 }
 
 /// The actions behind the first request in the order of their instants.
@@ -427,27 +429,40 @@ fn owed(schedule: &Schedule, sent: &[u64], request: usize, deadline: u64) -> Opt
         return None;
     }
     let late = deadline + GRACE + BEHIND;
+    // A line at the line bound holds 16 MiB, and a client takes a while of its own to read it: the answer on it
+    // counts as on time where the client hands it on at any instant up to its own `unavailable`.
+    let long = (in_time(&schedule.first).iter()).any(|action| action["do"] == "padded");
     Some(match (fitting, ended) {
-        // The end stands ahead of the request: the answer that ended the request before it came with that end.
-        (_, Some(end)) if end <= at => Owed {
+        // The end stands ahead of the request, or within 30 ms of its hand-off, where the gateway counts its instants
+        // from a receipt a little ahead of the tester's hand-off: the answer that ended the request before it came
+        // with that end.
+        (_, Some(end)) if end <= at + 30 => Owed {
             want: Want::Unavailable,
             from: 0,
             until: late,
+            behind_the_end: true,
         },
         (Some((line, mark)), _) => Owed {
             want: Want::Answer(mark),
             from: (line - at).saturating_sub(AHEAD),
-            until: line - at + BEHIND,
+            until: if long && request == 0 {
+                late
+            } else {
+                line - at + BEHIND
+            },
+            behind_the_end: false,
         },
         (None, Some(end)) if end < own => Owed {
             want: Want::Unavailable,
             from: (end - at).saturating_sub(AHEAD),
             until: late,
+            behind_the_end: false,
         },
         (None, _) => Owed {
             want: Want::Unavailable,
             from: deadline + GRACE - AHEAD,
             until: late,
+            behind_the_end: false,
         },
     })
 }
@@ -641,7 +656,7 @@ enum Got {
 /// What a line of the program says to the request `id`; `None` where the line is under another id.
 fn read_line(line: &[u8], id: &str) -> Option<Got> {
     let text = String::from_utf8_lossy(line).trim_end().to_owned();
-    let short = || text.chars().take(160).collect::<String>();
+    let short = || crate::short(text.as_bytes());
     let Ok(Value::Object(answer)) = serde_json::from_slice::<Value>(line) else {
         return Some(Got::Other(short()));
     };
@@ -688,9 +703,25 @@ struct Trace {
     violations: Vec<String>,
     unsure: Vec<String>,
     exit: String,
+    /// Whether the program ended, with no line, at a request handed over behind its gateway's end.
+    ended_with_gateway: bool,
 }
 
 type Lines = mpsc::Receiver<Option<(Instant, Vec<u8>)>>;
+
+/// The first 120 characters of a line for the table, on one line and with no tab.
+fn short(line: &[u8]) -> String {
+    (String::from_utf8_lossy(line).chars())
+        .take(120)
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect()
+}
 
 /// Waits until `until` for a line under `id`. A line under another id is one the program should not have written.
 fn awaited(
@@ -705,7 +736,7 @@ fn awaited(
         match lines.recv_timeout(left) {
             Ok(Some((at, line))) => match read_line(&line, id) {
                 Some(got) => return (got, at.saturating_duration_since(sent).as_millis() as u64),
-                None => extras.push(String::from_utf8_lossy(&line).chars().take(120).collect()),
+                None => extras.push(short(&line)),
             },
             Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return (Got::Ended, sent.elapsed().as_millis() as u64);
@@ -796,6 +827,7 @@ fn play(program: &[String], schedule: &Schedule, dir: &Path) -> Trace {
         violations: Vec::new(),
         unsure: Vec::new(),
         exit: String::new(),
+        ended_with_gateway: false,
     };
     let _ = std::fs::remove_dir_all(dir);
     let made = std::fs::create_dir_all(dir);
@@ -896,8 +928,14 @@ fn play(program: &[String], schedule: &Schedule, dir: &Path) -> Trace {
         let t0 = write(request_line(operation, "r-1", "r1", &handle, D1, long));
         let mut sends = vec![0];
         let since = |instant: Instant| instant.saturating_duration_since(t0).as_millis() as u64;
+        // Behind its gateway's end a program serves on, as the client rule has a client answer every later request
+        // `unavailable`, or it has ended as a gateway ends, which is the other reading of the README's sentence on a
+        // program in a gateway's place. The tester takes both and counts the second.
         let judged =
             |trace: &mut Trace, owed: Option<Owed>, got: &Got, at: u64, name: &str| match owed {
+                Some(owed) if owed.behind_the_end && *got == Got::Ended => {
+                    trace.ended_with_gateway = true;
+                }
                 Some(owed) => trace.violations.extend(held(&owed, got, at, name)),
                 None => trace.unsure.push(name.to_owned()),
             };
@@ -948,7 +986,7 @@ fn play(program: &[String], schedule: &Schedule, dir: &Path) -> Trace {
     while let Ok(Some((_, line))) =
         lines.recv_timeout(until.saturating_duration_since(Instant::now()))
     {
-        extras.push(String::from_utf8_lossy(&line).chars().take(120).collect());
+        extras.push(short(&line));
     }
     let status = loop {
         match child.try_wait() {
@@ -1091,7 +1129,7 @@ fn run(args: &[String]) -> i32 {
     }
     let mut table =
         String::from("schedule\tverdict\tbind\tfirst\tsecond\tthird\texit\tviolations\n");
-    let (mut failed, mut unsure) = (0, 0);
+    let (mut failed, mut unsure, mut ended) = (0, 0, 0);
     for (at, trace) in &traces {
         let cell = |name: &str| {
             (trace.seen.iter())
@@ -1105,6 +1143,7 @@ fn run(args: &[String]) -> i32 {
         };
         failed += usize::from(!trace.violations.is_empty());
         unsure += trace.unsure.len();
+        ended += usize::from(trace.ended_with_gateway);
         if trace.violations.is_empty() {
             let _ = std::fs::remove_dir_all(work.join(at.to_string()));
         }
@@ -1122,7 +1161,7 @@ fn run(args: &[String]) -> i32 {
     let _ = std::fs::write(out.join(format!("{label}.tsv")), &table);
     let _ = std::fs::remove_dir(&work);
     println!(
-        "{label}: {} schedules, {} passed, {failed} failed, {} passed only on the second run, {unsure} later requests not judged, {:.1} s",
+        "{label}: {} schedules, {} passed, {failed} failed, {} passed only on the second run, {unsure} later requests not judged, {ended} in which the program ended behind its gateway's end, {:.1} s",
         all.len(),
         all.len() - failed,
         unsteady.len(),
