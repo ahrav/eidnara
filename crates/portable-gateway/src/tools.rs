@@ -411,9 +411,9 @@ impl<'a> Call<'a> {
     }
 }
 
-/// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
-/// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
+/// The result of a call of `tool`: where the answer carries a label, first a line for each of its labels, in the order of
+/// [`label_step`], with what the label asks, so that a client which keeps the head of a long result keeps the caution; then
+/// the contract's answer as it is, once, and what its word, its results or its fault ask of the caller.
 fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
@@ -449,11 +449,10 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
             .iter()
             .map(|((_, step), label)| format!("{label}: {step}"))
             .collect();
-        blocks.push(json!({"type": "text", "text": lines.join("\n")}));
+        blocks.insert(0, json!({"type": "text", "text": lines.join("\n")}));
     }
     let mut result = json!({});
     result["content"] = blocks.into();
-    result["structuredContent"] = answer;
     if is_malformed {
         result["isError"] = json!(true);
     }
