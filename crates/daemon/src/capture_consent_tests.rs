@@ -1448,7 +1448,7 @@ async fn an_id_deleted_for_five_projects_keeps_out_of_a_sixth_what_bears_no_time
 /// The wall clock is read three times in turn: at the hook's entry, for the message, and by the daemon for the mark.
 /// Where a later reading is not the greater one, the clock was set back and the readings say nothing of the daemon, so
 /// the case is laid anew, three times at most. A daemon that reads the mark's time ahead of the hook has the earlier mark
-/// each time.
+/// on a clock that does not go back between its reading and the hook's entry.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn what_is_said_until_the_stores_delete_begins_is_kept_out() {
     for attempt in 1..=3 {
