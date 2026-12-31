@@ -250,7 +250,7 @@ pub struct ServedMessage {
     /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
-    withheld_results: Vec<String>,
+    withheld_results: Box<[String]>,
 }
 
 impl ServedMessage {
@@ -345,7 +345,7 @@ impl ServedMessage {
             wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
             _ => None,
         });
-        let withheld_results: Vec<String> = withheld_results.collect();
+        let withheld_results: Box<[String]> = withheld_results.collect();
         let ids: usize = withheld_results.iter().map(String::capacity).sum();
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
@@ -1686,7 +1686,9 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
+/// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -5768,8 +5770,8 @@ fn apply_once(
         &held_edits,
     );
     // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
-    // go of the tool of a result that no other pass has shown.
-    if let Some(mid) = provisional_tail_mid
+    // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
         && let Some(vector) = projection.identity_by_mid.get(mid)
         && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
     {
@@ -25512,6 +25514,53 @@ pub(crate) mod tests {
                     assert!(!identities.contains_key("answer"), "{label}");
                 }
             }
+        }
+    }
+
+    /// A pass of a conversation that goes on under a new key asks nothing of the folds, so it holds back an edit under one.
+    /// Where the edited message is the turn's newest and holds a listed result, its row stays as it was, and the next pass
+    /// that asks finds the edit. A pass that writes the row there leaves the fold standing over the old text.
+    #[test]
+    fn a_held_edit_beside_a_listed_result_is_found_by_the_next_pass_that_asks() {
+        let every = TransientTools::every();
+        for answer in ["as sent", "edited"] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |answer: &str| {
+                let content = json!([{ "kind": { "type": "text", "text": answer } },
+                    { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault", "output": { "kind": { "type": "text", "text": "amber" } } } }]);
+                let step = json!({ "mid": "step", "ordinal": 2, "ck": { "role": "assistant", "content": content } });
+                vec![
+                    item("ask", 1, "a question"),
+                    serde_json::from_value(step).unwrap(),
+                ]
+            };
+            let pass = |request: &TransformRequest| {
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.transient_tools = &every;
+                transform(&s, request, &ctx).unwrap()
+            };
+            pass(&req("ses", "cfg0", window("as sent")));
+            let row = || s.all_block_identities_for_test("ses")["step"].clone();
+            let stood = row();
+            assert_eq!(stood[2].byte_fingerprint, TRANSIENT_DIGEST);
+            s.append_history_segments("ses", &[comp(1, 1, 2, "step", "S1")])
+                .unwrap();
+            let mut later = req("ses", "cfg0", window(answer));
+            later.mid_turn = true;
+            pass(&switched(later.clone()));
+            assert_eq!(s.load_history_segments("ses").unwrap().len(), 1, "{answer}");
+            assert_eq!(row(), stood, "{answer}");
+            s.arm_soft_refresh("ses").unwrap();
+            let served = pass(&later);
+            let is_edited = answer == "edited";
+            assert_eq!(
+                s.load_history_segments("ses").unwrap().is_empty(),
+                is_edited
+            );
+            let served = serde_json::to_string(&served.messages).unwrap();
+            assert_eq!(served.contains("edited"), is_edited, "{served}");
         }
     }
 

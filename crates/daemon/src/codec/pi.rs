@@ -173,8 +173,8 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
-/// The files to which Pi saved the whole of the output that `message` shows shortened: the one that its record names, or, as
-/// behind a failed command, a timeout or an abort, where it names none, each that a notice in its text names.
+/// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
+/// where it names none, as behind a timeout or an abort, each that a notice in its text names.
 pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
     let mut members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
     if let Some(path) = members.find_map(|member| message.pointer(member)?.as_str()) {

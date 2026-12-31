@@ -27,6 +27,7 @@ pub(super) fn keeping(transient_tools: TransientTools) -> DaemonConfig {
 }
 
 /// A window of one harness: a turn that calls the two tools, and what the request names beside it.
+#[derive(Clone)]
 pub(super) struct Turn {
     profile: SerializerProfile,
     harness: &'static str,
@@ -359,12 +360,7 @@ impl Turn {
                     || block.shell_output.is_some()
             })
         });
-        blocks
-            .map(|block| {
-                let sorted = serde_json::to_value(block).unwrap();
-                sha2::Sha256::digest(serde_json::to_vec(&sorted).unwrap()).to_vec()
-            })
-            .collect()
+        blocks.map(digest_of).collect()
     }
 
     /// What no place may hold: each planted text and its SHA-256, and that of each result block, each digest by a run of its
@@ -394,6 +390,12 @@ impl Turn {
             .chain(digests)
             .collect()
     }
+}
+
+/// The SHA-256 of the canonical bytes of `block`.
+pub(super) fn digest_of(block: &WireBlock) -> Vec<u8> {
+    let sorted = serde_json::to_value(block).unwrap();
+    sha2::Sha256::digest(serde_json::to_vec(&sorted).unwrap()).to_vec()
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -2863,6 +2865,7 @@ fn copy_turn(form: &str) -> Turn {
             shown,
             results: vec![short, read],
             beside: vec![answer],
+            answers: vec!["a2", "a4"],
             ..opencode_turn()
         };
     }
@@ -2901,7 +2904,7 @@ fn copy_turn(form: &str) -> Turn {
             "c1",
             VAULT,
             notice + "\n\nCommand exited with code 2",
-            Value::Null,
+            json!({ "fullOutputPath": COPY }),
         ),
         "a command that ran out of time" => result(
             "r1",
@@ -2947,6 +2950,7 @@ fn copy_turn(form: &str) -> Turn {
         shown,
         results,
         beside: vec![answer],
+        answers: vec!["a2", "a4"],
         ..pi_turn()
     }
 }
@@ -2995,6 +2999,11 @@ async fn a_read_of_the_saved_copy_of_a_listed_result_is_stored_in_no_row() {
         let unit = format!("evidence_meta.artifact_digest: the hex digest of {read:?}");
         let is_a_source = plain.found.iter().any(|found| found.ends_with(&unit));
         assert!(is_a_source, "{form}: {:#?}", plain.found);
+        // The two answers' own blocks and the two results', so that the search for their digests is known to find one.
+        let identities = "store.db:block_identities.identities: the hex digest of block";
+        let of_blocks = |found: &&String| found.contains(identities);
+        let count = plain.found.iter().filter(of_blocks).count();
+        assert_eq!(count, 4, "{form}: {:#?}", plain.found);
     }
 }
 
@@ -3088,13 +3097,17 @@ async fn each_tool_that_names_the_saved_copy_is_withheld() {
     }
 }
 
-/// The ids of the messages of `turn` that hold something withheld where [`VAULT`] is listed.
-fn withheld_in(turn: &Turn) -> Vec<String> {
+/// The walk over `turn` where [`VAULT`] is listed.
+fn answers_in(turn: &Turn) -> TransientAnswers {
     let rows: Vec<_> = turn.rows.iter().cloned().map(Arc::new).collect();
     let last = crate::transient::LastWindow::default();
     let (messages, vault) = (turn.messages(), listed(&[VAULT]));
-    let answers = TransientAnswers::of(&messages, &rows, &vault, &BTreeMap::new(), last);
-    answers.mids().map(str::to_owned).collect()
+    TransientAnswers::of(&messages, &rows, &vault, &BTreeMap::new(), last)
+}
+
+/// The ids of the messages of `turn` that hold something withheld where [`VAULT`] is listed.
+fn withheld_in(turn: &Turn) -> Vec<String> {
+    answers_in(turn).mids().map(str::to_owned).collect()
 }
 
 /// The path counts as it is written, in a value of the arguments. A bare name or a relative spelling of the file names none,
@@ -3124,6 +3137,10 @@ fn a_notice_of_pi_names_the_saved_copy_and_nothing_like_it_does() {
     for (notice, is_one) in [
         (
             "[Showing last 9.0KB of line 7 (line is 99.0KB). Full output: /made/saved/tool_1]",
+            true,
+        ),
+        (
+            "[Showing lines 9-12 of 12 (50.0KB limit). Full output: /made/saved/tool_1]",
             true,
         ),
         (
@@ -3166,12 +3183,91 @@ fn a_read_of_a_copy_of_the_copy_is_withheld() {
     turn.rows[4]["parts"][0]["state"]["input"]["filePath"] = json!("/made/notes.md");
     assert_eq!(withheld_in(&turn), ["a2"]);
 
+    // The codec makes no call of a part under an id that an earlier message has, so the part itself says what it named.
+    turn.rows[6]["parts"][0]["callID"] = json!("c2");
+    turn.rows[6]["parts"][0]["state"]["input"]["filePath"] = json!(COPY);
+    assert_eq!(withheld_in(&turn), ["a2", "a5"]);
+    turn.rows[4]["parts"][0]["state"]["input"]["filePath"] = json!(COPY);
+    turn.rows[6]["parts"][0]["state"]["input"]["filePath"] = json!("/made/notes.md");
+    assert_eq!(withheld_in(&turn), ["a2", "a3", "a4"]);
+
     let mut turn = copy_turn("a command that ended");
     let [mut calls, mut result] = [turn.rows[5].clone(), turn.rows[6].clone()];
     (calls["id"], result["id"]) = (json!("a5"), json!("r5"));
     calls["message"]["content"][0]["arguments"]["path"] = json!("/made/notes.md");
     turn.rows.extend([calls, result]);
     assert_eq!(withheld_in(&turn), ["a2", "a4", "r2"]);
+}
+
+/// Where a provider gives one id to two calls of one message, no result says of which it is, so both are withheld where
+/// either call names the file, in either order. A rule by the later call keeps the read where that one names another file.
+/// A part of OpenCode holds a call with its result, so there each result goes by its own part, and the text beside two that
+/// are withheld is no answer.
+#[test]
+fn of_two_calls_under_one_id_either_names_the_saved_copy() {
+    for is_first in [true, false] {
+        let mut turn = copy_turn("a command that ended");
+        let content = turn.rows[5]["message"]["content"].as_array_mut().unwrap();
+        let mut other = content[0].clone();
+        other["arguments"]["path"] = json!("/made/notes.md");
+        content.insert(usize::from(is_first), other);
+        let mut result = turn.rows[6].clone();
+        result["id"] = json!("r3");
+        turn.rows.insert(7, result);
+        assert_eq!(withheld_in(&turn), ["a2", "a4", "r2", "r3"], "{is_first}");
+    }
+
+    let mut turn = copy_turn("opencode");
+    let part = turn.rows[4]["parts"][0].clone();
+    turn.rows[4]["parts"] = json!([{ "type": "text", "text": "I read it." }, part, part]);
+    let answers = answers_in(&turn);
+    let held: Vec<bool> = (0..4).map(|index| answers.hold("a3", index)).collect();
+    // The text, the one call and the two results.
+    assert_eq!(held, [false, false, true, true]);
+    assert!(!answers.is_an_answer("a3"));
+    assert!(answers.is_an_answer("a4"));
+    for (at, expected) in [(1, [false, true]), (2, [true, false])] {
+        let mut turn = turn.clone();
+        turn.rows[4]["parts"][at]["state"]["input"]["filePath"] = json!("/made/notes.md");
+        let answers = answers_in(&turn);
+        assert_eq!([2, 3].map(|index| answers.hold("a3", index)), expected);
+    }
+}
+
+/// A to-do list or a question in the first answer is withheld with it, and Pi can shorten its result and save it as any
+/// other's. A read of that file is withheld too. A walk that takes the file down only of a result that brings a transient
+/// one keeps the read. So it is once another list alone names a tool and the first result has left the window.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_read_of_the_copy_of_a_repeating_result_is_withheld() {
+    for name in ["todowrite", "question"] {
+        let mut turn = copy_turn_by("a command that ended", name, json!({ "asks": [] }), false);
+        turn.rows.drain(3..5);
+        turn.rows[4]["message"]["details"] = json!({ "fullOutputPath": "/made/saved/tool_9" });
+        let of_the_read = copy_turn_by(
+            "a command that ended",
+            "read",
+            json!({ "path": "/made/saved/tool_9" }),
+            false,
+        );
+        let [mut calls, mut result, mut said] = [5, 6, 7].map(|at| of_the_read.rows[at].clone());
+        (calls["id"], result["id"], said["id"]) = (json!("a5"), json!("r5"), json!("a6"));
+        calls["message"]["content"][0]["id"] = json!("c5");
+        result["message"]["toolCallId"] = json!("c5");
+        let read = "tin sparrows mend the evening clock";
+        result["message"]["content"][0]["text"] = json!(read);
+        turn.rows.extend([calls, result, said]);
+        assert_eq!(withheld_in(&turn), ["a3", "a6", "r2", "r5"], "{name}");
+
+        // A first pass over the turn up to that result, and one behind it that has the read and the shortened result no more.
+        for (tools, is_kept) in [(&["other"][..], false), (&[], true)] {
+            let (handler, _store, dir, project) = handler_for(&turn, &[VAULT], false).await;
+            pass_over(&handler, &turn, &turn.rows[..5]).await;
+            bind_list(&handler, &turn, &project, tools, false);
+            pass_over(&handler, &turn, &turn.rows[3..]).await;
+            let found = found_below(dir.path(), &[(read.to_owned(), read.as_bytes().to_vec())]);
+            assert_eq!(!found.is_empty(), is_kept, "{name}, {tools:?}: {found:#?}");
+        }
+    }
 }
 
 /// A to-do list or a question in the first answer repeats its call and is withheld with it, and the step behind it is kept.
@@ -3219,7 +3315,7 @@ async fn a_failed_command_that_names_the_saved_copy_is_no_fact() {
 }
 
 /// A run that passes while its tool is listed marks no earlier fact resolved, though a run that failed ahead of the list left
-/// one. Without a list it does.
+/// one, and neither does it once another tool alone is listed. Without a list it does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     let command = json!({ "command": "make coins" });
@@ -3233,7 +3329,12 @@ async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     result["message"]["isError"] = json!(false);
     result["message"]["timestamp"] = json!(AT_MS + 9);
     turn.rows.extend([calls, result]);
-    for (tools, resolved) in [(&["other", "bash"][..], false), (&[], true)] {
+    // Behind another list the run is known by its stored word alone.
+    for (tools, resolved) in [
+        (&["other", "bash"][..], false),
+        (&["other"], false),
+        (&[], true),
+    ] {
         bind_list(&handler, &turn, &project, tools, false);
         pass_over(&handler, &turn, &turn.rows).await;
         let served =
@@ -3392,6 +3493,7 @@ async fn what_stands_beside_a_read_of_the_saved_copy_is_kept() {
     let fired = source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
     wait_for_count(&producer.starts, 1).await;
+    wait_for_idle(&store).await;
     let prompts = producer.prompts.lock().unwrap().concat();
     for text in [text, saved, file] {
         assert!(prompts.contains(text), "{text}: {prompts}");
@@ -3424,6 +3526,30 @@ async fn a_fold_under_another_list_keeps_no_withheld_result_of_a_system_message(
     assert!(kept.iter().any(is_covered), "{kept:#?}");
 }
 
+/// The tool that reads the saved copy can be listed too. Once it is off the list and the shortened result has left the
+/// window, the read stays withheld all the same, also where the harness folds. A walk that goes by the list alone there
+/// stores no row of it, so nothing tells the next pass. With no tool listed it is kept.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_tools_read_of_the_saved_copy_stays_withheld_once_its_tool_is_off_the_list() {
+    let turn = copy_turn("a command that ended");
+    for is_native in [false, true] {
+        for (tools, is_kept) in [(&[VAULT][..], false), (&[], true)] {
+            let case = format!("native: {is_native}, {tools:?}");
+            let (handler, store, dir, project) =
+                handler_for(&turn, &[VAULT, "read"], is_native).await;
+            pass_over(&handler, &turn, &turn.rows).await;
+            let stored = store.all_block_identities_for_test(SESSION);
+            // Where the harness folds, the plain result of a listed tool still has no row.
+            assert_eq!(stored.contains_key("r1"), !is_native, "{case}");
+            assert_eq!(stored["r2"][0].byte_fingerprint, TRANSIENT_DIGEST, "{case}");
+            bind_list(&handler, &turn, &project, tools, is_native);
+            pass_over(&handler, &turn, &turn.rows[4..]).await;
+            let found = found_below(dir.path(), &turn.needles());
+            assert_eq!(!found.is_empty(), is_kept, "{case}: {found:#?}");
+        }
+    }
+}
+
 /// What a pass has withheld stays withheld, in a session that Eidnara folds and in one that its harness folds: behind the
 /// same pass again and a reset, whose rows are the same, once the harness's compaction has taken the shortened result, and
 /// where the list names other tools alone, here the old name with one letter changed. A daemon that asks anew at
@@ -3454,12 +3580,12 @@ async fn what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed() {
             pass_over(&handler, &turn, &turn.rows).await;
             assert_eq!(rows(), first, "{case}, behind a reset");
 
-            // Where the harness folds, no row is of the listed result itself, and another list takes that as any other.
+            pass_over(&handler, &turn, compacted).await;
             let mut needles = turn.needles();
+            assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{case}");
+            // Where the harness folds, no row is of the listed result itself, and another list takes that as any other.
             needles
                 .retain(|(of, _)| !is_native || !(of.contains("hollow") || of.contains("block 0")));
-            pass_over(&handler, &turn, compacted).await;
-            assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{case}");
             bind_list(&handler, &turn, &project, tools, is_native);
             for window in [&turn.rows[..], compacted] {
                 pass_over(&handler, &turn, window).await;

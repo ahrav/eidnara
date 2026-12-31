@@ -12,8 +12,9 @@
 //! row and the summarizer have the line with its output's size in the output's place, or whole where it gave none.
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]). So is a result that brings
-//! what a transient one held: that of a later call whose arguments name the file to which the harness saved the whole of a
-//! transient result that it shortened, and the report of a subagent whose session still waits for the answer to one.
+//! what a transient one held: that of a later call whose arguments name the file that the harness's row of a transient result
+//! ahead of it in the window names as that of the whole, and the report of a subagent whose session still waits for the
+//! answer to one.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -214,8 +215,8 @@ pub(crate) struct LastWindow<'a> {
 pub(crate) struct TransientAnswers {
     /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a call that it repeats ([`repeats_its_call`]), a shell line of the user's that is a transient result, and a result that brings what a transient one held.
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
-    /// The calls whose results bring what a transient one held, or were withheld under an earlier list, by the id of the message that holds the result. One that repeats an answer's call is not among them.
-    bringing: Arc<BTreeMap<String, BTreeSet<String>>>,
+    /// The calls whose results bring what a transient one held, or were withheld under an earlier list, by the id of the message that holds the result and the result's index there. One that repeats an answer's call is not among them.
+    bringing: Arc<BTreeMap<String, BTreeMap<usize, String>>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
@@ -266,9 +267,9 @@ impl TransientAnswers {
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
         let rows = native.iter().map(|row| Some((row_id(row, tools)?, &**row)));
         let rows: BTreeMap<_, _> = rows.flatten().collect();
-        let mut bringing: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut bringing: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
-        let (mut copies, mut naming) = (Vec::new(), BTreeMap::new());
+        let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -295,7 +296,7 @@ impl TransientAnswers {
                 if block.shell_output.is_some() && tools.marks(block) {
                     is_awaited = true;
                     withheld.insert(index);
-                    copies.extend(saved_copies(row, ""));
+                    copies.extend(saved_copies(row, Default::default()));
                 }
                 if let BlockKind::ToolResult {
                     id,
@@ -313,22 +314,30 @@ impl TransientAnswers {
                         }
                     };
                     let call = execution_id(block, id);
-                    let is_new = stored.get(index).is_none();
+                    let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
+                    let part = (call, content[..index].iter().filter(is_same).count());
+                    let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
+                    // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
+                    let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
+                        Some(input) => copies.iter().any(|copy| holds(input, copy)),
+                        None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
+                    };
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
-                    let brings_one = !tools.marks(block)
-                        && (naming.get(call) == Some(&true)
-                            || (!is_of_an_answer && was_withheld(content, stored, index))
-                            || (is_new && reporting_session(row, call).is_some_and(waits)));
+                    let is_known = !tools.marks(block) && !is_of_an_answer;
+                    let brings_one = names_one
+                        || (is_known && was_withheld(content, stored, index))
+                        || (is_new && reporting_session(row, part).is_some_and(waits));
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
+                        copies.extend(saved_copies(row, part));
                     }
                     if brings_one && !is_of_an_answer {
                         let calls = bringing.entry(message.mid.clone()).or_default();
-                        calls.insert(call.to_owned());
+                        calls.insert(index, call.to_owned());
                     }
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
-                        copies.extend(saved_copies(row, call));
+                        copies.extend(saved_copies(row, part));
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
                             (is_withheld, says) = (true, false);
@@ -351,9 +360,10 @@ impl TransientAnswers {
                     repeated.insert(execution_id(block, id), withheld.contains(&index));
                 }
                 if let BlockKind::ToolCall { id, input, .. } = kind {
-                    // A later turn can use an id again.
+                    // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
                     let names_one = copies.iter().any(|copy| holds(input, copy));
-                    naming.insert(execution_id(block, id), names_one);
+                    let named = naming.entry(execution_id(block, id)).or_insert((at, false));
+                    *named = (at, names_one || *named == (at, true));
                 }
                 says |= !matches!(kind, BlockKind::Opaque(_));
                 // What broke off behind a step that has its own end is a later one.
@@ -425,8 +435,8 @@ impl TransientAnswers {
             return (window, answers);
         }
         for row in &mut window {
-            let mid = row_id(row, tools).map(Cow::into_owned);
-            let Some(mid) = mid.filter(|mid| self.include(mid)) else {
+            let mid = row_id(row, tools).filter(|mid| self.include(mid));
+            let Some(mid) = mid.map(Cow::into_owned) else {
                 continue;
             };
             // No source is made of a shell line of Pi, so none is left out. A row with parts is OpenCode's, whatever else it
@@ -439,8 +449,9 @@ impl TransientAnswers {
             let row = Arc::make_mut(row);
             let parts = row.get_mut("parts").and_then(Value::as_array_mut);
             if let Some((parts, calls)) = parts.zip(self.bringing.get(&mid)) {
+                let is_one = |id: &str| calls.values().any(|call| call == id);
                 for part in parts {
-                    if part["callID"].as_str().is_some_and(|id| calls.contains(id)) {
+                    if part["callID"].as_str().is_some_and(is_one) {
                         part[IS_WITHHELD] = Value::Bool(true);
                     }
                 }
@@ -448,7 +459,8 @@ impl TransientAnswers {
                     continue;
                 }
             }
-            // Pi's to-do tool keeps the list here too.
+            // A row of Pi holds its result alone, so one that brings what a transient one held is cut whole, as an answer's row
+            // is. Pi's to-do tool keeps the list here too.
             if let Some(details) = row.pointer_mut("/message/details") {
                 *details = Value::Null;
             }
@@ -482,11 +494,11 @@ impl TransientAnswers {
         let of_message = |(mid, blocks): (&String, &BTreeSet<usize>)| {
             mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
-        let calls = self.bringing.values().flatten();
+        let calls = self.bringing.values().flat_map(BTreeMap::values);
         let ids = self.bringing.keys().chain(calls.clone());
         3 * ARC_ALLOCATION_OVERHEAD_BYTES
-            + btree_map_allocation_bytes::<String, BTreeSet<String>>(self.bringing.len())
-            + btree_map_allocation_bytes::<String, ()>(calls.count())
+            + btree_map_allocation_bytes::<String, BTreeMap<usize, String>>(self.bringing.len())
+            + btree_map_allocation_bytes::<usize, String>(calls.count())
             + ids.map(String::capacity).sum::<usize>()
             + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.blocks.len())
             + self.blocks.iter().map(of_message).sum::<usize>()
@@ -516,7 +528,7 @@ impl TransientAnswers {
 
     /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line. One in which nothing is withheld but a result that brings what a transient one held is none.
     pub(crate) fn is_an_answer(&self, mid: &str) -> bool {
-        let bringing = self.bringing.get(mid).map_or(0, BTreeSet::len);
+        let bringing = self.bringing.get(mid).map_or(0, BTreeMap::len);
         (self.blocks.get(mid)).is_some_and(|blocks| blocks.is_empty() || blocks.len() > bringing)
     }
 
@@ -648,8 +660,8 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
     said.map(|(index, _)| index).collect()
 }
 
-/// The files to which the harness saved the whole of what `row` shows shortened of the result of `call`, or of a shell line. A tool's own output can hold the form of a notice, so what cannot be a file's whole path is none.
-fn saved_copies<'r>(row: Option<&'r Value>, call: &str) -> Vec<&'r str> {
+/// The files that `row` names as those of the whole result of `call`, or of a shell line, whether or not it shows that shortened. A tool's own output can hold the form of a notice, so what cannot be a file's whole path is none.
+fn saved_copies<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Vec<&'r str> {
     let parts = row.and_then(|row| row.get("parts"));
     let mut copies = match row.and_then(|row| row.get("message")) {
         Some(message) if parts.is_none() => codec::pi::saved_copies(message),
@@ -660,7 +672,7 @@ fn saved_copies<'r>(row: Option<&'r Value>, call: &str) -> Vec<&'r str> {
 }
 
 /// The session of the subagent whose answer the result of `call` in `row` brings, where the harness names one.
-fn reporting_session<'r>(row: Option<&'r Value>, call: &str) -> Option<&'r str> {
+fn reporting_session<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Option<&'r str> {
     codec::opencode::reporting_session(row?, call)
 }
 

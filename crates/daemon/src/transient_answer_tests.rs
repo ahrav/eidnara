@@ -2,8 +2,8 @@
 //! keeps anything of it. Each planted value is made-up text.
 
 use super::transient_tests::{
-    AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, found_below, hex,
-    keeping, listed, opencode_row, pi_row, settled, store_file,
+    AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
+    found_below, hex, keeping, listed, opencode_row, pi_row, settled, store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -2791,6 +2791,25 @@ fn reported(tool: &str, session: Option<&str>) -> [Value; 3] {
     [row("opencode", "m0", "ask"), asked, said]
 }
 
+/// What no place may hold of a withheld report ([`reported`]) and of what the parent says of it: each text, its digest, and
+/// that of each of the two blocks as an identity row has it.
+fn report_needles(tool: &str, session: Option<&str>) -> Vec<(String, Vec<u8>)> {
+    let half = |digest: &[u8]| hex(&digest[1..16]).into_bytes();
+    let of_texts = [RESULT, VALUE].into_iter().flat_map(|text| {
+        let digest = half(&sha2::Sha256::digest(text));
+        [
+            (text.to_owned(), text.as_bytes().to_vec()),
+            (format!("the digest of {text}"), digest),
+        ]
+    });
+    let messages = crate::codec::decode_opencode(&reported(tool, session)).messages;
+    let of_blocks = [(1, 2), (2, 1)].map(|(message, index)| {
+        let digest = half(&digest_of(&messages[message].ck.content()[index]));
+        (format!("the digest of block {index} of m{message}"), digest)
+    });
+    of_texts.chain(of_blocks).collect()
+}
+
 /// The window of a subagent that has run the listed tool, and one of a subagent that took a further step behind it.
 const WAITING: &[(&str, &str)] = &[("c0", "ask"), ("c1", "step, call vault")];
 const GONE_ON: &[(&str, &str)] = &[WAITING[0], WAITING[1], ("c2", "step, say, call lathe")];
@@ -2825,12 +2844,7 @@ async fn child_pass(handler: &Handler, shown: &[(&str, &str)]) {
 /// the next two.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent() {
-    let planted = [RESULT, VALUE].map(|text| (text.to_owned(), text.as_bytes().to_vec()));
-    let digests = planted.clone().map(|(text, bytes)| {
-        let half = hex(&sha2::Sha256::digest(&bytes)[1..16]);
-        (format!("the digest of {text}"), half.into_bytes())
-    });
-    let needles = [&planted[..], &digests].concat();
+    let planted = [RESULT, VALUE];
     for (child, tool, session, is_withheld) in [
         (WAITING, "task", Some(CHILD), true),
         (GONE_ON, "task", Some(CHILD), false),
@@ -2848,9 +2862,13 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
             let waits = store.load(SESSION).unwrap().meta.transient_behind.is_some();
             assert_eq!(waits, is_withheld && shown == 2, "{case}");
         }
-        let found = found_below(dir.path(), &needles);
+        let found = found_below(dir.path(), &report_needles(tool, session));
         assert_eq!(found.is_empty(), is_withheld, "{case}: {found:#?}");
-        for (text, _) in planted.iter().filter(|_| !is_withheld) {
+        let identities = "store.db:block_identities.identities: the digest of block";
+        let of_blocks = |found: &&String| found.contains(identities);
+        let count = found.iter().filter(of_blocks).count();
+        assert_eq!(count, if is_withheld { 0 } else { 2 }, "{case}: {found:#?}");
+        for text in planted.iter().filter(|_| !is_withheld) {
             let place = format!("store.db:tags.source_bytes: {text}");
             assert!(
                 found.iter().any(|found| found.ends_with(&place)),
@@ -2871,7 +2889,77 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
     assert!(store.load_transient_wait(CHILD).is_err());
     let rows = reported("task", Some(CHILD));
     pass(&handler, request("opencode", &rows, 0, 1_000)).await;
-    assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
+    let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
+    assert_eq!(found, BTreeSet::new());
+}
+
+/// Under the id of a message that a pass has stored with other blocks, a report can stand where a text stood. The subagent's
+/// session is asked of it as of any new one. A daemon that takes each stored block at that place for the report's own keeps
+/// it unasked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_report_that_comes_in_the_place_of_another_block_is_asked_about() {
+    for (child, is_withheld) in [(WAITING, true), (GONE_ON, false)] {
+        let (handler, store, _dir) = with_a_child(false).await;
+        child_pass(&handler, child).await;
+        let rows = reported("task", Some(CHILD));
+        let mut before = rows.clone();
+        let text = json!({ "type": "text", "text": "I look." });
+        before[1]["parts"] = json!([{ "type": "step-start" }, text, text]);
+        pass(&handler, request("opencode", &before[..2], 0, 1_000)).await;
+        let kinds = |stored: &[BlockIdentity]| -> Vec<String> {
+            stored.iter().map(|block| block.kind_tag.clone()).collect()
+        };
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(kinds(&stored["m1"]), ["opaque", "text", "text"]);
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(kinds(&stored["m1"])[2], "tool_result");
+        let is_the_word = stored["m1"][2].byte_fingerprint == TRANSIENT_DIGEST;
+        assert_eq!(is_the_word, is_withheld, "{child:?}");
+    }
+}
+
+/// A report whose own tool is listed as well stays withheld once `task` is off the list, though its subagent has gone on by
+/// then, also where the harness folds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_tasks_direct_report_stays_withheld_once_its_tool_is_off_the_list() {
+    let rows = reported("task", Some(CHILD));
+    for is_native in [false, true] {
+        for (child, is_withheld) in [(WAITING, true), (GONE_ON, false)] {
+            let (handler, store, dir) = with_a_child(is_native).await;
+            let list = |tools: &[&str]| {
+                let bindings = handler.bindings.lock().unwrap();
+                let mut bound = bindings.get(&test_route(7)).unwrap().clone();
+                drop(bindings);
+                bound.config = keeping(listed(tools));
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+            };
+            list(&[VAULT, "task"]);
+            child_pass(&handler, child).await;
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            child_pass(&handler, GONE_ON).await;
+            list(&[VAULT]);
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            let stored = store.all_block_identities_for_test(SESSION);
+            let report = stored.get("m1").map(|blocks| &blocks[2]);
+            let is_the_word = report.is_some_and(|one| one.byte_fingerprint == TRANSIENT_DIGEST);
+            let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
+            let is_kept = !is_withheld && is_native;
+            let is_the_report = |found: &String| found.ends_with(RESULT);
+            assert_eq!(found.iter().any(is_the_report), is_kept, "{found:#?}");
+            // The model's answer to a listed tool's result is withheld too, whoever folds.
+            assert!(!is_withheld || found.is_empty(), "{found:#?}");
+            // A plain result of a listed tool has the word too where Eidnara folds, and it stays.
+            assert_eq!(
+                is_the_word,
+                is_withheld || !is_native,
+                "{is_native}, {child:?}"
+            );
+        }
+    }
 }
 
 /// The class of a report is the one that its first stored row has, whatever its subagent's session does later. A kept one
