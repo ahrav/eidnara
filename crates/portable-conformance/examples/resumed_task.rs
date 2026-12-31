@@ -4,17 +4,20 @@
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
-//! Both starts of one task have to name the same store, the same project behind the directory and the same principal. The
-//! task does not check that: under another binding the saved pair can read `missing` though its record stands.
+//! Both starts of one task have to name the same store, the same project behind the directory and the same principal.
+//! Under another binding the saved pair can read `missing` though its record stands. The task keeps what it knows of
+//! its first binding itself, the directory's real path and the variable `XDG_DATA_HOME` of its environment, and behind a
+//! `missing` under another of the two it takes no record and ends with 1. It does not check the principal.
 //!
-//! Where the state file does not stand, the task finds with the query, reads the first result with no label or, where each
+//! Where the state file does not stand, the task says so on standard error, with the file's absolute path, finds with the query, reads the first result with no label or, where each
 //! has one, the first, closes its gateway, and writes the record's source, key and revision and the query to the state file,
 //! and no text of the record. It says on standard error that it is half way and reads its standard input to the end, so a
 //! kill there leaves no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
-//! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
+//! bound. A Read or a Find that answers `unavailable`, as behind a start of the daemon, it sends again a bounded number of
+//! times, each behind a pause. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
 //! one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
@@ -29,6 +32,7 @@
 //!   not whole and no result was named;
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
 //! - `the record changed at every Read`, `the record that the Find named is gone`;
+//! - `the record reads \`missing\` under `, what differs from the first start, and `; no result`;
 //! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named;
 //! - `the result was not written`.
 //!
@@ -63,6 +67,11 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 /// More than the longest state that the task writes: a key and a query at the contract's bounds, each byte escaped.
 const MAX_STATE_BYTES: u64 = 32 * 1024;
 
+/// How often the task sends a Read or a Find again that answered `unavailable`, and its pause ahead of each. The contract
+/// leaves both to the caller; these cover a store that opens within two seconds of its daemon's start.
+const RESENDS: u32 = 8;
+const RESEND_PAUSE: Duration = Duration::from_millis(250);
+
 /// What the first half leaves for the second.
 #[derive(Serialize, Deserialize)]
 struct Saved {
@@ -70,6 +79,46 @@ struct Saved {
     key: String,
     revision: u64,
     query: String,
+    /// What the first start bound under. A state of the earlier form has none, and one too long with it is saved without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first: Option<Bound>,
+}
+
+/// What a start itself knows of its binding beside its principal: the directory, and the variable that names the data
+/// root to its gateway, each by its real path where it has one and else as it was given.
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+struct Bound {
+    directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    data_home: Option<String>,
+}
+
+impl Bound {
+    fn of(directory: &str) -> Self {
+        let real = |given: &OsStr| {
+            let real = std::fs::canonicalize(given).unwrap_or_else(|_| given.into());
+            real.to_string_lossy().into_owned()
+        };
+        Self {
+            directory: real(OsStr::new(directory)),
+            data_home: std::env::var_os("XDG_DATA_HOME").map(|given| real(&given)),
+        }
+    }
+
+    /// What of `self` differs from `first`, in the words of the task's line, or none.
+    fn differs_from(&self, first: &Self) -> Option<&'static str> {
+        match (
+            self.directory != first.directory,
+            self.data_home != first.data_home,
+        ) {
+            (true, true) => {
+                Some("another directory and another `XDG_DATA_HOME` than the first start's")
+            }
+            (true, false) => Some("another directory than the first start's"),
+            (false, true) => Some("another `XDG_DATA_HOME` than the first start's"),
+            (false, false) => None,
+        }
+    }
 }
 
 /// The task's result, as it is printed.
@@ -168,18 +217,30 @@ impl<'a> Task<'a> {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(_) => return Err("the state file was not read".into()),
         };
+        // The path as a later start has to name it, whatever its own working directory.
+        let state_file = std::path::absolute(self.state_file);
+        let state_file = state_file.unwrap_or_else(|_| self.state_file.to_owned());
+        let state_file = state_file.display();
+        if saved.is_none() {
+            say(&format!("no state at `{state_file}`; beginning the task"));
+        }
+        let now = Bound::of(self.directory);
         let mut gateway = self.bound()?;
         let Some(saved) = saved else {
             let first = gateway.first(self.query);
             let _ = gateway.client.close(EXIT_WAIT);
-            self.save(&first?)
+            let mut first = first?;
+            first.first = Some(now);
+            if serde_json::json!(first).to_string().len() as u64 >= MAX_STATE_BYTES {
+                first.first = None;
+            }
+            self.save(&first)
                 .map_err(|_| "the state file was not written")?;
-            let state_file = self.state_file.display();
             say(&format!("half way; the state is in `{state_file}`"));
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             return Ok(());
         };
-        let used = gateway.resumed(&saved);
+        let used = gateway.resumed(&saved, &now);
         let _ = gateway.client.close(EXIT_WAIT);
         writeln!(std::io::stdout(), "{}", serde_json::json!(used?))
             .map_err(|_| "the result was not written".into())
@@ -252,17 +313,33 @@ impl Gateway {
             key: used.key,
             revision: used.revision,
             query: query.to_owned(),
+            first: None,
         })
     }
 
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
-    /// no label.
-    fn resumed(&mut self, saved: &Saved) -> Result<Used, Fault> {
+    /// no label. Behind a `missing` under another binding than the first start's, `now`, it takes none: the memory that
+    /// this start reaches may be another project's or another store's, where the saved query can name another record.
+    fn resumed(&mut self, saved: &Saved, now: &Bound) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
+        let gone = used.is_none();
         if let Some(used) = used.filter(|used| used.label != Some(Label::Outdated)) {
             return Ok(used);
         }
-        say("the record is gone or marked outdated; finding again");
+        let other = saved
+            .first
+            .as_ref()
+            .and_then(|first| now.differs_from(first));
+        if let Some(other) = other.filter(|_| gone) {
+            return Err(format!(
+                "the record reads `missing` under {other}; no result"
+            ));
+        }
+        say(if gone {
+            "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again"
+        } else {
+            "the record is marked outdated; finding again"
+        });
         let results = self.find(&saved.query)?;
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
@@ -291,15 +368,22 @@ impl Gateway {
             deadline_ms: DEADLINE_MS.1,
             candidates: None,
         };
-        if let Reply::Answer(answer) = self.client.find(find)
-            && let FindBody::Found { results, sources } = answer.body
-            && match sources[0].coverage {
-                Coverage::Complete { .. } => true,
-                Coverage::Partial { .. } => !results.is_empty(),
-                _ => false,
+        for resend in 0..=RESENDS {
+            let Reply::Answer(answer) = self.client.find(find.clone()) else {
+                break;
+            };
+            let FindBody::Found { results, sources } = answer.body else {
+                break;
+            };
+            match sources[0].coverage {
+                Coverage::Complete { .. } => return Ok(results),
+                Coverage::Partial { .. } if !results.is_empty() => return Ok(results),
+                Coverage::Unavailable if resend < RESENDS => {
+                    say("the Find answered `unavailable`; sending it again");
+                    std::thread::sleep(RESEND_PAUSE);
+                }
+                _ => break,
             }
-        {
-            return Ok(results);
         }
         Err("the Find was not served; see the gateway's log".into())
     }
@@ -319,9 +403,19 @@ impl Gateway {
                 say("the record changed; reading its current revision");
             }
             let told = |word| if follow > 0 { "changed" } else { word };
-            let body = match self.client.read(read.clone()) {
-                Reply::Answer(answer) => Some(answer.body),
-                Reply::Unavailable => None,
+            let mut resent = 0;
+            let body = loop {
+                let body = match self.client.read(read.clone()) {
+                    Reply::Answer(answer) => Some(answer.body),
+                    Reply::Unavailable => None,
+                };
+                let unavailable = Some(ReadBody::Answered(ReadOutcome::Unavailable));
+                if body != unavailable || resent == RESENDS {
+                    break body;
+                }
+                resent += 1;
+                say("the Read answered `unavailable`; sending it again");
+                std::thread::sleep(RESEND_PAUSE);
             };
             match body {
                 Some(ReadBody::Answered(ReadOutcome::Content {

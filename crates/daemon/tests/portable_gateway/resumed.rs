@@ -8,7 +8,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use super::label::put;
-use super::resumed_task::{FINDING_AGAIN, Task, ended, is_of_the_log, said};
+use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, ended, is_of_the_log, said};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
 
@@ -59,10 +59,10 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
     let program = example("resumed_task");
     #[rustfmt::skip]
     let rows = [
-        ("mark_stale", "stale", "content", "only a record marked `outdated` is left; no result"),
-        ("explicit_reject", "rejected", "missing", "the Find named no result"),
+        ("mark_stale", "stale", "content", OUTDATED_AGAIN, "only a record marked `outdated` is left; no result"),
+        ("explicit_reject", "rejected", "missing", FINDING_AGAIN, "the Find named no result"),
     ];
-    for (at, (event, disposition, told, left)) in rows.into_iter().enumerate() {
+    for (at, (event, disposition, told, again, left)) in rows.into_iter().enumerate() {
         let directory = daemon.scratch.path().join(event);
         std::fs::create_dir_all(directory.join(".git")).expect("a checkout");
         let root = directory.canonicalize().expect("the checkout's real path");
@@ -83,7 +83,7 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         task.stopped_half_way();
         daemon.dispose(&root, &used, event, disposition).await;
         daemon.await_live_connections(1).await;
-        let none = (1, vec![], said(&[FINDING_AGAIN, left]));
+        let none = (1, vec![], said(&[again, left]));
         assert_eq!(task.ended(), none, "{event}");
 
         daemon.verified(&used, &unmarked, "release caution, verified");
@@ -91,7 +91,7 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         daemon.commit(&root, &newer, vec![marked]).await;
         daemon.await_live_connections(1).await;
         let (code, printed, lines) = task.ended();
-        assert_eq!((code, lines), (0, said(&[FINDING_AGAIN])), "{event}");
+        assert_eq!((code, lines), (0, said(&[again])), "{event}");
         let [printed] = printed.as_slice() else {
             panic!("one line: {printed:?}");
         };
@@ -101,4 +101,63 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         let summary = &printed["content"]["summary"];
         assert_eq!(summary, "release caution, verified", "{printed}");
     }
+}
+
+/// A task that is started again under another checkout than its first start's, where the saved pair reads `missing`
+/// though its record stands, takes no record of that checkout's memory: it ends with 1 and says that the directory is
+/// another. Started again under the first checkout through a link, it prints its record. A task that finds again behind
+/// every `missing` prints the other checkout's record here, with the status 0.
+#[tokio::test]
+async fn under_another_directory_than_its_first_starts_the_task_takes_no_record() {
+    let daemon = Daemon::start().await;
+    let program = example("resumed_task");
+    let scratch = daemon.scratch.path();
+    let checkout = |name: &str| {
+        let directory = scratch.join(name);
+        std::fs::create_dir_all(directory.join(".git")).expect("a checkout");
+        directory.canonicalize().expect("the checkout's real path")
+    };
+    let [first, other] = ["first", "other"].map(checkout);
+    let id = |of: &str| format!("mem_{}", of.repeat(32));
+    for (root, of, text) in [
+        (&first, "d", "release caution, of the first checkout"),
+        (&other, "e", "release caution, of the other checkout"),
+    ] {
+        let decision = insert_decision(&id(of), text, json!({}));
+        daemon.commit(root, &id(of), vec![decision]).await;
+    }
+    let state_file = scratch.join("moved.json");
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &state_file,
+        directory: &first,
+        query: QUERY,
+        data_root: daemon.fixture.root(),
+    };
+    daemon.await_live_connections(1).await;
+    task.stopped_half_way();
+    daemon.await_live_connections(1).await;
+    let elsewhere = Task {
+        directory: &other,
+        ..task
+    };
+    let refused =
+        "the record reads `missing` under another directory than the first start's; no result";
+    assert_eq!(elsewhere.ended(), (1, vec![], said(&[refused])));
+
+    let link = scratch.join("link");
+    std::os::unix::fs::symlink(&first, &link).expect("a link to the first checkout");
+    let linked = Task {
+        directory: &link,
+        ..task
+    };
+    daemon.await_live_connections(1).await;
+    let (code, printed, lines) = linked.ended();
+    assert_eq!((code, lines), (0, vec![]), "{printed:?}");
+    let [printed] = printed.as_slice() else {
+        panic!("one line: {printed:?}");
+    };
+    assert_eq!(printed["told"], "content", "{printed}");
+    assert_eq!(printed["key"], id("d"), "{printed}");
 }

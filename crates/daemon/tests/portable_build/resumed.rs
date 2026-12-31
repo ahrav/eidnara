@@ -10,7 +10,7 @@ use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, Stor
 use portable_contract::MemoryContent;
 use serde_json::{Value, json};
 
-use super::resumed_task::{FINDING_AGAIN, Task, ended, said};
+use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, beginning, ended, said};
 use super::{Build, example, run_client};
 
 const QUERY: &str = "kiln glaze";
@@ -111,7 +111,10 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
         };
         let state = task.stopped_half_way();
         let saved: Value = serde_json::from_str(&state).expect("the state is JSON");
-        let pair = json!({"source": "memory", "key": stored.key, "revision": 1, "query": QUERY});
+        // Beside the pair and the query, the two things of its binding that the start itself named, by their real paths.
+        let first = json!({"directory": directory.canonicalize().expect("the directory's real path"),
+            "data_home": data_root.canonicalize().expect("the data root's real path")});
+        let pair = json!({"source": "memory", "key": stored.key, "revision": 1, "query": QUERY, "first": first});
         assert_eq!(saved, pair, "{name}");
         let again = Task {
             query: "zulu",
@@ -178,7 +181,7 @@ fn a_task_reaches_a_persons_own_record_under_her_name_alone() {
             state_file,
             ..task
         };
-        let none = said(&["the Find named no result"]);
+        let none = said(&[&beginning(state_file), "the Find named no result"]);
         assert_eq!(other.ended(), (1, vec![], none), "{principal:?}");
         assert!(!state_file.exists(), "{principal:?}");
     }
@@ -258,6 +261,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
             .arg(&program);
         command.args(principal).arg(&state_file);
         command
+            .env_remove("XDG_DATA_HOME")
             .args(["/project", QUERY])
             .args(scripted(log, answers));
         let (code, printed, _) = ended(command);
@@ -292,7 +296,8 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     assert_eq!(sent[2..], reads);
     let saved = std::fs::read(&state_file).expect("the state file");
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
-    let pair = json!({"source": "memory", "key": "other", "revision": 2, "query": QUERY});
+    let pair = json!({"source": "memory", "key": "other", "revision": 2, "query": QUERY,
+        "first": {"directory": "/project"}});
     assert_eq!(saved, pair);
     let mode = std::fs::metadata(&state_file).expect("the state file");
     assert_eq!(mode.permissions().mode() & 0o777, 0o600);
@@ -340,22 +345,24 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let failed = |phrases: &[&str]| (1, vec![], said(phrases));
     let fresh = scratch.path().join("fresh");
     let find = "the Find was not served; see the gateway's log";
+    // An outcome word that the client does not know reads as `unavailable`, which the task sends again.
+    let again = "the Find answered `unavailable`; sending it again";
     let read_not_served = "the Read was not served; see the gateway's log";
     let gone = "the record that the Find named is gone";
     #[rustfmt::skip]
     let rows: [(&Path, Vec<String>, &[&str]); 17] = [
         (&fresh, vec![], &[find]),
         (&fresh, vec![refused(2)], &[find]),
-        (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "unavailable"}))], &[find]),
+        (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "unavailable"}))], &[again, find]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "partial", "gap": "deadline", "freshness": "current"}))], &[find]),
-        (&fresh, vec![found(2, &["k"]).replace("complete", "sampled"), content(3, 1, None)], &[find]),
+        (&fresh, vec![found(2, &["k"]).replace("complete", "sampled"), content(3, 1, None)], &[again, find]),
         (&fresh, vec![found(2, &[])], &["the Find named no result"]),
         (&fresh, vec![found(2, &["k"])], &[read_not_served]),
         (&fresh, vec![found(2, &["k"]), read(3, "missing")], &[gone]),
         (&kept, vec![], &[read_not_served]),
         (&kept, vec![read(2, "denied")], &[read_not_served]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, gone]),
-        (&kept, vec![read(2, "missing"), found(3, &["l"]).replace("complete", "sampled"), content(4, 1, None)], &[FINDING_AGAIN, find]),
+        (&kept, vec![read(2, "missing"), found(3, &["l"]).replace("complete", "sampled"), content(4, 1, None)], &[FINDING_AGAIN, again, find]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
         (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result"]),
         (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
@@ -363,7 +370,12 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (&scratch.path().join("absent/state"), vec![found(2, &["k"]), content(3, 1, None)], &["the state file was not written"]),
     ];
     for (path, answers, phrases) in rows {
-        assert_eq!(ended(task(path, &answers)), failed(phrases), "{answers:?}");
+        // A start that finds no state says so ahead of its other lines.
+        let begun = (!path.exists()).then(|| beginning(path));
+        let phrases: Vec<&str> = (begun.iter().map(String::as_str))
+            .chain(phrases.iter().copied())
+            .collect();
+        assert_eq!(ended(task(path, &answers)), failed(&phrases), "{answers:?}");
         assert!(!fresh.exists(), "{answers:?}");
     }
     let padded = state.clone() + &" ".repeat(1 << 16);
@@ -385,7 +397,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     // This gateway writes its request lines to the state file, so the file comes to stand once the task has found none.
     let taken = scratch.path().join("taken");
     let gateway = scripted(&taken, &[bound("a"), found(2, &["k"]), content(3, 1, None)]);
-    let not_written = failed(&["the state file was not written"]);
+    let not_written = failed(&[&beginning(&taken), "the state file was not written"]);
     assert_eq!(ended(with(&taken, gateway)), not_written);
     let kept_lines = std::fs::read_to_string(&taken).expect("the file that came first");
     assert_eq!(kept_lines.lines().count(), 3, "{kept_lines}");
@@ -396,14 +408,18 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
 
     let half_way = format!("half way; the state is in `{}`", fresh.display());
     let first = [found(2, &["k"]), content(3, 1, None)];
-    assert_eq!(ended(task(&fresh, &first)), (0, vec![], said(&[&half_way])));
+    let begun = beginning(&fresh);
+    assert_eq!(
+        ended(task(&fresh, &first)),
+        (0, vec![], said(&[&begun, &half_way]))
+    );
     type Row<'a> = (Vec<String>, &'a str, &'a str, u64, &'a [&'a str]);
     let outdated = |id, revision| content(id, revision, Some("outdated"));
     #[rustfmt::skip]
     let used: [Row; 6] = [
         (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", 1, &[FINDING_AGAIN]),
         (vec![changed(2, "other", 2), read(3, "missing"), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, FINDING_AGAIN]),
-        (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, FINDING_AGAIN]),
+        (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, OUTDATED_AGAIN]),
         (vec![read(2, "missing"), found(3, &["l"]).replace("\"complete\"", "\"partial\",\"gap\":\"deadline\""), content(4, 1, None)], "missing", "l", 1, &[FINDING_AGAIN]),
         (vec![changed(2, "other", 2), changed(3, "k", 3), changed(4, "other", 4), content(5, 4, None)], "changed", "other", 4, &[CHANGED, CHANGED, CHANGED]),
         (vec![content(2, 1, Some("disputed"))], "content", "k", 1, &[]),
