@@ -251,7 +251,9 @@ fn a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives() {
     let all = pairs(&KEYS.map(|key| (key, 1)));
     for restarts in [false, true, false] {
         assert_eq!(host.gateway().find("harbor"), all);
+        // Neither a word of a body nor one of a key is a word of a field.
         assert_eq!(host.gateway().find(OF_BODIES), []);
+        assert_eq!(host.gateway().find("quarry"), []);
         host.end_gateway();
         if restarts {
             set(&mut provider, StoreState::Restarted);
@@ -322,7 +324,7 @@ fn a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives() {
 /// behind an operator's delete of the workspace's memory neither the key nor a field does, with the daemon running and
 /// stopped. The order stands: a hand-in at the last order is told `missing` and one above it is taken. An operator's erase
 /// of the one record under the key finds no memory, and the reference stands behind it. Rejects a delete
-/// that passes the references over, and a request digest or an audit text that holds the key or a field.
+/// that passes the references over, and an audit text that holds the key or a field.
 #[test]
 fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
     let build = Build::new();
@@ -349,8 +351,8 @@ fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
             "--principal",
             "p-1",
         ];
-        let (status, _, said) = ended(erase_command(&root, &erase));
-        assert_ne!(status, 0, "{said}");
+        let (status, line, said) = ended(erase_command(&root, &erase));
+        assert_eq!((status, &*line), (1, ""), "{said}");
         assert_eq!(gateway.find(later), pairs(&[(key, 2)]), "{said}");
         if ends_by_delete {
             assert_eq!(gateway.process.finish().0, 0);
@@ -374,8 +376,8 @@ fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
     assert_stand(&root, &[key, earlier, later], false);
 }
 
-/// KTD12: a `refer` whose key or whose field the store's scan reads as a secret is `denied`, nothing of it stands under the
-/// data root, and no Find names a masked key. The secret is made up and put together here. Rejects an answer `written` for
+/// KTD12: a `refer` whose key or whose field the store's scan reads as a secret is `denied`, and nothing of it stands under
+/// the data root. The secret is made up and put together here. Rejects an answer `written` for
 /// what the store would mask, and an `unavailable`, which would have the host send it again.
 #[test]
 fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {

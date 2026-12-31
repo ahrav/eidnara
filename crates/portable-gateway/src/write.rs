@@ -19,7 +19,7 @@ use portable_contract::{
 use serde_json::{Value, json};
 
 use crate::AVAILABLE;
-use crate::find::{Budget, Clock, Met, Source, decoded};
+use crate::find::{Budget, Clock, Met, Source, decoded, is_masked};
 use crate::identity::{new_handle, tagged_digest};
 use crate::read::judged;
 use crate::route::{Commit, Daemon, Rows};
@@ -223,18 +223,21 @@ impl<D: Daemon> Sending<'_, D> {
 
     /// Sends a `refer` or a `retire` of a reference and answers what the daemon says stands behind it. The refusal
     /// `invalid_input` is of a `refer` alone whose key or field, or whose principal's name, the store would mask: the bounds
-    /// of the two forms are the contract's.
+    /// of the two forms are the contract's. A key that holds a mark of the store's is denied ahead of the commit: the store
+    /// takes it, and no Find could name it.
     async fn hand_in(&self, form: &WriteForm) -> Option<WriteBody> {
         let (op, mut operation, key, revision) = match form {
-            WriteForm::Refer(it) => ("refer_reference", json!(it), &it.key, it.revision),
+            WriteForm::Refer(it) if !is_masked(&it.key) => {
+                ("refer_reference", json!(it), &it.key, it.revision)
+            }
             WriteForm::Retire(it) => ("retire_reference", json!(it), &it.key, it.revision),
             _ => return Some(WriteBody::Answered(WriteOutcome::Denied)),
         };
         operation["op"] = json!(op);
         let answer = self.send(operation, SOURCE_KIND, false).await?;
         if let Some(refused) = rejection(&answer) {
-            let is_masked = refused == ("invalid", "invalid_input");
-            return is_masked.then_some(WriteBody::Answered(WriteOutcome::Denied));
+            let is_refused = refused == ("invalid", "invalid_input");
+            return is_refused.then_some(WriteBody::Answered(WriteOutcome::Denied));
         }
         committed(&answer).filter(|_| answer["state"]["kind"] == AVAILABLE)?;
         let told = &answer["reference"];

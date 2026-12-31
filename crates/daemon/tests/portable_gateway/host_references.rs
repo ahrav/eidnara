@@ -26,10 +26,11 @@ use super::{ALPHA_ROOT, Daemon, Unhurried, handle_of, start};
 
 const SOURCE: &str = "host_references";
 
-/// The Bind of the host's session `host_session` for `p-1`, which lists both sources.
+/// The Bind of the host's session `host_session` for `p-1`, which lists `memory` and both sources of the host's.
 fn binding(host_session: &str) -> BindRequest {
     let mut request = writing(WORKSPACE, "p-1", host_session);
-    request.sources.push(SOURCE.to_owned());
+    let further = [SOURCE, "host_records"].map(str::to_owned);
+    request.sources.extend(further);
     request
 }
 
@@ -53,7 +54,14 @@ fn partial(gap: &str) -> Value {
     json!({"source": SOURCE, "outcome": "partial", "gap": gap, "freshness": "stale"})
 }
 
-/// A gateway that is bound to both sources.
+/// The keys of a Find's results, in their order.
+fn keys_of(answer: &Value) -> Vec<&str> {
+    let results = answer["results"].as_array().expect("results").iter();
+    let keys = results.map(|result| result["key"].as_str().expect("a key"));
+    keys.collect()
+}
+
+/// A gateway that is bound to the three sources.
 struct Host<D: Seam = Unhurried> {
     gateway: Gateway<D>,
     handle: String,
@@ -88,31 +96,35 @@ impl<D: Seam> Host<D> {
         }
     }
 
-    /// The keys that a Find of `query` over the source answers at `limit`, and its report. A result holds the source, the
-    /// key and the revision and nothing else.
-    async fn found(&self, query: &str, limit: u32) -> (Vec<String>, Value) {
-        let body = json!({"request_id": "f-1", "handle": self.handle, "query": query, "sources": [SOURCE],
-            "limit": limit, "deadline_ms": 1000});
-        let Ok(Request::Find(request)) =
-            decode_request(json!({"find": body}).to_string().as_bytes())
-        else {
-            panic!("no Find: {body}");
+    /// The answer to a Find of `delta` over the source at 8, with `members` in the place of its own, less its request id.
+    async fn find(&self, members: Value) -> Value {
+        let mut body = json!({"request_id": "f-1", "handle": self.handle, "query": "delta", "sources": [SOURCE],
+            "limit": 8, "deadline_ms": 1000});
+        let members = members.as_object().unwrap().clone();
+        body.as_object_mut().unwrap().extend(members);
+        let line = json!({ "find": body }).to_string();
+        let Ok(Request::Find(request)) = decode_request(line.as_bytes()) else {
+            panic!("no Find: {line}");
         };
         let received = Received {
             at: start(),
             ..Received::now()
         };
-        let answer = json!(self.gateway.find(&request, received).await);
-        let results = answer["results"].as_array().expect("results");
-        let key = |result: &Value| {
+        let mut answer = json!(self.gateway.find(&request, received).await);
+        answer.as_object_mut().unwrap().remove("request_id");
+        answer
+    }
+
+    /// The keys that a Find of `query` over the source answers at `limit`, and its report. A result holds the source, the
+    /// key and the revision and nothing else.
+    async fn found(&self, query: &str, limit: u32) -> (Vec<String>, Value) {
+        let answer = self.find(json!({"query": query, "limit": limit})).await;
+        for result in answer["results"].as_array().unwrap() {
             let members: Vec<_> = result.as_object().unwrap().keys().collect();
             assert_eq!(members, ["key", "revision", "source"], "{result}");
-            result["key"].as_str().unwrap().to_owned()
-        };
-        (
-            results.iter().map(key).collect(),
-            answer["sources"][0].clone(),
-        )
+        }
+        let keys = keys_of(&answer).into_iter().map(str::to_owned);
+        (keys.collect(), answer["sources"][0].clone())
     }
 }
 
@@ -248,11 +260,7 @@ async fn a_principal_whose_name_the_store_would_mask_hands_nothing_in() {
 #[tokio::test]
 async fn candidates_and_references_make_one_list() {
     let daemon = Daemon::start().await;
-    let mut request = binding("s-1");
-    request.sources.push("host_records".to_owned());
-    let mut gateway = daemon.unhurried().with_clock(start);
-    let handle = handle_of(&gateway.bind(&request).await);
-    let host = Host { gateway, handle };
+    let host = Host::bound(&daemon, "s-1").await;
     host.hand_in(&["b", "d"], "delta").await;
     host.hand_in(&["f"], "delta harbor").await;
     let candidate = |key: &str, field: &str| json!({"source": "host_records", "key": key, "revision": 1, "fields": [field]});
@@ -266,19 +274,9 @@ async fn candidates_and_references_make_one_list() {
         ([SOURCE, "host_records"], ["f", "e", "b", "d", "a", "c"]),
     ] {
         for limit in [3, 6] {
-            let find = json!({"find": {"request_id": "f-1", "handle": host.handle, "query": "delta harbor",
-                "sources": sources, "limit": limit, "deadline_ms": 1000, "candidates": candidates}});
-            let Ok(Request::Find(find)) = decode_request(find.to_string().as_bytes()) else {
-                panic!("no Find: {find}");
-            };
-            let received = Received {
-                at: start(),
-                ..Received::now()
-            };
-            let answer = json!(host.gateway.find(&find, received).await);
-            let results = answer["results"].as_array().unwrap().iter();
-            let keys: Vec<_> = results.map(|it| it["key"].as_str().unwrap()).collect();
-            assert_eq!(keys, order[..limit], "{sources:?} {limit}");
+            let asked = json!({"query": "delta harbor", "sources": sources, "limit": limit, "candidates": candidates});
+            let answer = host.find(asked).await;
+            assert_eq!(keys_of(&answer), order[..limit], "{sources:?} {limit}");
         }
     }
 }
@@ -313,6 +311,97 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     assert_eq!(found, (keys[..32].to_vec(), complete()));
 }
 
+/// KTD12: a page serves a row of the domain that keeps no reference, as a caller of an earlier build stored one, and masks a
+/// key in which a later build's scan finds a secret, by the mark of its kind. The Find names neither, though the fields of
+/// each hold the word. The rows are changed past the daemon here, and the secret is made up. Rejects a Find that takes
+/// every row of the domain for a reference, one that answers a key that the host never handed in, and a `refer` that is
+/// `written` and never found.
+#[tokio::test]
+async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
+    let daemon = Daemon::start().await;
+    let host = Host::bound(&daemon, "s-1").await;
+    let keys = ["doc-1", "doc-2", "doc-3", "doc-4"];
+    host.hand_in(&keys, "delta").await;
+    let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    let triggers = rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
+    store.set_db_config(triggers, false).unwrap();
+    let of_key = "SELECT object_id FROM decisions WHERE json_extract(CAST(decision_payload AS TEXT), '$.summary') = ?1";
+    let of_key = |key: &str| {
+        store
+            .query_one(of_key, [key], |row| row.get::<_, String>(0))
+            .unwrap()
+    };
+    let rekey = "UPDATE decisions SET decision_payload = CAST(json_set(CAST(decision_payload AS TEXT), '$.summary', ?1) \
+                 AS BLOB) WHERE object_id = ?2";
+    // A page serves a stored mark as it stands, so the second kind needs no text in the form of a token here.
+    let token = "https://records.example/<GITHUB_PAT_REDACTED>".to_owned();
+    for (key, stored) in [("doc-1", flagged("doc")), ("doc-2", token)] {
+        assert_eq!(store.execute(rekey, [&stored, &of_key(key)]).unwrap(), 1);
+    }
+    // The kernel serves a row whose admission is of its own source kind alone.
+    let id = of_key("doc-3");
+    for (table, of) in [
+        ("object_registry", "object_id"),
+        ("admission_decisions", "subject_object_id"),
+    ] {
+        let rekind = format!("UPDATE {table} SET source_kind = 'assistant' WHERE {of} = ?1");
+        assert_eq!(store.execute(&rekind, [&id]).unwrap(), 1);
+    }
+    let left = (vec!["doc-4".to_owned()], complete());
+    assert_eq!(host.found("delta", 8).await, left);
+    // A host's own key can hold a mark, which no Find tells from a page's: it is denied. A `retire` of it is judged as any.
+    let stored = commits(&daemon);
+    let marked = host
+        .write("a-lamp", refer("doc-<REDACTED:x>", 1, 1, &["delta"]))
+        .await;
+    assert_eq!((marked, commits(&daemon)), (said("denied"), stored));
+    let gone = host.write("a-lamp", retire("doc-<REDACTED:x>", 1)).await;
+    assert_eq!(gone, said("missing"));
+}
+
+/// The contract's one state: a memory that is written once the references of a Find were read is no result of it. Rejects a
+/// memory scan at a tip of its own.
+#[tokio::test]
+async fn a_memory_written_behind_the_references_page_is_no_result() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let (standing, _) = pair_of(&other.write("standing", put("delta stands")).await);
+    let seam = Paged::of(&daemon, SECOND_PAGE, Loss::Nothing);
+    let waits = Arc::clone(&seam.waits);
+    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+    let host = Host::of(gateway, "s-1").await;
+    Host::bound(&daemon, "s-2")
+        .await
+        .hand_in(&["doc-1"], "delta")
+        .await;
+    let landing = async {
+        waits[0].notified().await;
+        pair_of(&other.write("late", put("delta comes late")).await);
+        waits[1].notify_one();
+    };
+    let sources = json!(["memory", SOURCE]);
+    let (answer, ()) = tokio::join!(host.find(json!({"sources": sources})), landing);
+    assert_eq!(keys_of(&answer), [&*standing, "doc-1"]);
+    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    assert_eq!(answer["sources"], json!([current, complete()]));
+}
+
+/// A connection that ends as the references are read is the loss of the store: the candidates that the Find carries are no
+/// result either, and both sources are `unavailable`.
+#[tokio::test]
+async fn a_daemon_lost_at_the_references_leaves_no_candidate() {
+    let daemon = Daemon::start().await;
+    let seam = Paged::of(&daemon, 0, Loss::Connection);
+    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+    let host = Host::of(gateway, "s-1").await;
+    let candidate =
+        json!({"source": "host_records", "key": "a", "revision": 1, "fields": ["delta"]});
+    let sources = ["host_records", SOURCE];
+    let answer = host.find(json!({"sources": sources, "candidates": [candidate]}));
+    let lost = sources.map(|source| json!({"source": source, "outcome": "unavailable"}));
+    assert_eq!(answer.await, json!({"results": [], "sources": lost}));
+}
+
 /// The references of a person stand on the plain page that a plugin's list of memories reads, beside the memories. The
 /// list still holds a memory that is older than a hundred of them.
 #[tokio::test]
@@ -345,6 +434,8 @@ enum Loss {
     Nothing,
     /// The read `at` fails.
     Read,
+    /// The connection ends at the read `at`.
+    Connection,
     /// Each commit is made, and its answer does not come.
     Commit,
 }
@@ -380,8 +471,10 @@ impl Seam for Paged {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         if self.reads.fetch_add(1, Ordering::SeqCst) == self.at {
-            if self.loss == Loss::Read {
-                return Err(CallFailed::Answered);
+            match self.loss {
+                Loss::Read => return Err(CallFailed::Answered),
+                Loss::Connection => return Err(CallFailed::Unanswered),
+                _ => {}
             }
             self.waits[0].notify_one();
             self.waits[1].notified().await;
@@ -471,6 +564,12 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
             (less("doc-5"), interrupted()),
         ),
         (
+            "again behind its page",
+            SECOND_PAGE,
+            again("doc-5"),
+            (less("doc-5"), interrupted()),
+        ),
+        (
             "gone ahead of its page",
             SECOND_PAGE,
             gone("doc-1"),
@@ -540,7 +639,7 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
 }
 
 /// The references of the binding's principal that hold a term count toward the scan bound, the newest first, also where
-/// the bound falls between two pages.
+/// the bound falls between two of the pages, which hold two rows here. Rejects a bound counted anew on each page.
 #[tokio::test]
 async fn a_find_past_the_scan_bound_ranks_the_newest_references() {
     let daemon = Daemon::start().await;
@@ -550,10 +649,14 @@ async fn a_find_past_the_scan_bound_ranks_the_newest_references() {
         .hand_in(&keys, "delta")
         .await;
     for (bound, found, report) in [
+        (2, &keys[2..], partial("scan_bound")),
         (3, &keys[1..], partial("scan_bound")),
         (4, &keys[..], complete()),
     ] {
-        let gateway = daemon.unhurried().with_clock(start).with_scan_bound(bound);
+        let seam = Paged::of(&daemon, usize::MAX, Loss::Nothing);
+        let gateway = Gateway::with_daemon(daemon.config(), seam)
+            .with_clock(start)
+            .with_scan_bound(bound);
         let host = Host::of(gateway, "s-1").await;
         let found = found.iter().map(|key| (*key).to_owned()).collect();
         assert_eq!(host.found("delta", 8).await, (found, report), "{bound}");
