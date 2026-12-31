@@ -14,8 +14,9 @@ use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
-/// The producer of an order, and the principal of the Bind that [`operator_bind`] gives an operator's act.
-const PRODUCER: &str = "eidnara-host";
+/// The producer of an order and of an import's commits, and the principal of the Bind that [`operator_bind`] gives an
+/// operator's act.
+pub(crate) const PRODUCER: &str = "eidnara-host";
 
 /// The request's `deadline_ms`, an erase's too, behind which the daemon starts no batch and nothing of what follows the
 /// last one: no commit of the claims, no artifact and no checkpoint. Until 5 seconds ahead of it the daemon waits for its
@@ -164,7 +165,7 @@ impl MemoryOrder {
             cause: act.cause(),
         };
         let deadline = Some(DEADLINE_MS);
-        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
         begun(act, answer, &[&self.workspace, &self.operator])
     }

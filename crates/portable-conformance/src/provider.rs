@@ -81,7 +81,7 @@ pub trait Provider {
     }
 
     /// How many calls this provider has answered itself since it was made, in the place of a gateway that had ended with its
-    /// daemon, which the report counts behind the run ([`Report::answered_in_place`](crate::Report::answered_in_place)). A
+    /// daemon. The report holds what a run adds to it ([`Report::answered_in_place`](crate::Report::answered_in_place)). A
     /// provider that answers none keeps the default, and one that wraps another hands on the other's.
     fn answered_in_place(&self) -> usize {
         0

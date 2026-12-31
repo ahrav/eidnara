@@ -39,7 +39,8 @@ export interface CaptureMessage {
     /**
      * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
      * before the last change of the user's own file and, once it has seen capture off, what was said
-     * before capture was on again and a message that names no time.
+     * before capture was on again and a message that names no time. Of a session that was deleted it passes over what was
+     * said ahead of the delete.
      */
     created_at_ms?: number;
 }
@@ -2067,7 +2068,12 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent. */
+ * closed mid-checkpoint, and the remaining batches were never sent.
+ * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
+ * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
+ * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
+ * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
+ * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {
@@ -2083,6 +2089,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
+        let mismatch: Error | undefined;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2141,7 +2148,11 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         ? state
                         : "invalid_response";
                 const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
-                throw Object.assign(refusal, { code });
+                Object.assign(refusal, { code });
+                if (code !== "project_mismatch") throw refusal;
+                mismatch = refusal;
+                // What was refused is not acknowledged.
+                batchKeys = [];
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);
@@ -2175,6 +2186,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             }
         }
         await send();
-        return disabled ? "disabled" : stopped ? "stopped" : "accepted";
+        if (disabled) return "disabled";
+        if (stopped) return "stopped";
+        if (mismatch) throw mismatch;
+        return "accepted";
     };
 }

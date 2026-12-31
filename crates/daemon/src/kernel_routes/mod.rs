@@ -20,6 +20,7 @@ pub(crate) mod kept_lists;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
+mod reference;
 pub mod serving;
 mod show;
 pub(crate) mod state;
@@ -1968,7 +1969,8 @@ mod tests {
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
 /// ([`crate::named_files::is_reserved_id`]), an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]), an id of a source
+/// marks ([`crate::block_order::is_reserved_id`]), an id of a host's
+/// reference ([`reference::is_reserved_id`]), an id of a source
 /// publication's evidence, of a capture job's anchor, of a captured file or
 /// of a memory's classification, or an id a route derives for a row of its own: a
 /// scope's under [`project::SCOPE_ID_PREFIX`] or a domain's under
@@ -1982,6 +1984,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
+        || reference::is_reserved_id(id)
         || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
         || id.starts_with(crate::memory_capture::cite::ANCHOR_OBJECT_ID_PREFIX)
         || id.starts_with(crate::memory_reviewer::project_text::CAPTURE_OBJECT_ID_PREFIX)
@@ -1991,10 +1994,17 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes
-/// and changes: the named-file recorder's or the block-order judging's.
+/// and changes: the named-file recorder's, the block-order judging's, or
+/// that of the hosts' references, which two operations of `kernel.commit`
+/// of their own reach.
 /// `kernel.commit` refuses a caller's row in one and a caller's change of
 /// one of its rows, artifact ingest refuses an artifact that names one, and
 /// the search projection publishes none of its rows.
 pub(crate) fn is_daemon_record_domain(domain_id: &str) -> bool {
-    domain_id == crate::named_files::DOMAIN_ID || domain_id == crate::block_order::DOMAIN_ID
+    [
+        crate::named_files::DOMAIN_ID,
+        crate::block_order::DOMAIN_ID,
+        reference::DOMAIN_ID,
+    ]
+    .contains(&domain_id)
 }

@@ -1,8 +1,8 @@
 //! The release set through a client that is a program, the example `client_filter`, which `ThroughProgram` starts
 //! once for each gateway a case names with a relay over named pipes as its gateway, beside the run at the
 //! interface on the scripted provider; the form's bound on a program that never starts its gateway command; a
-//! failure of the wrapped provider behind a program that keeps serving; and the filter alone, with a shell line as
-//! its gateway.
+//! failure of the wrapped provider behind a program that keeps serving; the filter alone, with a shell line as
+//! its gateway; and, on x86-64 Linux with glibc, one case on the pinned build, whose `program` the report names.
 #![cfg(unix)]
 
 #[path = "../../daemon/tests/support/cargo_build.rs"]
@@ -509,7 +509,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 /// lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
 /// each other request and a Bind on the gateway [`HELD`] for its fourth before it answers. It holds the first Find, or
 /// Bind on [`AT_3`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
-/// it passed over too, and its length as the count of what it answered in a gateway's place.
+/// it passed over too. What it answered in a gateway's place it counts from [`ANSWERED`] on, three for each entry of the list.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -530,6 +530,10 @@ fn failing(bind_wait: Duration) -> Failing {
 }
 
 const FAILED: &str = "a call the provider fails";
+/// A digest that is that of no build.
+const PROGRAM: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+/// What a [`Failing`] has counted ahead of its first call.
+const ANSWERED: usize = 5;
 const UNBOUND: &str = "a gateway whose Bind the provider fails";
 const HELD: &str = "a gateway whose Bind the provider holds";
 const UNCLOSED: &str = "a gateway whose close the provider fails";
@@ -541,11 +545,11 @@ impl Provider for Failing {
     }
 
     fn program(&self) -> Option<String> {
-        Some(FAILED.to_owned())
+        Some(PROGRAM.to_owned())
     }
 
     fn answered_in_place(&self) -> usize {
-        self.2.len()
+        ANSWERED + 3 * self.2.len()
     }
 
     fn passed_over(&self) -> Vec<String> {
@@ -931,10 +935,10 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
 }
 
 /// The report of a run that passes lists what its provider passed over, as it stands behind the run and in its order, at
-/// the interface and through each wrapping provider, and holds the provider's program and its count of calls answered in a
-/// gateway's place. Rejects a report with no list of the provider's, with the list or the count from
-/// ahead of the cases or with a sorted one, a run that a list fails, and a wrapping provider that keeps the trait's empty
-/// default of any of the three.
+/// the interface and through each wrapping provider, and holds the provider's program and what the run added to its count
+/// of calls answered in a gateway's place. Rejects a report with no list of the provider's, with the list or the count from
+/// ahead of the cases or with a sorted one, one with the count of the provider's whole life, a run that a list fails, and a
+/// wrapping provider that keeps the trait's empty default of any of the three.
 #[test]
 fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider() {
     let failing = || failing(Duration::from_secs(120));
@@ -949,8 +953,8 @@ fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
     for report in reports {
         assert!(report.passed, "{report:?}");
         assert_eq!(json!(report)["passed_over"], json!(["close", "bind"]));
-        assert_eq!(report.program.as_deref(), Some(FAILED));
-        assert_eq!(report.answered_in_place, 2);
+        assert_eq!(report.program.as_deref(), Some(PROGRAM));
+        assert_eq!(report.answered_in_place, 6);
     }
 }
 
@@ -984,15 +988,18 @@ fn the_pinned_build_has_one_program_through_a_program_and_behind_another_launche
     let filter = vec![client_filter().into_os_string()];
     let mut provider = ThroughProgram::new(released, filter, Vec::new(), scratch.clone());
     let between = run(&mut provider, &bind_and_close(), HOST_REVISION);
-    // The build that this provider unpacked stands until its drop.
     let mut released = provider.into_inner().expect("each program ends");
     released.stop().expect("the daemon stops");
 
-    let payload = one.join("portable-conformance/build/build");
+    // Outside both providers' directories, so that a second daemon whose stop fails keeps the program that stops it.
+    let build = scratch.join("build");
+    std::fs::rename(one.join("portable-conformance/build"), &build).expect("the build moves");
+    drop(released);
+    let payload = build.join("build");
     let host = payload.join("payload/bin/eidnara-host");
     let launcher = scratch.join("launcher");
-    let text = format!("#!/bin/sh\nexec '{}' \"$@\"\n", host.display());
-    std::fs::write(scratch.join("text"), &text).expect("the launcher's text");
+    let text = "#!/bin/sh\nexec \"$HOST\" \"$@\"\n";
+    std::fs::write(scratch.join("text"), text).expect("the launcher's text");
     // Another process makes the program, so none that this one starts holds it open for writing.
     let made = Command::new("install")
         .args(["-m", "700"])
@@ -1009,13 +1016,13 @@ fn the_pinned_build_has_one_program_through_a_program_and_behind_another_launche
             "--payload-manifest-digest".into(),
             sha256(canonical).into(),
         ],
-        env: Vec::new(),
+        env: vec![("HOST".into(), host.clone().into_os_string())],
     };
     let mut provider = BuildProvider::new(launch, &other).expect("the launcher");
     provider.name_program(&host).expect("the program");
     let launched = run(&mut provider, &bind_and_close(), HOST_REVISION);
     provider.stop().expect("the daemon stops");
-    drop((provider, released));
+    drop(provider);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
 
     let pinned = manifest["build"]["sha256"].as_str().expect("a digest");

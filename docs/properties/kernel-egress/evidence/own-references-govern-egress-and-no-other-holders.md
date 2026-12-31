@@ -42,8 +42,10 @@ A holder is the value of the `project` term under which a reference was ingested
   read too, since no ingest of the project wrote onto that one.
 - `crates/kernel/src/cas/ingest.rs#class_given_by` reads what a project gave the bytes, for the
   reader and the view, for a new row that cites evidence
-  (`crates/kernel/src/slice/write.rs#cited_class`) and for an admission by an
-  observation (`crates/kernel/src/admission.rs#validate_trigger`).
+  (`crates/kernel/src/slice/write.rs#cited_class`), for an admission by an
+  observation (`crates/kernel/src/admission.rs#validate_trigger`), and for the
+  bytes that an approval's chain cites
+  (`crates/kernel/src/admission.rs#chain_cites_normal`).
 - `crates/kernel/src/cas/forget.rs#forget_artifact_address` overwrites the
   digest of retired evidence behind an erase of the record it was published from.
   Such a row names the bytes no more and is no reference to them.

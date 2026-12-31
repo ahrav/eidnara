@@ -910,9 +910,12 @@ impl std::error::Error for CaseError {}
 pub struct CaseSet {
     /// How many files there are.
     pub count: usize,
-    /// One SHA-256 over them, of the bytes that were loaded: the first word that
-    /// `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory. For a file whose name begins with a dot
-    /// or a hyphen or holds a backslash or a line break, that line of shell prints another digest.
+    /// One SHA-256 over them, in 64 lower-case hexadecimal digits: of one line for each file, in the order of the names'
+    /// bytes, which holds the SHA-256 of the bytes that were loaded, two spaces, the name and a line feed. A line feed inside
+    /// a name stands as a NUL byte there, which no name holds, so no two sets have the same lines. For ordinary names it is
+    /// the first word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory. For a file whose name
+    /// begins with a dot or a hyphen or holds a backslash or a line feed, that line of shell prints another digest, and in
+    /// some versions of `sha256sum` for one that holds a carriage return.
     pub digest: String,
 }
 
@@ -951,11 +954,12 @@ pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
     for entry in entries {
         let file = entry.path();
         let text = read_case(&entry).map_err(|reason| refuse(&file, reason))?;
-        // The line that `sha256sum` prints for the file.
+        // The file's line, as the page of `CaseSet::digest` has it.
         sums.update(format!("{:x}  ", Sha256::digest(&text)));
-        sums.update(entry.file_name().as_encoded_bytes());
-        sums.update("\n");
-        let case = load_case(&text).map_err(|reason| refuse(&file, reason))?;
+        let name = entry.file_name().into_encoded_bytes();
+        let name: Vec<_> = name.split(|byte| *byte == b'\n').collect();
+        sums.update([&name.join(&0)[..], b"\n"].concat());
+        let case = load_case(text).map_err(|reason| refuse(&file, reason))?;
         if !names.insert(case.name.clone()) {
             let reason = format!("a second case is named {:?}", case.name);
             return Err(refuse(&file, reason));
@@ -966,9 +970,9 @@ pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
     Ok((cases, CaseSet { count, digest }))
 }
 
-fn load_case(text: &[u8]) -> Result<Case, String> {
-    let Unique(value) = serde_json::from_slice(text).map_err(|error| error.to_string())?;
-    let case: Case = serde_json::from_slice(text).map_err(|error| error.to_string())?;
+fn load_case(text: Vec<u8>) -> Result<Case, String> {
+    let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
+    let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
         return Err("the file writes a value by position, as an explicit default or null, or a word as an object".into());
     }

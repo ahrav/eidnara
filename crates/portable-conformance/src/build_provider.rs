@@ -12,17 +12,17 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
-    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    CONTRACT_VERSION_2, Capability, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage,
+    DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
     HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
+    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::{Grant, ReachEntry, of_contract};
+use crate::case::{Grant, ReachEntry, of_contract, takes_form};
 use crate::decoded::{StandIn, Unkept, compared};
 use crate::provider::{
     DELETES_NO_PROJECT, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
@@ -76,8 +76,8 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 /// - `start` with `start_args` behind it. It prints a JSON object with `ok` true and `state` `running` and ends with 0.
 /// - `search status`, again and again behind a `start` that did so, until the store is ready.
 /// - `gateway`, or `gateway --scan-bound <rows>` in a case that sets a scan bound, at the first call of each gateway a
-///   case names, at the first behind that gateway's close, and at a Bind that is resent or finds its gateway ended. It
-///   serves the contract's lines on its standard input and output, and its standard error is the null device.
+///   case names, at the first behind that gateway's close, and at a Bind that decodes and is resent or finds its gateway
+///   ended. It serves the contract's lines on its standard input and output, and its standard error is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
@@ -128,8 +128,8 @@ pub struct Launch {
 /// there fails its next call or its close. A daemon that `start` reports `already_running` at the provider's first start
 /// fails that start and stays running. [`Launch`] lists the calls that a launcher gets.
 ///
-/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
-/// gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
+/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind that decodes, which starts
+/// a new gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
 /// line that the contract's decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
@@ -145,8 +145,8 @@ pub struct Launch {
 /// answers `lifecycle_busy`, which stops nothing; then run the same with `status` until it reads `stopped`, and only
 /// then remove the data root.
 ///
-/// The provider addresses its directory, a launcher and a build file by path. A process of the same user that
-/// replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
+/// The provider addresses its directory, a launcher, a named program and a build file by path. A process of the same user
+/// that replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
 /// runs a build that user chose. A child's standard error past 1 MiB comes back empty.
 pub struct BuildProvider {
     launch: Launch,
@@ -154,7 +154,8 @@ pub struct BuildProvider {
     identity: String,
     /// The SHA-256 of the build's own program, where it is known.
     program: Option<String>,
-    /// The path that `name_program` was given, where the file whose digest is `program` stands and each start checks it.
+    /// The path of the file whose digest is `program`, which each start checks again: the one that `name_program` was given, or
+    /// the launcher of an unpacked build.
     named: Option<PathBuf>,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
@@ -251,23 +252,25 @@ impl BuildProvider {
         regular(&launch.launcher, "the launcher")?;
         let (data_root, scratch) = Scratch::new(data_root)?;
         let identity = sha256(&launch.launcher)?;
-        // A launcher whose first four bytes cannot be read counts as a script.
-        let mut start = [0; 4];
-        let read =
-            std::fs::File::open(&launch.launcher).and_then(|mut it| it.read_exact(&mut start));
+        let mut start = Vec::new();
+        let file = std::fs::File::open(&launch.launcher);
+        let read = file.and_then(|file| file.take(4).read_to_end(&mut start));
+        read.map_err(|cause| failed("the launcher", cause))?;
         let mut provider = Self::with(launch, data_root, identity, scratch);
         provider.direct = true;
-        let compiled = read.is_ok() && start == *b"\x7fELF";
-        provider.program = compiled.then(|| provider.identity.clone());
+        provider.program = (start == b"\x7fELF").then(|| provider.identity.clone());
         Ok(provider)
     }
 
     /// Names the build's own `eidnara-host` behind a launcher of the caller's, ahead of the run: the report's `program` is the
     /// SHA-256 of the file at `program`, hashed here, and a start fails where the file has changed since. The provider does
-    /// not see which program the launcher starts. It fails for a provider made from a build file, which holds its program.
+    /// not see which program the launcher starts. It fails for a provider made from a build file, which holds its program, and
+    /// while the daemon that the provider started may run. A call that fails leaves the program named before.
     pub fn name_program(&mut self, program: &Path) -> Result<(), ProviderError> {
-        if !self.direct {
-            return Err(error("the build file holds the build's program"));
+        if !self.direct || self.running {
+            return Err(error(
+                "a program is named for a caller's launcher, ahead of its daemon",
+            ));
         }
         let path = std::path::absolute(program);
         let path = path.map_err(|cause| failed("the program's path", cause))?;
@@ -321,7 +324,7 @@ impl BuildProvider {
     /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
     /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
     /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks, and the
-    /// report's `program` is that of the unpacked launcher.
+    /// report's `program` is that of the unpacked launcher, which each start checks again.
     pub fn from_build_file(
         build_file: &Path,
         launcher: &Path,
@@ -430,6 +433,7 @@ impl BuildProvider {
         };
         let mut provider = Self::with(launch, data_root, identity, scratch);
         provider.program = Some(program);
+        provider.named = Some(provider.launch.launcher.clone());
         Ok(provider)
     }
 
@@ -1071,8 +1075,9 @@ impl Provider for BuildProvider {
         let deadline = Instant::now() + RESEND_WINDOW;
         loop {
             // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
-            // one, and `call` fails a new gateway whose output ends before it answers.
-            let Some(answer) = self.call::<BindAnswer>(gateway, true, &line, READY_WAIT)? else {
+            // one, and `call` fails a new gateway whose output ends before it answers. A line that does not decode starts
+            // none: `call` answers it in the ended gateway's place, whether or not its end was seen already.
+            let Some(answer) = self.call::<BindAnswer>(gateway, valid, &line, READY_WAIT)? else {
                 continue;
             };
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
@@ -1080,13 +1085,19 @@ impl Provider for BuildProvider {
             let answering = self.store.gateways.get_mut(gateway).expect("called");
             let held = answering.grant.is_some();
             if let BindBody::Bound {
-                handle, version, ..
+                handle,
+                version,
+                capabilities,
+                ..
             } = &answer.body
                 && echoed
                 && !held
             {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
+                let writes = |it: &&Capability| it.operations.contains(&Operation::Write);
+                let written = capabilities.iter().filter(writes);
+                answering.written = written.map(|it| it.source.clone()).collect();
                 answering.is_version_1_alone = *version == CONTRACT_VERSION
                     && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
@@ -1177,7 +1188,21 @@ impl Provider for BuildProvider {
     ) -> Result<WriteAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
-        answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))?;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
+        let answering = self.store.gateways.get_mut(gateway).expect("called");
+        let request = &request.request;
+        let grant = answering.grant(&request.handle);
+        // A `write` that the binding does not allow is `denied` with no call, so it finds no daemon lost; nor does one of
+        // a source for which the build's Bind listed no `write`, or of a form that the source does not take.
+        let lost = may_find_a_loss
+            && grant.is_some_and(|grant| grant.allows(&request.source, Operation::Write))
+            && answering.written.contains(&request.source)
+            && takes_form(&request.source, &request.form)
+            && answer.request_id.as_deref() == Some(request.request_id.as_str())
+            && answer.body == WriteBody::Answered(WriteOutcome::Unavailable);
+        answering.may_end |= lost;
+        Ok(answer)
     }
 
     fn capture(
@@ -1293,13 +1318,15 @@ struct Gateway {
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down or behind a restart of
     /// the daemon that the gateway's binding stood through, may have found the daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
-    /// denied, a Read or a `capture` answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// denied, a Read, a `capture` or a `write` that the binding allows answered unavailable (a `write` only of a source for which the build's Bind listed `write`, in a form that the source takes), a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost.
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
     grant: Option<(String, Grant)>,
+    /// The sources for which the answer to that Bind listed `write`.
+    written: Vec<String>,
     /// The Bind it accepted offered version 2 and it bound version 1: its build serves version 1 alone, which defines no
     /// `reach`.
     is_version_1_alone: bool,
@@ -1331,6 +1358,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             grant: None,
+            written: Vec::new(),
             is_version_1_alone: false,
         };
         spawn(move || {

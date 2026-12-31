@@ -1505,6 +1505,13 @@ export class HermeticHostStack {
         return `${this.stdout}${this.stderr}${file}`.slice(-MAX_LOG_BYTES);
     }
 
+    /** The process id of the host that this stack runs, or `undefined` where it runs none. */
+    hostPid(): number | undefined {
+        const child = this.child;
+        if (!child || child.exitCode !== null || child.signalCode !== null) return undefined;
+        return child.pid;
+    }
+
     async crashHost(): Promise<void> {
         await this.closeClients();
         const child = this.child;
