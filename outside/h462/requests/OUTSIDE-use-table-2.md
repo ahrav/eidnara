@@ -41,8 +41,8 @@ Real OpenCode 1.19.6 sessions over the repository's runner (mock provider, fixtu
 | | dcp-path | DCP 3.2.2 by `file://` path behind Eidnara (b04) | enabled | 11 | 0 | DCP's `compress` beside Eidnara's tools in 11; `<session-history>` part in 0; from the fold on 6 of 6 requests open with an assistant's message | 11 of 11 |
 | dcp-more, twice | above-dcp | DCP by name in `proj/.opencode/opencode.json`, session below (b14) | enabled | 11 | 0 | the same as dcp-path: 0 with the part, 6 of 6 open with an assistant's message | 10 of 10 |
 | | dcp-first | DCP by path ahead of Eidnara | enabled | 11 | 6 | the part in 11 of 11, DCP's tags and tool beside it | 10 of 10, 11 of 11 |
-| probe-info | a plugin behind Eidnara that writes down what it is handed | no second editor | enabled | 11 | 6 | Eidnara's two injected messages have an `info` of `role` and `sessionID` alone in 11 of 11 requests | 10 of 10 |
-| dcp-shim (the prototype's build) | dcp-renamed | a copy of DCP under another package name behind Eidnara | enabled | 11 | 0 | as dcp-path: the part in 0, 6 of 6 open with an assistant's message | 10 of 10 |
+| probe-info, twice | a plugin behind Eidnara that writes down what it is handed | no second editor | enabled | 11 | 6 | Eidnara's two injected messages have an `info` of `role` and `sessionID` alone in 11 of 11 requests | 10 of 10, 11 of 11 |
+| dcp-shim, twice (the prototype's build) | dcp-renamed | a copy of DCP under another package name behind Eidnara | enabled | 11 | 0 | as dcp-path: the part in 0, 6 of 6 open with an assistant's message | 10 of 10, 11 of 11 |
 | | dcp-shim | the same, with a plugin between the two that adds `id` and `time.created` where a message lacks them | enabled | 11 | 6 | the part in 11 of 11, DCP's tool beside it | 11 of 11 |
 | prune, twice (200,000 window, 8 tool calls of 48,000 bytes) | control | | enabled | 18 | not counted | 0 tool outputs cleared | 17 of 17 |
 | | above-prune | `proj/opencode.json` prune true, session below (a07) | enabled | 18 | not counted | "[Old tool result content cleared]" in 4 requests; 4 of 8 outputs cleared at the end; last request 198,309 bytes against 391,154 | 17 of 17 |
