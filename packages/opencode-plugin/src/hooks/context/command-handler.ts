@@ -58,7 +58,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
-import { personLine } from "../../shared/named-person";
+import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -626,6 +626,7 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: offers === false ? undefined : deps.memoryNotice,
+        offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -958,7 +959,13 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const person = deps.moduleClient.personOf?.(sessionId, projectRoot);
+                // As the memory commands do, which refuse a session whose directory OpenCode did not name.
+                const client = named
+                    ? deps.kernelClient?.({ sessionId, projectRoot: named })
+                    : undefined;
+                lines.push("", sessionNameLines(person, client));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
@@ -975,7 +982,6 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const named = await deps.namedProjectRoot?.(sessionId);
                 const usage = modelUsageLines(rustStatus, named === projectRoot);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");

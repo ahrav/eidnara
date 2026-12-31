@@ -23,7 +23,7 @@ Actors:
 - **Host:** `host-runtime`; owns credentials, connection generations, ring setup, channels, epochs, correlations, and component lifecycle.
 - **Managed TypeScript client:** `HostClient` and `HostModuleTransport`; own secure discovery, authentication, mandatory ring attachment, route epochs, deadlines, cancellation, Ping/Pong, and cleanup for plugin, LocalEmbeddings, wake-plane, CLI, and fixture callers.
 - **Managed Rust client:** `host_runtime::Client`; owns the same boundary for `HistorySummarizerProducer` and Rust fixtures, including typed send outcomes, streaming, checked correlation allocation, reserved control admission, and deterministic close.
-- **Handler:** the directly linked static composite; receives initialization, target-aware bind, request, route-gone, internal health, and shutdown callbacks and dispatches each to `context`, `local_embeddings`, or `model_execution`.
+- **Handler:** the directly linked static composite; receives initialization, target-aware bind, request, route-gone, internal health, project-list, and shutdown callbacks and dispatches each to `context`, `local_embeddings`, or `model_execution`.
 
 The 32-byte connection key is a bearer capability. Possession grants every direct-profile operation, including host-global `host.shutdown` (Section 7.6), and permits any `BindIdentity`. Client `role`, `consumer_identity`, `project_root`, `harness`, and `session` are claims or scoping metadata; none grants authority. A key reader MUST therefore be trusted as the same local security principal as the host, and every key reader is stop-capable: a diagnostic or proxy principal that holds the bearer is not read-only, whatever its role label or mount permissions claim.
 
@@ -402,7 +402,7 @@ Requests MAY omit `module_id` to list all entries or supply a filter. Unknown fi
 ```
 
 ```json
-{"op":"catalog.list","generation":1,"modules":[],"host_ops":["route.open","catalog.list","host.shutdown","host.status"]}
+{"op":"catalog.list","generation":1,"modules":[],"host_ops":["route.open","catalog.list","host.shutdown","host.status","host.projects"]}
 ```
 
 An unfiltered request MUST return exactly three entries (`context`, then `local_embeddings`, then `model_execution`, in that deterministic order), and an exact-module filter MUST return that one entry, each derived without lossy rewriting from its startup manifest:
@@ -415,13 +415,13 @@ An unfiltered request MUST return exactly three entries (`context`, then `local_
 | `modules[i].module_version` | that manifest's exact build version |
 | `modules[i].roles` | that manifest's complete `provides` array, including tool schemas |
 | `modules[i].control_ops` | implemented module control operations only; the direct profile never includes `wake.create` |
-| `host_ops` | `route.open`, `catalog.list`, `host.shutdown`, `host.status` |
+| `host_ops` | `route.open`, `catalog.list`, `host.shutdown`, `host.status`, `host.projects` |
 
 The LocalEmbeddings and ModelExecution entries are immutable identity, not readiness: each stays in the catalog even when its component cannot currently serve a bind (Section 7.5.1). The direct host is final-decision unsupported for `wake.create`: an advertised `wake.create` entry is an ownership certificate for the complete scheduled-wake lifecycle (durable scheduling, agent-callable lifecycle operations, backlog adoption, and readiness withdrawal), not a readiness hint, and the direct profile owns none of it. Wake-plane probing therefore remains fail-open against this profile; only a future host that owns the complete lifecycle may advertise the capability. `generation` changes only when catalog content changes and is unrelated to connection generation.
 
 ### 7.4 Operation classification
 
-`route.open`, `catalog.list`, `host.shutdown` (Section 7.6), and `host.status` (Section 7.6) are the only required channel-0 operations. Every other operation receives terminal `unsupported_operation`; host stays connected if framing remains valid. `host.status` reads the last completed host-owned health snapshot; it never invokes a handler callback on the requesting connection and exposes only the host's wire word, closed component states, sanitized metrics and the `shared_memory` diagnostics, never handler detail text.
+`route.open`, `catalog.list`, `host.shutdown` (Section 7.6), `host.status` (Section 7.6), and `host.projects` (Section 7.24) are the only required channel-0 operations. Every other operation receives terminal `unsupported_operation`; host stays connected if framing remains valid. `host.status` reads the last completed host-owned health snapshot; it never invokes a handler callback on the requesting connection and exposes only the host's wire word, closed component states, sanitized metrics and the `shared_memory` diagnostics, never handler detail text. `host.projects` invokes a Context handler callback for the requesting connection without binding a route.
 
 Canonical error body:
 
@@ -858,20 +858,36 @@ takes nothing of this session and the session gives nothing that waits to a mode
 the daemon's last look at the user's own file found no yes, which a file without a
 JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
 `memory.auto_promote` or `memory.auto_capture` off when the route was bound, or the
-route's project is archived (Section 7.20). Otherwise it is `"on"` where the file says
+route's project is archived (Section 7.20). It is
+`"refused"` where the store keeps a capture identity of the session that keeps its
+messages out here (Section 7.9): under another project by the rule on lineage there,
+under a principal the route does not name, or under none where the route names one.
+While such an identity is kept, `memory.capture` queues
+nothing of the session here, and where capture is on for it, the answer is
+`project_mismatch`, unless each message of the request is passed over, is an exact
+replay, or is a fragment that can enter the queue only after a pass classifies its
+message, which none has yet (Section 7.9).
+The member says `"refused"` in every status that the session gets while such an
+identity is kept, the first one included, with `"looks"` or without, also where
+nothing was handed in yet, but not for a session whose id the daemon knows as deleted for the route's project (Section 7.9); a session that Section 7.2 refuses on the route gets no
+status. `"off"` stands ahead of it, and it stands ahead of `"on"`, of `"unanswered"`
+and of an absent member. A consumer that does not know the value says nothing of
+capture. Otherwise it is `"on"` where the file says
 yes now and the configuration of the bind did too. The daemon looks at the file for
 this answer where the request holds `"looks": true`, as a consumer sends it for a user
 who asks, and waits two seconds at the most. Where the file gives none in that
 time, it goes by a no of its last look, and answers `"unanswered"` without one. A
-request without that member brings no look and no write: its answer goes by the last
-no, and says nothing of a yes. A
+request without `"looks": true` brings no look at the user's file and no write of its
+word: of the file it reports only the last no, and `"refused"` comes from the store. A
 project that turns memory off behind the bind stops no call of an open session, so
 the member says nothing of it. It is absent for a session whose keys are not the
 daemon's for a model that the file names as the status looks, which has capture off by
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one whose id the daemon knows as deleted, whichever project its deletions were for, unless the member says
-`"off"` of it, so that a session of another project under that id, which is captured (Section 7.9), has no word here either, and where the store does not keep the user's word. A consumer that does
-not hand in what is said says nothing of `"on"` or `"unanswered"`; in a session of the user's own it
+`"off"` or `"refused"` of it, so that a session of another project under that id, which is captured (Section 7.9), has no word here either, and where the store does not keep the user's word. It is
+absent too where the store does not answer whether it keeps such an identity, unless
+the member says `"off"`. A consumer that does
+not hand in what is said says nothing of `"on"`, `"unanswered"` or `"refused"`; in a session of the user's own it
 may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
 can still expire (`memory.capture`, Section 7.9).
 
@@ -1029,7 +1045,7 @@ The host owns one shutdown commit latch per incarnation with phases `open -> res
 
 Commit runs inside retained host work (the connection writer task), so cancelling the requester's task after enqueue cannot lose an acknowledged shutdown. `host.shutdown` performs no PID signaling and no publication cleanup of its own: stop-side effects are exactly the Section 12 sequence, and stop verification (publication removal, instance-lock release) is observed through Section 4.3 evidence.
 
-Every connection's ordinary answers (routed responses and stream items, the `route.open` and `catalog.list` responses, and a `host.status` response larger than one terminal slice) are charged to one shared egress budget of one largest frame, served first come, and a charge is released when its frame is published to the peer; error terminal and rejection bodies are charged to the host's terminal encoding budget, apart from the egress budget, and an empty `StreamEnd` takes no byte charge. A peer that is owed more answers than its ring holds and does not read them holds the bytes of those answers, and once a charge needs more than remains, it and every later charge of every connection wait behind them. The host therefore retires a connection, as for a lost connection (Section 12), when its writer has held a frame that holds egress bytes unpublished for the stall bound (`stall_bound`, default 2 s) while a wait stands beside it on the egress budget (a charge for another connection that waits, or the host's drain for a shutdown); the age is each frame's own, measured from when the writer took it, so the peer's taking one frame does not restart the clock of the frames behind it. A writer whose pending set (`writer_queue_frames` frames) is full counts its oldest pending frame of any charge, since the frames in its admission queue behind can hold egress bytes; such a writer can be retired though its pending frames hold none. The rule closes a holder in that sense, never a connection for its own waits, and a connection beside which no such wait stands keeps the host's 30 s frame deadline (`frame_deadline`), which bounds the publication of each frame its writer takes. A writer whose every counted frame publishes within the stall bound of its taking it is never retired by this rule; one that leaves a frame holding egress bytes, or its full pending set, unpublished past that bound is retired while such a wait stands. While the host drains, a writer whose counted frame is already past the stall bound is retired at once. The frame deadline applies beside the rule, and a `frame_deadline` configured below the stall bound retires a writer first. Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement, except behind bytes that a handler has reserved and not yet sent: no writer holds them, so the rule retires nobody for them, and an answer behind them waits until the handler sends or drops them or until the bound of its own wait closes its connection; behind K such peers whose charges stand ahead of it in the budget's queue, within about K times the stall bound and K retirements, since each peer's frame starts its clock only when that peer's writer takes it, after that peer is granted its bytes. A frame therefore waits for its bytes of a budget that all connections share, an answer for the egress or the terminal encoding budget and a request for the ingress budget, not by the frame deadline but by a bound that grows with the connections: the stall bound once for each other one that can stand, the host's own among them, or `frame_deadline` where that is the shorter, and one `frame_deadline` on top for what the rule does not end. With 16 others, 62 s with the defaults. The wait is counted from when the bytes were asked for, and at its end the host retires the connection whose frame waited, as before. Once an answer has its bytes, its writer has a whole `frame_deadline` for it. A `host.shutdown` success response has neither that longer wait nor a whole `frame_deadline` behind it: one `frame_deadline`, counted from when the host asks for its bytes, bounds its charge, its place in the writer's queue and its write; the write of the response that is to commit is so bounded only until a shutdown from another source begins. A client's own deadline for a request (Section 11) can end first; that ends the request and not the connection. A retirement under this rule costs what any retirement costs: a peer that still holds its rings two seconds behind it, as a stopped process does, leaves its backing charge in the quarantined bucket (`docs/payload-pool-protocol.md`, Section 9), so a peer stopped for the stall bound and those two seconds meets a cost that took the frame deadline before. The `host.shutdown` success response is charged to the terminal encoding budget, not to the egress budget, so its charge does not wait while the egress budget is spent; it publishes as an ordinary `Response` on its requester's ring, behind that connection's earlier frames. One request owns the attempt and charges its 42-byte response ahead of the commit, which that response's publication makes, while the others wait without a charge; after the commit each waiting or later request charges its own. A `host.shutdown` request is admitted under its own connection's bound of 32, which its no-dispatch rejections share, and not under the pending-request permits.
+Every connection's ordinary answers (routed responses and stream items, the `route.open`, `catalog.list` and `host.projects` responses, and a `host.status` response larger than one terminal slice) are charged to one shared egress budget of one largest frame, served first come, and a charge is released when its frame is published to the peer; error terminal and rejection bodies are charged to the host's terminal encoding budget, apart from the egress budget, and an empty `StreamEnd` takes no byte charge. A peer that is owed more answers than its ring holds and does not read them holds the bytes of those answers, and once a charge needs more than remains, it and every later charge of every connection wait behind them. The host therefore retires a connection, as for a lost connection (Section 12), when its writer has held a frame that holds egress bytes unpublished for the stall bound (`stall_bound`, default 2 s) while a wait stands beside it on the egress budget (a charge for another connection that waits, or the host's drain for a shutdown); the age is each frame's own, measured from when the writer took it, so the peer's taking one frame does not restart the clock of the frames behind it. A writer whose pending set (`writer_queue_frames` frames) is full counts its oldest pending frame of any charge, since the frames in its admission queue behind can hold egress bytes; such a writer can be retired though its pending frames hold none. The rule closes a holder in that sense, never a connection for its own waits, and a connection beside which no such wait stands keeps the host's 30 s frame deadline (`frame_deadline`), which bounds the publication of each frame its writer takes. A writer whose every counted frame publishes within the stall bound of its taking it is never retired by this rule; one that leaves a frame holding egress bytes, or its full pending set, unpublished past that bound is retired while such a wait stands. While the host drains, a writer whose counted frame is already past the stall bound is retired at once. The frame deadline applies beside the rule, and a `frame_deadline` configured below the stall bound retires a writer first. Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement, except behind bytes that a handler has reserved and not yet sent: no writer holds them, so the rule retires nobody for them, and an answer behind them waits until the handler sends or drops them or until the bound of its own wait closes its connection; behind K such peers whose charges stand ahead of it in the budget's queue, within about K times the stall bound and K retirements, since each peer's frame starts its clock only when that peer's writer takes it, after that peer is granted its bytes. A frame therefore waits for its bytes of a budget that all connections share, an answer for the egress or the terminal encoding budget and a request for the ingress budget, not by the frame deadline but by a bound that grows with the connections: the stall bound once for each other one that can stand, the host's own among them, or `frame_deadline` where that is the shorter, and one `frame_deadline` on top for what the rule does not end. With 16 others, 62 s with the defaults. The wait is counted from when the bytes were asked for, and at its end the host retires the connection whose frame waited, as before. Once an answer has its bytes, its writer has a whole `frame_deadline` for it. A `host.shutdown` success response has neither that longer wait nor a whole `frame_deadline` behind it: one `frame_deadline`, counted from when the host asks for its bytes, bounds its charge, its place in the writer's queue and its write; the write of the response that is to commit is so bounded only until a shutdown from another source begins. A client's own deadline for a request (Section 11) can end first; that ends the request and not the connection. A retirement under this rule costs what any retirement costs: a peer that still holds its rings two seconds behind it, as a stopped process does, leaves its backing charge in the quarantined bucket (`docs/payload-pool-protocol.md`, Section 9), so a peer stopped for the stall bound and those two seconds meets a cost that took the frame deadline before. The `host.shutdown` success response is charged to the terminal encoding budget, not to the egress budget, so its charge does not wait while the egress budget is spent; it publishes as an ordinary `Response` on its requester's ring, behind that connection's earlier frames. One request owns the attempt and charges its 42-byte response ahead of the commit, which that response's publication makes, while the others wait without a charge; after the commit each waiting or later request charges its own. A `host.shutdown` request is admitted under its own connection's bound of 32, which its no-dispatch rejections share, and not under the pending-request permits.
 
 ### 7.7 Mandatory payload-pool setup
 
@@ -1056,7 +1072,7 @@ stateDiagram-v2
 
 Producers publish before signaling readiness. Consumers arm by generation, recheck after arming, block only when still empty, drain the coalesced token, and recheck the pool. Capacity readiness uses the same lost-wake-safe order and is signaled twice per frame: once when the consumer acknowledges the descriptor, and once when the payload's final owner returns the block. Doorbell EOF proves the peer closed its doorbell holders, not that it unmapped the pool. No timed pool poll, prefault, runtime scheduling selector, or fallback path exists.
 
-`transport.negotiate`, `transport.activate`, and `transport.commit` are not operations of this protocol. A host advertises exactly four channel-0 operations in `host_ops`: `route.open`, `catalog.list`, `host.shutdown`, and `host.status`. Any other operation receives terminal `unsupported_operation` while the host stays connected if framing remains valid.
+`transport.negotiate`, `transport.activate`, and `transport.commit` are not operations of this protocol. A host advertises exactly five channel-0 operations in `host_ops`: `route.open`, `catalog.list`, `host.shutdown`, `host.status`, and `host.projects`. Any other operation receives terminal `unsupported_operation` while the host stays connected if framing remains valid.
 
 ### 7.8 Context application protocol
 
@@ -1177,7 +1193,8 @@ message's `time.created`, which comes behind that. What the user typed in answer
 that part's `state.time.end`, and a comment on a line its message's value. Each fragment of a split message carries the
 message's value, and a plugin leaves the member out where its harness gives none. `created_at_ms` decides behind a time
 that the user had capture off, behind a change of the user's own file or of a link on the way to it, and in a project
-restored from an archive once the time of its last restore is known (below).
+restored from an archive once the time of its last restore is known (below). The daemon also uses the time of a
+queued source, where it holds one, under the rules for a later statement and for a repeat (below).
 
 Reasoning, tool output, and synthetic summaries are excluded, except the typed
 answers of OpenCode's `question` tool and the comment of an OpenCode line-comment
@@ -1673,7 +1690,7 @@ shows them to the user in the session it asked for and
 in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
 statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
-`ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and live work in progress that a statement ends is in neither member. A memory that a correction named without replacing it, and that a later statement replaced before the session's answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. For `not_replaced`, the daemon checks the named memory before delivery. Where that memory was superseded, the daemon follows its successors, at most 16, to the live one, and drops the waiting notice if it reaches none that the Kernel serves as approved on explicit search. A memory that a correction replaced is not told under the id of the new statement. When capture, a session review or a memory review writes the same approved memory again to record a contest, or capture does so to settle one, a `not_replaced` notice names the id under which it now stands, not the id of the contesting statement. If a waiting `not_replaced` id has not been checked for delivery, as when another drain has the queue or the Kernel does not answer the check, it stays out of the reply and waits in memory for a later check for that session; `replaced` needs no such check. An absent member says only that this reply names no id under it, not that nothing was replaced or that no rule was left standing. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
+`ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and work in progress, live or not, that a statement ends, supersedes, or retires is in neither member. A memory other than work in progress that a correction named without replacing it, and that a later statement of the same session replaced before the answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. For `not_replaced`, the daemon checks the named memory before delivery. Where that memory was superseded, the daemon follows its successors, at most 16, to the live one, and drops the waiting notice if it reaches none that the Kernel serves as approved on explicit search. A memory that a correction replaced is not told under the id of the new statement. When capture, a session review or a memory review writes the same approved memory again to record a contest, or capture does so to settle one, a `not_replaced` notice names the id under which it now stands, not the id of the contesting statement. If a waiting `not_replaced` id has not been checked for delivery, as when another drain has the queue or the Kernel does not answer the check, it stays out of the reply and waits in memory for a later check for that session; `replaced` needs no such check. An absent member says only that this reply names no id under it, not that nothing was replaced or that no rule was left standing. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the unjudged lasting memories that the route reads (the
@@ -2229,7 +2246,7 @@ Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
 the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
-keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. At a daemon restart the plan count starts at zero for each waiting source unless its last recorded error is `reconciliation_conflict`; for that source it starts at its dispatch count at the restart, including dispatches that stored no plan. Storing a plan clears the last error; a dispatch that records an error replaces it, even with `cancelled` or `provider_unavailable`, but a dispatch that nobody reports leaves it unchanged. If a plan stays frozen across a restart, the first refused publication of that plan after the restart sets the plan count to the source's dispatch count, including that refusal. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It advances each source's failure stage
 in the daemon's memory: the stage selects the model from the chain where the work
@@ -2256,7 +2273,7 @@ retry delay doubles with the dispatch count, and the refusal that brings the pla
 nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
 that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
-other Kernel conflict, which means a target moved under the plan or a successor id the
+other Kernel conflict, for example where a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its dispatch count, and a conflict met at a plan count of nine or more abandons
@@ -2695,7 +2712,7 @@ sentence it would widen to holds, at any place the message has that sentence, te
 attributes to another speaker or to none; the widened sentence is compared as it would be stored, so text that follows a
 copy of it is outside it. A run of sentences joins quotations the agreement rule left with the user and sentences the
 widening rule judged, with their closing marks and the whitespace between them, so the joined statement holds no such
-text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
+text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. When capture writes a new fact from a user source, its rationale holds the source's time (below) under `said_at_ms` if the daemon held that time at the commit, and otherwise leaves the member out. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
 object id of the later statement named under `replaces` for that quotation of the source. In an extractor's answer a
 `stands_alone`, `lead` or `typed_before` member of a proposal is read as absent, whatever value it holds. A plugin that
 shows the member says that the statement was typed before that rule only while the rule is served, is marked neither
@@ -2752,8 +2769,8 @@ holds it, whoever had the right to set it. A user's statement whose `lifetime` i
 no statement record, and `decisions_approval_refused` leaves it uncounted: the turn a request was made in answers it,
 and the user's next message says so when it did not. An approved statement whose `lifetime` is `current_work` is live
 work in progress: a later session needs the work an earlier session left open, so the statement stays eligible for
-delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends it (below), within the
-bounds of the block's share for work in progress and of the delivery read (both below). A `current_work` fact of a user
+delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends, supersedes, or retires it
+(below), within the bounds of the block's share for work in progress and of the delivery read (both below). A `current_work` fact of a user
 source whose plan is frozen contesting a fact served on `auto_inject` (on a route that names a principal, one that may be
 replaced there), after the links of its source and its batch are settled (below), is an instruction for one occasion: it is stored with `lifetime` `request`, and the contest rule
 (below) shows it on the line of the fact it contests under that rule's conditions. A `current_work` fact frozen with no
@@ -2769,7 +2786,7 @@ that read its quotation marks, is never written under these rules. A captured fa
 fact, that fact carries the class that holds longest among the proposals joined into it, in the order `lasting`,
 `unsettled`, `current_work`, `request`, `status`, and no class when one of them carried none; the rule above for a
 `current_work` fact frozen contesting a fact served on `auto_inject` applies to the joined fact. A class on a proposal
-of an assistant source is stored in the same way and changes nothing: such a fact is never the user's statement. Capture
+of an assistant source is stored in the same way, but such a fact is never the user's statement. Capture
 and the session review (below) are the writers of the `user-statements` domain: a `kernel.commit` operation that names
 it is refused as `invalid_input`; an `erase_decision` and an `erase_project` change rows of the domain as Sections 7.16
 and 7.17 state. The statement
@@ -2782,17 +2799,18 @@ ceiling; a statement leaves when a correction supersedes or retires it, or an er
 (Sections 7.16 and 7.17). When the
 Kernel's admission policy refuses a statement record, or the admission that rests on it, the same frozen plan commits
 again with each eligible statement it writes as a labeled memory for explicit search and with no statement record, and
-`decisions_approval_refused` counts each statement so written. An eligible statement that duplicates an approved fact
+`decisions_approval_refused` counts each statement so written. A denial of the admission counts as a refusal. An eligible statement that duplicates an approved fact
 adds no fact of its own in either attempt and stays uncounted, unless its route names a principal and the fact stands
-under the project alone. A labeled correction replaces no approved fact that
-outlives its task: each such fact the plan names as a replacement stays live and served on `auto_inject` beside the
-labeled correction, contested by it (below), and as a replacement the labeled commit supersedes or retires only a named
-fact that is itself labeled; live work in progress that the plan names is ended in either attempt (below), since ending
-it needs no approval. Every other captured fact remains labeled model inference for explicit search, not human approval
+under the project alone. A labeled correction replaces no approved fact that outlives its task: each such fact the
+frozen plan names as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by
+it (below), and as a replacement the labeled commit supersedes or retires only a named fact that is itself labeled.
+In either attempt, a whole statement of the user ends the live work in progress it names as a replacement in the frozen
+plan, since ending it needs no approval, except that a newer plan classed `current_work` whose approval the Kernel
+accepts supersedes or retires it (below). Every other captured fact remains labeled model inference for explicit search, not human approval
 or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
 excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
 `user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
-`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with the three exceptions below. It may still record a contest through the fact it duplicates. When it is the user's word-for-word statement of that fact and its own `lifetime` is `lasting`, `unsettled`, or absent, it can settle a contest of the fact, and it can be recorded on the fact, contested or not, as the fact's newest statement. The conditions of all three stand with the contest rule (below). The first exception: a user's statement that duplicates a memory the Kernel does not serve as
+`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with the three exceptions below. It may still record a contest through the fact it duplicates. When it is the user's word-for-word statement of that fact and its own `lifetime` is `lasting`, `unsettled`, or absent, it can settle a contest of the fact, and it can be recorded on the fact, contested or not, as the fact's newest statement. Such a statement whose `lifetime` is `current_work` can be recorded in the same way, but only on uncontested live work in progress. The conditions of all three stand with the contest rule (below). The first exception: a user's statement that duplicates a memory the Kernel does not serve as
 approved, such as an assistant's report or a memory the host memory tool wrote, is recorded as its own fact with its
 statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the
 duplicated memory stays, and the new fact's rationale names it under `restates`; a statement whose `lifetime` is
@@ -3304,13 +3322,15 @@ each other such target it names in `replaces` or `also_replaces` becomes a conte
 under the rule above. An exception for one occasion that names a rule, and a
 correction the extractor classed as one of those three, leave the rule approved
 and show it as contested by the user's newer words when the rule is among the proposal's first four contest targets and the contest is recorded and shown under the contest rule (below); the
-exception or correction is stored labeled when its class is `request` or `status`, and when its class is `current_work` and its plan is frozen contesting a fact served on `auto_inject` (above). The frozen batch decides which proposal keeps each contest link; publication records the fact that holds the contest, which is that proposal's fact, the fact it duplicates, or a successor written in the same commit; and the contest rule (below) decides whether the contest is shown, quoting the served text of the fact the record names. A
-whole statement of the user of any class that names live work in progress as
-its `replaces` target, or as an `also_replaces` target beside a `replaces`
-target it keeps, ends it: a remark that the work is finished, a
-cancellation, and a newer plan each do. Lines capture appends to the
-statement's stored text leave that judgment as it is, since it reads the
-quotation. The other checks of a replacement apply as they do to any
+exception or correction is stored labeled when its class is `request` or `status`, and when its class is `current_work` and its plan is frozen contesting a fact served on `auto_inject` (above). The frozen batch decides which proposal keeps each contest link; publication records the fact that holds the contest, which is that proposal's fact, the fact it duplicates, or a successor written in the same commit; and the contest rule (below) decides whether the contest is shown, quoting the served text of the fact the record names.
+A whole statement of the user ends the live work in progress its frozen plan
+names under `replaces` or `also_replaces`, unless that plan classes the
+statement `current_work` and the Kernel accepts its approval. In that case the
+newer plan supersedes the live work in progress it names under `replaces`, at
+the next revision, and retires each such `also_replaces` target. Lines capture
+appends to the stored text do not change whether the quotation is a whole
+statement, but a fact whose stored text keeps such a line is not eligible for
+approval. The other checks of a replacement apply as they do to any
 statement: a `replaces` target of another category is released with its
 `also_replaces` targets (below), and the statement then contests the work in
 progress when that target is among its first four contest targets and its
@@ -3321,9 +3341,8 @@ replace under the rule above, every target the request provided becomes a contes
 progress among them. The ending statement is stored as
 its own fact under its own class, a `current_work` statement under the class
 its frozen plan gives it (above), so a `status` remark and a cancelling
-`request` are labeled and a newer plan classed `current_work` is the live
-work in progress when the Kernel accepts its approval, and a labeled fact
-when it refuses. The ended
+`request` are labeled, and a newer plan classed `current_work` whose approval
+the Kernel refuses is a labeled fact. The ended
 fact is superseded by a fact of the same text and category, admitted
 labeled, whose rationale holds `ended_by`, an object with `memory` (the
 ending fact's id, as it was when the statement ended) and `session` (the session whose message ended it), and
@@ -3364,7 +3383,7 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture or the session review stored under the `User stated: ` label is a later statement for a source when one of the project's queues for the same principal, or for none where the route names none, those of an observational route among them, still holds a source, finished or not, under the session and message id that the memory's rationale names, read from `stated_again` when that member is present (below) and from the rationale itself otherwise, and that source was queued after the source under extraction; the order is that of arrival over those queues and reads no clock. The rule for a
+assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture or the session review stored under the `User stated: ` label is a later statement for a source when the project's queues for the same principal, or for none where the route names none, including those of an observational route, still hold a row, finished or not, under the session and message id that the memory's rationale names, read from `stated_again` when that member is present (below) and from the rationale itself otherwise, and the named message was said after the source under extraction, counting its arrival at its last such row. A newly queued source has the `created_at_ms` it was offered with, or its message's own time where a `pi` transform brought it, cut back to its arrival if later, or no time if none was offered; a further source queued while those queues still hold a row for the same session and message id has no time, and a replay changes no time. Where the named row is held, the two times decide if the daemon holds a time for the source under extraction, the route's capture may change the memory and its rationale holds a time for the named message, the messages are of different sessions, their times fall in different seconds, and the earlier row's arrival stamp is no later than the later row's. Even when the two times put the named message first, the memory is a later statement if those queues still hold more than one row for the named message and the last of them was queued behind the source's row. In every other case with a row for the named message, the order is that of arrival over those queues, by the places of the rows alone. The daemon holds a queued source's time in memory only while the source waits; a start loses that time, and a write that takes the time out but is rolled back leaves the source waiting without it. Where those queues hold no row for the named message, such a reference memory is a later statement if and only if the route's capture may change it, the rationale holds `said_at_ms` beside that message id, that time is later than the time of the source under extraction or, where the daemon holds none, later than its arrival, and no row still held in those queues from before the source under extraction records a later arrival stamp than its own. The rule for a
 later statement comes after the speaker and place rules (above) and ahead of the other checks of a link: a user's
 proposal or change whose `replaces` still names a later statement with which its quotation shares a content word keeps
 its fact and loses that link with its `also_replaces`, `contests` and `duplicate_of` targets. The fact is stored under
@@ -3374,7 +3393,7 @@ quotation, once joined or once widened, is the same words, edge whitespace and o
 before it aside, is kept the same way and loses its own links; it neither replaces nor contests a fact that it named.
 All this is settled before memories that share a category and quotation freeze as one. A later statement named under
 `also_replaces` is released from that list. No link of a source records a contest on a later statement for that source.
-Where no such queue holds such a source, the rules above apply. After
+Where the memory is no later statement for the source, the rules above apply. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
@@ -3436,7 +3455,7 @@ the message contradicts. A quotation under `Assistant reported:` or `Relayed tex
 records no contest, even through `duplicate_of`, if the lookup above fails, finds
 a rejected or quarantined match but no approved match, or reaches a bound without
 finding either. A contest recorded through live work in progress
-names that fact's id, so the rule below no longer shows it once a commit ends the work in progress. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
@@ -3594,11 +3613,11 @@ edge whitespace and its closing end marks, which names it under
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
-statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and no row for the fact's named source was queued after it, the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again` and the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
+statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and either no row for the fact's named source was queued after that last waiting source or, for a `duplicate_of` target that names the same session and message as the fact, one of the sources still waiting in those queues, ahead of the repeat or behind it, has a time later than the time recorded for that message on the target and earlier than the repeat's time (its arrival where the daemon holds no time of it), the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again`, with `said_at_ms` in that object only where both the repeat's time and the fact's recorded time for its newest statement were held at the commit, taking the later of the two but no later than the repeat's arrival, and holds the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A word-for-word repeat classed `current_work` is recorded as newest under the same conditions, but only on uncontested live work in progress, and it settles no contest. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
 
 The daemon adds such a repeat itself for a user's message that reaches capture under its own message id and whose plan, pasted blocks (above) aside, holds no memory once its links are settled and its read statements are joined. It adds one for each reference memory offered to the message's request that meets each of these conditions:
 
-- It is stored under the `User stated: ` label and served on `auto_inject`, and is neither contested nor work in progress.
+- It is stored under the `User stated: ` label and served on `auto_inject`, and is not contested. Where it is live work in progress, the whole message, pasted blocks included, is its words alone, as the word-for-word comparison reads them, and the daemon gives the repeat the `lifetime` `current_work`.
 - The route's capture may change it.
 - Its words, as stored or else as the word-for-word comparison reads them, pass the structure check of the statement rule (above) in the message.
 - Those words hold, at no place where the message has them, text that a proposal or a reading of the message quotes and whose settled speaker (above) is another speaker or nobody.
@@ -3619,7 +3638,8 @@ The frozen plan lists under `beside` each uncontested fact that a new statement 
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat left with no target at the failure stage of two takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
-the ended fact holds no contest. The extractor is
+the ended fact holds no contest. A newer plan carries no `contested_by` from the
+work in progress it supersedes or retires. The extractor is
 told which reference memories are `contested`; the flag reads the stored
 `contested_by` record, whether or not a reader still shows that contest. A host `kernel.commit` that supersedes or
 retires a decision admitted as explicit user text, or one admitted on an approval, answers `invalid:admission_policy`,
@@ -4958,6 +4978,16 @@ from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a pr
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
 newest to-do call that stands behind the last rendered segment and in no transient answer.
 
+### 7.24 `host.projects`
+
+`host.projects` is a bearer-authenticated, route-free read for the user's own command line:
+
+```json
+{"op":"host.projects"}
+```
+
+The response has `op:"host.projects"` and `state`, `available` or `unavailable`. An `unavailable` response has no other member: one of the daemon's two stores, the Kernel's or the Memory Store, is not open, or the read failed or did not end within one second. An `available` response has `projects`, an array of objects in the order of their `digest`, and `more`, the number of projects it left out. The array holds the first projects in that order whose objects fit the bound of a channel-0 body (Section 7.1), and at most 256. There is one object for each project for which the stores hold a live memory, a pending capture source (Section 7.9) or a session root. Each object carries `digest`, the 64 hexadecimal digits by which the Kernel's scope names the project; `path`, the project root's path where the store holds a session root of that digest, and no such member otherwise; `directory`, beside a `path` alone, `present` where `path` resolves to itself and a directory stands there, and `absent` otherwise, also where `path` is a symbolic link or leads through one and where it cannot be resolved; `memories`, the count of the live rows of the domain `memory` under the project's scope and under each principal's scope of it, rejected and quarantined rows among them; and `waiting`, an object that holds, for each harness with a pending capture source of the project, that harness's name as `route.open` took it with the count of those sources, empty where none waits. The `digest` of a session root is taken of the path as the store holds it, as a bind takes it, and the path is not resolved again for the digest. `memories` is what is stored: it is neither the number of rows that the project's list shows on a route nor the number that a block can read, and a client prints it as the stored count. No member carries a text of a memory or of a message, an error code, the id of a session or the name of a principal. `path` and the names in `waiting` are strings that a client of the daemon chose, and a client prints them as such. The read writes nothing to a store, opens no route, begins no capture and calls no model. No method of the portable contract and no answer of the gateway carries any of it.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness
@@ -4974,7 +5004,7 @@ Host startup order is normative:
 
 There is no provider registration socket or transport-selection handshake. `Hello` and `HelloAck` remain role-invalid on consumer connections.
 
-`Handler::initialize` may begin asynchronous store opening. Publication therefore means transport-ready, not storage-ready. Discovery, authentication, ring attachment, catalog, and route bind MUST work while storage opens. A storage-dependent request during that window receives terminal application error `store_unavailable`; the client MUST NOT classify it as a transport disconnect.
+`Handler::initialize` may begin asynchronous store opening. Publication therefore means transport-ready, not storage-ready. Discovery, authentication, ring attachment, catalog, and route bind MUST work while storage opens. Unless the operation specifies another answer, an admitted request that needs a store not yet open during that window receives terminal application error `store_unavailable`; the client MUST NOT classify it as a transport disconnect. If the `host.projects` read finds either store not open, the host sends a channel-0 `Response` with body `{"op":"host.projects","state":"unavailable"}` instead (Section 7.24).
 
 ```mermaid
 sequenceDiagram
@@ -5071,7 +5101,7 @@ Managed Rust and TypeScript readers own Ping/Pong independently of application w
 
 Handler health is host-internal. Host invokes `Handler::health` on a dedicated control task, never as an ordinary routed request and never while holding handler/store locks. Current handler health reads memory alone, some of it under mutexes, runs no store query, and returns `ok`, `degraded`, or `failing` plus optional detail and metrics. Waiting for a predecessor's storage lease reports `degraded` without making transport unready.
 
-Host bounds the handler callbacks `initialize`, `bind`, `route_gone`, and `health`, and the `shutdown` of an incarnation that recorded `running`, by `lifecycle_callback_deadline` (default 30 s); expiry is host-fatal for that incarnation. The `shutdown` of an incarnation that stops before that point (a failed or abandoned `initialize`, a shutdown request before publication, or a failed setup-socket bind or registration, publication, or `running` record write) runs without this deadline, and the instance lock stays held until it returns. `activate` also runs without this deadline: a pending activation keeps running until it returns or shutdown abandons it. The wait charges the deadline in steps of at most 1 s:
+Host bounds the handler callbacks `initialize`, `bind`, `route_gone`, and `health`, and the `shutdown` of an incarnation that recorded `running`, by `lifecycle_callback_deadline` (default 30 s); expiry is host-fatal for that incarnation. The callback that serves `host.projects` is bounded by its one second instead; its expiry answers `unavailable` and is not host-fatal. The `shutdown` of an incarnation that stops before that point (a failed or abandoned `initialize`, a shutdown request before publication, or a failed setup-socket bind or registration, publication, or `running` record write) runs without this deadline, and the instance lock stays held until it returns. `activate` also runs without this deadline: a pending activation keeps running until it returns or shutdown abandons it. The wait charges the deadline in steps of at most 1 s:
 
 - A step's lateness is the delay of its wake past the step's length, less the thread CPU time the callback's polls used in the step.
 - A step at most 1 s late charges its elapsed time.
@@ -5204,7 +5234,7 @@ An authenticated `host.shutdown` (Section 7.6) initiates this same graceful orde
 
 ### 13.2 Storage opening
 
-Host may publish after `Handler::initialize` starts asynchronous storage acquisition. A client can authenticate, attach the ring, list catalog, and bind a route. A storage-dependent request returns terminal `store_unavailable`. A later fresh request succeeds after storage opens; no reconnect is required.
+Host may publish after `Handler::initialize` starts asynchronous storage acquisition. A client can authenticate, attach the ring, list catalog, and bind a route. An admitted request that needs a store not yet open returns terminal `store_unavailable` unless its operation specifies another answer, as `host.projects` does (Section 8.1). A later fresh request succeeds after storage opens; no reconnect is required.
 
 ### 13.3 Temporary target absence
 
@@ -5264,7 +5294,7 @@ Every scenario has one required outcome. These are review vectors; executable fi
 | AE9 | Degraded storage health | Internal health reports degraded; clients continue Ping/Pong, not JSON health |
 | AE10 | Wake-plane catalog probe | Truthful catalog lacks `wake.create`; standalone evaluation remains enabled |
 | AE11 | Concurrent client routes | Distinct host-global channels; reuse only after cleanup at higher epoch |
-| AE12 | Transport-ready while storage opens | Auth/catalog/bind work; storage call returns terminal `store_unavailable` |
+| AE12 | Transport-ready while storage opens | Auth/catalog/bind work; an admitted call that needs the unopened store returns terminal `store_unavailable` unless its operation specifies another answer (`host.projects`: Section 8.1) |
 | AE13 | Host shutdown | Stop admission, fenced unlink, bounded drain/cancel, route-gone once, drop handler, unlock |
 | V1 | Valid JSON file padded with whitespace to exactly 65,536 bytes | Pass size/JSON validation and attempt setup-socket connection |
 | V2 | File 65,537 bytes | Reject before JSON parsing or key logging |
@@ -5322,10 +5352,11 @@ Every scenario has one required outcome. These are review vectors; executable fi
 | V54 | Native addon, attachment, or pool operation fails | Connection fails terminally; no alternate transport or frame replay |
 | V55 | Authenticated `host.status` after ring activation | One route-free response reports separate closed component states and shared-memory diagnostics; no routed application body is sent, handler detail is omitted, and starting storage refreshes until ready or unavailable |
 | V56 | Every connection is taken and one more client proves the key | Host sends `{"type":"full"}` without a descriptor and closes; the connections in use go on |
+| V57 | Authenticated `host.projects` | One route-free response with a body of at most 65,536 bytes, with at most 256 projects and the count of the rest, or `unavailable` where a store is not open, or the read failed or did not end within one second; no store is written, no route opens, and no text of a memory is carried |
 
 ### 14.1 Fixture oracle
 
-Fixtures MUST use committed literal bytes and an independent decoder/oracle; importing production proof, header, or frame helpers to generate expected values proves only self-consistency. V1-V55 define deterministic cases. A green suite establishes only that checked implementations, vectors, schedules, platforms, and bounds passed.
+Fixtures MUST use committed literal bytes and an independent decoder/oracle; importing production proof, header, or frame helpers to generate expected values proves only self-consistency. V1-V57 define deterministic cases. A green suite establishes only that checked implementations, vectors, schedules, platforms, and bounds passed.
 
 ## 15. Consumer traceability
 
@@ -5357,7 +5388,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the `kernel.project.show` literal, body, and answer shapes are normative in Section 7.19; the `archive_project` operation and the member `archive` are normative in Section 7.20; the `kernel.project.export` literal, body, and answer shapes are normative in Section 7.23; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract except where this document expressly specifies them, including what Section 7.12 states of the artifact judgment of `kernel.egress.decide` and `kernel.eligibility.batch` and what Sections 7.16, 7.17, 7.19, 7.20 and 7.23 state.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the `kernel.project.show` literal, body, and answer shapes are normative in Section 7.19; the `archive_project` operation and the member `archive` are normative in Section 7.20; the `kernel.project.export` literal, body, and answer shapes are normative in Section 7.23; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract except where this document expressly specifies them, including what Section 7.12 states of the artifact judgment of `kernel.egress.decide` and `kernel.eligibility.batch` and what Sections 7.16, 7.17, 7.19, 7.20, 7.23 and 7.24 state.
 
 ## 18. Provenance ledger
 

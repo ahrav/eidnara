@@ -1304,7 +1304,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
-/// approved, is neither contested nor work in progress, and is one that the route's capture may change. The memory
+/// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
+/// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
 /// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
@@ -1325,7 +1326,9 @@ fn held_repeats(
         let quote = forms
             .into_iter()
             .find(|form| super::states_whole_sentences(text, form))?;
-        let stands = row.automatic && row.can_replace && !row.contested && !row.current_work;
+        let alone = super::statement_text(text) == super::statement_text(stored);
+        let stands =
+            row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
         (stands && users && !quote.is_empty()).then(|| CapturedMemory {
             category: row.category.clone(),
@@ -1333,6 +1336,7 @@ fn held_repeats(
             quote: quote.to_owned(),
             duplicate_of: Some(row.id.clone()),
             speaker: Some(super::Speaker::User),
+            lifetime: row.current_work.then_some(Lifetime::CurrentWork),
             ..CapturedMemory::default()
         })
     };
@@ -3542,3 +3546,56 @@ pub(super) fn run_copy(
 mod failure_evidence;
 pub(super) use failure_evidence::{completes_failure_line, is_output_failure_line, printable};
 pub(super) mod pasted_text;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The daemon adds a repeat only of a statement of the user. A row that is
+    /// served on `auto_inject`, that the route may change and whose text is the
+    /// whole message, but that has no label of the user's, gives none.
+    #[test]
+    fn a_row_without_the_users_label_has_no_held_repeat() {
+        let words = "Next, move the retry budget into the client config.";
+        let repeats = |content: String| {
+            let messages = vec![CaptureMessage {
+                id: "m1".into(),
+                role: CaptureRole::User,
+                text: words.into(),
+                own_id: true,
+            }];
+            let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
+                "id": "mem_plan",
+                "category": "PROJECT_RULES",
+                "content": content,
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+                "user_statement": true,
+                "current_work": true,
+            }))
+            .unwrap();
+            let plan = NativePlan {
+                reference_ids: ReferenceIds::Canonical,
+                jobs: Vec::new(),
+                messages,
+                existing: vec![row],
+                withheld: None,
+                model: None,
+                kind: PlanKind::Extraction,
+                last_attempt: Vec::new(),
+                read: Vec::new(),
+            };
+            held_repeats(&plan, 0, [&[], &[]])
+        };
+        assert!(repeats(words.to_owned()).is_empty());
+        let held = repeats(format!("{}: {words}", super::super::USER_STATED));
+        let [held] = held.as_slice() else {
+            panic!("the user's own statement has one, and not {}", held.len());
+        };
+        assert_eq!(
+            (held.duplicate_of.as_deref(), held.lifetime),
+            (Some("mem_plan"), Some(Lifetime::CurrentWork))
+        );
+    }
+}

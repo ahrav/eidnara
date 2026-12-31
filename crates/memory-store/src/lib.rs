@@ -8601,6 +8601,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// See [`memory_capture::PlanCounts`].
     pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
+    /// See [`memory_capture::SaidTimes`].
+    pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
@@ -8976,7 +8978,7 @@ impl MemoryStore {
     /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
     /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
     /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
-    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it.
+    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it. The read of a plan count is no such statement: a source whose dispatches it cannot read gets none.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
         let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
             if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
@@ -9083,6 +9085,7 @@ impl MemoryStore {
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
             memory_capture_plan_counts: Mutex::default(),
+            memory_capture_said_at: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
@@ -10096,7 +10099,7 @@ impl MemoryStore {
             retire_active_scan_scope(tx, "session", session_id)?;
             let taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
-            memory_capture::delete_taken(tx, &taken)?;
+            memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -20855,7 +20858,8 @@ fn update_note_cas_tx(
     } else {
         current_condition
     };
-    let next_status = if remaining_condition.is_some() {
+    // Evaluators take conditional notes alone, so nothing would bring a session note back from `pending`.
+    let next_status = if current.type_name == "smart" && remaining_condition.is_some() {
         "pending"
     } else {
         current.status.as_str()
