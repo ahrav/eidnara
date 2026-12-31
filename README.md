@@ -2136,6 +2136,10 @@ again. Where OpenCode ends during an extraction, that session can stay in OpenCo
 The first extraction of an OpenCode that starts ten minutes later or more, under the same temporary directory, tries to
 remove it.
 
+While an extraction runs, a client of that OpenCode server that lists the sessions of all projects sees one titled
+`eidnara-memory-capture`; a client that aborts it ends that extraction, and the message is read again later and has lost
+none of its tries, and that call stands in no count of `/eidnara-status`.
+
 ## What the measurements say
 
 To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
