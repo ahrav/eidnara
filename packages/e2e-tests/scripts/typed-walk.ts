@@ -196,7 +196,11 @@ export interface HostTask {
     resume(): Promise<{
         readonly told: string;
         readonly content: Memory;
-        readonly named_since?: readonly { readonly content: Memory }[];
+        readonly named_since?: readonly {
+            readonly content: Memory;
+            readonly ahead: boolean;
+            readonly alike: number;
+        }[];
     }>;
 }
 
@@ -325,7 +329,13 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     const used: Used = [shownIn([content]), told];
     if (!runsListing || !world.listing) return [before, after, read, used];
     const listed = await world.listing.resume();
-    const since = shownIn((listed.named_since ?? []).map((record) => record.content));
+    const named = listed.named_since ?? [];
+    // Each record's place by the query and its likeness to the task's record stand behind what the records show.
+    const marks = named.map(
+        ({ ahead, alike }) => `${ahead ? "ahead" : "behind"}, ${alike} hundredths alike`,
+    );
+    const shows = shownIn(named.map((record) => record.content));
+    const since = marks.length > 0 ? `${shows} (${marks.join("; ")})` : shows;
     return [before, after, read, used, [shownIn([listed.content]), listed.told, since]];
 }
 

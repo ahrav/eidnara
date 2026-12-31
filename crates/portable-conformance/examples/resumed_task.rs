@@ -26,9 +26,12 @@
 //! holds one member more, `named_since`: each record that the query names now and did not name then, in the query's order,
 //! with its `source`, `key`, `revision`, `content` and `label`, and with `ahead`, which is true where the query names it
 //! ahead of the record that the task used, or names that record no longer: a clean run of the task would look at such a
-//! record first. The member is left out where there is none. A record that was stated beside the one that the task used,
-//! and not under its key, stands there. Where that Find is not served, the task says so on standard error and prints the
-//! record alone.
+//! record first. With `alike`, the hundredths of the words of the two summaries that both hold, it also says how near the
+//! record's wording is to that of the record that the task used: a statement that changes one value of the other reads
+//! high, and a record on another subject low. The member is left out where there is none. A record that was stated beside
+//! the one that the task used, and not under its key, stands there. Where that Find is not served, the task says so on
+//! standard error and prints the record alone. A listing that would take the state file to 32 KiB is not saved, which the
+//! first half says on standard error.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -70,9 +73,9 @@ const NAME: &str = "resumed-task";
 /// How long the task waits for its gateway to exit behind the end of the gateway's input, past which it kills it.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 
-/// More than the longest state that the task writes: a query and the keys of a full listing and of the pair at the
-/// contract's bounds, each byte escaped.
-const MAX_STATE_BYTES: u64 = 256 * 1024;
+/// More than the longest state that the task writes without a listing: a key and a query at the contract's bounds, each
+/// byte escaped. A listing that would take the state past it is not saved.
+const MAX_STATE_BYTES: u64 = 32 * 1024;
 
 /// What the first half leaves for the second.
 #[derive(Serialize, Deserialize)]
@@ -101,8 +104,27 @@ struct Printed {
 struct Since {
     /// Whether the query names it ahead of the record that the task used, or names that record no longer.
     ahead: bool,
+    /// Of the words that its summary or that of the record that the task used holds, the hundredths that both hold.
+    alike: u8,
     #[serde(flatten)]
     record: Used,
+}
+
+/// The words of a text, lowered: its runs of letters and digits.
+fn words(text: &str) -> std::collections::BTreeSet<String> {
+    let lowered = text.to_lowercase();
+    let pieces = lowered.split(|c: char| !c.is_alphanumeric());
+    (pieces.filter(|piece| !piece.is_empty()))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Of the words that either text holds, the hundredths that both hold; none where neither holds a word.
+fn alike(one: &str, other: &str) -> u8 {
+    let (one, other) = (words(one), words(other));
+    let either = one.union(&other).count();
+    let both = one.intersection(&other).count();
+    u8::try_from(both * 100 / either.max(1)).unwrap_or(100)
 }
 
 /// A record as the task's result holds it.
@@ -288,13 +310,21 @@ impl Gateway {
         let (_, used) = self.read(&found.source, &found.key, found.revision)?;
         let used = used.ok_or("the record that the Find named is gone")?;
         let named = listing.then(|| results.iter().map(|result| result.key.clone()).collect());
-        Ok(Saved {
+        let mut saved = Saved {
             source: used.source,
             key: used.key,
             revision: used.revision,
             query: query.to_owned(),
             named,
-        })
+        };
+        // The second start takes no longer state, so keys at the contract's bounds can leave a task without its listing.
+        if saved.named.is_some()
+            && serde_json::json!(saved).to_string().len() as u64 >= MAX_STATE_BYTES
+        {
+            say("the listing is too long for the state file; the state holds none");
+            saved.named = None;
+        }
+        Ok(saved)
     }
 
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
@@ -329,7 +359,12 @@ impl Gateway {
                     && record.key != used.key
                 {
                     let ahead = at < place;
-                    named_since.push(Since { ahead, record });
+                    let alike = alike(&used.content.summary, &record.content.summary);
+                    named_since.push(Since {
+                        ahead,
+                        alike,
+                        record,
+                    });
                 }
             }
             if !named_since.is_empty() {

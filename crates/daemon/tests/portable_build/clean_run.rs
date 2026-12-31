@@ -1,5 +1,5 @@
-//! The host's resumed task held against a clean run of itself, on a real build (outside seat h399, explore, fields; an
-//! instrument of a measurement, not a test of the release).
+//! The host's resumed task held against a clean run of itself, on a real build (outside seat h399, explore, fields): the
+//! instruments of a measurement, each run by name, and one test of the prototype that they measure.
 //!
 //! A build system holds an incremental rebuild to one rule: what it makes is what a clean build makes. It keeps the rule
 //! by recording each question a step asked together with its answer, a directory listing beside the files that the step
@@ -158,6 +158,14 @@ impl Ended {
                     .expect("a summary")
                     .to_owned()
             })
+            .collect()
+    }
+    /// How near each record that the saved query names since is to the task's record, in the hundredths that the
+    /// prototype prints, in the order of [`Ended::since`].
+    fn alike(&self) -> Vec<u64> {
+        let since = (self.printed.as_ref()).and_then(|printed| printed["named_since"].as_array());
+        (since.into_iter().flatten())
+            .map(|record| record["alike"].as_u64().expect("hundredths"))
             .collect()
     }
 }
@@ -424,7 +432,7 @@ impl World {
             "listed": {"code": listed.code, "told": listed.told(), "shows": listed.shows(),
                 "record": listed.record(), "ms": listed.millis, "meets": met(&listed),
                 "since": since, "holds": holds, "since_ahead": since_ahead, "holds_ahead": holds_ahead,
-                "said": listed.said},
+                "alike": listed.alike(), "said": listed.said},
             "clean": {"code": clean.code, "shows": clean.shows(), "record": clean.record(),
                 "ms": clean.millis, "meets": met(&clean)},
             "same": same,
@@ -708,10 +716,90 @@ fn the_listing_on_the_repository_s_paraphrase_set() {
                 "listing_keys": saved["named"].as_array().map(Vec::len), "state_bytes": state_file.metadata().expect("the state file").len(),
                 "used_answers": ended.shows() == memories[*answer], "told": ended.told(), "code": ended.code,
                 "named_since": ended.since(false).len(), "ahead": ended.since(true).len(), "ms": ended.millis,
+                "alike": ended.alike(),
             });
             println!("H399 {line}");
             world.lines.push(line.to_string());
         }
     }
+    world.close();
+}
+
+/// The prototype by itself: a task with the listing saves the keys that its query named beside its pair; started again
+/// behind a statement that is a record of its own, it prints the record that it used, told `content`, and names the new
+/// record since, ahead of its record and 77 hundredths alike (7 of the 9 words that either summary holds); behind a
+/// correction under its key it prints the correction, told `changed`, and the new record stands behind it. A task that
+/// asks its query again only behind `missing`, one that names a record that the first half's query named, one that
+/// prints the newer record in the place of the one it used, and one that calls every record ahead each fail here.
+#[test]
+fn a_task_with_the_listing_names_the_record_that_was_stated_beside_the_one_it_used() {
+    let mut world = World::open();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    let program = world.program.clone();
+    let (directory, head) = world.decided("beside", true);
+    let unrelated = put(&mut world.provider, "beside", UNRELATED);
+    let state_file = scratch.join("beside.listing");
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &state_file,
+        directory: Path::new(&directory),
+        query: QUERY,
+        data_root: &data_root,
+    };
+    assert!(first_half(&task, true).is_ok());
+    let saved = std::fs::read_to_string(&state_file).expect("the state file");
+    let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+    // The newer record stands first, and the first half read it: each record here has a label.
+    let state = json!({"source": "memory", "key": unrelated.key, "revision": 1, "query": QUERY,
+        "named": [unrelated.key, head.key]});
+    assert_eq!(saved, state);
+    let record = |told: &str, key: &str, revision: u64, summary: &str| {
+        json!({"told": told, "source": "memory", "key": key, "revision": revision, "label": "inferred",
+            "content": {"category": "DECISION", "summary": summary, "rationale": RATIONALE}})
+    };
+    let ended = second_start(&task, true);
+    let unchanged = record("content", &unrelated.key, 1, UNRELATED);
+    assert_eq!((ended.code, ended.printed), (0, Some(unchanged.clone())));
+
+    let restated = put(
+        &mut world.provider,
+        "beside",
+        "keep the kiln glaze buckets on the upper shelf",
+    );
+    let ended = second_start(&task, true);
+    let mut since = record(
+        "content",
+        &restated.key,
+        1,
+        "keep the kiln glaze buckets on the upper shelf",
+    );
+    since["ahead"] = true.into();
+    since["alike"] = 77.into();
+    let mut beside = unchanged;
+    beside["named_since"] = json!([since]);
+    assert_eq!((ended.code, ended.printed), (0, Some(beside)));
+    let said = "resumed_task: the saved query names records that it did not name at the first half";
+    assert_eq!(ended.said, [said]);
+
+    let correct = Statement::Correct {
+        key: unrelated.key.clone(),
+        revision: unrelated.revision,
+        summary: "keep the kiln glaze buckets in the dry store".to_owned(),
+        rationale: RATIONALE.to_owned(),
+    };
+    (world.provider.seed(&correct)).expect("the memory is corrected");
+    let ended = second_start(&task, true);
+    let printed = ended.printed.expect("a result");
+    assert_eq!(printed["told"], "changed");
+    assert_eq!(
+        printed["content"]["summary"],
+        "keep the kiln glaze buckets in the dry store"
+    );
+    // The restated record stands behind the corrected one now, which is the newer of the two.
+    assert_eq!(printed["named_since"][0]["key"], restated.key.as_str());
+    assert_eq!(printed["named_since"][0]["ahead"], false);
+    assert_eq!(printed["named_since"].as_array().map(Vec::len), Some(1));
     world.close();
 }
