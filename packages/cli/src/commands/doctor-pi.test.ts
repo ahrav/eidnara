@@ -599,6 +599,33 @@ describe("Pi doctor", () => {
         expect(run.code).toBe(0);
     });
 
+    // Rejects a doctor that says no name, one that prints a name of white space bare, and one that takes a project's key.
+    it("says which name a session that starts now goes by, in quotes, and none where the user's file names nobody", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const userFile = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const named = async (user: unknown, project: unknown = {}) => {
+            writeFileSync(userFile, JSON.stringify(user));
+            writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify(project));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.map(plain).filter((message) => message.includes("Name: "));
+        };
+        const none =
+            "info:INFO Name: none. A session that starts now keeps what you state for the project.";
+        expect(await named({})).toEqual([none]);
+        expect(await named({}, { principal: "mirel" })).toEqual([none]);
+        process.env.EIDNARA_TEST_DOCTOR_NAME = "  ";
+        try {
+            expect(await named({ principal: "{env:EIDNARA_TEST_DOCTOR_NAME}" })).toEqual([
+                `info:INFO Name: "  " (from ${userFile}). A session that starts now keeps what you state under it; /eidnara-status says the name of an open session.`,
+            ]);
+        } finally {
+            delete process.env.EIDNARA_TEST_DOCTOR_NAME;
+        }
+    });
+
     it("says whether pasted blocks can be kept, by the user's file, the project's root and Pi's entry", async () => {
         const root = makeTempRoot();
         const repository = makeTempRoot("eidnara-pi-doctor-cwd-");

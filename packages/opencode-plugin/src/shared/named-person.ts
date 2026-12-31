@@ -50,3 +50,14 @@ export function sessionNameLines(
     const how = reader ? `as "${shownPersonName(reader)}"` : "under no name";
     return `${personLine(person)}\nThe memory commands of this session read ${how}; restart the OpenCode server so that the session has one name.`;
 }
+
+/**
+ * The line by which a doctor says which name a session that starts now goes by. The name stands in quotes, since one of
+ * white space alone would read as none. An open session keeps the name that its route was opened with, so the line
+ * names the status for that.
+ */
+export function doctorNameLine(person: NamedPerson | undefined): string {
+    if (person === undefined)
+        return "Name: none. A session that starts now keeps what you state for the project.";
+    return `Name: "${shownPersonName(person)}" (from ${shownFilePath(person.file)}). A session that starts now keeps what you state under it; /eidnara-status says the name of an open session.`;
+}

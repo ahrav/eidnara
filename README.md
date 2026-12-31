@@ -1892,7 +1892,8 @@ it for both harnesses. What you state is stored as the project's until the name 
 open route keeps the name it was opened with, so taking
 the name out of the file changes nothing by itself. A session goes by the name read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
-which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With
+which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as.
+`eidnara doctor` prints the name that a session started now would go by, in quotes, or `Name: none`. With
 no name set then, new captures of a new session belong to the project as before. In the memory block the line of a
 statement that is kept for you says `(for this user alone)` behind its id or its number. A name keeps your statements
 from other people only. A statement captured with no name set belongs to the project, and any of its sessions, named or

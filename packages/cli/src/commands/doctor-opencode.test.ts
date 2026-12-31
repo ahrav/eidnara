@@ -833,6 +833,39 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    // Rejects a doctor of OpenCode that says no name, and one that takes the name of a project's file.
+    it("says which name a session that starts now goes by, and none where the user's file names nobody", async () => {
+        installIsolatedHome();
+        const tree = checkoutTree();
+        tempDirs.push(tree.base);
+        const infos: string[] = [];
+        const { restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const userFile = join(String(process.env.HOME), ".config", "eidnara", "eidnara.jsonc");
+        const named = async (user: Record<string, unknown>) => {
+            infos.length = 0;
+            writeJsonc(userFile, user);
+            await runDoctor({ cwd: tree.first });
+            return infos.filter((message) => message.startsWith("Name: "));
+        };
+        try {
+            mkdirSync(join(tree.first, ".eidnara"), { recursive: true });
+            mkdirSync(join(String(process.env.HOME), ".config", "eidnara"), { recursive: true });
+            writeJsonc(join(tree.first, ".eidnara", "eidnara.jsonc"), { principal: "team" });
+            expect(await named({})).toEqual([
+                "Name: none. A session that starts now keeps what you state for the project.",
+            ]);
+            expect(await named({ principal: "mirel" })).toEqual([
+                `Name: "mirel" (from ${userFile}). A session that starts now keeps what you state under it; /eidnara-status says the name of an open session.`,
+            ]);
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("names the project of a session in its working directory, and below a checkout's root the other root too", async () => {
         installIsolatedHome();
         const tree = checkoutTree();

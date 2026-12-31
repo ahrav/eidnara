@@ -38,6 +38,7 @@ import {
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
+import { doctorNameLine } from "@eidnara/opencode/shared/named-person";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -677,6 +678,7 @@ export async function runDoctor(
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
+    if (loaded) log.info(doctorNameLine(loaded.person));
     const noProject = noProjectWarning(cwd, loaded);
     if (noProject !== undefined) warn(noProject);
     const compactionEnabled = authority.kind === "eidnara";
