@@ -136,14 +136,17 @@ export interface PromptResult {
     timedOut?: true;
     /** The tools that the harness says it called, from a harness whose output names them. */
     calls?: string[];
-    /** How many attempts of the turn the model ended for length, ahead of the one that ended the turn. */
+    /**
+     * How many attempts of the turn the model ended for length, ahead of the one that ended the turn or, in a timeout's
+     * row, ahead of the deadline that did.
+     */
     cutAttempts?: number;
     /**
      * How many records of a run that is not this prompt's came behind this turn's prompt: an `agent_start`, an
      * `agent_end` or an `agent_settled` ahead of Pi's word that it took the prompt, an `agent_end` or an `agent_settled`
-     * behind that word and ahead of the run's own `agent_start`, and an answer to no request that is open, at any time
-     * of the turn. None of them is read as this turn's. An answer to a request of a turn before that is still open is
-     * not counted.
+     * behind that word and ahead of the run's own `agent_start`, an `agent_end` while no attempt of the run is active,
+     * and an answer to no request that is open, at any time of the turn. None of them is read as this turn's. An answer
+     * to an abort of a turn before is not counted: its request stays open for as long as a turn can last.
      */
     lateEvents?: number;
     /** How many times Pi refused the turn's prompt for a compaction, whenever the refusal came. */
@@ -469,9 +472,10 @@ const STOPS: unknown[] = ["stop", "length", "toolUse", "error", "aborted"];
 
 /**
  * The answer and failure of an attempt of a Pi turn, read from the messages of its `agent_end`. It throws where the
- * record has no list of messages that each name their role, or where its last assistant message lacks a list of
- * blocks that each name their type, the text of a text block, a stop reason of a message that is whole, or has an
- * error that is no text. A message of another role than `assistant` is no answer, whatever role it names and
+ * record has no list of messages that each name their role, or where its last assistant message is absent or lacks a
+ * list of blocks that each name their type, the text of a text block, a stop reason of a message that is whole, or
+ * has an error that is no text: Pi ends every attempt with an assistant message. A message of another role than
+ * `assistant` is no answer, whatever role it names and
  * whatever it holds: Pi sends messages of roles of its own and of its extensions.
  */
 export function piOutcome(messages: unknown): Omit<PromptResult, "ms"> {
@@ -489,10 +493,10 @@ export function piOutcome(messages: unknown): Omit<PromptResult, "ms"> {
         throw new RpcOutputError(
             "Pi sent an agent_end with an answer's block of no type or no text",
         );
-    const { stopReason, errorMessage = "" } = last ?? { stopReason: "stop" };
+    const { stopReason, errorMessage = "" } = last ?? {};
     if (!STOPS.includes(stopReason) || typeof errorMessage !== "string")
         throw new RpcOutputError(
-            "Pi sent an agent_end whose answer has no stop reason or no text of its error",
+            "Pi sent an agent_end with no answer that has a stop reason and a text for its error",
         );
     const texts = content.filter(({ type }) => type === "text").map(({ text }) => text);
     const answer = texts.join("\n").trim();
@@ -691,7 +695,9 @@ export class PiArm extends Arm {
             wait.catch(() => undefined);
             return wait;
         };
-        const stop = { abort: () => this.command("abort", {}, DRAIN_MS), drainMs: DRAIN_MS };
+        // The abort's request stays open for as long as the turn can last, so that its answer, which Pi gives once it is
+        // idle, is no answer to no request in a turn behind this one.
+        const stop = { abort: () => this.command("abort", {}, waitMs), drainMs: DRAIN_MS };
         // A retry or a recovery is one more attempt of the run, and `last` is what the last attempt came to, once it ended.
         let last: PromptResult | undefined;
         let isTaken = false;
@@ -703,10 +709,11 @@ export class PiArm extends Arm {
         const marks: Pick<PromptResult, "cutAttempts" | "lateEvents" | "refusedSends"> = {};
         const settled = next("agent_settled", ({ type = "", messages, willRetry, reason }) => {
             // Pi says that it took the prompt ahead of its run's `agent_start`, so a run's record ahead of that word, or
-            // behind it and ahead of that start, is of another run. An answer that reaches here is one to no request
-            // that is open.
+            // behind it and ahead of that start, is of another run, and so is an `agent_end` while no attempt runs. An
+            // answer that reaches here is one to no request that is open.
             const isOfARun = ["agent_start", "agent_end", "agent_settled"].includes(type);
-            const isOwn = isTaken && (type === "agent_start" || isActive || last !== undefined);
+            const isRunning = isActive || type === "agent_start";
+            const isOwn = isTaken && (isRunning || (!!last && type === "agent_settled"));
             if (type === "response" || (isOfARun && !isOwn)) {
                 marks.lateEvents = (marks.lateEvents ?? 0) + 1;
                 return false;
@@ -792,6 +799,8 @@ export class PiArm extends Arm {
                     `Pi wrote ${malformed.length} line(s) outside the RPC protocol: ${malformed[0]?.slice(0, 200)}`,
                 );
             }
+            // A cut attempt that no other followed is counted here: the deadline came in what Pi did behind it.
+            if (isTimeout && isCut && last) marks.cutAttempts = (marks.cutAttempts ?? 0) + 1;
             if (isTimeout) return { answer: "", ms, error: "timeout", timedOut: true, ...marks };
             if (!last) throw new RpcOutputError("Pi settled a run and sent no agent_end of it");
             return { ...last, ...marks };

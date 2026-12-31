@@ -393,7 +393,7 @@ describe("eval:compare", () => {
         file.command.env.PATH = `${join(root, "bin")}:{path}`;
         writeFileSync(given.files.harness, JSON.stringify(file));
         given.git("commit", "--quiet", "-am", "An own PATH");
-        // The keyed arm meets a late event behind two cut attempts in each turn, which is no lack of the run, and its
+        // The keyed arm meets a late event behind two cut attempts in each turn, which ends no comparison, and its
         // harness leaves a file of the marks' name in its own directory.
         const { prompt } = CommandArm.prototype;
         const met = async function (this: CommandArm, text: string, ms: number) {

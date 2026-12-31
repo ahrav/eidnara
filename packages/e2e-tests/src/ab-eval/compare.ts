@@ -705,7 +705,7 @@ export interface ArmReport {
     workTurns: WorkTurn[];
     /**
      * One for each task and each turn of history that has one, as `marks.json` in the arm's directory under `results/`
-     * holds them. None is a lack of the run.
+     * holds them. A mark ends no comparison; whether the run counts is decided behind it.
      */
     marks: TurnMark[];
 }
@@ -1061,9 +1061,9 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
 /**
  * Lives the workflow once for each harness, age and means, one arm after another. It leaves `records/`, which holds the
  * manifest and a record an arm, `results/<arm>/marks.json` with the arm's marks, and `work.json` beside them, which
- * holds the reports of the arms that have ended, their marks among them. A mark is no lack of the run. It
- * returns the reports. It throws ahead of the first arm where the model does not answer, and at the first arm that does
- * not live its sessions.
+ * holds the reports of the arms that have ended, their marks among them. A mark ends no comparison; whether the run
+ * counts is decided behind it. It returns the reports. It throws ahead of the first arm where the model does not
+ * answer, and at the first arm that does not live its sessions.
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);

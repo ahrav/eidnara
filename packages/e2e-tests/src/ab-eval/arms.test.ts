@@ -518,7 +518,7 @@ describe.serial("Pi arm turn", () => {
         let isCompacting = false;
         let held: ((isTaken: boolean) => void) | undefined;
         const answerAborts = () => {
-            if (prompt !== undefined || isCompacting) return;
+            if (prompt !== undefined || isCompacting || pi.isMute) return;
             for (const id of aborts.splice(0))
                 say({ id, type: "response", command: "abort", success: true });
         };
@@ -590,7 +590,7 @@ describe.serial("Pi arm turn", () => {
             if (type === "abort") {
                 aborts.push(id);
                 pi.onAbort();
-                if (!pi.isMute) answerAborts();
+                answerAborts();
                 return;
             }
             if (pi.isMute) return;
@@ -764,7 +764,10 @@ describe.serial("Pi arm turn", () => {
             else pi.fail("529 overloaded", true);
             if (isCut) pi.recover();
             await pass(1_000);
-            expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS }]);
+            // The cut that the deadline met inside its recovery is marked on the timeout's row.
+            expect(told).toEqual([
+                { ...TIMEOUT, ms: DEADLINE_MS, ...(isCut && { cutAttempts: 1 }) },
+            ]);
             expect(pi.heard).toEqual(["first", "abort", "second"]);
         }
     });
@@ -821,7 +824,20 @@ describe.serial("Pi arm turn", () => {
         pi.recover();
         await pass(0);
         expect(pi.heard).toEqual(["first", "abort"]);
-        expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS + 2_000 }]);
+        expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS + 2_000, cutAttempts: 1 }]);
+    });
+
+    it("takes no further end behind the run's own for the run's, and marks it", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first");
+        await pass(1_000);
+        pi.end();
+        const content = [{ type: "text", text: "An invented answer of another run." }];
+        const messages = [{ role: "assistant", content, stopReason: "stop" }];
+        pi.say({ type: "agent_end", messages, willRetry: false });
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([{ answer: "Answer to first", ms: 1_000, lateEvents: 1 }]);
     });
 
     it("aborts an attempt behind an answer in time that runs at the deadline or starts past it", async () => {
@@ -1096,14 +1112,15 @@ describe.serial("Pi arm turn", () => {
         for (const [record, words] of [
             [{ type: "agent_end", willRetry: false }, "no messages"],
             [{ type: "agent_end", messages: [{ content: whole }, null] }, "no role"],
+            [{ type: "agent_end", messages: [{ role: "user", content: whole }] }, "no answer"],
             [ended({ content: [{ type: "text" }] }), "no text"],
             [ended({}), "no text"],
             [ended({ content: [...whole, { text: "An invented block." }] }), "no type"],
-            [ended({ content: whole, stopReason: undefined }), "no stop reason"],
-            [ended({ content: whole, stopReason: "deferred" }), "no stop reason"],
+            [ended({ content: whole, stopReason: undefined }), "no answer that has a stop reason"],
+            [ended({ content: whole, stopReason: "deferred" }), "no answer that has a stop reason"],
             [
                 ended({ content: [], stopReason: "error", errorMessage: { toString: null } }),
-                "of its error",
+                "a text for its error",
             ],
             [{ said: "nothing of its kind" }, "outside the RPC protocol"],
         ] as const) {
@@ -1157,13 +1174,18 @@ describe.serial("Pi arm turn", () => {
         // The arm gives up on the abort's answer and has read `agent_end`, and Pi has yet to settle.
         await pass(DRAIN_MS + 1_000);
         expect([told, pi.heard]).toEqual([[], ["first", "abort"]]);
+        // Pi answers that abort late, inside the turn behind this one. The ids of the client's commands count from 1.
+        pi.isMute = true;
         pi.settle();
+        pi.isMute = false;
         await pass(0);
         // Its time holds the wait for Pi to settle.
         expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS + DRAIN_MS + 1_000 }]);
+        pi.say({ id: "pi-e2e-2", type: "response", command: "abort", success: true });
         pi.end();
         pi.settle();
         await pass(0);
+        // The late answer is the abort's own and no mark of the second turn.
         expect(told[1]).toEqual({ answer: "Answer to second", ms: 0 });
     });
 
