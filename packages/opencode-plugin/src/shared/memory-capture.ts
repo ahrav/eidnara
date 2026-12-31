@@ -145,28 +145,28 @@ export const CAPTURE_WAITS_RECORD = "eidnara-capture-waits";
 export const MAX_EARLIER_SESSIONS = 8;
 
 /**
- * Under whose credentials something was typed, as a file of the harness can hold it: a digest under a random salt, which
- * tells nobody who lacks the credentials what they are, nor that two marks are of the same ones.
+ * Under whose credentials something was typed, as a file of the harness can hold it: a digest under a random salt. It does
+ * not show a key, nor that two marks are of the same one. Where there is no key, who holds the file can confirm a guess
+ * of what else is in it, such as the user's `principal` or the name of an AWS profile.
  */
 interface CredentialMark {
     salt: string;
     digest: string;
 }
 
-/** The digest of this process's credentials under `salt`, `undefined` where they cannot be read. */
-type DigestUnder = (salt: Uint8Array) => string | undefined;
+/** The digest of this process's credentials under `salt`. */
+type DigestUnder = (salt: Uint8Array) => string;
 
-export function credentialMark(digestUnder: DigestUnder): CredentialMark | undefined {
+export function credentialMark(digestUnder: DigestUnder): CredentialMark {
     const salt = randomBytes(32);
-    const digest = digestUnder(salt);
-    return digest === undefined ? undefined : { salt: salt.toString("hex"), digest };
+    return { salt: salt.toString("hex"), digest: digestUnder(salt) };
 }
 
 /** Whether `value` holds a mark of the credentials behind `digestUnder`. */
 export function isMarkOf(value: unknown, digestUnder: DigestUnder): boolean {
     const { salt, digest } = record(value) ?? {};
     if (typeof salt !== "string" || !/^[0-9a-f]{64}$/.test(salt)) return false;
-    return typeof digest === "string" && digest === digestUnder(Buffer.from(salt, "hex"));
+    return digest === digestUnder(Buffer.from(salt, "hex"));
 }
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */

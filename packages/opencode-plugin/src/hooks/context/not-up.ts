@@ -31,12 +31,12 @@ export function isCaptureNotUp(
 }
 
 /**
- * Whether an offer that failed with `error` got no answer of the daemon's, or one that it has no place now, so that the
- * same offer can go out later. An error whose members cannot be read says nothing of that.
+ * Whether an offer that failed with `error` can be taken later as it is: the daemon gave no answer, has no place for it now,
+ * or could not write it. An error whose members cannot be read says nothing of that.
  */
 export function hasNoAnswer(error: unknown): boolean {
     try {
-        return answersLater(error) !== undefined;
+        return caughtField(error, "code") === "store_failed" || answersLater(error) !== undefined;
     } catch {
         return false;
     }

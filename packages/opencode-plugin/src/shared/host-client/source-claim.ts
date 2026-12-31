@@ -118,20 +118,20 @@ export function sourceClaimVersion(
 }
 
 /**
- * What the claims of the harness are made of, and the name of the `person` whom its routes name, in one HMAC under a random
- * `salt`. Unlike {@link sourceClaimVersion} it may stand on a disk: nobody can compare it with one of another salt. A
- * provider counts by its credential also where the harness calls it elsewhere, which it may not have said by then.
+ * What the claims of the harness are made of, with the names of the `owner` ahead of it, in one HMAC under a random `salt`.
+ * Unlike {@link sourceClaimVersion} it may stand on a disk, since two of them do not show that they are of one key.
  */
 export function sourceClaimDigest(
     salt: Uint8Array,
     harness: "opencode" | "pi",
     env: Readonly<Record<string, string | undefined>>,
     selection: AwsSourceSelection,
-    person: string | undefined,
+    moved: readonly string[],
+    owner: readonly string[],
 ): string {
     const hmac = createHmac("sha256", salt).update(field(SOURCE_CLAIM_DIGEST_DOMAIN));
-    hmac.update(field(person ?? ""));
-    for (const [provider, message] of preimages(harness, env, selection, []))
+    for (const name of owner) hmac.update(field(name));
+    for (const [provider, message] of preimages(harness, env, selection, moved))
         hmac.update(field(provider) + field(message ?? MOVED_CLAIM));
     return hmac.digest("hex");
 }

@@ -63,6 +63,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
+import { _resetAddressesForTesting } from "../../shared/provider-address";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -212,6 +213,8 @@ beforeEach(() => {
     __nameWaitForTest.forMs = 0;
     Object.assign(__closeWaitForTest, CLOSE_WAIT, { forMs: 0 });
     __linesOnTheirWayForTest.clear();
+    // Without a word on where OpenCode sends its calls no message is marked: `earlier-sessions.test.ts` holds the marks.
+    _resetAddressesForTesting();
     // A test of the turns gives them a clock of its own.
     noNoticeWaits();
 });
@@ -297,9 +300,6 @@ function unreadableError(): Error {
         },
     });
 }
-
-/** What the plugin writes on a part that was typed while capture is on. */
-const TYPED = { "eidnara-capture": { salt: expect.any(String), digest: expect.any(String) } };
 
 /** A session as OpenCode gives it whole, so that a missing parent says that it has none. */
 function hostSession(id: string, directory = "/project", more: Record<string, unknown> = {}) {
@@ -548,7 +548,7 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID: "capture-plain" } },
         });
         await hook.memoryCaptureDrain.settle();
-        expect(parts).toEqual([{ type: "text", text: typed, metadata: TYPED }]);
+        expect(parts).toEqual([{ type: "text", text: typed }]);
         expect(
             fake.calls
                 .filter((call) => call.method === "memory.capture")
@@ -835,12 +835,12 @@ describe("eidnara hook", () => {
             // The word is `run` exactly: one that begins with it, or reads it in capitals, is not.
             ["a process whose word is runs", ["bun", "/$bunfs/root/opencode", "runs", "Why?"]],
             ["a process whose word is RUN", ["bun", "/$bunfs/root/opencode", "RUN", "Why?"]],
-        ])("marks no part as untyped in %s and offers its text byte for byte", async (_, processArgv) => {
+        ])("marks no part in %s and offers its text byte for byte", async (_, processArgv) => {
             useTempDataHome("capture-run-other-");
             const parts: unknown[] = [{ type: "text", text: PROMPT }];
             const { hook, offered } = runHook(processArgv);
             await post(hook, parts);
-            expect(parts).toEqual([{ type: "text", text: PROMPT, metadata: TYPED }]);
+            expect(parts).toEqual([{ type: "text", text: PROMPT }]);
             expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
         });
     });

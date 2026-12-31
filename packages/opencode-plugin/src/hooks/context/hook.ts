@@ -84,6 +84,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { askAddresses, resolved } from "../../shared/provider-address";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -96,7 +97,6 @@ import {
     isDeletionOpen,
     openDeletionOf,
     otherStoreNotice,
-    physical,
     ROUND_MS,
     resendDeletionOf,
     resendDeletions,
@@ -134,10 +134,9 @@ import {
     type LiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
     MAX_TRACKED_SESSIONS,
-    recordSession,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { answersLater, managedCredentialDigest } from "./module-transport";
+import { answersLater, credentialDigest } from "./module-transport";
 import { hasNoAnswer, isCaptureNotUp, isToldByNotice } from "./not-up";
 import {
     createRustModeTransform,
@@ -905,16 +904,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Marks a message that was typed while capture is on, so that a later session of the project can offer it where this
      * one closes ahead of the daemon. OpenCode stores the parts as soon as the hook is over, so the prompt waits a moment
-     * for a session that has no name yet. A subagent's prompt, and one of a session that stays without a name, gets none. */
+     * for the session's name and for where OpenCode sends its calls. A subagent's prompt gets no mark, and neither does one
+     * for which one of the two stays away. */
     const markTyped = async (sessionId: string, parts: readonly unknown[]): Promise<void> => {
         if (captureDisabled(sessionId, deps.directory)) return;
-        if (ownSessionCreatedAt(sessionId) === undefined) {
-            const read = Promise.resolve(sessionDirectoryFor(sessionId));
-            await withTimeout(read, MARK_WAIT_MS, "the session has no name").catch(() => undefined);
-        }
+        const named = [sessionDirectoryFor(sessionId), askAddresses(resolved(deps.directory))];
+        await withTimeout(Promise.all(named), MARK_WAIT_MS, "OpenCode does not answer").catch(
+            () => undefined,
+        );
         if (ownSessionCreatedAt(sessionId) === undefined || captureDisabled(sessionId)) return;
-        const mark = credentialMark(managedCredentialDigest);
-        if (mark) markOpenCodeCapture(mark, parts);
+        const digestUnder = credentialDigest(namedDirectoryBySession.get(sessionId) ?? "");
+        if (digestUnder) markOpenCodeCapture(credentialMark(digestUnder), parts);
     };
     /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
      * was sent, and so can a code that the daemon's error carries. */
@@ -1106,9 +1106,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
-    /** Answers `"no_daemon"` where its offer failed so that the session waits, and `"answered"` where the daemon took the
-     * offer or said that it never will. With `isMarked` it is of a session that closed earlier: it offers the messages
-     * whose mark passes alone, and tells no user of that session, makes it wait for no daemon and starts no drain. */
+    /** Answers `"no_daemon"` where its offer failed so that the session waits, or where one with `isMarked` has no answer.
+     * Such a one is of a session that closed earlier. It offers the messages alone whose mark passes, tells no user of that
+     * session, makes it wait for no daemon and starts no drain, and `"answered"` says that the daemon has them all. */
     const checkpointMemory = async (
         sessionId: string,
         isFurther = false,
@@ -1222,13 +1222,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
-            if (accepted === "disabled") {
-                // An earlier session's own word stands: it was said while the messages of that one were typed.
-                if (!isMarked) noteDisabledAnswer(sessionId);
-                return "answered";
-            }
+            // An earlier session's own word stands: it was said while the messages of that one were typed.
+            if (accepted === "disabled" && !isMarked) noteDisabledAnswer(sessionId);
             if (accepted !== "accepted") return;
-            if (!isMarked) dropDisabledAnswer(sessionId);
+            // It offered a part of the session alone, so what the session waits with otherwise waits on.
+            if (isMarked) return listed || unknownCommands.size === 0 ? "answered" : undefined;
+            dropDisabledAnswer(sessionId);
+            void offerEarlierSessions();
             endCaptureOutage(projectRoot, sessionId);
             // The daemon can still refuse what is in hand, and a message that the store did not hold yet
             // can come to stand ahead of others that it did. So the next read begins where this one did.
@@ -1240,7 +1240,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 waitingSessions.delete(sessionId);
             // This one can run during a turn, whose answer it does not offer while a prompt stands behind it already.
             // So the end of the turn reads from where the last one did.
-            if (isFurther) return "answered";
+            if (isFurther) return;
             if (stored.length > 0 && readAgainFrom.peek(sessionId) === again)
                 readAgainFrom.delete(sessionId);
             // An accepted checkpoint read every message, so the first unknown command is the transcript's.
@@ -1272,8 +1272,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (isCaptureClosing) return;
-            if (isMarked && !isOffering) return;
-            if (isMarked) return hasNoAnswer(error) ? "no_daemon" : "answered";
+            if (isMarked) return isOffering && hasNoAnswer(error) ? "no_daemon" : undefined;
             // Where the session's own checkpoint was accepted meanwhile, a further one that fails brings no new wait.
             const mayWait = isOffering && (!isFurther || waitingSessions.has(sessionId));
             const waits = mayWait && !guard.stop() && failsForWantOfDaemon(error, isFurther);
@@ -1306,10 +1305,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The session that was opened last while the offers of earlier ones had no answer. */
     let openedLast: string | undefined;
     let isOfferingEarlier = false;
-    /** Of each earlier session that was offered, when OpenCode had last changed it. */
+    /** Of each earlier session that was offered, when OpenCode had last changed it, so that a server which runs for days
+     * reads its transcript once. */
     const offeredEarlier = new BoundedSessionMap<number>(MAX_TRACKED_SESSIONS);
-    /** The project's newest sessions of the time that capture reads, but the user's open one, a subagent's and those that
-     * this instance checkpoints itself. OpenCode names at most a hundred, of each folder without a commit alike. */
+    /** The project's newest sessions of the time that capture reads, but the user's open one and a subagent's. OpenCode
+     * names at most a hundred, of each folder without a commit alike. */
     const earlierSessions = async (opened: string, projectRoot: string) => {
         const start = Date.now() - CAPTURE_MAX_AGE_MS;
         const query = { directory: projectRoot, roots: true, start };
@@ -1319,55 +1319,51 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             "session list read timed out",
         );
         if (!Array.isArray(data)) throw new Error("session list read failed");
-        const root = physical(projectRoot);
+        const root = resolved(projectRoot);
         const isEarlier = ({ id, parentID, directory, time }: (typeof data)[number]) =>
-            id !== opened && !parentID && time.updated >= start && physical(directory) === root;
+            id !== opened && !parentID && time.updated >= start && resolved(directory) === root;
         return data
             .filter(isEarlier)
             .sort((a, b) => b.time.updated - a.time.updated)
-            .slice(0, MAX_EARLIER_SESSIONS)
-            .filter(({ id }) =>
-                [captureWatermark, waitingSessions, readingSessions].every((own) => !own.has(id)),
-            );
+            .slice(0, MAX_EARLIER_SESSIONS);
     };
-    /** Offers what was typed in the project's earlier sessions while no daemon served, once for an opened session and as
-     * soon as the daemon answers a route of this instance. What has no answer then is offered at a later one. */
+    /** Offers what was typed in the project's earlier sessions while no daemon served. It comes for each opening that the
+     * plugin hears of, as soon as the daemon answers a route of this instance, and again behind such an answer and behind
+     * each accepted checkpoint until the daemon has had the offers. */
     const offerEarlierSessions = async (): Promise<void> => {
         const opened = openedLast;
         if (opened === undefined || isOfferingEarlier || isCaptureClosing) return;
         isOfferingEarlier = true;
         try {
             const projectRoot = await sessionDirectoryFor(opened);
-            if (captureDisabled(opened)) return;
             if (goesByHome(projectRoot) && !deps.config.allow_home_project) return;
-            const isMarked = (mark: unknown) => isMarkOf(mark, managedCredentialDigest);
-            let isOffered = false;
+            const digestUnder = credentialDigest(projectRoot);
+            if (!digestUnder) return;
+            const isMarked = (mark: unknown) => isMarkOf(mark, digestUnder);
             for (const session of await earlierSessions(opened, projectRoot)) {
                 if (isCaptureClosing) return;
                 const { id } = session;
                 const { updated } = session.time;
+                // Its own checkpoints hand in what is typed in it here.
+                const owns = [captureWatermark, waitingSessions, readingSessions];
+                if (owns.some((own) => own.has(id))) continue;
                 if (offeredEarlier.peek(id) === updated || hasDisabledAnswer(id)) continue;
                 if (openDeletionOf(moduleClient, id)) continue;
-                recordSession(sessionDirectoryDeps, id, { ...session });
                 await sessionDirectoryFor(id, projectRoot);
                 const outcome = await checkpointMemory(id, true, isMarked);
-                // Its route is done with, unless the user has gone on with the session meanwhile.
-                if (!metSessions.has(id)) moduleClient.closeSession?.(id);
+                // Its route is done with, unless the user has gone on with the session or deleted it meanwhile.
+                if (!metSessions.has(id) && !deletedSessions.has(id))
+                    moduleClient.closeSession?.(id);
                 if (outcome === "no_daemon") return;
-                if (outcome !== "answered") continue;
-                offeredEarlier.set(id, updated);
-                isOffered = true;
+                if (outcome === "answered") offeredEarlier.set(id, updated);
             }
-            openedLast = undefined;
-            const model = liveModelKey(opened);
-            const isOver = () =>
-                captureDisabled(opened) || isDeletionOpen(moduleClient, projectRoot, false);
-            const scope = { sessionId: opened, projectRoot, model, isUnattended, isOver };
-            if (isOffered && !isOver()) memoryCaptureDrain.schedule(scope);
+            if (openedLast === opened) openedLast = undefined;
         } catch (error) {
             log(`memory capture of earlier sessions pending: ${failureMessage(error)}`);
         } finally {
             isOfferingEarlier = false;
+            // The answer to a route of a session that was opened meanwhile can have come by now.
+            if (openedLast !== opened) void offerEarlierSessions();
         }
     };
     /** The sessions whose opening this instance has heard of. */
@@ -1406,7 +1402,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return void met.then(() => heldSessions.has(sessionId) || drainForOpening(sessionId));
         // A session with no name yet gets it behind this, where the drain asks again.
         if (captureDisabled(sessionId, deps.directory)) return;
-        openedLast = sessionId;
+        if (!untypedRun) openedLast = sessionId;
         const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
         if (waits !== undefined) return;
         openedSessions.set(sessionId, true);
@@ -1512,7 +1508,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const leftMs = closeWait.began + closeWait.forMs - now;
         if (leftMs > 0) nameLinesOnTheirWay();
         const attempted = attemptAtClose(Math.min(leftMs, CLOSE_ATTEMPT_MS));
-        // Nobody else hands in what the user typed last, unless the session is opened again.
+        // Nobody else hands in what the user typed last, unless this session or the project's next one is opened in time.
         if (pendingUserCaptures.size > 0 && leftMs > 0) {
             const taken = new AbortController();
             await Promise.race([
@@ -2222,7 +2218,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ) => {
             // A run that goes on with a session creates none, and no terminal names it.
             if (untypedRun && input.sessionID) drainForOpening(input.sessionID);
-            // The marks are written whether capture is on or not, so a client opened later on the
+            // These two marks are written whether capture is on or not, so a client opened later on the
             // session offers the same nothing.
             const parts = readOwnDataProperty(output, "parts");
             if (Array.isArray(parts)) {

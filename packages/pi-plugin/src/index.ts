@@ -53,8 +53,8 @@ import {
     configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
+    credentialDigest,
     type HostModuleClient,
-    managedCredentialDigest,
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
@@ -1664,10 +1664,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         noteInherited(event.reason, sessionId, ctx);
         if (event.reason === "fork")
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
-        // A print or JSON run types nothing and ends behind its answer.
-        if (ctx.mode === "print" || ctx.mode === "json") return;
-        earlierWait = true;
-        setTimeout(() => void offerEarlierSessions(ctx), DRAINS_AFTER_OPENING_MS[0]).unref?.();
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**
@@ -2082,11 +2078,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const keyOf = (id: string) => JSON.stringify([sessionId, projectRoot, id]);
             const entries = held.filter((id) => !markedEntries.has(keyOf(id)));
-            const mark = credentialMark(managedCredentialDigest);
+            const digestUnder = credentialDigest(projectRoot);
             // Pi writes into the session that is open now, which can be another one by the end of an offer.
-            if (entries.length === 0 || !mark || readableSessionId(ctx) !== sessionId) return;
+            if (!entries.length || !digestUnder || readableSessionId(ctx) !== sessionId) return;
             const named = { session: sessionId, project: projectRoot, entries };
-            pi.appendEntry(CAPTURE_WAITS_RECORD, { ...named, ...mark });
+            pi.appendEntry(CAPTURE_WAITS_RECORD, { ...named, ...credentialMark(digestUnder) });
             for (const id of entries) markedEntries.add(keyOf(id));
         } catch (error) {
             warnFailed(sessionId, "typed input that waits for memory not marked:", error);
@@ -2108,21 +2104,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (!scope) return;
             const { projectRoot, model } = scope;
+            const digestUnder = credentialDigest(projectRoot);
+            if (!digestUnder) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
             const earlier = earlierSessions(projectRoot, scope.sessionId, notBefore);
-            let isOffered = false;
             for (const { sessionId, sessionFile } of earlier.slice(0, MAX_EARLIER_SESSIONS)) {
                 try {
                     const messages = waitingMessages(
                         fileEntries(sessionFile, MAX_EARLIER_BYTES, CAPTURE_WAITS_RECORD),
                         [sessionId, projectRoot],
-                        managedCredentialDigest,
+                        digestUnder,
                         notBefore,
                     );
                     if (messages.length === 0) continue;
                     const { signal } = turnsOver;
                     await captureCheckpoint({ sessionId, projectRoot, model, messages, signal });
-                    isOffered = true;
                 } catch (error) {
                     if (isEnding) return;
                     warnFailed(sessionId, "memory capture of an earlier session pending:", error);
@@ -2132,7 +2128,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 }
             }
             earlierWait = false;
-            if (isOffered) scheduleMemoryDrain(ctx, scope);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "earlier sessions not offered for memory:", error);
         } finally {
@@ -2396,12 +2391,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request
      * can carry it. Nothing waits for it, and the drain of the first prompt takes its place. With no
-     * summarizer model no text is read, so the opening then asks nothing and starts no daemon.
+     * summarizer model no text is read, so this asks nothing and starts no daemon.
      */
     function drainMemoryAfterOpening(ctx: ExtensionContext): void {
         dropOpeningDrains();
         // Print and JSON runs have no idle opening before the user types a prompt.
         if (ctx.mode === "print" || ctx.mode === "json") return;
+        earlierWait = true;
+        // The first prompt leaves this one standing, and it calls the daemon only where something is marked.
+        setTimeout(() => void offerEarlierSessions(ctx), DRAINS_AFTER_OPENING_MS[0]).unref?.();
         const drain = () => {
             try {
                 const { config, admission } = resolveCurrentProjectDeps(ctx);
@@ -2452,7 +2450,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
      * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
-     * later, unless the session is opened again. */
+     * later, unless this session or the project's next one is opened in time. */
     async function checkpointMemory(
         ctx: ExtensionContext,
         turn?: Turn,
@@ -2610,7 +2608,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const ended = sessionIdFromContext(ctx) ?? "";
         offered.delete(ended);
         try {
-            // For `/eidnara-forget`, which finds a session that the user deleted by its file.
+            // For `/eidnara-forget`, which finds a session that the user deleted by its file, and for the next session's offer.
             const [projectRoot, sessionFile] = [
                 rootOfProject(ctx),
                 ctx.sessionManager.getSessionFile?.(),

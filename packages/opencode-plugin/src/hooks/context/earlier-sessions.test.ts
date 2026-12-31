@@ -14,6 +14,11 @@ import { join } from "node:path";
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import type { CaptureMessage } from "../../shared/memory-capture";
+import {
+    _resetAddressesForTesting,
+    type AddressSource,
+    watchAddresses,
+} from "../../shared/provider-address";
 import { ALICE } from "../../testing/named-person";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import { configurePrincipal } from "./module-transport";
@@ -41,6 +46,8 @@ let project: string;
 /** OpenCode's own store, which outlives each process. */
 let store: Map<string, Stored>;
 let ids: number;
+/** Where OpenCode says that it sends its calls. */
+let addresses: AddressSource;
 
 beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-earlier-")));
@@ -51,12 +58,16 @@ beforeEach(() => {
     process.env.OPENAI_API_KEY = "one person";
     store = new Map();
     ids = 0;
+    addresses = { current: () => ({}) };
+    _resetAddressesForTesting();
+    watchAddresses(root, { ...addresses, current: () => addresses.current() });
     __nameWaitForTest.stepMs = 1;
 });
 
 afterEach(() => {
     Object.assign(__nameWaitForTest, nameWait);
     configurePrincipal(undefined);
+    _resetAddressesForTesting();
     for (const [name, value] of saved) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
@@ -242,9 +253,9 @@ it("the_opening_offers_earlier_sessions_marked_messages", async () => {
     ]);
     const [message] = store.get("ses-1")?.messages ?? [];
     expect(next.offers[1]?.messages.map(({ id }) => id)).toEqual([message?.info.id as string]);
-    // Their routes are given back, and what they left is read for the session that is open.
+    // Their routes are given back, and the queue is asked for the opening alone.
     expect(next.closed).toEqual(["ses-2", "ses-1"]);
-    expect(new Set(next.drained)).toEqual(new Set(["ses-next"]));
+    expect(next.drained).toEqual(["ses-next"]);
     // A later opening in the same process finds nothing new in them, and reads what another one has typed since.
     session("ses-later");
     await next.open("ses-later");
@@ -332,6 +343,23 @@ const passedOver: [string, () => Promise<unknown>][] = [
             process.env.OPENAI_API_KEY = "another person";
             await typedEarlier("ses-not");
             process.env.OPENAI_API_KEY = "one person";
+        },
+    ],
+    [
+        "one that was typed behind a gateway",
+        async () => {
+            addresses = { current: () => ({ openai: "https://gateway.example/v1" }) };
+            await typedEarlier("ses-not");
+            addresses = { current: () => ({}) };
+        },
+    ],
+    [
+        "one that came from another project",
+        async () => {
+            const directory = join(root, "colleague");
+            mkdirSync(directory);
+            const stored = await typedEarlier("ses-not", undefined, { directory });
+            stored.info.directory = project;
         },
     ],
     [
@@ -442,6 +470,97 @@ it("forgets that capture was off for a session with the session, and behind 48 h
     session("ses-next");
     await openCode().open("ses-next");
     expect(readdirSync(notes)).toEqual([]);
+});
+
+it("reads an earlier session again at the next opening whose offer was answered disabled", async () => {
+    await typedEarlier("ses-1");
+    session("ses-next");
+    const next = openCode();
+    next.daemon.answer = () => ({ state: "disabled" });
+    await next.open("ses-next");
+    expect(next.offers).toHaveLength(1);
+    // The answer is of the time of the offer, and says nothing of the time at which the message was typed.
+    const later = openCode();
+    await later.open("ses-next");
+    expect(said(later.offers)).toEqual([["ses-1", ["Always run clippy."]]]);
+});
+
+it("offers nothing, and forgets no opening, until OpenCode has said where it sends its calls", async () => {
+    await typedEarlier("ses-1");
+    session("ses-next");
+    addresses = { current: () => undefined };
+    const next = openCode();
+    const [part] = await next.type("ses-next", "Indent with tabs.");
+    expect(part?.metadata).toBeUndefined();
+    await next.open("ses-next");
+    expect(next.offers.map(({ session: id }) => id)).toEqual(["ses-next"]);
+    addresses = { current: () => ({}) };
+    await next.hook.checkpointWaitingSessions();
+    expect(said(next.offers.slice(1))).toEqual([["ses-1", ["Always run clippy."]]]);
+});
+
+it.each([
+    ["a full queue", { state: "queue_full", accepted: [] }],
+    ["a store that could not write", { state: "store_failed", accepted: [] }],
+])("offers again behind the open session's accepted checkpoint what met %s", async (_, answer) => {
+    await typedEarlier("ses-1");
+    session("ses-next");
+    const next = openCode();
+    next.daemon.answer = () => answer;
+    await next.open("ses-next");
+    expect(next.offers).toHaveLength(1);
+    next.daemon.answer = () => ({ state: "accepted" });
+    await next.type("ses-next", "Indent with tabs.");
+    await next.event("session.idle", { sessionID: "ses-next" });
+    await Bun.sleep(5);
+    expect(said(next.offers.slice(1))).toEqual([
+        ["ses-next", ["Indent with tabs."]],
+        ["ses-1", ["Always run clippy."]],
+    ]);
+});
+
+it("serves the opening of another project that comes while an earlier one is served", async () => {
+    const directory = join(root, "other");
+    mkdirSync(directory);
+    await typedEarlier("ses-1");
+    await typedEarlier("ses-2", "Indent with tabs.", { directory });
+    session("ses-next");
+    session("ses-there", { directory });
+    const next = openCode();
+    const answer = Promise.withResolvers<unknown>();
+    next.daemon.answer = () => answer.promise;
+    const first = next.open("ses-next");
+    while (next.offers.length === 0) await Bun.sleep(1);
+    await next.open("ses-there");
+    answer.resolve({ state: "accepted" });
+    await first;
+    await Bun.sleep(5);
+    expect(said(next.offers)).toEqual([
+        ["ses-1", ["Always run clippy."]],
+        ["ses-2", ["Indent with tabs."]],
+    ]);
+});
+
+it("ends no wait of a session that the user goes on with while its earlier message is offered", async () => {
+    const stored = await typedEarlier("ses-1");
+    session("ses-next");
+    const next = openCode();
+    const answer = Promise.withResolvers<unknown>();
+    next.daemon.answer = () => answer.promise;
+    const opening = next.open("ses-next");
+    while (next.offers.length === 0) await Bun.sleep(1);
+    const time = { created: Date.now(), completed: Date.now() };
+    const info = { id: "msg-answer", role: "assistant", sessionID: "ses-1", time };
+    stored.messages.push({ info, parts: [{ type: "text", text: "Done." }] });
+    next.daemon.answer = starting;
+    await next.event("session.idle", { sessionID: "ses-1" });
+    next.daemon.answer = () => ({ state: "accepted" });
+    answer.resolve({ state: "accepted" });
+    await opening;
+    await next.hook.checkpointWaitingSessions();
+    expect(said(next.offers).at(-1)).toEqual(["ses-1", ["Done."]]);
+    // Its route is its own again.
+    expect(next.closed).toEqual([]);
 });
 
 it("the_opening_offers_earlier_sessions_marked_messages: once a late daemon answers, and still nothing unmarked", async () => {

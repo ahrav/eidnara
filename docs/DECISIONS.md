@@ -883,7 +883,8 @@ repository.
   plugin's own notices show; no other session and no request to a model waits for it, since OpenCode does not await the
   plugin's event handler. The messages of a session that OpenCode never names are not captured, and neither is one that
   was let go and is more than 48 hours old when the checkpoint reads it. A fork of the user's own session does not offer
-  the copies either, so one that the first session never offered is not captured. A copy is told by its time alone: a
+  the copies either, so one that the first session never offered is captured from that session alone, where it goes on or
+  by its mark (D136). A copy is told by its time alone: a
   prompt that is stored in the milliseconds in which a fork is being made, or that a clock set back dates later than the
   fork, is offered from the fork as well, and an agent's prompt then counts as the user's. Behind a clock that is set
   back after the session was created, an answer, or a prompt that the daemon refused at its submit, is dated ahead of
@@ -2971,30 +2972,43 @@ exception and no precedent.
 
 ### D136. What a session typed while no daemon served is offered by the project's next session
 
-- State: in force with the pull request that adds this entry. It adds to D115 and D133.
-- Choice: each plugin marks in the harness's own store of a session what can still be offered, and as a session of the
-  project opens it offers, from the store of the eight that were used last, what they marked. Each goes out under the id
-  of its own session, so the daemon knows what it has had already and makes no second row of it.
+- State: in force with the pull request that adds this entry. It adds to D89, D115 and D133.
+- Choice: each plugin marks in the harness's own store of a session what can still be offered. As a session of the
+  project opens, the plugin offers what the eight sessions that were used last have marked. Each message goes out under
+  the id of its own session, so the daemon knows what it has had already and makes no second row of it. Pi's plugin
+  finds these sessions by its notes (D133), and OpenCode's by OpenCode's list.
 - Reason: a first start can take longer than a session. The checkpoints that are made again (D115) end with the process,
   and the close waits for the daemon for some seconds only. What was typed by then stood in the harness's store, and was
   read for memory only where the user opened that very session again.
-- A mark holds no text. It holds a digest of the credentials in the environment and of the user's `principal` under a
-  random salt, and an opening offers only what is marked under its own. A digest without a salt, as the plugin uses it
-  in memory, could be compared from one file to the next, so none is written.
+- A mark holds no text. It holds a digest, under a random salt, of the credentials in the environment, of the providers
+  that the harness calls elsewhere, of the project's path and of the user's `principal`. An opening offers only what is
+  marked under its own. So what is typed behind a gateway, of which the daemon would take nothing (D89), stays out of the
+  next session without one, also where no daemon was there to say so. A digest without a salt, as the plugin uses it in
+  memory, could be compared from one file to the next, so none is written.
 - OpenCode's mark stands on each message as it is typed, since the plugin cannot change a message later. So an opening
   offers again there what the daemon has had. Pi's plugin can write into the session at any time, and marks the messages
   of an offer that failed, so that not every prompt gets a record.
 - OpenCode's opening offers nothing until the daemon answers a route of the plugin, and so starts no daemon by itself.
-  Pi's does it at once where something is marked, and again behind an accepted checkpoint where no answer came.
+  Pi's does it at once where something is marked. Both do it again behind an accepted checkpoint until the daemon has had
+  the offers. `pi -p` and `opencode run` do not.
 - A session of OpenCode's whose last checkpoint the daemon answered `disabled` is passed over, by a small file with the
-  session's id. It bears marks, since the plugin had capture on.
+  session's id. Its messages bear marks, since the plugin had capture on. Pi marks nothing behind such an answer. What a
+  Pi session marked ahead of it is offered, and the daemon passes over what was said before the user's file changed.
 - Rejected: a file of the plugin's own with the text that waits, which would be one more copy of what was said and would
   outlive a deletion of the session. To write into the toast on capture that typed text is handed in later: it depends on
-  another session within 48 hours.
+  another session within 48 hours. A digest that leaves the addresses out: a review showed it offering what was typed
+  behind a gateway in a session without one.
 - Known limits: a Pi that is killed with an offer on its way marks nothing of it, and a Pi session that closed ahead of
-  the end of its first turn has no note of its file. Credentials that change with each login, as those of a temporary
-  AWS session in the environment, end the marks of before. A login that the harness keeps itself is no part of the
-  digest. The daemon also answers `disabled` where its file did not answer in time, and OpenCode's plugin cannot tell.
+  the end of its first turn has no note of its file. A Pi file over 32 MiB is passed over, and OpenCode lists a hundred
+  sessions at most. Credentials that change with each login, as those of a temporary AWS session in the environment, end
+  the marks of before. A login that the harness keeps itself is no part of the digest, so there and where no key is set
+  the rest of it can be guessed, and somebody who knows the project's path can write a session for OpenCode to import
+  whose messages are then offered as the user's. The daemon also answers `disabled` where its file did not answer in
+  time, and OpenCode's plugin cannot tell. An answer to the agent's question and a comment on a line are left to their
+  own session. What the user took back with OpenCode's undo and typed nothing behind is offered. A part of a message that
+  another plugin added behind this one has no mark, so where the session's own checkpoint was taken with it, the message
+  gets a second row. On a route that lists `question` as a transient tool, a message over 16 KiB waits for a pass of its
+  own session and is not taken from the next one.
 - Evidence: `packages/opencode-plugin/src/hooks/context/earlier-sessions.test.ts`,
   `packages/pi-plugin/src/earlier-sessions.test.ts`, `a_mark_counts_only_under_its_credentials` in
   `packages/opencode-plugin/src/shared/memory-capture.test.ts`, "gives the provider the same bytes where the user's

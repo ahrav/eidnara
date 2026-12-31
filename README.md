@@ -333,8 +333,8 @@ sessions, and a long session keeps working inside its context window where the h
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy that you put back holds its own day. What you
   erased, deleted, dropped, archived, corrected or marked since stands in it as before. What you stated since is not in
-  it. Where you go on in the session in which you stated it, or in OpenCode open another one of the project, capture can
-  read the last 48 hours anew, and a memory
+  it. Where you go on in the session in which you stated it, or open another one of the project in the same harness,
+  capture can read the last 48 hours anew, and a memory
   review, where you turned one on, what is older. Where ranked search is set up, its files beside the store can still
   hold what you stated since, also behind a delete that says `done`. Erase, delete, drop and archive again behind it,
   with `memory.auto_capture` set to `false` in your user file before you open a harness and until you are done. The
@@ -361,6 +361,9 @@ sessions, and a long session keeps working inside its context window where the h
   [Configuration](#configuration) says how to keep two of them apart.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
+  They also carry the marks of what you typed there while no daemon ran, which hold none of it. With no provider's key in
+  the environment, whoever has such a mark can confirm a guess of your `principal`, of the project's path and of an AWS
+  profile's name; an exported OpenCode session has one on each message.
   They can also carry what Eidnara's commands answered in it, and with an answer that says it, the name that the session
   reads as. For `/eidnara-memory-mark list`, the Pi terminal shows
   the rows but stores only a notice in their place. In print mode (`pi -p`), every `/eidnara-memory-mark` answer goes to
@@ -807,7 +810,8 @@ What a fresh install does:
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
   session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
-  to be read. Text that never reached the queue is not read by the opening polls.
+  to be read. Text that never reached the queue is not read by the opening polls. What you typed in the project's latest
+  sessions and the daemon never took is handed in as a session opens, as [Configuration](#configuration) says.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
@@ -868,7 +872,7 @@ What a fresh install does:
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
-  look with `eidnara projects`); where none waits, the status says nothing of
+  look with `eidnara projects`); what you typed while no daemon ran is not in it. Where none waits, the status says nothing of
   it. `/eidnara-memory-mark drop-waiting` drops those that wait with no stored plan, among them a message whose
   reading by a model failed, and with `all` those of every project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
@@ -1621,7 +1625,8 @@ to `false` in your user file before you close that session, and before you open 
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
 no model has read by then, from every session of this project in Pi under the same `principal`, or none, and not what
-Pi adds as it closes. A memory review has a switch of its own. To delete what is stored too, close each other
+Pi adds as it closes, nor what the daemon had not taken by then, which the next session of the project hands in as it
+opens. A memory review has a switch of its own. To delete what is stored too, close each other
 Pi that still has the session open, and open another session of the same project. Type `/resume` there, choose the
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
 installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.
@@ -1788,7 +1793,8 @@ nothing deleted, and the line names both folders. So is a path that has a link w
 folder than its spelling says. No command deletes what OpenCode keeps for a session that you started
 in a folder below the root, other than deleting all, as [Removing what Eidnara stored](#removing-what-eidnara-stored)
 says. A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
-prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
+prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. What the
+daemon had not taken of a closed session can still be offered by the next one: change your user file ahead of that. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
 so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
@@ -2115,10 +2121,12 @@ missing from memory. Eidnara's log says so, unless OpenCode was killed. When you
 most for the daemon, and four where the daemon's first start under a new data root still copies its files, or six then
 in a run without Pi's terminal, as with `pi -p`. What you typed and the daemon had not taken by then is read for memory
 only if you open that session again within 48 hours, or another one of the project in the same harness. The other one
-offers it from the harness's own file of that session, where you have the same keys in the environment and the same
-`principal`. It looks at the eight sessions that were used last, and in Pi at those that finished a turn. OpenCode offers
-this way what you typed in them in any case, and what the daemon has had already is not read twice. A session that you
-have deleted offers nothing. To keep out what you typed before, change your user file ahead of the next session.
+offers it from what the harness itself keeps of that session, under the same `principal`, the same keys in the
+environment and the same addresses of the providers, and not in `pi -p` or `opencode run`. It looks at the eight
+sessions that were used last, and in Pi at those that finished a turn and whose file has 32 MiB at most. OpenCode offers
+there again what you typed, and what the daemon has had already is not read twice. An answer to the agent's question and
+a comment on a line are read only if you go on in their own session, and a session that you have deleted offers nothing.
+To keep out what you typed before, change your user file ahead of the next session.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8

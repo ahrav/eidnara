@@ -18,6 +18,7 @@ import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/pol
 import { createTestAgentSession, type TestAgentSession } from "./__tests__/agent-session";
 import { eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
+import { noteOpened } from "./opened-sessions";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 type Json = Record<string, unknown>;
@@ -26,7 +27,13 @@ type Entry = Json & { id: string; type: string; customType?: string; data?: Json
 
 const MARK = "eidnara-capture-waits";
 const HOUR_MS = 60 * 60 * 1000;
-const NAMES = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "OPENAI_API_KEY", EIDNARA_PI_SUBAGENT_ENV];
+const NAMES = [
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "OPENAI_API_KEY",
+    "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+    EIDNARA_PI_SUBAGENT_ENV,
+];
 const saved = NAMES.map((name) => [name, process.env[name]] as const);
 const waitsForTheStart = () => new WaiterDetachedError("deadline");
 
@@ -45,6 +52,7 @@ beforeEach(() => {
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
     process.env.OPENAI_API_KEY = "one person";
+    delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
     delete process.env[EIDNARA_PI_SUBAGENT_ENV];
     open = [];
     calls = [];
@@ -273,6 +281,15 @@ const passedOver: [string, (good: Closed) => Promise<{ not: string; config?: Jso
         },
     ],
     [
+        "that ran while a variable sent Bedrock's calls elsewhere",
+        async () => {
+            process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "https://gateway.example";
+            const other = await closedSession();
+            delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
+            return { not: other.id };
+        },
+    ],
+    [
         "of somebody with another name",
         async () => ({
             not: (await closedSession(undefined, { config: { principal: "bob" } })).id,
@@ -315,6 +332,20 @@ it.each(passedOver)("the_redo_reads_nothing_it_must_not: a session %s", async (_
     await start({ config });
     await eventually(() => offeredOf(good.id, from).length > 0);
     expect(offeredOf(not, from)).toEqual([]);
+});
+
+it("the_redo_reads_nothing_it_must_not: what a session marked for another project than it went on in", async () => {
+    const cwd = join(root, "other");
+    mkdirSync(join(cwd, ".git"), { recursive: true });
+    const moved = await closedSession(undefined, { cwd });
+    noteOpened({ sessionId: moved.id, projectRoot: project, sessionFile: moved.file });
+    const good = await closedSession();
+    written(good.file, 60_000);
+    const from = calls.length;
+    serve();
+    await start();
+    await eventually(() => offeredOf(good.id, from).length > 0);
+    expect(offeredOf(moved.id, from)).toEqual([]);
 });
 
 it("the_redo_reads_nothing_it_must_not: a session kept under no name, once somebody is named", async () => {

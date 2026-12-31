@@ -68,38 +68,44 @@ it("a_mark_counts_only_under_its_credentials", () => {
     const own = { OPENAI_API_KEY: "one person", ANTHROPIC_API_KEY: "the same person" };
     const none = selectAwsSource({});
     const under =
-        (env: Record<string, string>, person?: string, harness: "opencode" | "pi" = "pi") =>
+        (
+            env: Record<string, string>,
+            {
+                owner = ["/project", ""],
+                moved = [],
+                harness = "pi",
+            }: { owner?: string[]; moved?: string[]; harness?: "opencode" | "pi" } = {},
+        ) =>
         (salt: Uint8Array) =>
-            sourceClaimDigest(salt, harness, env, none, person);
+            sourceClaimDigest(salt, harness, env, none, moved, owner);
     const mark = credentialMark(under(own));
-    if (!mark) throw new Error("no mark was made");
     expect(isMarkOf(mark, under({ ...own }))).toBe(true);
     for (const [others, digestUnder] of Object.entries({
         "another key": under({ ...own, OPENAI_API_KEY: "another person" }),
         "a key less": under({ OPENAI_API_KEY: own.OPENAI_API_KEY }),
         "a key more": under({ ...own, GEMINI_API_KEY: "one person" }),
         "no key": under({}),
-        "somebody with a name": under(own, "alice"),
-        "the other harness": under(own, undefined, "opencode"),
-        "credentials that cannot be read": () => undefined,
+        "somebody with a name": under(own, { owner: ["/project", "alice"] }),
+        "another project": under(own, { owner: ["/other", ""] }),
+        "a gateway ahead of a provider": under(own, { moved: ["openai"] }),
+        "a gateway ahead of one without a key": under(own, { moved: ["google"] }),
+        "the other harness": under(own, { harness: "opencode" }),
     }))
         expect([others, isMarkOf(mark, digestUnder)]).toEqual([others, false]);
     const again = credentialMark(under(own));
     for (const [what, value] of Object.entries({
-        "another mark's salt": { ...mark, salt: again?.salt },
+        "another mark's salt": { ...mark, salt: again.salt },
         "no digest": { salt: mark.salt },
         "a short salt": { ...mark, salt: mark.salt.slice(2) },
         "a mark that only says yes": true,
         nothing: undefined,
     }))
         expect([what, isMarkOf(value, under(own))]).toEqual([what, false]);
-    expect(isMarkOf({ salt: mark.salt }, () => undefined)).toBe(false);
     // Two marks of the same credentials cannot be told for that, and none holds what a route could be compared with.
-    expect(again?.digest).not.toBe(mark.digest);
+    expect(again.digest).not.toBe(mark.digest);
     expect(Object.keys(mark).sort()).toEqual(["digest", "salt"]);
     expect(mark.digest).not.toBe(sourceClaimVersion("pi", own, none));
     expect(JSON.stringify(mark)).not.toContain("person");
-    expect(credentialMark(() => undefined)).toBeUndefined();
 });
 
 describe("a configuration file that the daemon cannot read", () => {

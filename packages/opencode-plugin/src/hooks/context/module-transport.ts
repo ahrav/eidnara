@@ -82,6 +82,7 @@ import {
     bedrockByVariable,
     movedAddresses,
     namesOf,
+    resolved,
     sourceFor,
     startedWith,
     statedAddresses,
@@ -306,15 +307,23 @@ export function managedCredentialSourceVersion(
 }
 
 /**
- * The digest under `salt` of the credentials and the person that the next route of this process names; `undefined` where
- * they cannot be read.
+ * The digest of what a route of `projectRoot` would claim now: the credentials, the project and the user's `principal`. A
+ * provider that the harness calls elsewhere counts as moved, so what is typed behind a gateway has another digest than what
+ * is typed without one. A variable of Pi's that names an address for Bedrock moves it here in any case, since no daemon may
+ * be there to say that it has the same. `undefined` while the harness has not said where it sends its calls, and where the
+ * credentials cannot be read.
  */
-export function managedCredentialDigest(salt: Uint8Array): string | undefined {
-    const harness = getHarness();
-    if (harness !== "opencode" && harness !== "pi") return undefined;
+export function credentialDigest(projectRoot: string): ((salt: Uint8Array) => string) | undefined {
+    const root = resolved(projectRoot);
+    const named = movedAddresses(root);
+    if (named === undefined) return undefined;
+    const environments = getHarness() === "pi" ? [startedWith(root) ?? {}, process.env] : [];
+    const byVariable = environments.map((env) => bedrockByVariable(undefined, env));
+    const moved = Object.keys(Object.assign({}, ...byVariable, named));
+    const owner = [root, configuredPerson?.name ?? ""];
     try {
         const source = managedAwsSource(process.env);
-        return sourceClaimDigest(salt, harness, process.env, source, configuredPerson?.name);
+        return (salt) => sourceClaimDigest(salt, getHarness(), process.env, source, moved, owner);
     } catch {
         return undefined;
     }

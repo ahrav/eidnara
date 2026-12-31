@@ -375,7 +375,7 @@ function said<Answer>(ask: (() => Answer) | undefined): Answer | undefined {
 const watched = new Map<string, AddressSource>();
 const waits = new WeakMap<AddressSource, Promise<void>>();
 
-function resolved(directory: string): string {
+export function resolved(directory: string): string {
     try {
         return realpathSync(directory);
     } catch {
