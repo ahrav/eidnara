@@ -472,7 +472,9 @@ async fn h418_a_large_store_drains() {
     }
 
     // From here on no consumer stands, so the collector keeps every file, as it does on a real clock for the
-    // fourteen days behind an expiry.
+    // fourteen days behind an expiry. A consumer ends at the tip alone.
+    let tip = store.tip().unwrap();
+    store.acknowledge_outbox("passed", tip, 1).unwrap();
     store
         .commit(kernel_route_fixtures::intent("h418-consumer-gone"), |envelope| {
             envelope.deregister_outbox_consumer("passed", 1)?;
