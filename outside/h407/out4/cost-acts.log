@@ -1,0 +1,35 @@
+## C01
+who: first
+$ host workspace show --workspace w-big
+stdout: {"memories":600,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/d
+exit: 0   wall: 21 ms   at: 2026-12-31T05:47:30Z
+
+## C02
+who: first
+$ host workspace delete-memory --workspace w-big --operator opr-big
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/d
+exit: 1   wall: 25044 ms   at: 2026-12-31T05:47:55Z
+
+## C03
+who: first
+$ host workspace show --workspace w-big
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/d
+exit: 0   wall: 15 ms   at: 2026-12-31T05:47:55Z
+
+## C02b
+who: first
+$ host workspace delete-memory --workspace w-big --operator opr-big
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/d
+exit: 0   wall: 133 ms   at: 2026-12-31T05:52:41Z
+
+## C04
+who: second, prototype
+$ host workspace show --workspace w-big
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-big","at":"2026-12-31T05:47:32Z","texts":256},{"act":"delete","operator":"opr-big","at":"2026-12-31T05:47:32Z","texts":256},{"act":"delete","operator":"opr-big","at":"2026-12-31T05:47:34Z","texts":88}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/d
+exit: 0   wall: 14 ms   at: 2026-12-31T05:52:57Z
+

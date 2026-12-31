@@ -1,0 +1,99 @@
+## R00
+who: second, default branch's program
+$ host stop
+stdout: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: 
+exit: 0   wall: 240 ms   at: 2026-12-31T05:26:24Z
+
+## R01
+who: second, prototype
+$ host start --payload-dir $S/proto-payload --payload-manifest-digest d7e3f08728619dc0fcc265b9f71769f95c4287635329f90067694b832c96fd7e < /dev/null
+stdout: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"03246f7282d4304fb83c1a73abae4afa8ff2236f4a91a1b08e0d927ed699e268","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: 
+exit: 0   wall: 2542 ms   at: 2026-12-31T05:26:27Z
+
+## R02
+who: second, prototype
+$ host --version
+stdout: eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 745c574f5143965f18869846fbd6451319a01b683e4f61f5c56ef7a22df1734b
+stderr: 
+exit: 0   wall: 66 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-stand
+who: second, prototype
+$ host workspace show --workspace w-stand
+stdout: {"memories":4,"kept_for_one_person":0,"state":"archived","operator":"opr-ann","at":"2026-12-31T05:16:50Z","orders":[{"act":"archive","operator":"opr-ann","at":"2026-12-31T05:16:50Z"}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 13 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-back
+who: second, prototype
+$ host workspace show --workspace w-back
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open","orders":[{"act":"archive","operator":"opr-bob","at":"2026-12-31T05:16:52Z"},{"act":"restore","operator":"opr-cyd","at":"2026-12-31T05:16:54Z"},{"act":"archive","operator":"opr-bob","at":"2026-12-31T05:17:38Z"},{"act":"restore","operator":"opr-cyd","at":"2026-12-31T05:17:38Z"}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-out
+who: second, prototype
+$ host workspace show --workspace w-out
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open","orders":[{"act":"archive","operator":"opr-dee","at":"2026-12-31T05:16:56Z"},{"act":"restore","operator":"opr-fay","at":"2026-12-31T05:17:00Z"}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 13 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-erase
+who: second, prototype
+$ host workspace show --workspace w-erase
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open","orders":[{"act":"erase","operator":"opr-gus","at":"2026-12-31T05:17:02Z","texts":1}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 13 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-gone
+who: second, prototype
+$ host workspace show --workspace w-gone
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-hal","at":"2026-12-31T05:17:09Z","texts":4}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-again
+who: second, prototype
+$ host workspace show --workspace w-again
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-ida","at":"2026-12-31T05:17:14Z","texts":4},{"act":"delete","operator":"opr-ida","at":"2026-12-31T05:17:38Z","texts":3}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 11 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-near
+who: second, prototype
+$ host workspace show --workspace w-near
+stdout: {"memories":5,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-nobody
+who: second, prototype
+$ host workspace show --workspace w-nobody
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+
+## R1-w-stnad
+who: second, prototype
+$ host workspace show --workspace w-stnad
+stdout: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"opr-jon","at":"2026-12-31T05:17:21Z","orders":[{"act":"archive","operator":"opr-jon","at":"2026-12-31T05:17:21Z"}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+
+## R1-proj
+who: second, prototype
+$ host workspace show --workspace any --directory $P/proj
+stdout: {"memories":4,"kept_for_one_person":0,"state":"archived","operator":"opr-kim","at":"2026-12-31T05:17:23Z","root":"$S/p/proj","orders":[{"act":"archive","operator":"opr-kim","at":"2026-12-31T05:17:23Z"}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+
+## R1-pnear
+who: second, prototype
+$ host workspace show --workspace any --directory $P/pnear
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T05:26:30Z
+

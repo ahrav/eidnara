@@ -1,0 +1,17 @@
+N00 before any act | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A01 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A02 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A03 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A04 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A05 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A06 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A07 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A08 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A09 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A10 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A11 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind A12 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+before the second operator's own acts | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind M40 to M46 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind M47, a restore of the neighbour that no archive stood on | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07
+behind M50 to M56 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 8850bff0b9048d07

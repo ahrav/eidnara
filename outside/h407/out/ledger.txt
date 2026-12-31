@@ -1,0 +1,27 @@
+commit_seq|producer|key_tail|at_utc|actor|cause
+40|eidnara-daemon/kernel-archive|c7daa97fb70f8268…:archive_state:archived:b37fe03fd043a1e2b94ac17d22d07a27|2026-12-31 05:04:18|opr-ann|operator's archive or restore of a project
+42|eidnara-daemon/kernel-archive|52ddeaa21f2b850e…:archive_state:archived:39e476d17d3a1a10713b9ffe846ec92c|2026-12-31 05:04:20|opr-bob|operator's archive or restore of a project
+44|eidnara-daemon/kernel-archive|52ddeaa21f2b850e…:archive_state:open:8038447c7b1d8ec39aa80d134dffbe52|2026-12-31 05:04:22|opr-cyd|operator's archive or restore of a project
+46|eidnara-daemon/kernel-archive|83c360d9b1964461…:archive_state:archived:16dab5af9b49716c9c1354f5039c8b39|2026-12-31 05:04:24|opr-dee|operator's archive or restore of a project
+48|eidnara-daemon/kernel-archive|83c360d9b1964461…:archive_state:open:3c109b732eb69d2f181227002031992a|2026-12-31 05:04:29|opr-fay|operator's archive or restore of a project
+67|eidnara-daemon/kernel-archive|a1203958162adfc9…:archive_state:archived:4371a9ed822e4d21bda2de397934cd27|2026-12-31 05:04:49|opr-jon|operator's archive or restore of a project
+70|eidnara-daemon/kernel-archive|e0c06f978cf6d295…:archive_state:archived:b69e2d6db8c504bfce6c1deb1c5e38f4|2026-12-31 05:04:51|opr-kim|operator's archive or restore of a project
+commit_seq|producer|key_tail|at_utc|actor|cause
+51|eidnara-daemon/kernel-erase|claims:49@50…|2026-12-31 05:04:34|daemon|erased record retirement
+52|eidnara-daemon/kernel-erase|addresses:49@51…|2026-12-31 05:04:34|daemon|erased record retirement
+54|eidnara-daemon/kernel-erase|4cae7582e70a4792…:erase_batch:53@53|2026-12-31 05:04:36|daemon|deleted project's records
+56|eidnara-daemon/kernel-erase|claims:54@55…|2026-12-31 05:04:39|daemon|erased record retirement
+57|eidnara-daemon/kernel-erase|addresses:54@56…|2026-12-31 05:04:39|daemon|erased record retirement
+59|eidnara-daemon/kernel-erase|90a95d5ec566f19a…:erase_batch:58@58|2026-12-31 05:04:42|daemon|deleted project's records
+61|eidnara-daemon/kernel-erase|claims:59@60…|2026-12-31 05:04:44|daemon|erased record retirement
+62|eidnara-daemon/kernel-erase|addresses:59@61…|2026-12-31 05:04:44|daemon|erased record retirement
+seq|at_utc|producer|actor|object_id|payload
+49|2026-12-31 05:04:31|eidnara-host|operator|mem_dabb12cd49c507597a2ea908d2d2f735|{"change_kind":"operator_remediation","object":{"object_id":"mem_dabb12cd49c507597a2ea908d2d2f735","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":15,"invalidated_com
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|daemon|mem_940ea680780e0f4d62ffe3d8b2b4fe40|{"change_kind":"operator_remediation","object":{"object_id":"mem_940ea680780e0f4d62ffe3d8b2b4fe40","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":18,"invalidated_com
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|daemon|mem_7ee99b3580a0cb35c70a88705eb368c6|{"change_kind":"operator_remediation","object":{"object_id":"mem_7ee99b3580a0cb35c70a88705eb368c6","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":19,"invalidated_com
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|daemon|mem_ec2ebfec77fc41ce9f57e430e05b0d2f|{"change_kind":"operator_remediation","object":{"object_id":"mem_ec2ebfec77fc41ce9f57e430e05b0d2f","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":20,"invalidated_com
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|daemon|mem_cf2d6c9e9a1b60afe59140c621153378|{"change_kind":"operator_remediation","object":{"object_id":"mem_cf2d6c9e9a1b60afe59140c621153378","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":21,"invalidated_com
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|daemon|mem_ba0661c2ed4c5751214a158cce73b284|{"change_kind":"operator_remediation","object":{"object_id":"mem_ba0661c2ed4c5751214a158cce73b284","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":22,"invalidated_com
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|daemon|mem_2c0f1f6377a8fedaf4db260086041fa9|{"change_kind":"operator_remediation","object":{"object_id":"mem_2c0f1f6377a8fedaf4db260086041fa9","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":23,"invalidated_com
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|daemon|mem_16ac8d4a6f81851933a5ad34b419ebfc|{"change_kind":"operator_remediation","object":{"object_id":"mem_16ac8d4a6f81851933a5ad34b419ebfc","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":24,"invalidated_com
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|daemon|mem_60cabe2e9fd04ec75186909cd6cf074d|{"change_kind":"operator_remediation","object":{"object_id":"mem_60cabe2e9fd04ec75186909cd6cf074d","object_kind":"decision","domain_id":"memory","source_kind":"assistant","source_id":"eidnara_memory","source_revision":1,"created_commit_seq":25,"invalidated_com

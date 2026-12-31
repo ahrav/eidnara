@@ -1,0 +1,527 @@
+## M00
+who: second
+$ host start < /dev/null
+stdout: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"03246f7282d4304fb83c1a73abae4afa8ff2236f4a91a1b08e0d927ed699e268","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: 
+exit: 0   wall: 348 ms   at: 2026-12-31T05:06:58Z
+
+## M01
+who: second
+$ host workspace
+stdout: 
+stderr: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2   wall: 9 ms   at: 2026-12-31T05:07:01Z
+
+## M02
+who: second
+$ host workspace list
+stdout: 
+stderr: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2   wall: 8 ms   at: 2026-12-31T05:07:01Z
+
+## M03
+who: second
+$ host workspace show
+stdout: 
+stderr: eidnara-host: workspace show requires --workspace
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2   wall: 7 ms   at: 2026-12-31T05:07:01Z
+
+## M04
+who: second
+$ host workspace show --all
+stdout: 
+stderr: eidnara-host: unknown workspace argument
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2   wall: 8 ms   at: 2026-12-31T05:07:01Z
+
+## M05
+who: second
+$ host --help 2>&1 | grep -c -i -E 'list|workspaces'; host --help 2>&1 | wc -l
+stdout: 0
+44
+stderr: 
+exit: 0   wall: 11 ms   at: 2026-12-31T05:07:01Z
+
+## M06
+who: second
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"03246f7282d4304fb83c1a73abae4afa8ff2236f4a91a1b08e0d927ed699e268","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 0   wall: 11 ms   at: 2026-12-31T05:07:01Z
+
+## M07
+who: second
+$ ls $D $D/eidnara $D/eidnara/context $D/eidnara/context/kernel | tr '\n' ' '
+stdout: $S/a: eidnara  $S/a/eidnara: context harness-closures lifecycle model_execution portable-seeding.marker run sqlite-tmp  $S/a/eidnara/context: 98cd9ba2453a56b5.lease kernel store.db store.db-shm store.db-wal  $S/a/eidnara/context/kernel: acknowledged-commits artifacts kernel.sqlite kernel.sqlite-shm kernel.sqlite-wal leases purge-intent.jsonl 
+stderr: 
+exit: 0   wall: 6 ms   at: 2026-12-31T05:07:01Z
+
+## M08
+who: second
+$ grep -r -l -a -e w-stand -e w-back -e w-out -e w-erase -e w-gone -e w-again -e w-near -e w-stnad $D --exclude-dir=lifecycle | wc -l
+stdout: 0
+stderr: 
+exit: 0   wall: 8 ms   at: 2026-12-31T05:07:01Z
+
+## M1-w-stand
+who: second
+$ host workspace show --workspace w-stand
+stdout: {"memories":4,"kept_for_one_person":0,"state":"archived","operator":"opr-ann","at":"2026-12-31T05:04:18Z"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-back
+who: second
+$ host workspace show --workspace w-back
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-out
+who: second
+$ host workspace show --workspace w-out
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-erase
+who: second
+$ host workspace show --workspace w-erase
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-gone
+who: second
+$ host workspace show --workspace w-gone
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-again
+who: second
+$ host workspace show --workspace w-again
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-near
+who: second
+$ host workspace show --workspace w-near
+stdout: {"memories":5,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-w-nobody
+who: second
+$ host workspace show --workspace w-nobody
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 11 ms   at: 2026-12-31T05:07:02Z
+
+## M1-proj
+who: second
+$ host workspace show --workspace any --directory $P/proj
+stdout: {"memories":4,"kept_for_one_person":0,"state":"archived","operator":"opr-kim","at":"2026-12-31T05:04:51Z","root":"$S/p/proj"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M1-pnear
+who: second
+$ host workspace show --workspace any --directory $P/pnear
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 11 ms   at: 2026-12-31T05:07:02Z
+
+## M20
+who: second
+$ wc -lc < $D/.eidnara-coordination/eidnara.log; grep -c -i -E 'archiv|restor|eras|delet|export|opr-|workspace' $D/.eidnara-coordination/eidnara.log
+stdout:   6 660
+0
+stderr: 
+exit: 1   wall: 7 ms   at: 2026-12-31T05:07:02Z
+
+## M21
+who: second
+$ cat $D/.eidnara-coordination/eidnara.log
+stdout: 2026-12-31T05:03:04Z daemon: the user's configuration file $S/cfg-a/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T05:03:04Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T05:03:04Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T05:06:58Z daemon: the user's configuration file $S/cfg-a/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T05:06:58Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T05:06:58Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+stderr: 
+exit: 0   wall: 5 ms   at: 2026-12-31T05:07:02Z
+
+## M22
+who: second
+$ host search status
+stdout: {"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":72},"record":{"state":"absent"}}
+stderr: 
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M23
+who: second
+$ host workspace show --workspace w-back --history 2>&1 | head -3; host workspace show --workspace w-back --history 2>&1 | wc -l
+stdout: eidnara-host: unknown workspace argument
+usage: eidnara-host <command>
+
+45
+stderr: 
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:02Z
+
+## M24
+who: second
+$ host workspace show --workspace w-back --operator opr-zed 2>&1 | head -3
+stdout: eidnara-host: unknown workspace argument: --operator
+usage: eidnara-host <command>
+stderr: 
+exit: 0   wall: 8 ms   at: 2026-12-31T05:07:02Z
+
+## M30
+who: second
+$ ls -l $X | sed 's/ [a-z]* [a-z]* / /'
+stdout: total 4
+-rw-------. 1 1300 Dec 31 05:04 w-out.mem
+stderr: 
+exit: 0   wall: 7 ms   at: 2026-12-31T05:07:02Z
+
+## M31
+who: second
+$ head -c 300 $X/w-out.mem | tr -c '[:print:]\n' '.'; echo; grep -a -c -e w-out -e opr-eve -e 2026-12 -e 05:04 $X/w-out.mem; stat -c '%s bytes, mode %a' $X/w-out.mem
+stdout: {"form":"eidnara-workspace-memory","version":1}
+{"object_id":"mem_b59b404961ca1e2c41844b57e3c1a701","decision_id":"dec_b59b404961ca1e2c41844b57e3c1a701","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"FACT","sensitivity":"normal","summary":"zqout1 the harbor of out open
+0
+1300 bytes, mode 600
+stderr: 
+exit: 0   wall: 8 ms   at: 2026-12-31T05:07:02Z
+
+## M40
+who: second
+$ host workspace erase-record --workspace w-erase --key mem_dabb12cd49c507597a2ea908d2d2f735 --operator opr-zed
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 0   wall: 879 ms   at: 2026-12-31T05:07:33Z
+
+## M41
+who: second
+$ host workspace delete-memory --workspace w-gone --operator opr-zed
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 4996 ms   at: 2026-12-31T05:07:38Z
+
+## M42
+who: second
+$ host workspace archive --workspace w-stand --operator opr-zed
+stdout: {"state":"archived","at":"2026-12-31T05:04:18Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 17 ms   at: 2026-12-31T05:07:38Z
+
+## M43
+who: second
+$ host workspace show --workspace w-stand
+stdout: {"memories":4,"kept_for_one_person":0,"state":"archived","operator":"opr-ann","at":"2026-12-31T05:04:18Z"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:38Z
+
+## M44
+who: second
+$ host workspace restore --workspace w-back --operator opr-zed
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 15 ms   at: 2026-12-31T05:07:38Z
+
+## M45
+who: second
+$ host workspace show --workspace w-back
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:38Z
+
+## M46
+who: second
+$ host workspace delete-memory --workspace w-nobody --operator opr-zed
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 20 ms   at: 2026-12-31T05:07:38Z
+
+## M47
+who: second
+$ host workspace restore --workspace w-near --operator opr-zed
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 17 ms   at: 2026-12-31T05:07:39Z
+
+## M48
+who: second
+$ host workspace show --workspace w-near
+stdout: {"memories":5,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:07:39Z
+
+## M50
+who: second
+$ host workspace archive --workspace w-back --operator opr-bob
+stdout: {"state":"archived","at":"2026-12-31T05:09:54Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 16 ms   at: 2026-12-31T05:09:54Z
+
+## M51
+who: second
+$ host workspace show --workspace w-back
+stdout: {"memories":4,"kept_for_one_person":0,"state":"archived","operator":"opr-bob","at":"2026-12-31T05:09:54Z"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:09:54Z
+
+## M52
+who: second
+$ host workspace restore --workspace w-back --operator opr-cyd
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 14 ms   at: 2026-12-31T05:09:54Z
+
+## M53
+who: second
+$ host workspace show --workspace w-back
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:09:54Z
+
+## M54
+who: second
+$ host workspace delete-memory --workspace w-again --operator opr-ida
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 4775 ms   at: 2026-12-31T05:09:58Z
+
+## M55
+who: second
+$ host workspace show --workspace w-again
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 2026-12-31T05:09:58Z
+
+## M56
+who: second
+$ host workspace erase-record --workspace w-erase --key mem_dabb12cd49c507597a2ea908d2d2f735 --operator opr-gus
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 0   wall: 20 ms   at: 2026-12-31T05:09:58Z
+
+## M57-1
+who: second
+$ host workspace delete-memory --workspace w-gone --operator opr-zed
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 18 ms   at: 2026-12-31T05:11:48Z
+
+## M57-2
+who: second
+$ host workspace delete-memory --workspace w-gone --operator opr-zed
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 15 ms   at: 2026-12-31T05:11:48Z
+
+## M58
+who: second
+$ host workspace delete-memory --workspace w-gone --operator opr-yan
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 881 ms   at: 2026-12-31T05:11:48Z
+
+## M59
+who: second
+$ host workspace delete-memory --workspace w-nobody --operator opr-yan
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 22 ms   at: 2026-12-31T05:11:48Z
+
+## M24b
+who: second
+$ host workspace show --workspace w-back --operator opr-zed 2>&1 | wc -l
+stdout: 45
+stderr: 
+exit: 0   wall: 9 ms   at: 2026-12-31T05:14:21Z
+
+## M1-w-stnad
+who: second
+$ host workspace show --workspace w-stnad
+stdout: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"opr-jon","at":"2026-12-31T05:04:49Z"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 13 ms   at: 2026-12-31T05:33:25Z
+

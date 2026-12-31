@@ -1,0 +1,38 @@
+OUTSIDE use: no line lists what a data root holds, so an archive of a mistyped id and a deleted workspace stand where nobody can look
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h407 (use, ergonomics), host x86_64 by `uname -m`, for the source's statement O2.6, release build of the default branch at abd710e55c590ff6dfe68aa80c9acd2e256b50ca (`eidnara-host --version`: `sha256: f1e576e40030868e4dc192456b1683921ec95429dfb7653ae958849c67239931`), the data root and the eleven orders of the finding `OUTSIDE-use-the-store-keeps-who-ordered-each-act-and-no-command-reads-it.md`. The second operator's first question the next morning is "which workspaces does this data root hold, and which of them are archived?". One of yesterday's orders was a slip: `host workspace archive --workspace w-stnad --operator opr-jon`, meant for `w-stand`, answered `{"state":"archived","at":"2026-12-31T05:04:49Z"}` with exit 0 (record A11).
+
+**What I typed, and what came back (`morning.log`).**
+
+- M01 `host workspace`: exit 2, standard error `eidnara-host: workspace takes erase-record --workspace <id> [...], delete-memory [...], show --workspace <id> [--directory <dir>], archive [...], restore [...], or export [...]` and 44 lines of usage. No act of the six takes fewer than one id.
+- M02 `host workspace list`: the same 45 lines, exit 2.
+- M03 `host workspace show`: `eidnara-host: workspace show requires --workspace` and the usage, exit 2.
+- M04 `host workspace show --all`: `eidnara-host: unknown workspace argument` and the usage, exit 2.
+- M05 `host --help 2>&1 | grep -c -i -E 'list|workspaces'`: 0, of 44 lines.
+- M06 `host status`: one JSON line with `"data_root":"$S/a"` and no workspace.
+- M07 `ls` of the data root, `eidnara`, `eidnara/context` and `eidnara/context/kernel`: `kernel.sqlite`, `store.db`, `artifacts`, `leases` and the like; no name of a workspace.
+- M08 `grep -r -l -a -e w-stand -e w-back -e w-out -e w-erase -e w-gone -e w-again -e w-near -e w-stnad $D --exclude-dir=lifecycle | wc -l`: 0. The store names a workspace by a digest, so the files do not hold the ids either (`truth.log` T01: each of the eight ids 0 times).
+
+So 0 of 8 lines list anything, and the second operator can ask only for ids that somebody remembers. For those, `show` answers; for the slip nobody remembers an id: `show --workspace w-stand` reads `archived` by opr-ann, so the operator sees what was meant as done, and the archive of `w-stnad` (operator opr-jon, 05:04:49) is printed to nobody who does not guess the misspelling. The README says of it "An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with `eidnara-host workspace show`": the advice is for the moment before the line, and nothing serves the moment behind it. Seat h357 filed the slip itself and the refused first write (`admission_policy`); this finding is what stands a day later.
+
+A deleted workspace is as hidden: `show --workspace w-gone` and `show --workspace w-nobody` (never written) print the same 53 bytes, `{"memories":0,"kept_for_one_person":0,"state":"open"}`.
+
+**What the store holds (`ledger-by-digest.txt`, a copy of the Kernel store read with `sqlite3` while the daemon was stopped and again behind the second operator's lines).** `commit_log` names eleven digests in the first 16 hexadecimal digits of its keys: nine with seeding rows (`c7daa97f…` w-stand, `52ddeaa2…` w-back, `83c360d9…` w-out, `1c6cdd6f…` w-erase, `4cae7582…` w-gone, `90a95d5e…` w-again, `a82cc52f…` w-near, `e0c06f97…` the project proj, `032dfca6…` the project pnear), one that holds two rows and no memory (`a1203958…`: `workspace_archive` and the daemon's archive commit with the actor opr-jon, the slip), and one that holds a single order (`f3c4cf72…`, the second operator's `delete-memory` of `w-nobody`). So a list of what the data root holds, with the state and the newest order of each, is one read of a table that is there; the names of a host's workspaces are not in it, since the daemon is sent digests alone.
+
+**The branch in work.** `eid/eid-1/2212-list-projects` (head 34edf37f5d, read with `git diff` alone, no page of a pull request) adds `eidnara projects` and `host.projects`. By its change of `docs/host-wire-protocol.md` (Section 7.24) "There is one object for each project for which the stores hold a live memory, a pending capture source (Section 7.9) or a session root", and its lines hold the word `archiv` once in the four files that I searched (`README.md`, the wire document, `packages/cli/src/commands/projects.ts`, `crates/daemon/src/projects.rs`). So behind that ticket a deleted workspace and an id that was archived and never written still stand in no list, and a listed project does not say whether it is archived. I reviewed nothing of it; the lead may hand this to that ticket or leave it.
+
+**Where it stands in the code.** `parse_workspace` in `crates/daemon/src/bin/eidnara-host.rs` (six acts, each with `--workspace`); `crates/daemon/src/kernel_routes/archive.rs`, `load(store, "")`, already reads the archive state "of all for an empty text" at the daemon's start, so the daemon holds every archived digest in memory; no route gives that map out.
+
+**What I would change.** One read for the holder of the daemon's key, `eidnara-host workspace list`: a line for each digest that the commit log or the archive map names (not only those with a live memory), with the digest, the root where the store keeps one, the count of memories, the state with its operator and time, and the time of the newest order; and `workspace show` prints the digest of the id that it was given, so that a host's operator can find an id's line in the list. For the slip alone, the smaller change is the one seat h357's prototype had (an archive that finds no memory says so on standard error); it does not help the operator who comes a day later.
+
+**For O2.6.** The statement's acts name one workspace each, and here each touched only the one that its line named (the neighbours' rows and `show` lines equal at 17 looks). What is not met is the operator's way to know it afterwards: with no list, "nothing else on this data root is archived" and "this workspace was deleted, not misspelled" cannot be read from the product, and the one wrongly archived id of this run would stay archived for good.
+
+**Limits.** One host, one build, one data root, one run so far; no harness, so no project with a session root; the installed product's `eidnara` command line was not installed (the default branch has no `eidnara projects` yet). Records: `~/research/outside/out/morning.log` (M01 to M08, M1-*), `acts.log` (A11), `ledger-by-digest.txt`, `truth.log`.
+
+**Added behind the lead's answer of 05:18 UTC (which read "taken"); what stands above is as it was filed.** The second pass on a fresh data root printed M01 to M08 again byte for byte but for the data root's name, and its store names the same eleven digests. The installed product's `eidnara` (the README's Install block, typed under the first data root): `eidnara --help` lists eleven commands with the words `workspace`, `archive`, `delete` and `operator` 0 times, `eidnara workspace` and `eidnara projects` answer `Unknown command`, exit 1 (table 2, records C-help, C-workspace, C-projects). With the seat's prototype (`OUTSIDE-use-prototype-show-prints-the-orders.md`) a deleted workspace and an id never written read apart for someone who knows the id (`show --workspace w-gone` holds the delete, `show --workspace w-nobody` holds no order); the list of what a data root holds is not in the prototype.

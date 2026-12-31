@@ -1,0 +1,8 @@
+default branch's build, pass 1 | w-big | min 9.68 ms, median 10.47 ms, max 12.34 ms, n 40 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+default branch's build, pass 1 | w-small | min 9.43 ms, median 9.88 ms, max 11.02 ms, n 40 | {"memories":5,"kept_for_one_person":0,"state":"open"}
+default branch's build, pass 2 | w-big | min 10.42 ms, median 11.07 ms, max 11.66 ms, n 40 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+default branch's build, pass 2 | w-small | min 9.85 ms, median 10.74 ms, max 15.82 ms, n 40 | {"memories":5,"kept_for_one_person":0,"state":"open"}
+prototype, pass 1 | w-big | min 11.08 ms, median 11.82 ms, max 13.60 ms, n 40 | {"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-big","at":"2026-12-31T05:47:32Z","texts":256},{"act":"d
+prototype, pass 1 | w-small | min 9.67 ms, median 10.50 ms, max 11.13 ms, n 40 | {"memories":5,"kept_for_one_person":0,"state":"open"}
+prototype, pass 2 | w-big | min 11.22 ms, median 12.05 ms, max 13.00 ms, n 40 | {"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-big","at":"2026-12-31T05:47:32Z","texts":256},{"act":"d
+prototype, pass 2 | w-small | min 9.84 ms, median 10.36 ms, max 11.14 ms, n 40 | {"memories":5,"kept_for_one_person":0,"state":"open"}

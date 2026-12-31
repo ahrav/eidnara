@@ -1,0 +1,49 @@
+38|source-d|eidnara-daemon/harness-sources|source publication|canonical|05:03:24
+39|c7daa97f|eidnara-host|workspace_archive|operator|05:04:18
+40|c7daa97f|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-ann|05:04:18
+41|52ddeaa2|eidnara-host|workspace_archive|operator|05:04:20
+42|52ddeaa2|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-bob|05:04:20
+43|52ddeaa2|eidnara-host|workspace_restore|operator|05:04:22
+44|52ddeaa2|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-cyd|05:04:22
+45|83c360d9|eidnara-host|workspace_archive|operator|05:04:24
+46|83c360d9|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-dee|05:04:24
+47|83c360d9|eidnara-host|workspace_restore|operator|05:04:29
+48|83c360d9|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-fay|05:04:29
+49|1c6cdd6f|eidnara-host|workspace_erase_record|operator|05:04:31
+50|claim-re|eidnara-daemon/claim-sources|claim descriptor retirement|canonical|05:04:34
+51|claims:4|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:04:34
+52|addresse|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:04:34
+53|4cae7582|eidnara-host|workspace_delete_memory|operator|05:04:36
+54|4cae7582|eidnara-daemon/kernel-erase|deleted project's records|daemon|05:04:36
+55|claim-re|eidnara-daemon/claim-sources|claim descriptor retirement|canonical|05:04:39
+56|claims:5|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:04:39
+57|addresse|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:04:39
+58|90a95d5e|eidnara-host|workspace_delete_memory|operator|05:04:42
+59|90a95d5e|eidnara-daemon/kernel-erase|deleted project's records|daemon|05:04:42
+60|claim-re|eidnara-daemon/claim-sources|claim descriptor retirement|canonical|05:04:44
+61|claims:5|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:04:44
+62|addresse|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:04:44
+63|90a95d5e|plugin|portable_seed|portable-seeder|05:04:47
+64|90a95d5e|plugin|portable_seed|portable-seeder|05:04:47
+65|90a95d5e|plugin|portable_seed|portable-seeder|05:04:47
+66|a1203958|eidnara-host|workspace_archive|operator|05:04:49
+67|a1203958|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-jon|05:04:49
+68|source-d|eidnara-daemon/harness-sources|source publication|canonical|05:04:49
+69|e0c06f97|eidnara-host|workspace_archive|operator|05:04:51
+70|e0c06f97|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-kim|05:04:51
+71|deregist|eidnara-daemon/claim-sources|claim consumer release|canonical|05:05:31
+72|register|eidnara-daemon/claim-sources|claim consumer registration|canonical|05:06:58
+73|1c6cdd6f|eidnara-host|workspace_erase_record|operator|05:07:32
+74|4cae7582|eidnara-host|workspace_delete_memory|operator|05:07:33
+75|c7daa97f|eidnara-host|workspace_archive|operator|05:07:38
+76|52ddeaa2|eidnara-host|workspace_restore|operator|05:07:38
+77|f3c4cf72|eidnara-host|workspace_delete_memory|operator|05:07:38
+78|a82cc52f|eidnara-host|workspace_restore|operator|05:07:39
+79|52ddeaa2|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-bob|05:09:54
+80|52ddeaa2|eidnara-daemon/kernel-archive|operator's archive or restore of a project|opr-cyd|05:09:54
+81|90a95d5e|eidnara-daemon/kernel-erase|deleted project's records|daemon|05:09:54
+82|claim-re|eidnara-daemon/claim-sources|claim descriptor retirement|canonical|05:09:58
+83|claims:8|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:09:58
+84|addresse|eidnara-daemon/kernel-erase|erased record retirement|daemon|05:09:58
+85|4cae7582|eidnara-host|workspace_delete_memory|operator|05:11:48
+86|f3c4cf72|eidnara-host|workspace_delete_memory|operator|05:11:48

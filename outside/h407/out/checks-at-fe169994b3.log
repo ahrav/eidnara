@@ -1,0 +1,11 @@
+ok   cargo fmt --check (kernel, daemon, portable-gateway) (15 s): 
+ok   clippy -D warnings (kernel, daemon, portable-gateway; all targets, all features) (6 s): 
+ok   nextest daemon: workspace_lifecycle (80 s):      Summary [  72.667s] 202 tests run: 202 passed, 0 skipped 
+ok   comment markers (1 s): 
+ok   doc anchors against abd710e55c (12 s): 
+ok   README tests of packages/cli (0 s):  4 pass  0 fail 
+ok   README tests of packages/opencode-plugin (1 s):  206 pass  0 fail 
+ok   README tests of packages/pi-plugin (0 s):  28 pass  0 fail 
+ok   README tests of packages/e2e-tests (ab-eval) (10 s):  180 pass  0 fail 
+done 06:20:16
+/dev/nvme0n1p1  300G   68G  233G  23% /data/tsw

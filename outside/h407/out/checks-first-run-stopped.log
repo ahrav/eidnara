@@ -1,0 +1,3 @@
+ok   cargo fmt --check (kernel, daemon, portable-gateway) (16 s): 
+ok   clippy -D warnings (kernel, daemon, portable-gateway; all targets, all features) (124 s): 
+ok   nextest daemon: kernel_routes, kernel_read_lifetime (53 s):         PASS [  12.207s] (190/193) daemon::kernel_routes matching_pages::a_payload_past_the_frame_fails_the_matching_page_of_a_served_row_alone      Summary [  39.141s] 193 tests run: 193 passed, 0 sk

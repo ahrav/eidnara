@@ -1,0 +1,19 @@
+commit_seq|producer|key_tail|at_utc|actor|cause
+71|eidnara-daemon/claim-sources|deregister:claim…|2026-12-31 05:05:31|canonical|claim consumer release
+72|eidnara-daemon/claim-sources|register:claim-s…|2026-12-31 05:06:58|canonical|claim consumer registration
+73|eidnara-host|1c6cdd6f77f7db88…:erase:erase-e1174cbc97baadf035cecc60a1aaf664831de7ea90ad22a|2026-12-31 05:07:32|operator|workspace_erase_record
+74|eidnara-host|4cae7582e70a4792…:erase:delete-e2f0d34e59fd02e9953c901c255b9d244d8d4b3bf89ce0|2026-12-31 05:07:33|operator|workspace_delete_memory
+75|eidnara-host|c7daa97fb70f8268…:erase:archive-11b69ebf6ddc0c66f95aa42983e07709ba15f8db674a4|2026-12-31 05:07:38|operator|workspace_archive
+76|eidnara-host|52ddeaa21f2b850e…:erase:restore-8c622ecb29a4627287177e45853fe01d69a1a1d5c8702|2026-12-31 05:07:38|operator|workspace_restore
+77|eidnara-host|f3c4cf72fc52bc8e…:erase:delete-e2f0d34e59fd02e9953c901c255b9d244d8d4b3bf89ce0|2026-12-31 05:07:38|operator|workspace_delete_memory
+78|eidnara-host|a82cc52f2daa6f5a…:erase:restore-8c622ecb29a4627287177e45853fe01d69a1a1d5c8702|2026-12-31 05:07:39|operator|workspace_restore
+seq|at_utc|producer|object_id|operator_id|near_operator
+49|2026-12-31 05:04:31|eidnara-host|mem_dabb12cd49c507597a2ea908d2d2f735||"operator_id":"opr-gus","remediated_at":1798693471341,"repla
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|mem_940ea680780e0f4d62ffe3d8b2b4fe40||"operator_id":"opr-hal","remediated_at":1798693476985,"repla
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|mem_7ee99b3580a0cb35c70a88705eb368c6||"operator_id":"opr-hal","remediated_at":1798693476985,"repla
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|mem_ec2ebfec77fc41ce9f57e430e05b0d2f||"operator_id":"opr-hal","remediated_at":1798693476985,"repla
+54|2026-12-31 05:04:36|eidnara-daemon/kernel-erase|mem_cf2d6c9e9a1b60afe59140c621153378||"operator_id":"opr-hal","remediated_at":1798693476985,"repla
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|mem_ba0661c2ed4c5751214a158cce73b284||"operator_id":"opr-ida","remediated_at":1798693482008,"repla
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|mem_2c0f1f6377a8fedaf4db260086041fa9||"operator_id":"opr-ida","remediated_at":1798693482008,"repla
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|mem_16ac8d4a6f81851933a5ad34b419ebfc||"operator_id":"opr-ida","remediated_at":1798693482008,"repla
+59|2026-12-31 05:04:42|eidnara-daemon/kernel-erase|mem_60cabe2e9fd04ec75186909cd6cf074d||"operator_id":"opr-ida","remediated_at":1798693482008,"repla

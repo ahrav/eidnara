@@ -1,0 +1,36 @@
+ok   cargo fmt --check (kernel, daemon, portable-gateway) (16 s): 
+FAIL clippy -D warnings (kernel, daemon, portable-gateway; all targets, all features) rc=101 (5 s)
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+error[E0689]: can't call method `is_multiple_of` on ambiguous numeric type `{integer}`
+   --> crates/daemon/tests/workspace_lifecycle/archive.rs:551:59
+    |
+549 |     for call in 0..34 {
+    |         ---- you must specify a type for this binding, like `i32`
+550 |         let key = format!("order-{call}");
+551 |         let order = set(&format!("operator-{call}"), call.is_multiple_of(2));
+    |                                                           ^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0689`.
+error: could not compile `daemon` (test "workspace_lifecycle") due to 1 previous error
+FAIL nextest daemon: workspace_lifecycle rc=101 (2 s)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+error[E0689]: can't call method `is_multiple_of` on ambiguous numeric type `{integer}`
+   --> crates/daemon/tests/workspace_lifecycle/archive.rs:551:59
+    |
+549 |     for call in 0..34 {
+    |         ---- you must specify a type for this binding, like `i32`
+550 |         let key = format!("order-{call}");
+551 |         let order = set(&format!("operator-{call}"), call.is_multiple_of(2));
+    |                                                           ^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0689`.
+error: could not compile `daemon` (test "workspace_lifecycle") due to 1 previous error
+error: command `/home/tsw/.rustup/toolchains/1.98-x86_64-unknown-linux-gnu/bin/cargo test --no-run --message-format json-render-diagnostics --package daemon --workspace --test workspace_lifecycle --all-features --locked` exited with code 101
+ok   comment markers (1 s): 
+ok   doc anchors against abd710e55c (11 s): 
+ok   README tests of packages/cli (1 s):  4 pass  0 fail 
+ok   README tests of packages/opencode-plugin (0 s):  206 pass  0 fail 
+ok   README tests of packages/pi-plugin (1 s):  28 pass  0 fail 
+ok   README tests of packages/e2e-tests (ab-eval) (10 s):  180 pass  0 fail 
+done 06:14:02
+/dev/nvme0n1p1  300G   67G  234G  23% /data/tsw

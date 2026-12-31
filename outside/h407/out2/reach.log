@@ -1,0 +1,69 @@
+seeded own: {"object_id":"mem_9d8b731027a52beff40bccdcbaafd7f1","revision":1}
+seeded for all: {"object_id":"mem_45ee7e5d833b8987b5bac66251344c2c","revision":1}
+## P01
+who: prototype
+$ host workspace show --workspace w-own
+stdout: {"memories":2,"kept_for_one_person":1,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T06:24:13Z
+
+## P02
+who: prototype
+$ host workspace erase-record --workspace w-own --key mem_9d8b731027a52beff40bccdcbaafd7f1 --operator opr-pat
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.; data root: $S/b
+exit: 1   wall: 12 ms   at: 2026-12-31T06:24:13Z
+
+## P03
+who: prototype
+$ host workspace show --workspace w-own
+stdout: {"memories":2,"kept_for_one_person":1,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T06:24:13Z
+
+## P04
+who: prototype
+$ host workspace erase-record --workspace w-own --key mem_9d8b731027a52beff40bccdcbaafd7f1 --operator opr-pat --principal alice
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/b
+exit: 0   wall: 1837 ms   at: 2026-12-31T06:24:15Z
+
+## P05
+who: prototype
+$ host workspace show --workspace w-own
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","orders":[{"act":"erase","operator":"opr-pat","at":"2026-12-31T06:24:13Z","texts":1}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 13 ms   at: 2026-12-31T06:24:15Z
+
+seeded: {"object_id":"mem_8777f3ae1e8f20e678d8b3010716cbb6","revision":1}
+corrected: {"object_id":"mem_16bb5814502f51a1be8200db9af3ce6f","revision":2}
+## P06
+who: prototype
+$ host workspace show --workspace w-rev
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 12 ms   at: 2026-12-31T06:24:15Z
+
+## P07
+who: prototype
+$ host workspace delete-memory --workspace w-rev --operator opr-quin
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/b
+exit: 1   wall: 4943 ms   at: 2026-12-31T06:24:20Z
+
+## P08
+who: prototype
+$ host workspace show --workspace w-rev
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-quin","at":"2026-12-31T06:24:15Z","texts":2}]}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 13 ms   at: 2026-12-31T06:24:20Z
+
+## P09
+who: prototype
+$ host workspace delete-memory --workspace w-rev --operator opr-quin; host workspace show --workspace w-rev
+stdout: {"joined":[],"state":"done"}
+{"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-quin","at":"2026-12-31T06:24:15Z","texts":2}]}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/b
+eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 39 ms   at: 2026-12-31T06:24:35Z
+

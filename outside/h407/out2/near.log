@@ -1,0 +1,20 @@
+N00 before any act | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A01 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A02 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A03 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A04 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A05 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A06 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A07 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A08 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 40 sha256 b03c2db805866e48
+behind A09 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind A10 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind A11 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind A12 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+before the second operator's own acts | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind M40 to M46 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind M47, a restore of the neighbour that no archive stood on | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind M50 to M56 | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind the prototype's looks | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind the prototype's looks | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f
+behind the prototype's looks | w-near {"memories":5,"kept_for_one_person":0,"state":"open"} | pnear {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"} | dump lines 32 sha256 6aed7e2a30e4c44f

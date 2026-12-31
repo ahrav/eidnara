@@ -1,0 +1,28 @@
+## T00 before any act (05:16:50Z)
+opr- total=0:
+## T01 behind the first operator's acts, daemon stopped (05:17:26Z)
+opr-ann total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-bob total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-cyd total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-dee total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-eve total=0:
+opr-fay total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-gus total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-hal total=4: eidnara/context/kernel/kernel.sqlite=4
+opr-ida total=8: eidnara/context/kernel/kernel.sqlite=8
+opr-jon total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-kim total=1: eidnara/context/kernel/kernel.sqlite=1
+w-stand total=0:
+w-back total=0:
+w-out total=0:
+w-erase total=0:
+w-gone total=0:
+w-again total=0:
+w-stnad total=0:
+w-near total=0:
+## T02 behind the second operator's lines (05:17:43Z)
+opr-ann total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-gus total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-hal total=4: eidnara/context/kernel/kernel.sqlite=4
+opr-ida total=14: eidnara/context/kernel/kernel.sqlite=14
+opr-zed total=0:

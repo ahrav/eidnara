@@ -1,0 +1,141 @@
+## C-help
+$ eidnara --help
+stdout: 
+  Eidnara CLI
+  -----------
+
+  Commands:
+    setup            Interactive setup wizard
+    doctor           Check and fix configuration issues
+    daemon start     Start the managed eidnara-host
+    daemon stop      Stop the managed eidnara-host
+    daemon restart   Restart the managed eidnara-host as one transaction
+    daemon status    Show lifecycle and readiness state without mutation
+    daemon doctor    Run read-only lifecycle diagnostics
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+
+  Daemon output:
+    --json            Emit one eidnara.daemon/v1 JSON object
+
+  Doctor options:
+    doctor --force   Repair configuration conflicts
+    doctor --issue   Write a redacted report, and post it as a public issue if you say so
+
+  Harness selection:
+    --harness opencode    Target OpenCode only
+    --harness pi          Target Pi only
+    (default: auto-detect, prompt if multiple installed)
+
+  Usage:
+    eidnara setup
+        # add --dry-run to preview the wizard without writing any files
+    eidnara doctor
+    eidnara doctor --issue
+    eidnara daemon status --json
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+stderr: 
+exit: 0   at: 2026-12-31T05:48:29Z
+
+## C-status
+$ eidnara daemon status
+stdout: Daemon status: unknown (native_probe_unavailable)
+Data root: $S/a
+This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+Versions: release=0.1.0
+stderr: 
+exit: 1   at: 2026-12-31T05:48:29Z
+
+## C-doctor
+$ eidnara doctor
+stdout: 
+stderr: No supported harness was detected on PATH (opencode, pi), and with no terminal nobody can say which one to diagnose. Nothing was done. Name it with --harness opencode or --harness pi. A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section "The gateway's tool mode" gives the launch.
+exit: 1   at: 2026-12-31T05:48:29Z
+
+## C-projects
+$ eidnara projects
+stdout: 
+  Eidnara CLI
+  -----------
+
+  Commands:
+    setup            Interactive setup wizard
+    doctor           Check and fix configuration issues
+    daemon start     Start the managed eidnara-host
+    daemon stop      Stop the managed eidnara-host
+    daemon restart   Restart the managed eidnara-host as one transaction
+    daemon status    Show lifecycle and readiness state without mutation
+    daemon doctor    Run read-only lifecycle diagnostics
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+
+  Daemon output:
+    --json            Emit one eidnara.daemon/v1 JSON object
+
+  Doctor options:
+    doctor --force   Repair configuration conflicts
+    doctor --issue   Write a redacted report, and post it as a public issue if you say so
+
+  Harness selection:
+    --harness opencode    Target OpenCode only
+    --harness pi          Target Pi only
+    (default: auto-detect, prompt if multiple installed)
+
+  Usage:
+    eidnara setup
+        # add --dry-run to preview the wizard without writing any files
+    eidnara doctor
+    eidnara doctor --issue
+    eidnara daemon status --json
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+stderr: Unknown command: projects
+exit: 1   at: 2026-12-31T05:48:29Z
+
+## C-workspace
+$ eidnara workspace
+stdout: 
+  Eidnara CLI
+  -----------
+
+  Commands:
+    setup            Interactive setup wizard
+    doctor           Check and fix configuration issues
+    daemon start     Start the managed eidnara-host
+    daemon stop      Stop the managed eidnara-host
+    daemon restart   Restart the managed eidnara-host as one transaction
+    daemon status    Show lifecycle and readiness state without mutation
+    daemon doctor    Run read-only lifecycle diagnostics
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+
+  Daemon output:
+    --json            Emit one eidnara.daemon/v1 JSON object
+
+  Doctor options:
+    doctor --force   Repair configuration conflicts
+    doctor --issue   Write a redacted report, and post it as a public issue if you say so
+
+  Harness selection:
+    --harness opencode    Target OpenCode only
+    --harness pi          Target Pi only
+    (default: auto-detect, prompt if multiple installed)
+
+  Usage:
+    eidnara setup
+        # add --dry-run to preview the wizard without writing any files
+    eidnara doctor
+    eidnara doctor --issue
+    eidnara daemon status --json
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+stderr: Unknown command: workspace
+exit: 1   at: 2026-12-31T05:48:29Z
+

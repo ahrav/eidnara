@@ -1,0 +1,47 @@
+## T00 before any act (05:03:58Z)
+zqstand total=8: eidnara/context/kernel/artifacts/objects/6f/5180864558175171eba01014ae3e4569798a2f1a325fede67fbc7e5c9e8685=1 eidnara/context/kernel/artifacts/objects/af/7e0b3b21e99a5d94ca719fa0a440d22191f5b4ce580c1d801f976075330a53=1 eidnara/context/kernel/artifacts/objects/e9/34235b4344789979e0253d156f9c386faf0c0ea617772ebec6d098ce30c1e5=1 eidnara/context/kernel/artifacts/objects/f2/7148be38466df6d65faf2f2da6db8fd47e33f823732d0a511b5e057daf79b5=1 eidnara/context/kernel/kernel.sqlite=4
+zqback total=8: eidnara/context/kernel/artifacts/objects/50/4636720c161ef46d154ea858d47b404d02e4899d3d1a7ddfe7ce975c1ce8a9=1 eidnara/context/kernel/artifacts/objects/86/b29ea89f96ff8f58cb5cdbcb9add5dbf3aa9f16f56b9fbe5d6f287ac852a13=1 eidnara/context/kernel/artifacts/objects/90/48273045884a99abc64ca1cd48341657c523c9d690bf965a82d9e8fe36e527=1 eidnara/context/kernel/artifacts/objects/c7/7f4b892ce2b1f17cbd92c2f96c773246257d1df5ca89a66ecd585ce4c8492f=1 eidnara/context/kernel/kernel.sqlite=4
+zqout total=8: eidnara/context/kernel/artifacts/objects/66/a8c61a270e8b304b02a8a084d24ba1973ed300bc01bb62a764feb50ce6d6f6=1 eidnara/context/kernel/artifacts/objects/71/b3ff62b56fcd9649e6bb74bc48485653111ab33028be01c7450aeeab1cabb1=1 eidnara/context/kernel/artifacts/objects/b2/81e4f8b86e59102046b7552ca091b101630cfbbf3bc7c559964de150ec51fe=1 eidnara/context/kernel/artifacts/objects/db/45071c6402562802becae997fab0e8608482b0671edc32e32d61423f5943fe=1 eidnara/context/kernel/kernel.sqlite=4
+zqerase total=8: eidnara/context/kernel/artifacts/objects/0a/67adc7a7d81caf449386dfdcce81d25960a34897cabdc90a71923491fa53a7=1 eidnara/context/kernel/artifacts/objects/0c/5b72e2ca9f0436e42eb61dd17779645e3f2eeec94babcc5c0265562a34d5ef=1 eidnara/context/kernel/artifacts/objects/96/91027e5736013240b4f148377b4b50c743b29c1daf61ae2c60106d93230e3d=1 eidnara/context/kernel/artifacts/objects/f3/7e2e9da33eda1cbefcf12e4d06ea8cb3c3a48da7bd2e2e58e64dfb3b4dfac2=1 eidnara/context/kernel/kernel.sqlite=4
+zqgone total=63: eidnara/context/kernel/artifacts/objects/11/8d11d1de54f563ef896bfe2ded5f1ea04417cf058d13667665626f5c606095=1 eidnara/context/kernel/artifacts/objects/24/9f2446ac4fd628dcdbe2771ec7653489070069015f6cbf57f684d83dd8b501=1 eidnara/context/kernel/artifacts/objects/62/7e9fa8fac15100c60bbf803a1b1bcc8f47566f619d5423509ae56616064e37=1 eidnara/context/kernel/artifacts/objects/8f/db2492f83a46af089e0bf6ae3d0207662d6d2ba4f5a766731d72c107c1b839=1 eidnara/context/kernel/kernel.sqlite=4 eidnara/context/kernel/kernel.sqlite-wal=55
+zqagain total=48: eidnara/context/kernel/artifacts/objects/4a/7f7816d94a28508d158eb2864dc5f024f4269252bc5012ae23e0a6607da201=1 eidnara/context/kernel/artifacts/objects/70/48fc38c48e62570bbf6400775fd2cb089a0911a8e54ffb40f55efbff0d5b4d=1 eidnara/context/kernel/artifacts/objects/c2/33a38f0bddce0dc5b9ed7951f49fe35d755c0db95781eb87fc61a4484ed987=1 eidnara/context/kernel/artifacts/objects/f3/38fef858e0f65097fff06eeb2fa31fd57b3203c74304bd4f523e7b32defb85=1 eidnara/context/kernel/kernel.sqlite=2 eidnara/context/kernel/kernel.sqlite-wal=42
+zqnear total=35: eidnara/context/kernel/artifacts/objects/10/3b47305ebd411fccf45e25c73de7505bfbee833b7ee976a97481e717ef28ea=1 eidnara/context/kernel/artifacts/objects/c4/21e1bf54d5b94813bad7f69b070150150c1ba8afad3b00a78f37f384371468=1 eidnara/context/kernel/artifacts/objects/f4/69cbd76adaff90be5c87de78da06d2336c79c6c4f37ebcad4e5d04476ac637=1 eidnara/context/kernel/artifacts/objects/f6/a5d6ff14e0a3fede31100b0d4ac219057e3b66a8b5c40599792bd9e489e5d0=1 eidnara/context/kernel/artifacts/objects/f7/0a23a5d2fd7f91aeff180922b5575673e9725db6b771169bfc6f8a77cb9421=1 eidnara/context/kernel/kernel.sqlite-wal=30
+zqproj total=14: eidnara/context/kernel/artifacts/objects/4f/bdc9541fb0b2b6fa722f1bce71c4e8159a2e8a49c918e35a6710e615ee2c28=1 eidnara/context/kernel/artifacts/objects/df/e5c27f751e06a589b63b06262673a8e91b6ab67131e4c7d918be66f09b0611=1 eidnara/context/kernel/artifacts/objects/ef/d1df7c432dd76fd1828c0509fb66187b4bef5138617db23f8af744169c9ed5=1 eidnara/context/kernel/artifacts/objects/f0/c1a95277fee9d9f67d2b3ae54547a36edc4003b9cde00b736bcf4e80c52c23=1 eidnara/context/kernel/kernel.sqlite-wal=10
+zqpnear total=9: eidnara/context/kernel/artifacts/objects/a0/87f9e664dcd2a728b4dbc96b4966c9f05864a01dd36d07f6aabeb5260bb156=1 eidnara/context/kernel/artifacts/objects/e0/3a43570dd8f00d113bc2238564402d3cb2879bac5873004db58b09d7a7fc12=1 eidnara/context/kernel/artifacts/objects/f5/6ec8acacab38d6eb3031bcbe9ef281b4684b85cd3ace58715094c254d10501=1 eidnara/context/kernel/kernel.sqlite-wal=6
+opr- total=0:
+## T01 behind the first operator's acts, daemon stopped (05:05:40Z)
+opr-ann total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-bob total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-cyd total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-dee total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-eve total=0:
+opr-fay total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-gus total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-hal total=4: eidnara/context/kernel/kernel.sqlite=4
+opr-ida total=4: eidnara/context/kernel/kernel.sqlite=4
+opr-jon total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-kim total=1: eidnara/context/kernel/kernel.sqlite=1
+w-stand total=0:
+w-back total=0:
+w-out total=0:
+w-erase total=0:
+w-gone total=0:
+w-again total=0:
+w-stnad total=0:
+w-near total=0:
+zqstand total=8: eidnara/context/kernel/artifacts/objects/6f/5180864558175171eba01014ae3e4569798a2f1a325fede67fbc7e5c9e8685=1 eidnara/context/kernel/artifacts/objects/af/7e0b3b21e99a5d94ca719fa0a440d22191f5b4ce580c1d801f976075330a53=1 eidnara/context/kernel/artifacts/objects/e9/34235b4344789979e0253d156f9c386faf0c0ea617772ebec6d098ce30c1e5=1 eidnara/context/kernel/artifacts/objects/f2/7148be38466df6d65faf2f2da6db8fd47e33f823732d0a511b5e057daf79b5=1 eidnara/context/kernel/kernel.sqlite=4
+zqback total=8: eidnara/context/kernel/artifacts/objects/50/4636720c161ef46d154ea858d47b404d02e4899d3d1a7ddfe7ce975c1ce8a9=1 eidnara/context/kernel/artifacts/objects/86/b29ea89f96ff8f58cb5cdbcb9add5dbf3aa9f16f56b9fbe5d6f287ac852a13=1 eidnara/context/kernel/artifacts/objects/90/48273045884a99abc64ca1cd48341657c523c9d690bf965a82d9e8fe36e527=1 eidnara/context/kernel/artifacts/objects/c7/7f4b892ce2b1f17cbd92c2f96c773246257d1df5ca89a66ecd585ce4c8492f=1 eidnara/context/kernel/kernel.sqlite=4
+zqout total=8: eidnara/context/kernel/artifacts/objects/66/a8c61a270e8b304b02a8a084d24ba1973ed300bc01bb62a764feb50ce6d6f6=1 eidnara/context/kernel/artifacts/objects/71/b3ff62b56fcd9649e6bb74bc48485653111ab33028be01c7450aeeab1cabb1=1 eidnara/context/kernel/artifacts/objects/b2/81e4f8b86e59102046b7552ca091b101630cfbbf3bc7c559964de150ec51fe=1 eidnara/context/kernel/artifacts/objects/db/45071c6402562802becae997fab0e8608482b0671edc32e32d61423f5943fe=1 eidnara/context/kernel/kernel.sqlite=4
+zqerase2 total=0:
+zqerase total=6: eidnara/context/kernel/artifacts/objects/0a/67adc7a7d81caf449386dfdcce81d25960a34897cabdc90a71923491fa53a7=1 eidnara/context/kernel/artifacts/objects/0c/5b72e2ca9f0436e42eb61dd17779645e3f2eeec94babcc5c0265562a34d5ef=1 eidnara/context/kernel/artifacts/objects/f3/7e2e9da33eda1cbefcf12e4d06ea8cb3c3a48da7bd2e2e58e64dfb3b4dfac2=1 eidnara/context/kernel/kernel.sqlite=3
+zqgone total=0:
+zqagain total=0:
+zqanew total=6: eidnara/context/kernel/artifacts/objects/00/fe6d5add1a62d6752865c3ebdbd06f614ba24d1498a58ca9d17461db220b56=1 eidnara/context/kernel/artifacts/objects/08/5a1a08689117f9c1e5a447628020a24fb30eae84cd8afaa5825ade72699088=1 eidnara/context/kernel/artifacts/objects/0f/c146b0a27d66ebbe9f63a8ebce473953083918f22eebeb6b607af5f21485d2=1 eidnara/context/kernel/kernel.sqlite=3
+zqnear total=10: eidnara/context/kernel/artifacts/objects/10/3b47305ebd411fccf45e25c73de7505bfbee833b7ee976a97481e717ef28ea=1 eidnara/context/kernel/artifacts/objects/c4/21e1bf54d5b94813bad7f69b070150150c1ba8afad3b00a78f37f384371468=1 eidnara/context/kernel/artifacts/objects/f4/69cbd76adaff90be5c87de78da06d2336c79c6c4f37ebcad4e5d04476ac637=1 eidnara/context/kernel/artifacts/objects/f6/a5d6ff14e0a3fede31100b0d4ac219057e3b66a8b5c40599792bd9e489e5d0=1 eidnara/context/kernel/artifacts/objects/f7/0a23a5d2fd7f91aeff180922b5575673e9725db6b771169bfc6f8a77cb9421=1 eidnara/context/kernel/kernel.sqlite=5
+zqproj total=8: eidnara/context/kernel/artifacts/objects/4f/bdc9541fb0b2b6fa722f1bce71c4e8159a2e8a49c918e35a6710e615ee2c28=1 eidnara/context/kernel/artifacts/objects/df/e5c27f751e06a589b63b06262673a8e91b6ab67131e4c7d918be66f09b0611=1 eidnara/context/kernel/artifacts/objects/ef/d1df7c432dd76fd1828c0509fb66187b4bef5138617db23f8af744169c9ed5=1 eidnara/context/kernel/artifacts/objects/f0/c1a95277fee9d9f67d2b3ae54547a36edc4003b9cde00b736bcf4e80c52c23=1 eidnara/context/kernel/kernel.sqlite=4
+zqpnear total=6: eidnara/context/kernel/artifacts/objects/a0/87f9e664dcd2a728b4dbc96b4966c9f05864a01dd36d07f6aabeb5260bb156=1 eidnara/context/kernel/artifacts/objects/e0/3a43570dd8f00d113bc2238564402d3cb2879bac5873004db58b09d7a7fc12=1 eidnara/context/kernel/artifacts/objects/f5/6ec8acacab38d6eb3031bcbe9ef281b4684b85cd3ace58715094c254d10501=1 eidnara/context/kernel/kernel.sqlite=3
+## T02 behind the second operator's acts, daemon running (05:07:53Z)
+opr-ann total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-gus total=1: eidnara/context/kernel/kernel.sqlite=1
+opr-hal total=4: eidnara/context/kernel/kernel.sqlite=4
+opr-zed total=0:

@@ -1,0 +1,39 @@
+digest16|producer|cause|n|first_seq|last_seq|last_at
+register:claim-s|eidnara-daemon/claim-sources|claim consumer registration|2|1|72|2026-12-31 05:06:58
+c7daa97fb70f8268|plugin|portable_seed|4|2|5|2026-12-31 05:03:20
+52ddeaa21f2b850e|plugin|portable_seed|4|6|9|2026-12-31 05:03:20
+83c360d9b1964461|plugin|portable_seed|4|10|13|2026-12-31 05:03:20
+1c6cdd6f77f7db88|plugin|portable_seed|4|14|17|2026-12-31 05:03:20
+4cae7582e70a4792|plugin|portable_seed|4|18|21|2026-12-31 05:03:20
+90a95d5ec566f19a|plugin|portable_seed|7|22|65|2026-12-31 05:04:47
+a82cc52f2daa6f5a|plugin|portable_seed|5|26|30|2026-12-31 05:03:21
+e0c06f978cf6d295|plugin|portable_seed|4|31|34|2026-12-31 05:03:21
+032dfca6b018b7d9|plugin|portable_seed|3|35|37|2026-12-31 05:03:21
+source-descripto|eidnara-daemon/harness-sources|source publication|2|38|68|2026-12-31 05:04:49
+c7daa97fb70f8268|eidnara-host|workspace_archive|2|39|75|2026-12-31 05:07:38
+c7daa97fb70f8268|eidnara-daemon/kernel-archive|operator's archive or restore of a project|1|40|40|2026-12-31 05:04:18
+52ddeaa21f2b850e|eidnara-host|workspace_archive|1|41|41|2026-12-31 05:04:20
+52ddeaa21f2b850e|eidnara-daemon/kernel-archive|operator's archive or restore of a project|2|42|44|2026-12-31 05:04:22
+52ddeaa21f2b850e|eidnara-host|workspace_restore|2|43|76|2026-12-31 05:07:38
+83c360d9b1964461|eidnara-host|workspace_archive|1|45|45|2026-12-31 05:04:24
+83c360d9b1964461|eidnara-daemon/kernel-archive|operator's archive or restore of a project|2|46|48|2026-12-31 05:04:29
+83c360d9b1964461|eidnara-host|workspace_restore|1|47|47|2026-12-31 05:04:29
+1c6cdd6f77f7db88|eidnara-host|workspace_erase_record|2|49|73|2026-12-31 05:07:32
+claim-retire:mem|eidnara-daemon/claim-sources|claim descriptor retirement|3|50|60|2026-12-31 05:04:44
+claims:49@50|eidnara-daemon/kernel-erase|erased record retirement|1|51|51|2026-12-31 05:04:34
+addresses:49@51|eidnara-daemon/kernel-erase|erased record retirement|1|52|52|2026-12-31 05:04:34
+4cae7582e70a4792|eidnara-host|workspace_delete_memory|2|53|74|2026-12-31 05:07:33
+4cae7582e70a4792|eidnara-daemon/kernel-erase|deleted project's records|1|54|54|2026-12-31 05:04:36
+claims:54@55|eidnara-daemon/kernel-erase|erased record retirement|1|56|56|2026-12-31 05:04:39
+addresses:54@56|eidnara-daemon/kernel-erase|erased record retirement|1|57|57|2026-12-31 05:04:39
+90a95d5ec566f19a|eidnara-host|workspace_delete_memory|1|58|58|2026-12-31 05:04:42
+90a95d5ec566f19a|eidnara-daemon/kernel-erase|deleted project's records|1|59|59|2026-12-31 05:04:42
+claims:59@60|eidnara-daemon/kernel-erase|erased record retirement|1|61|61|2026-12-31 05:04:44
+addresses:59@61|eidnara-daemon/kernel-erase|erased record retirement|1|62|62|2026-12-31 05:04:44
+a1203958162adfc9|eidnara-host|workspace_archive|1|66|66|2026-12-31 05:04:49
+a1203958162adfc9|eidnara-daemon/kernel-archive|operator's archive or restore of a project|1|67|67|2026-12-31 05:04:49
+e0c06f978cf6d295|eidnara-host|workspace_archive|1|69|69|2026-12-31 05:04:51
+e0c06f978cf6d295|eidnara-daemon/kernel-archive|operator's archive or restore of a project|1|70|70|2026-12-31 05:04:51
+deregister:claim|eidnara-daemon/claim-sources|claim consumer release|1|71|71|2026-12-31 05:05:31
+f3c4cf72fc52bc8e|eidnara-host|workspace_delete_memory|1|77|77|2026-12-31 05:07:38
+a82cc52f2daa6f5a|eidnara-host|workspace_restore|1|78|78|2026-12-31 05:07:39

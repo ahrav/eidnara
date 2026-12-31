@@ -1,0 +1,62 @@
+ok   cargo fmt --check (kernel, daemon, portable-gateway) (16 s): 
+ok   fixture daemon (61 s): 
+ok   nextest daemon: workspace_lifecycle (168 s):      Summary [ 146.897s] 202 tests run: 202 passed (23 slow), 0 skipped 
+ok   nextest daemon: kernel_routes, kernel_read_lifetime, lifecycle_cli, portable_isolation, portable_build (300 s):      Summary [ 285.134s] 356 tests run: 356 passed (2 slow), 9 skipped 
+ok   nextest kernel, portable-gateway (their own packages' tests) (113 s):      Summary [  80.272s] 1564 tests run: 1564 passed, 9 skipped 
+FAIL clippy -D warnings (kernel, daemon, portable-gateway; all targets, all features) rc=101 (165 s)
+    Checking aws-runtime v1.10.0
+    Checking aws-sdk-sts v1.118.0
+    Checking aws-sdk-sso v1.113.0
+    Checking aws-sdk-ssooidc v1.115.0
+    Checking aws-config v1.12.0
+    Checking host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Checking rusqlite v0.39.0
+    Checking storage v0.3.2 (/data/tsw/checkout/crates/storage)
+    Checking kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+    Checking memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+    Checking retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+error: manual implementation of `.is_multiple_of()`
+   --> crates/daemon/tests/workspace_lifecycle/archive.rs:542:22
+    |
+542 |         let act = if call % 2 == 0 { "archive" } else { "restore" };
+    |                      ^^^^^^^^^^^^^ help: replace with: `call.is_multiple_of(2)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#manual_is_multiple_of
+    = note: `-D clippy::manual-is-multiple-of` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_is_multiple_of)]`
+
+error: could not compile `daemon` (test "workspace_lifecycle") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+ok   comment markers (1 s): 
+ok   bun test ./scripts (18 s):  307 pass  0 fail 
+ok   doc anchors against abd710e55c (12 s): 
+FAIL TypeScript tests that read the README rc=1 (1 s)
+(pass) managed start notice > names a data root that is too long, how long it is and what to set, by its bytes [0.19ms]
+(pass) managed start notice > shows the directory that keeps the daemon from starting, and logs the notice without it [0.66ms]
+(pass) managed start notice > says of a refused start what its step knew, with a command that shows where and the rule [0.36ms]
+(pass) managed start notice > has the step, the place and the rule of a refused root among the 512 characters that a toast shows [0.16ms]
+(pass) managed start notice > gives no command for a path that is not shown as it is [0.25ms]
+(pass) managed start notice > announces the storage notice once, queued until a listener exists [0.08ms]
+(pass) managed start notice > announces each Kernel notice once and says what is in reach [0.09ms]
+(pass) managed start notice > announces a named daemon of another build once [0.05ms]
+(pass) managed start notice > tells a damaged package behind the daemon of another install, though both have one reason [0.10ms]
+(pass) managed start notice > says once that Eidnara was updated while the session was open, with and without a daemon that runs [0.20ms]
+(pass) managed start notice > names a reset by a heading of the document that it sends the user to [0.19ms]
+(pass) managed start notice > announces a Kernel notice beside a start refusal of the same reason, in either order [0.13ms]
+(pass) managed start notice > tells once of the daemon's network settings, though each start finds them so [0.05ms]
+(pass) managed start notice > lets no listener that rejects or throws reach the demand or the process [12.38ms]
+(pass) managed start notice > reports only a daemon-reported unavailable store through onStorageUnavailable [3.45ms]
+(pass) managed start notice > reports a refused managed start through onRefusal [3.93ms]
+(pass) managed start notice > reports an inadmissible selector that refuses the startup envelope [0.95ms]
+
+1 tests failed:
+(fail) OpenCode's configuration in two directories > with_the_variable_unset_every_path_is_the_tips [2.72ms]
+
+ 237 pass
+ 1 fail
+ 1949 expect() calls
+Ran 238 tests across 8 files. [1262.00ms]
+done 06:10:57
+/dev/nvme0n1p1  300G   67G  234G  23% /data/tsw

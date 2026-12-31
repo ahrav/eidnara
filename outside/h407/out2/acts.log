@@ -1,0 +1,94 @@
+## A01
+who: first
+$ host workspace archive --workspace w-stand --operator opr-ann
+stdout: {"state":"archived","at":"2026-12-31T05:16:50Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/b
+exit: 0   wall: 16 ms   at: 2026-12-31T05:16:50Z
+
+## A02
+who: first
+$ host workspace archive --workspace w-back --operator opr-bob
+stdout: {"state":"archived","at":"2026-12-31T05:16:52Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/b
+exit: 0   wall: 18 ms   at: 2026-12-31T05:16:52Z
+
+## A03
+who: first
+$ host workspace restore --workspace w-back --operator opr-cyd
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/b
+exit: 0   wall: 19 ms   at: 2026-12-31T05:16:54Z
+
+## A04
+who: first
+$ host workspace archive --workspace w-out --operator opr-dee
+stdout: {"state":"archived","at":"2026-12-31T05:16:56Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/b
+exit: 0   wall: 19 ms   at: 2026-12-31T05:16:56Z
+
+## A05
+who: first
+$ host workspace export --workspace w-out --operator opr-eve --to $X/w-out.mem
+stdout: {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/b
+exit: 0   wall: 18 ms   at: 2026-12-31T05:16:58Z
+
+## A06
+who: first
+$ host workspace restore --workspace w-out --operator opr-fay
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/b
+exit: 0   wall: 19 ms   at: 2026-12-31T05:17:00Z
+
+## A07
+who: first
+$ host workspace erase-record --workspace w-erase --key mem_dabb12cd49c507597a2ea908d2d2f735 --operator opr-gus
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/b
+exit: 0   wall: 4513 ms   at: 2026-12-31T05:17:07Z
+
+## A08
+who: first
+$ host workspace delete-memory --workspace w-gone --operator opr-hal
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/b
+exit: 0   wall: 2935 ms   at: 2026-12-31T05:17:12Z
+
+## A09
+who: first
+$ host workspace delete-memory --workspace w-again --operator opr-ida
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/b
+exit: 0   wall: 2919 ms   at: 2026-12-31T05:17:17Z
+
+A10 seeded again: b w-again anew-1 rc=0 {"object_id":"mem_3e51997d8dd8b7d75c965384472d1fc3","revision":1}
+A10 seeded again: b w-again anew-2 rc=0 {"object_id":"mem_92bb01f446ec30919325ef539624659e","revision":1}
+A10 seeded again: b w-again anew-3 rc=0 {"object_id":"mem_464d0bf0daafdca47a8be53a564a18e3","revision":1}
+## A11
+who: first
+$ host workspace archive --workspace w-stnad --operator opr-jon
+stdout: {"state":"archived","at":"2026-12-31T05:17:21Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/b
+exit: 0   wall: 18 ms   at: 2026-12-31T05:17:21Z
+
+## A12
+who: first
+$ host workspace archive --workspace any --directory $P/proj --operator opr-kim
+stdout: {"state":"archived","at":"2026-12-31T05:17:23Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/b
+exit: 0   wall: 18 ms   at: 2026-12-31T05:17:23Z
+
+## A13
+who: first
+$ host stop
+stdout: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: 
+exit: 0   wall: 240 ms   at: 2026-12-31T05:17:26Z
+
+## A14
+who: first
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/b"}
+stderr: 
+exit: 1   wall: 8 ms   at: 2026-12-31T05:17:26Z
+
