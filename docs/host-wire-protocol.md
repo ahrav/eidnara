@@ -864,7 +864,9 @@ messages out here (Section 7.9): under another project by the rule on lineage th
 under a principal the route does not name, or under none where the route names one.
 While such an identity is kept, `memory.capture` queues
 nothing of the session here, and where capture is on for it, the answer is
-`project_mismatch`, unless each message of the request is passed over (Section 7.9).
+`project_mismatch`, unless each message of the request is passed over, is an exact
+replay, or is a fragment that can enter the queue only after a pass classifies its
+message, which none has yet (Section 7.9).
 The member says `"refused"` in every status that the session gets while such an
 identity is kept, the first one included, with `"looks"` or without, also where
 nothing was handed in yet; a session that Section 7.2 refuses on the route gets no
