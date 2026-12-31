@@ -194,6 +194,9 @@ matters once a build serves `capture` or `write` through the gateway, whose part
 5. An environment variable is inherited, as `XDG_DATA_HOME` is: a host started from a shell that exports another
    organization's name launches its gateways for that organization unless its launch line sets its own. The log's
    line of the bound Bind shows which organization a gateway serves; nothing refuses the launch.
+6. What was written before a host's launch named an organization stays in the memory of the launches that name none:
+   under the organization the same workspace id reads as empty, and nothing moves the records over (`byhand/operator.log`:
+   of three writers of `ws-1`, two organizations and a launch that names none, each reads its own note alone).
 
 ### What I would change
 
