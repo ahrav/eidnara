@@ -27,20 +27,22 @@
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
 //! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
-//! or says that a deployment gets that answer. An answer that a unit of #1622 changes stays registered, also where
-//! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
+//! or says that a deployment gets that answer or what every build answers. An answer that a unit of #1622 changes stays
+//! registered, also where the contract describes it. A probe that is `same` by such a ruling cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
-//! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
-//! its class, the unit, ticket or issue that removes the row and today's answer, and names the class that its own
-//! assertions show: a row of another class fails it. On a real build's daemon alone, probes
-//! 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22 report instead that they did not run there, with the reason.
+//! document no longer holds it. Its verdict reads `ruled` in the table and in the case's record. A registered probe has
+//! a row in `portable_isolation/findings.tsv` with its verdict, its class, the unit, ticket or issue that removes the
+//! row and today's answer, and names the class that its own assertions show: a row of another class fails it. On a
+//! real build's daemon alone, probes 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22 report instead that they did not run
+//! there, with the reason.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
 //! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
-//! assertion, cites the sentence, pairs the two in `cited::RULINGS`, reports the probe `same` and removes its row; a
-//! new probe takes its case's next free number, and no probe changes its name. Either way, where a real build's daemon
-//! does not run the probe, its flag in `NOT_RUN_ON_A_BUILD` and the test of that list turn with the row.
+//! assertion, cites the sentence, enters the two in `cited::RULINGS` with the word for whom the answer reaches, reports
+//! the probe `same` and removes its row; a new probe takes its case's next free number, and no probe changes
+//! its name. Either way, where a real build's daemon does not run the probe, its flag in `NOT_RUN_ON_A_BUILD` and the
+//! test of that list turn with the row.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables that the harness's own tests print
 //! for a case 0 that the registry does not have, and the failure reports that those tests provoke and expect:
@@ -57,11 +59,15 @@
 //! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
 //!
 //! `the_registry_counts_its_rows_by_class` prints the registry's rows by class, one for each row whatever its
-//! verdict, as one line:
+//! verdict, and behind them the number of ruled probes, which have no row, as one line. A second line names the ruled
+//! probes in which a party outside the case is served a text (`served`) or can tell that a record exists (`told`), and,
+//! where the table of rulings holds one, those of a text that stays where the contract says so (`stays`):
 //!
-//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>`
+//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n> ruled=<n>`
+//! `isolation-ruled served=<names> told=<names>`
 //!
-//! The line counts rows and no run: it reads the same on either daemon, also with the row of a probe that did not run.
+//! The lines count rows and rulings and no run: they read the same on either daemon, also with the row of a probe that
+//! did not run.
 //!
 //! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the

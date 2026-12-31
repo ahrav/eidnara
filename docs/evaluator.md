@@ -5034,15 +5034,18 @@ share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts. It takes no answer, no stage text, no label and no
-value of a bound from its inputs; the names, keys, reasons and open values that it
-prints are unscreened.
+verdicts and the three counts. Where a case is short, the three counts are printed
+as not counted. Behind the counts it names the ruled probes of the records, where
+they hold one. It takes no answer, no stage text, no label and no value of a bound
+from its inputs; the names, keys, reasons and open values that it prints are
+unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
-its report (`same`, `registered` with its class, or `not_run` with its reason). No
-reader checks that the records are of the run's build: the caller runs the target on
-that build into a new directory.
+its report (`same`, `ruled` with whom it serves or tells or that a text stays,
+`registered` with its class, or `not_run` with its reason). A record of an earlier
+build says `same` for a ruled probe. No reader checks that the records are of the
+run's build: the caller runs the target on that build into a new directory.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,
