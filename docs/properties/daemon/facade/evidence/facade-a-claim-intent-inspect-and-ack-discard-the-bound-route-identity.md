@@ -189,6 +189,9 @@ previous project binding, because the ledger is never pruned.
   `handle_facade_value` (`:10042-10060`) reaches
   `set_claim_intent_transition_tx`. The shipped plugin drives the flat surface
   from `context-authority.ts:829` (prepare) and `:983-1072` (drain).
+  Since #2562 the drain half is gone: the eleven `authority.drain` names and
+  `handle_authority_drain_value` are removed, and `authority.prepare` alone is left
+  of the flat `authority.*` methods.
 - Missing evidence: none for the routing question.
 - Conclusion: resolved. The identity mismatch defect is NOT reachable from the
   MCP facade surface. It is reachable from the module's single request entry

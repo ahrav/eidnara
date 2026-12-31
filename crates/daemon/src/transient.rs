@@ -573,10 +573,12 @@ fn row_id<'r>(row: &'r Value, tools: &TransientTools) -> Option<Cow<'r, str>> {
     }
 }
 
-/// Whether `row`, a native row of OpenCode or Pi, is of a step that the model did not end: the person aborted it in Pi, or its process ended in OpenCode. A step that failed or was aborted in OpenCode has the codec's own mark.
+/// Whether `row`, a native row of OpenCode or Pi, is of a step that the model did not end: the person aborted it in Pi, or its process ended in OpenCode. A step that failed or was aborted in OpenCode has the codec's own mark. A row with a message and no parts is Pi's and each other row is OpenCode's, whatever else it holds, as in [`row_id`].
 fn is_not_ended(row: &Value) -> bool {
-    row.pointer("/message/stopReason").and_then(Value::as_str) == Some("aborted")
-        || (row.pointer("/info/role").and_then(Value::as_str) == Some("assistant")
+    let pis = row.get("message").filter(|_| row.get("parts").is_none());
+    pis.is_some_and(|pis| pis.get("stopReason").and_then(Value::as_str) == Some("aborted"))
+        || (pis.is_none()
+            && row.pointer("/info/role").and_then(Value::as_str) == Some("assistant")
             && row
                 .pointer("/info/time/completed")
                 .and_then(Value::as_f64)

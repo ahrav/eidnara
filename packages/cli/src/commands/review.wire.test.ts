@@ -46,6 +46,7 @@ async function transport(): Promise<{
         },
         resolveProjectRoot: (p) => p,
         cwd: () => "/work/project",
+        userConfigFile: () => undefined,
         env: { HOME: tmpDir, EIDNARA_MODULE_ID: "context", EIDNARA_LAUNCH_NONCE: "nonce-1" },
         stdout: (line) => stdout.push(line),
         stderr: (line) => stderr.push(line),
