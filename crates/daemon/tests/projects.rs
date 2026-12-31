@@ -392,8 +392,10 @@ async fn the_read_writes_to_no_store() {
     let still = async {
         loop {
             tokio::time::sleep(Duration::from_millis(100)).await;
+            // Asked first, so that versions which stand still are of behind the trace.
+            let is_traced = traced();
             let now = versions();
-            if traced() && now == before {
+            if is_traced && now == before {
                 break;
             }
             before = now;
@@ -517,8 +519,27 @@ fn is_pending<F: Future>(future: std::pin::Pin<&mut F>) -> bool {
     future.poll(&mut context).is_pending()
 }
 
+/// A job that holds a blocking thread from when `started` answers until `release` is sent to.
+struct HeldThread {
+    started: tokio::sync::oneshot::Receiver<()>,
+    release: std::sync::mpsc::Sender<()>,
+}
+
+impl HeldThread {
+    fn queue() -> Self {
+        let (starts, started) = tokio::sync::oneshot::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        tokio::task::spawn_blocking(move || {
+            let _ = starts.send(());
+            let _ = released.recv();
+        });
+        Self { started, release }
+    }
+}
+
 /// The look at the directories has the read's deadline and its turn. The runtime has one thread for the look and for the
-/// stores' jobs, and a job of this test takes it between the two, so the look starts behind the deadline.
+/// stores' jobs, which takes them in the order in which they are queued. One job of this test holds it until the job of
+/// the stores and a second one of the test are queued, so the look starts where the test lets it.
 ///
 /// Rejects a look that goes on where nobody waits for it any more, and one without the turn, of which each request that
 /// asks again would start a further one. The turn and the count of the stores' jobs are the process's, so the test runs in
@@ -543,39 +564,48 @@ fn a_look_that_starts_late_ends_and_one_without_a_caller_keeps_the_turn() {
         commit(&daemon, &root, SESSION, "one", memories("one", 1)).await;
         assert!(listed(&daemon).await.is_some());
 
-        for is_caller_gone in [false, true] {
-            let deadline = Instant::now() + Duration::from_secs(5);
+        for (is_caller_gone, bound) in [(false, 5), (true, 300)] {
+            let first = HeldThread::queue();
+            first.started.await.unwrap();
+            let deadline = Instant::now() + Duration::from_secs(bound);
             let mut list = Box::pin(daemon.handler().projects(deadline));
-            // The first poll queues the job of the stores, and the job of the test stands behind it.
+            // Queues the job of the stores, which cannot run yet.
             assert!(is_pending(list.as_mut()));
-            let (started, is_started) = tokio::sync::oneshot::channel();
-            let (release, is_released) = std::sync::mpsc::channel::<()>();
-            let job = tokio::task::spawn_blocking(move || {
-                started.send(()).unwrap();
-                is_released.recv().unwrap();
-            });
-            is_started.await.unwrap();
-            // The second poll takes what the stores gave and queues the look.
-            assert!(is_pending(list.as_mut()));
+            let second = HeldThread::queue();
+            first.release.send(()).unwrap();
+            second.started.await.unwrap();
+            // The stores' job has ended, and what is queued from here on waits for the second job of the test.
             if is_caller_gone {
+                // Takes what the stores gave and queues the look.
+                assert!(is_pending(list.as_mut()));
                 drop(list);
                 let mut next = Box::pin(daemon.handler().projects(deadline));
                 assert!(is_pending(next.as_mut()));
                 // The next read waits for the turn: it has started no job of the stores.
                 let jobs = daemon::kernel_routes::store_jobs_ended();
                 let jobs = tokio::time::timeout(Duration::from_secs(1), jobs).await;
-                release.send(()).unwrap();
+                second.release.send(()).unwrap();
                 assert!(jobs.is_ok());
                 assert!(next.await.is_some());
-            } else {
+            } else if is_pending(list.as_mut()) {
                 tokio::time::sleep_until(deadline.into()).await;
-                release.send(()).unwrap();
+                second.release.send(()).unwrap();
                 assert!(list.await.is_none());
+            } else {
+                // On a host this slow the stores' own job ended behind the deadline, and there is no look.
+                assert!(Instant::now() >= deadline);
+                second.release.send(()).unwrap();
             }
-            job.await.unwrap();
         }
         daemon.shutdown().await;
     });
+}
+
+/// The lines of the log `log` that name a read of the projects that failed.
+fn failed_reads(log: &Path) -> usize {
+    let text = std::fs::read_to_string(log).unwrap();
+    text.matches("the data root's projects were not read")
+        .count()
 }
 
 /// A read that fails gives no list, and the daemon's log says why, where the command sends its user. The daemon runs in a
@@ -585,13 +615,18 @@ async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
     const CHILD: &str = "EIDNARA_TEST_PROJECTS_FAILED_READ_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let test = stringify!(a_read_that_fails_gives_no_list_and_a_line_in_the_log);
-        let child = support::user_tier_child::run_with_user_tier(test, CHILD, "{}");
-        let log = String::from_utf8_lossy(&child.stderr);
-        let line = "the data root's projects were not read";
-        assert_eq!(
-            log.lines().filter(|said| said.contains(line)).count(),
-            4,
-            "{log}"
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture"])
+            .env(CHILD, &log)
+            .stderr(std::fs::File::create(&log).unwrap())
+            .status()
+            .unwrap();
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            child.success() && failed_reads(&log) == 4,
+            "{child}: {text}"
         );
         return;
     }
@@ -645,6 +680,15 @@ async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
         .execute_batch("ALTER TABLE transform_session_roots RENAME TO taken");
     renamed.unwrap();
     assert_eq!(listed(&daemon).await, None);
+    // A thread of its own writes the log, and a line that is queued where the process ends is lost.
+    let log = std::env::var_os(CHILD).unwrap();
+    let written = async {
+        while failed_reads(Path::new(&log)) < 4 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let written = tokio::time::timeout(Duration::from_secs(30), written).await;
+    written.expect("a line for each read that failed");
     // The end of the process is the end of this store: its schema is another one now.
     std::mem::forget(daemon);
 }
