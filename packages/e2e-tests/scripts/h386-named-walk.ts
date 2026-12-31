@@ -3,20 +3,26 @@
  * Outside seat h386 (use, usability), for the source's statement O5.5: the story of `typed-walk.ts` for the one person
  * who has named herself in the user file (`"principal": "alice"`), with the name set at each moment of the story.
  *
- * A cell is a schedule of the name, an order and a place. The schedule has a letter for each of the three sessions, `a`
- * where the user file names alice and `n` where it names nobody: `nnn` is the control, `aaa` has the name before the
- * decision, `naa` sets it between the decision and the correction, `nna` between the correction and the host's resumed
- * task, and `ann`, `aan`, `ana` and `nan` are a name taken out again or read by one harness alone. In each cell a decision is typed in the first harness, the daemon is
- * restarted, the second harness is asked and corrected, the daemon is restarted, and the first harness is asked again.
- * The host's task (the example `resumed_task`) is begun behind the decision without `--principal` and with it, each with
- * a state file of its own, and each state file is started again behind the last restart without the name and with it.
- * The first harness's last session also shows the person its list of memories. Where that list holds both statements,
- * the person then marks the old one stale as the README says, and every reader is asked once more.
+ * A cell is a schedule of the name, an order and a place. The schedule has a letter for each of the three sessions: `a`
+ * where the user file names alice, `n` where it names nobody, `s` where the harness ran while the name was written and
+ * was not started anew, and `r` the same with a restart of the daemon behind the writing. `nnn` is the control, `aaa`
+ * has the name before the decision, `naa` sets it between the decision and the correction, `nna` between the correction
+ * and the host's resumed task, and `ann`, `aan`, `ana` and `nan` are a name taken out again or read by one harness
+ * alone. In each cell a decision is typed in the first harness, the daemon is restarted, the second harness is asked and
+ * corrected, the daemon is restarted, and the first harness is asked again. The host's task (the example
+ * `resumed_task`) is begun behind the decision without `--principal` and with it, each with a state file of its own, and
+ * each state file is started again behind the last restart without the name and with it. Each session behind the first
+ * shows the person its status, and the first harness's last session its list of memories. Where that list holds both
+ * statements, the person then marks the old one stale as the README says, and every reader is asked once more.
  *
  * Run it as `typed-walk.ts` is run, from `packages/e2e-tests`, with `TMPDIR` set to a directory of the run and
  * `H386_OUT` to a directory for the records, one JSON file a cell:
  *
- *     H386_OUT=<dir> bun scripts/h386-named-walk.ts [<schedule>:<first>:<place> ...]
+ *     H386_OUT=<dir> bun scripts/h386-named-walk.ts [<schedule>:<first>:<place>[:restate|:contest] ...]
+ *
+ * With no cell named it walks the 32 cells of `a` and `n`. A cell with `s` or `r`, one with `restate` (the correction is
+ * said once more in the first harness with no name, in place of the mark) and one with `contest` (a trial: the extractor
+ * names a rule that it may not replace under `contests`) is walked where it is named.
  *
  * It judges nothing: it prints one line a cell with what each reader held, and the status is 0 unless a cell threw.
  * The model is scripted as in the typed walk: its extractor names the stored rule that a message changes, where the
@@ -86,9 +92,11 @@ interface Cell {
     readonly place: Place;
     /** The person states the correction once more in the first harness with the name taken out, in place of the mark. */
     readonly restates?: true;
+    /** A trial: the extractor names a rule that it may not replace under `contests`. */
+    readonly contests?: true;
 }
-const nameOf = ({ sched, first, place, restates }: Cell): string =>
-    `${sched}:${first}:${place}${restates ? ":restate" : ""}`;
+const nameOf = ({ sched, first, place, restates, contests }: Cell): string =>
+    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}`;
 
 /** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
 const nameAt = (sched: Schedule, stage: 1 | 2 | 3): string | undefined =>
@@ -202,7 +210,15 @@ async function readByTools(
         const texts = reads
             .map((read) => JSON.stringify((read as { content?: unknown })?.content ?? ""))
             .join("\n");
-        return { bind: { principal, versions }, shown: shown(texts), find, reads };
+        // Each result as it would be shown: what its Read gave, with the caution label where it has one.
+        const each = reads.map((read) => {
+            const { content, provenance } = (read ?? {}) as {
+                content?: unknown;
+                provenance?: { label?: string };
+            };
+            return `${shown(JSON.stringify(content ?? ""))}${provenance?.label ? `, labelled ${provenance.label}` : ""}`;
+        });
+        return { bind: { principal, versions }, shown: shown(texts), each, find, reads };
     } finally {
         await stopChild(server);
     }
@@ -233,6 +249,7 @@ interface TaskRun {
     readonly stderr: string;
     readonly shown?: string;
     readonly told?: string;
+    readonly label?: string;
 }
 
 /** One start of the host's task with the state file `state`, under `principal` or none. A first half is ended at its half-way line. */
@@ -278,14 +295,16 @@ async function runTask(
     ]);
     let told: string | undefined;
     let held: string | undefined;
+    let label: string | undefined;
     try {
         const printed = JSON.parse(stdout);
         told = printed.told;
         held = shown(JSON.stringify(printed.content));
+        label = printed.label;
     } catch {
         // The task printed no result; its lines on standard error say why.
     }
-    return { command, status, stdout, stderr, shown: held, told };
+    return { command, status, stdout, stderr, shown: held, told, label };
 }
 
 interface Started {
@@ -297,6 +316,8 @@ interface Started {
     stale?: boolean;
     /** What the harness showed its user, each line as it came: Pi's requests to its screen, OpenCode's toasts. */
     readonly told: string[];
+    /** What Pi set in its footer and its widget, each text once. */
+    readonly footer?: string[];
     /** Begins to listen, once the session is open. */
     listen(): Promise<void>;
     /** What `/eidnara-memory-mark` with `words` shows the person. */
@@ -331,8 +352,25 @@ async function walkCell(
         live.says = (caller, { lastUser }) => {
             if (caller !== "memory_capture") return undefined;
             try {
-                const answer = extraction(lastUser, order);
                 const prompt = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
+                let answer = extraction(lastUser, order);
+                if (cell.contests) {
+                    // The trial: where the prompt offers the old rule as one that may not be replaced, the extractor names it
+                    // under `contests`, which the prompt keeps for an observation, in place of a `replaces` that cannot hold.
+                    const answered = JSON.parse(answer);
+                    const fixed = new Set<string>(
+                        prompt.existing_memories
+                            .filter(({ can_replace }: { can_replace: boolean }) => !can_replace)
+                            .map(({ id }: { id: string }) => id),
+                    );
+                    for (const { memories } of answered.decisions)
+                        for (const memory of memories)
+                            if (fixed.has(memory.replaces)) {
+                                memory.contests = [memory.replaces];
+                                delete memory.replaces;
+                            }
+                    answer = JSON.stringify(answered);
+                }
                 extractions.push({
                     user: prompt.messages
                         .filter(({ role }: { role: string }) => role === "user")
@@ -361,6 +399,7 @@ async function walkCell(
                     name === undefined ? {} : { principal: name },
                 );
                 const told: string[] = [];
+                const footer: string[] = [];
                 const listen = async () => {
                     talk.client().onEvent((event) => {
                         if (event.type !== "extension_ui_request") return;
@@ -369,7 +408,12 @@ async function walkCell(
                             title?: string;
                             message?: string;
                         };
-                        if (method === "setStatus" || method === "setWidget") return;
+                        if (method === "setStatus" || method === "setWidget") {
+                            // The footer and the widget: each new text once.
+                            const text = `${method}: ${JSON.stringify({ ...event, id: undefined, type: undefined, method: undefined })}`;
+                            if (!footer.includes(text)) footer.push(text);
+                            return;
+                        }
                         told.push(`${method}: ${title ? `${title}: ` : ""}${message ?? ""}`);
                     });
                 };
@@ -394,6 +438,7 @@ async function walkCell(
                     project: env.workdir,
                     name,
                     told,
+                    footer,
                     listen,
                     command,
                     names,
@@ -495,11 +540,13 @@ async function walkCell(
         };
         const end = async (): Promise<void> => {
             const notices = session?.told;
+            const footer = session?.footer;
             const harness = session?.project === undefined ? "" : session.talk.identity("").harness;
             await session?.end();
             session = undefined;
             if (notices !== undefined)
                 step(`${harness} showed its user: ${JSON.stringify(notices)}`);
+            if (footer?.length) step(`${harness} set in its footer: ${JSON.stringify(footer)}`);
         };
         opened.unshift({ dispose: end });
         const identity = () => ({
@@ -719,9 +766,9 @@ async function walkCell(
 }
 
 const heldBy = (run: unknown): string => {
-    const { status, shown: held, told, stderr } = (run ?? {}) as Partial<TaskRun>;
+    const { status, shown: held, told, label, stderr } = (run ?? {}) as Partial<TaskRun>;
     if (run === undefined) return "no state";
-    if (held !== undefined) return `${held}, told \`${told}\``;
+    if (held !== undefined) return `${held}${label ? `, labelled ${label}` : ""}, told \`${told}\``;
     if (status === "killed at its half-way line") return "half way";
     const said = [...(stderr ?? "").matchAll(/^resumed_task: (.*)$/gm)].map(([, phrase]) => phrase);
     return `status ${status}: ${said.join(" / ") || "no line"}`;
@@ -778,6 +825,10 @@ async function main(): Promise<number> {
         ...CELLS.filter(({ sched }) => sched === "naa" || sched === "nan").map((cell) => ({
             ...cell,
             restates: true as const,
+        })),
+        ...CELLS.filter(({ sched }) => sched === "naa" || sched === "nan").map((cell) => ({
+            ...cell,
+            contests: true as const,
         })),
         // A name that a harness has not read: it ran when the name was written, and was not started anew.
         ...(["root", "bare"] as const).flatMap((place): Cell[] =>
