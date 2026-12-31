@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_identity, route_request, sha256_hex};
 use host_runtime::{ClientRoute, RequestOptions, RouteTarget, TargetKind};
@@ -638,18 +637,7 @@ async fn deleted_session(table: &mut Table) {
         found.contains(&quotation) && found.iter().all(is_kernels),
         "{found:?}"
     );
-    let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
-    // An erase that answers `pending` is applied, and the same request under the same operation key settles it.
-    let limit = Instant::now() + Duration::from_secs(60);
-    let erased = loop {
-        let sent = site.plugin_commit(&project, "erase", vec![erase.clone()], Some(10_000));
-        let erased = sent.await;
-        if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
-            break erased;
-        }
-    };
-    let done = json!({"state": "done", "joined": []});
-    assert_eq!(erased["erase"], done, "{erased}");
+    site.plugin_erase(&project, "erase", memory).await;
     assert_eq!(site.captured_memories(), Vec::<String>::new());
     assert_eq!(site.capture(&gone, CITED.1), ended);
     let [file, ..] = captured_at(CITED.1);

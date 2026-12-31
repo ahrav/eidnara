@@ -40,6 +40,8 @@ mod held;
 mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/live_question.rs"]
+mod live_question;
 #[path = "portable_gateway/masked.rs"]
 mod masked;
 #[path = "portable_gateway/matching.rs"]
