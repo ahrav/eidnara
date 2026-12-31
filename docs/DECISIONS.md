@@ -2263,7 +2263,7 @@ repository.
 ### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
 
 - State: in force with pull request #2295, for ticket #2132. It narrows the known limit of D83 on what a subagent was
-  last served.
+  last served. Since D137 the block is cut behind every failure where the instance's memory is off.
 - Choice: where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody
   acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its
   summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own
@@ -2968,3 +2968,27 @@ exception and no precedent.
   `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
   `a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool` of the daemon; `docs/evaluator.md`; #2568 for a first change
   of that arm, behind which it still took the first end of a turn.
+
+### D137. An instance whose memory is off sends its last form again without the project's memory
+
+- State: in force with the pull request of ticket #1904. It widens D129, whose cut it uses.
+- Choice: where an OpenCode instance read `memory.enabled` as `false` when it opened the project and a pass fails or is
+  declined, the form that the plugin sends again goes out without the `<project-memory>` block, by the cut of D129.
+  Where a tag of the block is in doubt, OpenCode's own messages go out. With memory on, D129 stands as it was. The
+  notice behind repeated refusals, in OpenCode and in Pi, and the answer to a mark in OpenCode tell such a person of no
+  memory that goes out.
+- Reason: the switch is the person's word on whether a project's memory is reached, and a form kept from before was one
+  more road to it.
+- What was dropped: the ticket's own form, by which such an instance sends OpenCode's own messages on each failed pass.
+  Its rule RO2 ruled a cut out, since the client only reads what the harness and the daemon wrote. That reason was
+  untrue by the time of the change: commits `76f90b7d53` and `11decb1c3b` had given the client that cut, for D129. With
+  it the session keeps its summaries on a failed pass, and the tree has one cutter.
+- Known limits: a block that lost both its tags to two masks of a secret is not recognized, and its rows go out. An
+  answer of the daemon goes out as it came, also where an earlier build puts a block into it. The user's profile, which
+  can stand in the same message, stays.
+- Evidence: `serves no retained output that holds a project-memory block once the instance's memory is off` and
+  `serves a retained output whole while the instance's memory is on, and with memory off one that holds no
+  project-memory block` in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`. For the words,
+  `tells a person who has memory off of no memory where the requests are refused` in `hook.test.ts` beside it and in
+  `packages/pi-plugin/src/transform/pi-delivery.test.ts`, and `says behind a mark that a refused session keeps the
+  block that it was served, and in no other` in `hook.test.ts`.

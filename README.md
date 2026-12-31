@@ -249,10 +249,11 @@ sessions, and a long session keeps working inside its context window where the h
   return to a long branch can bring that wait too, since an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
-  last: with its summaries, and without the project's rules where the daemon's start is refused, or the memory store
-  of a daemon that the harness starts does not open, for a reason that stays. A request whose text is well over what
-  the model takes waits for the daemon first, in the same way; both waits together take 90 seconds at most. Where the
-  daemon does not come back in that time, no request waits again until it has answered one.
+  last: with its summaries, and without the project's rules where `memory.enabled` was `false` when OpenCode opened the
+  project, or where the daemon's start is refused, or the memory store of a daemon that the harness starts does not
+  open, for a reason that stays. A request whose text is well over what the model takes waits for the daemon first, in
+  the same way; both waits together take 90 seconds at most. Where the daemon does not come back in that time, no
+  request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
   provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
   not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
@@ -1755,11 +1756,12 @@ A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
-[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
-start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
-words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
-open OpenCode session can do the same until the daemon has answered it once. That holds as well for a rule that you
-corrected or marked, and for the memory of a project that you deleted.
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that
+was opened with memory on, and whose own start is not refused but whose requests the daemon refuses, goes on sending the
+block that it has, with the erased words in it, until you close OpenCode or leave that session. While the daemon is
+away, stopped or still starting, an open OpenCode session that was opened with memory on can do the same until the
+daemon has answered it once. That holds as well for a rule that you corrected or marked, and for the memory of a project
+that you deleted.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session
 removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. No command names the
