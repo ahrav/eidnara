@@ -3238,7 +3238,7 @@ user runs with `!` names no tool; unless `excludeFromContext` is `true`, the dae
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
-summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
+summarize the output, and publishes neither a captured source nor a failed-command fact from it. Where a list cannot be read, a digest that an earlier pass has stored of an unchanged result or answer stays stored. It stores that the
 result stood in the session, its place, its kind and its token count. The History Summarizer is shown the call, the
 status, the size and the fixed words that the output was withheld, `<call>; <status>; bytes=N; output withheld`. Source
 capture counts each such skip and logs the path alone once per route. The call is kept with its arguments as any call
