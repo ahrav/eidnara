@@ -9,6 +9,7 @@ import {
     realpathSync,
     renameSync,
     statSync,
+    writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -327,6 +328,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const digests = () =>
         [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
     const stated = digests();
+    // An arm that ends the run leaves the records of the arms before it, and the run is scored and reported from them:
+    // the report then names what ran and says which arms left no record. The arm's line is the last one, and stands in
+    // the run's directory too.
+    let ended = "";
     const reports = await live({
         ...comparison,
         stated: {
@@ -336,6 +341,15 @@ async function run(asked: Asked, given: Given): Promise<number> {
             ...asked.bound,
             checkout,
         },
+    }).catch((error: unknown): driver.ArmReport[] => {
+        // Ahead of the manifest nothing ran, and the one line is the whole of it.
+        if (!existsSync(join(out, "records/manifest.json"))) throw error;
+        ended = String((error as Error).message || error)
+            .replace(/\s+/g, " ")
+            .trim();
+        writeFileSync(join(out, "arm-that-ended-the-run.txt"), `${ended}\n`, { flag: "wx" });
+        const worked = join(out, "work.json");
+        return existsSync(worked) ? JSON.parse(readFileSync(worked, "utf8")) : [];
     });
     const registry = join(repo, "crates/eval-core/fault-cases.tsv");
     copyFileSync(registry, join(out, "fault-cases.tsv"), constants.COPYFILE_EXCL);
@@ -347,6 +361,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         })),
     );
     lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
+    if (ended) lacks.push(ended);
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
