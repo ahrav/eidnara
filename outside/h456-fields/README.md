@@ -38,7 +38,8 @@ H456_REGISTERED=1 H456_TABLE=<file> H456_KEEP=<dir> \
   bun test ../../outside/h456-fields/compare-order.measure.test.ts --timeout 600000
 ```
 
-It builds the debug `eval_runner` where `EIDNARA_E2E_EVAL_RUNNER_BIN` names none, and needs `git`, `jq` and
+With `H456_BACK_TO_BACK=13` it makes the control thirteen times, one run behind the other, and no other case: the
+rounds of the timing. It builds the debug `eval_runner` where `EIDNARA_E2E_EVAL_RUNNER_BIN` names none, and needs `git`, `jq` and
 `sha256sum` on the PATH for the case that reads a run with those alone. Its temporary directory stands under `/tmp`,
 where the sandbox of a run of record hides the labels.
 

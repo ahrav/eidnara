@@ -17,7 +17,7 @@ The bet: `OUTSIDE-explore-bet`. The findings: `OUTSIDE-explore-order-not-shown` 
 The command itself (`main()` of `packages/e2e-tests/scripts/eval-compare.ts`, `--kind`) over the invented harness of
 `tests/compare-record.test.ts`, real `eval_runner` steps, by `outside/h456-fields/compare-order.measure.test.ts`.
 Tip: five runs of the measurement (16:43, 16:50, 17:27, 18:00, 18:08 UTC), the last three in fresh worktrees of
-a0b06f5f8, and eight more for the timing. Prototype: twelve runs from 16:59 to 18:36 UTC as it grew, and fifteen
+a0b06f5f8, and ten more for the timing. Prototype: twelve runs from 16:59 to 18:36 UTC as it grew, and seventeen
 more for the timing; the column is of the run of 18:36 at f7e8482caf. Every cell read the same in each run that held
 it, but a11.
 
@@ -65,8 +65,8 @@ commitment_at_the_commit=df2fe00ffea9faa8b3c1bdf7a0b7789475257a037956070fd4a5e47
 | the registration's check, in the command | 2 to 4 ms | seven runs of one process, marks around the call |
 | the check alone, first form (one git call, a 1 MiB workflow) | median 5.43, 5.37, 5.39 ms | three rounds of 200; 95th percentile 6.76, 6.63, 6.64 ms |
 | a refused start | 5 to 12 ms | every refused case of twelve runs |
-| a whole run of the invented harness, fast mode | tip median 3,353 ms (33 runs, 3,346 to 3,396), prototype 3,367 ms (17 runs, 3,330 to 3,380): +14 ms, 0.4 percent | four interleaved rounds on an idle host, 18:42 to 18:46 UTC; the tip's round medians 3,355, 3,355, 3,355, 3,353 |
-| the same, slow mode (about +300 ms) | 3 of 36 runs at the tip (3,644 to 3,739 ms), 7 of 24 on the prototype (3,653 to 3,744) | the same rounds; not separated from the order of the measurement's cases |
+| a whole run of the invented harness, the same runs on both sides (the control 13 times in one process, the first left out) | round medians: tip 3,387 and 3,355 ms, prototype 3,352 and 3,356 ms (12 runs each); a slow mode of about +350 ms in 5 of 24 runs at the tip and 6 of 24 on the prototype | two interleaved rounds on an idle host, 18:53 to 18:56 UTC; no difference shown |
+| a whole run within the measurement of the planted changes, where the two sides make other runs | fast mode: tip 3,353 ms (33 runs, 3,346 to 3,396), prototype 3,367 ms (17 runs, 3,330 to 3,380); slow mode: 3 of 36 runs at the tip, 7 of 24 on the prototype | four interleaved rounds, 18:42 to 18:46 UTC; the tip's round medians 3,355, 3,355, 3,355, 3,353; taken for the order of the cases by the row above |
 | one binary of 804 MB read whole and hashed, as the command does | 518 to 824 ms, median 645 | eight repetitions in one process |
 | the same read in blocks of 1 MiB | 512 to 516 ms, median 514, the same digest | eight repetitions, in turn with the row above |
 | the prototype's first form, the four files behind the binaries | a whole run a median 57 ms longer than the tip's (3,411 against 3,354 ms) | three interleaved rounds, 18:14 to 18:17 UTC; the hashing step at the start 551 to 556 ms at the tip, 610 to 612 on the prototype |
@@ -97,7 +97,7 @@ Not run: the workspace's other Rust suites, the real isolation target, a real ha
 | --- | --- | --- |
 | the measurement file stood under `packages/e2e-tests/tests/` | `bun test scripts src`: 4 fail, "missing manifest entries: tests/compare-order.measure.test.ts" (the package's manifest of modes) | moved to `outside/h456-fields/`; the suite then read 0 fail |
 | the prototype asked git only whether the registration is tracked | case a11 at 73a0ac9d23: exit 0 and a gate object under a registration that no commit holds | the command reads the file against the blob at `HEAD` (a11b33f3da), with a test |
-| the prototype named its four files behind the binaries | a whole run a median 57 ms longer than the tip's, in the step that hashes the binaries | named ahead of them (f7e8482caf); the fast mode is then 14 ms from the tip's |
+| the prototype named its four files behind the binaries | a whole run a median 57 ms longer than the tip's, in the step that hashes the binaries | named ahead of them (f7e8482caf); with the same runs on both sides no difference is then shown |
 | with the files ahead, a removed program read as changed labels | the standing test "a binary changed: no program" failed | the end's look reads each file by itself (f7e8482caf) |
 | the prototype's end look hashed every binary of a trial too | by reading the diff | one condition (ab0ffe3532) |
 | `docs/evaluator.md` named the TypeScript form's schema words | `the_evaluator_document_names_the_schema_literals` failed | the section names the form by its file |

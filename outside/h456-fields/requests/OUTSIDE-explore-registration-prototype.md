@@ -104,17 +104,19 @@ of this run and its small files stand under `outside/h456-fields/records/prototy
 1. *The registration's check.* In the command, by marks around the call: 2 to 4 ms in the seven runs of one
    process. Alone, in the form that the prototype first had, 200 times in each of three rounds: median 5.43, 5.37
    and 5.39 ms. A refused start ends after 5 to 12 ms.
-2. *A whole run of the invented harness*, four rounds at the tip interleaved with four at f7e8482caf on an idle host
-   (18:42 to 18:46 UTC), each build's `eval_runner` given by path, the first run of a process left out. Both builds
-   run in two modes. In the fast one the tip's median is 3,353 ms (33 runs, 3,346 to 3,396) and the prototype's
-   3,367 ms (17 runs, 3,330 to 3,380): 14 ms more, 0.4 percent, where the tip's own rounds had medians of 3,355,
-   3,355, 3,355 and 3,353 ms. The slow one is about 300 ms longer: 3 of 36 runs at the tip (3,644 to 3,739 ms) and
-   7 of 24 on the prototype (3,653 to 3,744).
+2. *A whole run of the invented harness, the same runs on both sides*: the control 13 times in one process, one run
+   behind the other, the first left out; two rounds at the tip interleaved with two at f7e8482caf on an idle host
+   (18:53 to 18:56 UTC), each build's `eval_runner` given by path. The tip's rounds had medians of 3,387 and 3,355
+   ms, the prototype's 3,352 and 3,356 ms (12 runs each). Both builds run in two modes, a fast one (the tip 3,346 to
+   3,398 ms, the prototype 3,320 to 3,358) and one about 350 ms slower (5 of 24 runs at the tip, 6 of 24 on the
+   prototype, 3,690 to 3,719 ms). No difference is shown.
 3. *Where the slow mode comes from.* The command reads each binary whole to hash it, about 897 MB at the start and
    again at the end. The 804 MB runner alone, eight times in one process: 518 to 824 ms read whole, 512 to 516 ms
-   read in blocks of 1 MiB, the same digest (`outside/h456-fields/hash-in-blocks.ts`). Why the prototype's share of
-   slow runs is the higher one I could not separate: its whole runs stand between refused starts in this
-   measurement, and the tip's stand back to back.
+   read in blocks of 1 MiB, the same digest (`outside/h456-fields/hash-in-blocks.ts`). In the measurement of the
+   planted changes the two sides do not make the same runs (the prototype's whole runs stand between refused
+   starts), and there the prototype had the slow mode in 7 of 24 runs against 3 of 36, with fast modes of 3,367
+   against 3,353 ms (four interleaved rounds, 18:42 to 18:46 UTC); the rounds under 2 take that for the order of
+   the cases.
 4. *What I changed for it.* With the four files named behind the binaries, the prototype's first form, a whole run
    took a median 57 ms longer than the tip's (3,411 against 3,354 ms, three interleaved rounds, 18:14 to 18:17
    UTC), in the hashing step at the start (551 to 556 ms at the tip, 610 to 612 on the prototype, by marks). Named

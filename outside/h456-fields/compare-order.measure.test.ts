@@ -38,6 +38,8 @@ const WINDOW_MS = 600_000;
 const TABLE = process.env.H456_TABLE ?? "";
 const KEEP = process.env.H456_KEEP ?? "";
 const REGISTERED = process.env.H456_REGISTERED === "1";
+/** With `H456_BACK_TO_BACK=<count>` the measurement makes the control so often and nothing else. */
+const BACK_TO_BACK = Number(process.env.H456_BACK_TO_BACK ?? 0);
 /** Where the prototype's command reads the registration, below the checkout's root. */
 const REGISTRATION = "packages/e2e-tests/registration.json";
 const sha256 = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -257,6 +259,13 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
             other.tasks["task-1"].required = null;
             lookedFor.push(labels, JSON.stringify(other));
             await withoutNamespaces(root, async () => {
+                // For the timing alone: the control so many times, one run behind the other, and no other case.
+                for (let place = 0; place < BACK_TO_BACK; place++) {
+                    const name = `c${place}-control-again`;
+                    const again = await run(name, { more: [...ofRecord(), ...bounded()] });
+                    row(name, "the control, one run behind the other", again);
+                }
+                if (BACK_TO_BACK > 0) return;
                 // A0, the control: the thresholds stand before the run and nothing changes.
                 const control = await run("a0-control", { more: [...ofRecord(), ...bounded()] });
                 const stated = REGISTERED
