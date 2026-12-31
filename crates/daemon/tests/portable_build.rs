@@ -1040,7 +1040,8 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
 /// or an operation that Bind did not list, another gateway's handle and a `reach` that the binding does not allow stay
 /// `denied`, and a malformed line of each kind stays malformed ahead of all of them. The provider counts each such answer
 /// once, that to a malformed Bind among them, which starts no gateway. It counts neither one that the gateway gave nor a Bind
-/// that decodes, also where the Bind finds the old gateway still ending (`linger`). Rejects a count of each call behind the
+/// that decodes, also where the Bind finds the old gateway still ending (`linger`, one second behind its answer, so that the
+/// probe of 6 s sees its end also on a loaded host). Rejects a count of each call behind the
 /// loss, one that leaves out a kind of line, one of a Bind that a new gateway answered, and a malformed Bind that a new
 /// gateway answers uncounted.
 #[test]
@@ -1146,7 +1147,7 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
 
     find.extra.clear();
     let recorded = Recorded::new();
-    let mut provider = recorded.provider(&[("GATEWAY", "linger")]);
+    let mut provider = recorded.provider(&[("GATEWAY", "linger"), ("LINGER", "1")]);
     provider.open(None).expect("the launcher starts");
     provider.bind("g", &sent(bind_ws())).expect("the Bind");
     let down = provider.set_store(&StoreState::Unavailable);
@@ -1523,7 +1524,7 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// behind it for `memory` beside a `complete` of `host_records`; `both`, status 1 behind it for
 /// the two; `spill`,
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
-/// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
+/// past 5 s, or the seconds in `LINGER`, with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
 /// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
@@ -1596,7 +1597,7 @@ case "$1" in
         stays) echo "$bound"; while read -r line; do echo '{"request_id":"f","results":[],"sources":[{"source":"host_records","outcome":"unavailable"}]}'; done ;;
         mixed) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"complete","freshness":"current"'; exit 1 ;;
         both) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"'; exit 1 ;;
-        linger) echo "$bound"; read -r line || exit 0; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
+        linger) echo "$bound"; read -r line || exit 0; found '"outcome":"unavailable"'; sleep "${LINGER:-5}"; exit 1 ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
         grown) echo "${bound%?},\"more\":1}"; read -r line; found '"outcome":"complete","freshness":"current","more":1'; read -r line ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
