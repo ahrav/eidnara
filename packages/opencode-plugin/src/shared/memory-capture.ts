@@ -647,6 +647,18 @@ export function storedMemoryOffNotice(config: KernelClientConfig): string | unde
     return memoryOffNotice({ ...config, memoryOffSources });
 }
 
+/**
+ * What a load logs where it leaves `eidnara_memory` out: the user's own file holds a written `false`. With a project's no,
+ * or a file that could not be read, there is none, and the tool stays and says why it refuses.
+ */
+export function memoryToolLeftOut({ memoryOffSources }: LoadedOffSources): string | undefined {
+    const file = memoryOffSources?.find(({ tier, unread }) => tier === "user" && !unread);
+    return (
+        file &&
+        `memory is off in your own file ${basename(file.shownPath)}: eidnara_memory is not offered`
+    );
+}
+
 /** Whether memory is off since a settings file could not be read, and not by a switch that somebody wrote. */
 export function isMemoryOffUnread(config: KernelClientConfig): boolean {
     return config.memoryOffSources?.some(({ unread }) => unread) === true;
