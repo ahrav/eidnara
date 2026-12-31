@@ -1,0 +1,2 @@
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 42c6da83c8e5b0626bd8454dc5198403e6cf9839e26f2456dd491b8ef2a569ea

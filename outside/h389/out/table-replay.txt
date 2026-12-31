@@ -1,0 +1,90 @@
+K01p | prototype's program; sixteen gateways of the neighbour beta are bound
+  $ host workspace show --workspace alpha
+  exit 1, 1012 ms | stdout: (none) | stderr: eidnara-host workspace: show refused with daemon_busy; every connection of the daemon is in use, so end a gateway or close a harness session under this data root and run the same command again; nothing was written; data root: $S/a
+K02p | prototype's program; sixteen gateways of the neighbour beta are bound
+  $ host workspace archive --workspace alpha --operator op-1
+  exit 1, 1013 ms | stdout: (none) | stderr: eidnara-host workspace: archive refused with daemon_busy; every connection of the daemon is in use, so end a gateway or close a harness session under this data root and run the same command again; nothing was written; data root: $S/a
+K04p | prototype's program; sixteen gateways of the neighbour beta are bound
+  $ host workspace export --workspace alpha --operator op-1 --to $X/alpha-kp.mem
+  exit 1, 1012 ms | stdout: (none) | stderr: eidnara-host workspace: export refused with daemon_busy; every connection of the daemon is in use, so end a gateway or close a harness session under this data root and run the same command again; nothing was written; data root: $S/a
+K05p | prototype's program; sixteen gateways of the neighbour beta are bound
+  $ host workspace erase-record --workspace alpha --key mem_0123456789abcdef0123456789abcdef --operator op-1
+  exit 1, 1012 ms | stdout: (none) | stderr: eidnara-host workspace: erase refused with daemon_busy; every connection of the daemon is in use, so end a gateway or close a harness session under this data root and run the same command again; nothing was written; data root: $S/a
+K06p | prototype's program; sixteen gateways of the neighbour beta are bound
+  $ host workspace delete-memory --workspace alpha --operator op-1
+  exit 1, 1012 ms | stdout: (none) | stderr: eidnara-host workspace: delete refused with daemon_busy; every connection of the daemon is in use, so end a gateway or close a harness session under this data root and run the same command again; nothing was written; data root: $S/a
+K08p | prototype's program; sixteen gateways of the neighbour beta are bound
+  $ host status
+  exit 0, 1012 ms | stdout: "command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,checks: fences pass, publication pass,{"id":"readiness.transport","status":"warn","reason":"connections_full","remediation":"close_a_terminal"}] [versions],"data_root":"$S/a"} | stderr: (none)
+K08q | prototype's program; the sixteen gateways ended
+  $ host status
+  exit 0, 12 ms | stdout: "command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,checks: fences pass, publication pass] [versions],"data_root":"$S/a"} | stderr: (none)
+I-del-p | the operator's Ctrl-C (SIGINT to the line's process) 0.3 s behind its start
+  $ host workspace delete-memory --workspace alpha --operator op-1
+  exit 2 (128+2 is an end by SIGINT) | stdout: (none) | stderr: eidnara-host workspace: delete ended by a signal; the delete may have begun, and nothing takes it back, so read the workspace with `workspace show`; data root: $S/a | show: alpha=6o beta=4o -> alpha=6o beta=4o 
+    serve
+        (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+    start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+    stop
+    restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+        (start and restart: a release build takes --payload-dir only with the digest)
+    status
+        (the lifecycle observation; also asks a running daemon's host.status once)
+    probe [--payload-manifest-digest <sha256>]
+        (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+    release-info
+    input-lock-digest
+    build-profile
+    install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+    search <status|rebuild|disable>
+    search recover --authorization <ref>
+    search abandon --operator <id> --reason <text>
+    workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+        (erases one memory's text; --directory names an existing project, which is then meant)
+        (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+        (prints a line only where the erase is applied, and exits 0 only where that line says done)
+    workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+        (erases every memory of one workspace; --directory names an existing project, which is then meant)
+        (prints a line only where the delete has begun, and exits 0 only where that line says done)
+    workspace show --workspace <id> [--directory <dir>]
+        (prints how many memories one workspace holds and how many of them are kept for one person)
+        (writes nothing)
+    workspace archive --workspace <id> [--directory <dir>] --operator <id>
+        (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+         but a mark of theirs is refused as well)
+    workspace restore --workspace <id> [--directory <dir>] --operator <id>
+        (ends the archive; the workspace is served the memory that it holds)
+    workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+        (writes one archived workspace's memories to a file with their keys and revisions)
+        (changes nothing in the store)
+    gateway [--scan-bound <rows>]
+    gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+        (the options in this order)
+    gateway --seed <statement-json> [--seed <rest of it>]...
+        (the parts joined as given, with nothing between them)
+    --version
+    --help | -h (also behind gateway)
+I-arch-p | the operator's Ctrl-C (SIGINT to the line's process) 0.005 s behind its start
+  $ host workspace archive --workspace alpha --operator op-1
+  exit 130 (128+2 is an end by SIGINT) | stdout: (none) | stderr: eidnara-host workspace: archive ended by a signal; the archive may have been written, so read the workspace with `workspace show`; data root: $S/a | show: alpha=6o beta=4o -> alpha=6o beta=4o 
+W04p | prototype's program; connection.json is open to group and others (644; the daemon runs)
+  $ host workspace show --workspace alpha
+  exit 1, 9 ms | stdout: (none) | stderr: eidnara-host workspace: show refused with daemon_unreachable; the cause is discovery_insecure, so read `eidnara-host status`; nothing was written; data root: $S/a
+Z03p | prototype's program; the daemon's process is stopped by a signal
+  $ host workspace delete-memory --workspace alpha --operator op-1
+  exit 1, 2012 ms | stdout: (none) | stderr: eidnara-host workspace: delete refused with daemon_unreachable; the cause is handshake_timeout, so read `eidnara-host status`; nothing was written; data root: $S/a
+E02p | prototype's program; the daemon was ended with no stop (SIGKILL)
+  $ host workspace archive --workspace alpha --operator op-1
+  exit 1, 10 ms | stdout: (none) | stderr: eidnara-host workspace: archive refused with daemon_unreachable; the cause is dial_failed, so read `eidnara-host status`; nothing was written; data root: $S/a
+D04p | prototype's program; the daemon was stopped with host stop
+  $ host workspace export --workspace alpha --operator op-1 --to $X/alpha-dp.mem
+  exit 1, 10 ms | stdout: (none) | stderr: eidnara-host workspace: export refused with daemon_unreachable; the cause is discovery_failed, so read `eidnara-host status`; nothing was written; data root: $S/a
+V03p | prototype's program; the daemon of release 1's pinned build runs under the root
+  $ host workspace delete-memory --workspace alpha --operator op-1
+  exit 1, 13 ms | stdout: (none) | stderr: eidnara-host workspace: delete refused with another_build; stop the daemon under this data root and start this build's; nothing was written; data root: $S/c
+C01p | prototype's program; control
+  $ host workspace show --workspace alpha
+  exit 0, 12 ms | stdout: {memories 6, open} | stderr: [READ] | show: alpha=6o beta=4o -> alpha=6o beta=4o 
+I-erase-p | the operator's Ctrl-C (SIGINT to the line's process) 0.3 s behind its start
+  $ host workspace erase-record --workspace alpha --key mem_4faa66dbbc6748a895b3ff565ec0a7e7 --operator op-1
+  exit 130 (128+2 is an end by SIGINT) | stdout: (none) | stderr: eidnara-host workspace: erase ended by a signal; the erase may be applied, so run the same command again; data root: $S/a | show: alpha=7o beta=4o -> alpha=6o beta=4o 

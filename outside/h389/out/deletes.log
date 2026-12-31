@@ -1,0 +1,18 @@
+X0 run 1: exit 1, 4886 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | writer: 
+X0 run 1 again: exit 1, 16 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+X0 run 2: exit 1, 4915 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | writer: 
+X0 run 2 again: exit 1, 17 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+X0 run 3: exit 1, 4907 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | writer: 
+X0 run 3 again: exit 1, 16 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+X0 run 4: exit 1, 4907 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | writer: 
+X0 run 4 again: exit 1, 16 ms, stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+X0b (15 s behind the last write): exit 0 3116 ms {"joined":[],"state":"done"}
+X0b again 6 s later: exit 0 20 ms {"joined":[],"state":"done"}
+X1 (a neighbour writes without pause) run 1 01:59:13: exit 0 1661 ms {"joined":[],"state":"done"} | writer: 325 325
+X1 (a neighbour writes without pause) run 2 01:59:17: exit 0 27 ms {"joined":[],"state":"done"} | writer: 545 545
+X1 (a neighbour writes without pause) run 3 01:59:20: exit 0 28 ms {"joined":[],"state":"done"} | writer: 744 744
+X1 (a neighbour writes without pause) run 4 01:59:23: exit 0 28 ms {"joined":[],"state":"done"} | writer: 959 959
+X1 (a neighbour writes without pause) run 5 01:59:26: exit 0 30 ms {"joined":[],"state":"done"} | writer: 1156 1156
+X1 (a neighbour writes without pause) run 6 01:59:29: exit 0 26 ms {"joined":[],"state":"done"} | writer: 1371 1371
+X1 (a neighbour writes without pause) run 7 01:59:32: exit 0 31 ms {"joined":[],"state":"done"} | writer: 1567 1567
+X1 (a neighbour writes without pause) run 8 01:59:35: exit 0 29 ms {"joined":[],"state":"done"} | writer: 1787 1787

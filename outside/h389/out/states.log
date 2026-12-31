@@ -1,0 +1,1011 @@
+## C01
+state: control: the daemon runs, nothing else on it
+$ host workspace show --workspace alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 01:48:17
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## C02
+state: control
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-31T01:48:17Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 17 ms   at: 01:48:17
+show before: alpha=6o beta=4o 
+show behind: alpha=6a beta=4o 
+
+## C03
+state: control
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-c.mem
+stdout: {"records":6,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+exit: 0   wall: 16 ms   at: 01:48:17
+show before: alpha=6a beta=4o 
+show behind: alpha=6a beta=4o 
+
+## C04
+state: control
+$ host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 17 ms   at: 01:48:17
+show before: alpha=6a beta=4o 
+show behind: alpha=6o beta=4o 
+
+## C05
+state: control
+$ host workspace erase-record --workspace alpha --key mem_3f05c91cc59642af83d652bf3224e692 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 0   wall: 279 ms   at: 01:48:18
+show before: alpha=6o beta=4o 
+show behind: alpha=5o beta=4o 
+
+## C06
+state: control
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 4949 ms   at: 01:48:23
+show before: alpha=5o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## C07
+state: control (the same line again)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 15 ms   at: 01:48:23
+show before: alpha=0o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## C08
+state: control
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"c08","memory":{"category":"FACT","summary":"zqc08 the harbor of alpha opens at eight","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_669bdfb8e8ab6644e961d53fbaa88b14","revision":1}
+stderr: 
+exit: 0   wall: 18 ms   at: 01:48:23
+show before: alpha=0o beta=4o 
+show behind: alpha=1o beta=4o 
+
+## K01
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1012 ms   at: 01:55:01
+
+## K02
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1012 ms   at: 01:55:02
+
+## K03
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host workspace restore --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: restore refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1011 ms   at: 01:55:03
+
+## K04
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-k.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1011 ms   at: 01:55:04
+
+## K05
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host workspace erase-record --workspace alpha --key mem_669bdfb8e8ab6644e961d53fbaa88b14 --operator op-1
+stdout: 
+stderr: eidnara-host workspace: erase refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1012 ms   at: 01:55:05
+
+## K06
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1012 ms   at: 01:55:06
+
+## K07
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"k07","memory":{"category":"FACT","summary":"zqk07 the harbor of alpha opens at seven","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+exit: 1   wall: 1012 ms   at: 01:55:07
+
+## K08
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.transport","status":"warn","reason":"host_status_unobserved","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 0   wall: 1012 ms   at: 01:55:08
+
+## K09
+state: sixteen gateways of the neighbour beta are bound (the daemon's sixteen connections); none of alpha
+$ host search status
+stdout: 
+stderr: eidnara-host: search search.lifecycle.status: the daemon serves as many terminals as it can: close one
+exit: 1   wall: 1011 ms   at: 01:55:09
+
+## L01
+state: fifteen gateways of the neighbour beta are bound; one connection is free
+$ host workspace show --workspace alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 01:55:47
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## L02
+state: fifteen gateways of the neighbour beta are bound; one connection is free
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-31T01:55:47Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 15 ms   at: 01:55:47
+show before: alpha=6o beta=4o 
+show behind: alpha=6a beta=4o 
+
+## L03
+state: fifteen gateways of the neighbour beta are bound; one connection is free
+$ host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 15 ms   at: 01:55:48
+show before: alpha=6a beta=4o 
+show behind: alpha=6o beta=4o 
+
+## M02
+state: fifteen gateways of the neighbour bound; behind a delete that answered pending (claim_artifacts)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 35 ms   at: 01:56:19
+show before: alpha=0o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## O01
+state: memory is switched off in the daemon's user file ({ "memory": { "enabled": false } })
+$ host workspace show --workspace alpha
+stdout: {"memories":7,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 01:59:59
+show before: alpha=7o beta=4o 
+show behind: alpha=7o beta=4o 
+
+## O02
+state: memory is switched off in the daemon's user file ({ "memory": { "enabled": false } })
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-31T01:59:59Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 15 ms   at: 01:59:59
+show before: alpha=7o beta=4o 
+show behind: alpha=7a beta=4o 
+
+## O03
+state: memory is switched off in the daemon's user file ({ "memory": { "enabled": false } })
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-o.mem
+stdout: {"records":7,"revisions":7,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":84,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+exit: 0   wall: 16 ms   at: 01:59:59
+show before: alpha=7a beta=4o 
+show behind: alpha=7a beta=4o 
+
+## O04
+state: memory is switched off in the daemon's user file ({ "memory": { "enabled": false } })
+$ host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 15 ms   at: 01:59:59
+show before: alpha=7a beta=4o 
+show behind: alpha=7o beta=4o 
+
+## O05
+state: memory is switched off in the daemon's user file ({ "memory": { "enabled": false } })
+$ host workspace erase-record --workspace alpha --key mem_6df4b9201766dcef2a26b3c955575e65 --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 1   wall: 1762 ms   at: 02:00:01
+show before: alpha=7o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## O06
+state: memory is switched off in the daemon's user file ({ "memory": { "enabled": false } })
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 2967 ms   at: 02:00:16
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-del-1
+state: the operator's Ctrl-C 1 s behind the line's start; alpha's memories were written a moment before, so the line waits
+$ hostint 1 workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: 
+exit: 124   wall: 1008 ms   at: 02:00:38
+show before: alpha=12o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-del-0.3
+state: the operator's Ctrl-C 0.3 s behind the line's start; alpha's memories were written a moment before, so the line waits
+$ hostint 0.3 workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: 
+exit: 124   wall: 307 ms   at: 02:00:38
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-del-0.05
+state: the operator's Ctrl-C 0.05 s behind the line's start; alpha's memories were written a moment before, so the line waits
+$ hostint 0.05 workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: 
+exit: 124   wall: 58 ms   at: 02:00:39
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-del-0.01
+state: the operator's Ctrl-C 0.01 s behind the line's start; alpha's memories were written a moment before, so the line waits
+$ hostint 0.01 workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: 
+exit: 124   wall: 17 ms   at: 02:00:39
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-again
+state: the same line again, behind the four that were ended
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 1   wall: 2061 ms   at: 02:00:41
+show before: alpha=0o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-erase-0.3
+state: the operator's Ctrl-C 0.3 s behind the line's start; the memory was written a moment before
+$ hostint 0.3 workspace erase-record --workspace alpha --key mem_5f2d07009873cab1ff945cfc2c4e1d28 --operator op-1
+stdout: 
+stderr: 
+exit: 124   wall: 307 ms   at: 02:01:17
+show before: alpha=7o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## I-erase-again
+state: the same line again
+$ host workspace erase-record --workspace alpha --key mem_5f2d07009873cab1ff945cfc2c4e1d28 --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 1   wall: 3944 ms   at: 02:01:21
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## I-arch-0.005
+state: the operator's Ctrl-C 0.005 s behind the line's start
+$ hostint 0.005 workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: 
+exit: 124   wall: 11 ms   at: 02:01:21
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## I-arch-0.012
+state: the operator's Ctrl-C 0.012 s behind the line's start
+$ hostint 0.012 workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-31T02:01:21Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 18 ms   at: 02:01:21
+show before: alpha=6o beta=4o 
+show behind: alpha=6a beta=4o 
+
+## P1
+state: two operators at once on one workspace (alpha, open)
+operator 1 $ host workspace archive --workspace alpha --operator op-1
+  stdout: {"state":"archived","at":"2026-12-31T02:01:47Z"}
+  stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+  exit: 0   wall: 15 ms
+operator 2 $ host workspace restore --workspace alpha --operator op-2
+  stdout: {"state":"open"}
+  stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+  exit: 0   wall: 20 ms
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## P2
+state: two operators at once on one workspace (alpha)
+operator 1 $ host workspace archive --workspace alpha --operator op-1
+  stdout: {"state":"archived","at":"2026-12-31T02:01:47Z"}
+  stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+  exit: 0   wall: 15 ms
+operator 2 $ host workspace archive --workspace alpha --operator op-2
+  stdout: {"state":"archived","at":"2026-12-31T02:01:47Z"}
+  stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+  exit: 0   wall: 17 ms
+show before: alpha=6o beta=4o 
+show behind: alpha=6a beta=4o 
+
+## P3
+state: two operators at once on one workspace (alpha, archived by P2)
+operator 1 $ host workspace restore --workspace alpha --operator op-1
+  stdout: {"state":"open"}
+  stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+  exit: 0   wall: 15 ms
+operator 2 $ host workspace archive --workspace alpha --operator op-2
+  stdout: {"state":"archived","at":"2026-12-31T02:01:47Z"}
+  stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+  exit: 0   wall: 15 ms
+show before: alpha=6a beta=4o 
+show behind: alpha=6a beta=4o 
+
+## P4
+state: two operators delete one workspace (alpha, 6 memories, the last write 10 s ago)
+operator 1 $ host workspace delete-memory --workspace alpha --operator op-1
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 4689 ms
+operator 2 $ host workspace delete-memory --workspace alpha --operator op-2
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 4685 ms
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## P5
+state: one operator's delete twice at once (alpha, 6 memories)
+operator 1 $ host workspace delete-memory --workspace alpha --operator op-1
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 4789 ms
+operator 2 $ host workspace delete-memory --workspace alpha --operator op-1
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 4784 ms
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## P6
+state: alpha archived; one operator exports while another deletes
+operator 1 $ host workspace export --workspace alpha --operator op-1 --to $X/alpha-p6.mem
+  stdout: {"records":6,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":134,"joined":0,"daemon_written":0},"state":"written"}
+  stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+  exit: 0   wall: 16 ms
+operator 2 $ host workspace delete-memory --workspace alpha --operator op-2
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 4766 ms
+show before: alpha=6a beta=4o 
+show behind: alpha=0a beta=4o 
+
+## Q1
+state: two operators, two workspaces: the neighbour gamma (1,980 memories) is deleted; half a second later alpha (6 memories, last write over 10 s ago)
+operator 1 $ host workspace delete-memory --workspace gamma --operator op-2
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 12286 ms
+operator 2 $ host workspace delete-memory --workspace alpha --operator op-1
+  stdout: {"joined":[],"state":"done"}
+  stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h389.lhcn
+  exit: 0   wall: 3312 ms
+show before: alpha=6o beta=4o gamma=1980o 
+show behind: alpha=0o beta=4o gamma=0o 
+
+## K10
+state: sixteen gateways of the neighbour beta are bound (second time)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_busy; nothing was written; data root: $S/a
+exit: 1   wall: 1011 ms   at: 02:03:42
+
+## K11
+state: sixteen gateways of the neighbour beta are bound (second time)
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.transport","status":"warn","reason":"host_status_unobserved","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 0   wall: 1012 ms   at: 02:03:43
+
+## K12
+state: sixteen gateways of the neighbour beta are bound (second time): the README's line for a daemon that makes no progress
+$ ps -u "$(id -un)" -o pid,stat,args | grep "eidnara-host serve" | grep -v grep | sed "s/^ *[0-9]* /PID /"; jq -c "{pid: (.pid|type), state}" $HOME/../a/eidnara/run/host-lifecycle.json
+stdout: PID Ssl  eidnara-host serve
+{"pid":"number","state":null}
+stderr: 
+exit: 0   wall: 14 ms   at: 02:03:43
+
+## K13
+state: behind the README's kill -KILL of the daemon under sixteen bound gateways
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 1   wall: 9 ms   at: 02:03:58
+
+## E01
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:12
+
+## E02
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:12
+
+## E03
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host workspace restore --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: restore refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:12
+
+## E04
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-e.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:12
+
+## E05
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host workspace erase-record --workspace alpha --key mem_669bdfb8e8ab6644e961d53fbaa88b14 --operator op-1
+stdout: 
+stderr: eidnara-host workspace: erase refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:12
+
+## E06
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:12
+
+## E07
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"e07","memory":{"category":"FACT","summary":"zqe07 the harbor of alpha opens at seven","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+exit: 1   wall: 9 ms   at: 02:04:13
+
+## E08
+state: the daemon was ended with no stop (SIGKILL); its records stand under the data root
+$ host search status
+stdout: 
+stderr: eidnara-host: search search.lifecycle.status: the daemon is not running or refused authentication
+exit: 1   wall: 8 ms   at: 02:04:13
+
+## E09
+state: right behind the start that followed the kill
+$ host workspace show --workspace alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 02:04:35
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## D01
+state: the daemon was stopped with host stop
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 10 ms   at: 02:04:36
+
+## D02
+state: the daemon was stopped with host stop
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:36
+
+## D03
+state: the daemon was stopped with host stop
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:36
+
+## D04
+state: the daemon was stopped with host stop
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-d.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:04:36
+
+## D05
+state: the daemon was stopped with host stop
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"d05","memory":{"category":"FACT","summary":"zqd05 the harbor of alpha opens at five","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written
+eidnara-host gateway: no daemon runs: this data root holds no $S/a/eidnara/run/connection.json
+exit: 1   wall: 9 ms   at: 02:04:36
+
+## D06
+state: the daemon was stopped with host stop
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 1   wall: 8 ms   at: 02:04:36
+
+## N01
+state: a data root under which no daemon was ever started (root b, empty)
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/b
+exit: 1   wall: 8 ms   at: 02:04:36
+
+## N02
+state: a data root under which no daemon was ever started (root b, empty)
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written; data root: $S/b
+exit: 1   wall: 8 ms   at: 02:04:36
+
+## N03
+state: a data root under which no daemon was ever started (root b, empty)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_unreachable; nothing was written; data root: $S/b
+exit: 1   wall: 9 ms   at: 02:04:36
+
+## N04
+state: a data root under which no daemon was ever started (root b, empty)
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-n.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with daemon_unreachable; nothing was written; data root: $S/b
+exit: 1   wall: 9 ms   at: 02:04:36
+
+## Z01
+state: the daemon's process is stopped by a signal (SIGSTOP) and answers nothing
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 2011 ms   at: 02:04:56
+
+## Z02
+state: the daemon's process is stopped by a signal (SIGSTOP) and answers nothing
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 2011 ms   at: 02:04:58
+
+## Z03
+state: the daemon's process is stopped by a signal (SIGSTOP) and answers nothing
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 2012 ms   at: 02:05:00
+
+## Z04
+state: the daemon's process is stopped by a signal (SIGSTOP) and answers nothing
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-z.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 2011 ms   at: 02:05:02
+
+## Z05
+state: the daemon's process is stopped by a signal (SIGSTOP) and answers nothing
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.transport","status":"warn","reason":"host_status_unobserved","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 0   wall: 2012 ms   at: 02:05:04
+
+## Z06
+state: behind kill -CONT
+$ host workspace show --workspace alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 02:05:05
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## U01
+state: the daemon's process is stopped by a signal 0.3 s behind the line's start (the line waits for the daemon's work behind the commit)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete outcome unknown (deadline_expired: reason_withheld); the delete may have begun, so run the same command again; data root: $S/a
+exit: 1   wall: 30014 ms   at: 02:05:47
+
+## U02
+state: behind kill -CONT: the same line again
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 1   wall: 90 ms   at: 02:05:48
+show before: alpha=0o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## V01
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with another_build; nothing was written; data root: $S/c
+exit: 1   wall: 13 ms   at: 02:06:21
+
+## V02
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with another_build; nothing was written; data root: $S/c
+exit: 1   wall: 12 ms   at: 02:06:21
+
+## V03
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with another_build; nothing was written; data root: $S/c
+exit: 1   wall: 11 ms   at: 02:06:21
+
+## V04
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host workspace erase-record --workspace alpha --key mem_3e50754be4035fdb680d30a14703b936 --operator op-1
+stdout: 
+stderr: eidnara-host workspace: erase refused with another_build; nothing was written; data root: $S/c
+exit: 1   wall: 11 ms   at: 02:06:21
+
+## V05
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-v.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with another_build; nothing was written; data root: $S/c
+exit: 1   wall: 11 ms   at: 02:06:21
+
+## V06
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"v06","memory":{"category":"FACT","summary":"zqv06 the harbor of alpha opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (the daemon under this data root is of another build: stop it and start this build's); nothing was written
+exit: 1   wall: 11 ms   at: 02:06:21
+
+## V07
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"running","reason":"incompatible_daemon","remediation":"align_versions","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/c"}
+stderr: 
+exit: 1   wall: 8 ms   at: 02:06:21
+
+## V08
+state: the daemon of an earlier build (release 1's pinned build) runs under the root; the operator's program is the tip's
+$ host --version
+stdout: eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 8f9c6adcb8648dc97e225b8b89901d4c45b12aa6a51a362dc445020a2a4d7ba3
+stderr: 
+exit: 0   wall: 65 ms   at: 02:06:21
+
+## R01
+state: another operator restarts the daemon (host restart) 0.3 s behind the line's start
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 1   wall: 781 ms   at: 02:06:52
+
+## R02
+state: behind that restart: the same line again
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 43 ms   at: 02:06:53
+show before: alpha=0o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## R03
+state: the daemon ends (SIGKILL) 0.3 s behind the line's start
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete outcome unknown (eof: reason_withheld); the delete may have begun, so run the same command again; data root: $S/a
+exit: 1   wall: 303 ms   at: 02:07:00
+
+## R04
+state: behind the start that followed: the same line again
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 77 ms   at: 02:07:00
+show before: alpha=0o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## W01
+state: the operator cannot read the daemon's key (connection.json has mode 000; the daemon runs)
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:07:12
+
+## W02
+state: the operator cannot read the daemon's key (connection.json has mode 000; the daemon runs)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: delete refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:07:12
+
+## W03
+state: the operator cannot read the daemon's key (connection.json has mode 000; the daemon runs)
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"wedged","reason":"wedged","remediation":"inspect_daemon_process","effects":null,"checks":[{"id":"lifecycle.fences","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"},{"id":"lifecycle.publication","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: eidnara-host: wedged: publication failed security checks: $S/a/eidnara/run/connection.json
+exit: 1   wall: 8 ms   at: 02:07:12
+
+## W04
+state: connection.json is open to group and others (mode 644; the daemon runs)
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:07:12
+
+## W05
+state: connection.json is open to group and others (mode 644; the daemon runs)
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written; data root: $S/a
+exit: 1   wall: 9 ms   at: 02:07:12
+
+## W06
+state: connection.json is open to group and others (mode 644; the daemon runs)
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"wedged","reason":"wedged","remediation":"inspect_daemon_process","effects":null,"checks":[{"id":"lifecycle.fences","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"},{"id":"lifecycle.publication","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: eidnara-host: wedged: publication failed security checks: $S/a/eidnara/run/connection.json
+exit: 1   wall: 8 ms   at: 02:07:12
+
+## W07
+state: the mode put back (600)
+$ host workspace show --workspace alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 12 ms   at: 02:07:12
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+## K14
+state: sixteen gateways of the neighbour beta are bound (third time)
+$ host stop
+stdout: {"schema":"eidnara.daemon/v1","command":"stop","ok":false,"state":"running","reason":"connections_full","remediation":"close_a_terminal","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: 
+exit: 1   wall: 1163 ms   at: 02:08:10
+
+## K15
+state: sixteen gateways of the neighbour beta are bound (third time), behind that stop
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.transport","status":"warn","reason":"host_status_unobserved","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/a"}
+stderr: 
+exit: 0   wall: 1012 ms   at: 02:08:12
+
+## M01
+state: 15 gateways of the neighbour beta are bound; alpha's 6 newest memories were written a moment before
+operator $ host workspace delete-memory --workspace alpha --operator op-1
+  stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+  stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text r ...
+  exit: 1   wall: 3512 ms
+the neighbour, 0.5 s behind the line's start: a sixteenth gateway of beta sends its Bind
+  answer: {"request_id":"bind-n16","refusal":"daemon_busy"}   (1033 ms)
+  a bound gateway of beta finds meanwhile: {"results":4,"source":"complete","reason":null} (108 ms)
+show before: alpha=12o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## M01-again
+state: 15 gateways of the neighbour beta are bound; alpha's 6 newest memories were written a moment before
+operator $ host workspace delete-memory --workspace alpha --operator op-1
+  stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+  stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text r ...
+  exit: 1   wall: 1801 ms
+the neighbour, 0.5 s behind the line's start: a sixteenth gateway of beta sends its Bind
+  answer: {"request_id":"bind-n16","refusal":"daemon_busy"}   (1033 ms)
+  a bound gateway of beta finds meanwhile: {"results":4,"source":"complete","reason":null} (4 ms)
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## I-del-status
+state: the operator's Ctrl-C (SIGINT to the line's process) 0.3 s behind its start
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: 
+stderr: 
+exit: 130 (128+2 is an end by SIGINT)
+show before: alpha=9o beta=4o 
+show behind: alpha=0o beta=4o 
+
+## W08
+state: connection.json is open to group and others (644; the daemon runs): the step that daemon_unreachable suggests
+$ host start < /dev/null
+stdout: {"schema":"eidnara.daemon/v1","command":"start","ok":false,"state":"wedged","reason":"wedged","remediation":"inspect_daemon_process","effects":null,"checks":[{"id":"lifecycle.fences","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"},{"id":"lifecycle.publication","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: eidnara-host: wedged: publication failed security checks: $S/a/eidnara/run/connection.json
+exit: 1   wall: 86 ms   at: 02:13:22
+
+## W09
+state: connection.json unreadable (000; the daemon runs): the step that daemon_unreachable suggests
+$ host start < /dev/null
+stdout: {"schema":"eidnara.daemon/v1","command":"start","ok":false,"state":"wedged","reason":"wedged","remediation":"inspect_daemon_process","effects":null,"checks":[{"id":"lifecycle.fences","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"},{"id":"lifecycle.publication","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+stderr: eidnara-host: wedged: publication failed security checks: $S/a/eidnara/run/connection.json
+exit: 1   wall: 86 ms   at: 02:13:22
+
+## W10
+state: the mode put back (600)
+$ host workspace show --workspace alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 13 ms   at: 02:13:22
+show before: alpha=6o beta=4o 
+show behind: alpha=6o beta=4o 
+
+alpha's own gateway finds, before: {"results":6,"source":"complete","reason":null} (108 ms)
+## G01
+state: a gateway of alpha itself is bound (version 1, Find and Read)
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-31T02:19:32Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 15 ms   at: 02:19:32
+show before: alpha=6o beta=4o 
+show behind: alpha=6a beta=4o 
+
+alpha's own gateway finds, behind the archive: {"results":0,"source":"complete","reason":null} (4 ms)
+## G02
+state: a gateway of alpha itself is bound (version 1, Find and Read)
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-g.mem
+stdout: {"records":6,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":91,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+exit: 0   wall: 16 ms   at: 02:19:32
+show before: alpha=6a beta=4o 
+show behind: alpha=6a beta=4o 
+
+## G03
+state: a gateway of alpha itself is bound (version 1, Find and Read)
+$ host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 15 ms   at: 02:19:32
+show before: alpha=6a beta=4o 
+show behind: alpha=6o beta=4o 
+
+alpha's own gateway finds, behind the restore: {"results":6,"source":"complete","reason":null} (4 ms)
+## G04
+state: a gateway of alpha itself is bound (version 1, Find and Read)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 322 ms   at: 02:19:33
+show before: alpha=6o beta=4o 
+show behind: alpha=0o beta=4o 
+
+alpha's own gateway finds, behind the delete: {"results":0,"source":"complete","reason":null} (4 ms)
+
+## X01
+state: alpha archived; the operator may not write the directory of --to (mode 500)
+$ host workspace export --workspace alpha --operator op-1 --to $X/closed/alpha.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with file_not_written; nothing was written; data root: $S/a
+exit: 1   wall: 13 ms   at: 02:19:33
+show before: alpha=6a beta=4o 
+show behind: alpha=6a beta=4o 
+
+## X02
+state: alpha archived; the directory of --to is not there
+$ host workspace export --workspace alpha --operator op-1 --to $X/none/alpha.mem
+stdout: 
+stderr: eidnara-host workspace: export refused with file_not_written; nothing was written; data root: $S/a
+exit: 1   wall: 13 ms   at: 02:19:33
+show before: alpha=6a beta=4o 
+show behind: alpha=6a beta=4o 
+
+## X03
+state: alpha archived; the file of --to stands already
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-g.mem
+stdout: 
+stderr: eidnara-host workspace: the file exists; nothing was written; data root: $S/a
+exit: 1   wall: 15 ms   at: 02:19:33
+show before: alpha=6a beta=4o 
+show behind: alpha=6a beta=4o 
+
+## T01
+state: the installed product (the README's Install block, this build's tarballs) under a root of its own; sixteen gateways of beta are bound
+$ eidnara daemon status
+stdout: Daemon status: running (no report)
+Data root: $S/e
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+stderr: 
+exit: 0   wall: 1232 ms   at: 02:50:11
+
+## T02
+state: the installed product (the README's Install block, this build's tarballs) under a root of its own; sixteen gateways of beta are bound
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_busy; nothing was written; data root: $S/e
+exit: 1   wall: 1012 ms   at: 02:50:12
+
+## T03
+state: the installed product (the README's Install block, this build's tarballs) under a root of its own; sixteen gateways of beta are bound
+$ eidnara doctor
+stdout: 
+stderr: No supported harness was detected on PATH (opencode, pi), and with no terminal nobody can say which one to diagnose. Nothing was done. Name it with --harness opencode or --harness pi. A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section "The gateway's tool mode" gives the launch.
+exit: 1   wall: 144 ms   at: 02:50:13
+
+## T04
+state: the installed product (the README's Install block, this build's tarballs) under a root of its own; sixteen gateways of beta are bound
+$ eidnara daemon stop
+stdout: Daemon stop: running (connections_full)
+Remediation: close_a_terminal
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+stderr: 
+exit: 1   wall: 1369 ms   at: 02:50:14
+
+a bound gateway finds, behind these lines: {"results":0,"source":"complete","reason":null} (4 ms)
+
+## T05
+state: the installed product; the sixteen gateways ended
+$ eidnara daemon status 2>&1 | head -4
+stdout: Daemon status: running (healthy)
+Data root: $S/e
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+stderr: 
+exit: 0   wall: 237 ms   at: 02:50:37
+
+## T06
+state: the installed product; the daemon's process is stopped by a signal
+$ eidnara daemon status
+stdout: Daemon status: running (no report)
+Data root: $S/e
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+stderr: 
+exit: 0   wall: 5242 ms   at: 02:50:43
+
+## T07
+state: the installed product; behind kill -CONT
+$ eidnara daemon stop 2>&1 | head -2
+stdout: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+stderr: 
+exit: 0   wall: 448 ms   at: 02:50:44
+
+## B01
+state: a data root that release 1's pinned build wrote (alpha: 3 memories), now under the default branch's daemon
+$ host workspace show --workspace alpha
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/c
+exit: 0   wall: 14 ms   at: 02:58:45
+
+## B02
+state: a data root that release 1's pinned build wrote (alpha: 3 memories), now under the default branch's daemon
+$ host status
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"70dce296f4ed5adcee35477107f1afb15e3c9df8348f3363a49afebfd3089f2e","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"data_root":"$S/c"}
+stderr: 
+exit: 0   wall: 12 ms   at: 02:58:45
+
+## B03
+state: a data root that release 1's pinned build wrote (alpha: 3 memories), now under the default branch's daemon
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-31T02:58:54Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/c
+exit: 0   wall: 19 ms   at: 02:58:54
+
+## B04
+state: a data root that release 1's pinned build wrote (alpha: 3 memories), now under the default branch's daemon
+$ host workspace export --workspace alpha --operator op-1 --to $X/alpha-b.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/c
+exit: 0   wall: 17 ms   at: 02:58:54
+
+## B05
+state: a data root that release 1's pinned build wrote (alpha: 3 memories), now under the default branch's daemon
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/c
+exit: 0   wall: 4041 ms   at: 02:58:58
+
+## B06
+state: a data root that release 1's pinned build wrote (alpha: 3 memories), now under the default branch's daemon
+$ host workspace show --workspace alpha
+stdout: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-31T02:58:54Z"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/c
+exit: 0   wall: 13 ms   at: 02:58:58
+

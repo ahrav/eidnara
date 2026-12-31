@@ -1,0 +1,10 @@
+## a restart of the daemon by another operator, one second into the window: 271 lines typed in 4 s: host workspace show --workspace alpha
+    221 exit 0 | stdout: {"memories":6,"kept_for_one_person":0,"state":"open"} | stderr: eidnara-host workspace: read; nothing was written; data root: $S/a 
+     45 exit 1 | stdout:  | stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/a 
+      5 exit 1 | stdout:  | stderr: eidnara-host workspace: show refused with store_starting; nothing was written; data root: $S/a 
+
+## a restart of the daemon by another operator, one second into the window: 275 lines typed in 4 s: host workspace archive --workspace alpha --operator op-1
+    225 exit 0 | stdout: {"state":"archived","at":"..."} | stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as 
+     45 exit 1 | stdout:  | stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written; data root: $S/a 
+      5 exit 1 | stdout:  | stderr: eidnara-host workspace: archive outcome unknown (unavailable: store_starting); the archive may have been written, so run the same command again; data  
+
