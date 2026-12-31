@@ -163,7 +163,8 @@ and withdraws fold authority (`authority_rejections`,
 `crates/daemon/src/config.rs#authority_rejections` in the current tree), even when a previously
 admitted copy of that tier still supplies its values, apart from each of the four
 switches that the rejected tier reads as off, where no project turns the search
-hint of a rejected user's file on again.
+hint of a rejected user's file on again, and from a `memory.auto_inject.enabled`
+that a rejected user's file reads as off.
 
 Existing checks remain `unaudited`. The first seven are snapshot evidence at
 `74044960e`:
