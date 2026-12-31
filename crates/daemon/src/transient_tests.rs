@@ -2568,6 +2568,39 @@ async fn an_answer_ends_the_wait_whatever_its_row_holds_of_the_other_harness() {
     }
 }
 
+/// A shell line under a published fold gets another command and another output under its id. Where the list takes `bash` no
+/// pass sees that, since the line's stored identity is the fixed word, and the fold stands. With another tool listed the
+/// first pass that sees it removes the fold, which also shows that the change is one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_of_a_transient_shell_line_under_a_fold_is_not_seen() {
+    let line = |command: &str, output: &'static str| {
+        let mut turn = pi_shell_turn(command, output, "");
+        turn.rows.swap_remove(2)
+    };
+    let asked = |id: &str| {
+        let message = json!({ "role": "user", "content": id, "timestamp": AT_MS });
+        pi_row(id, message)
+    };
+    for (tools, folds) in [(&["bash"], 1), (&[VAULT], 0)] {
+        let turn = pi_turn();
+        let (handler, store, _dir, _project) = handler_for(&turn, tools, false).await;
+        let shown = [asked("m1"), line("ls", "seven amber maps"), asked("m3")];
+        pass_over(&handler, &turn, &shown).await;
+        // As if this daemon had published the fold, whose messages the pass has recorded.
+        let fold = stored_comp(1, 1, 2, "b1", "one");
+        store.replace_history_segments(SESSION, &[fold]).unwrap();
+        let mut loaded = store.load(SESSION).unwrap();
+        loaded.meta.history_identity_runs = vec![(1, 1)];
+        store
+            .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+        let changed = [asked("m1"), line("pwd", "nine quiet ferries"), asked("m3")];
+        pass_over(&handler, &turn, &changed).await;
+        let stand = store.load_history_segments(SESSION).unwrap().len();
+        assert_eq!(stand, folds, "{tools:?}");
+    }
+}
+
 /// A line that comes in under the numbers of a stored fold is one that no run has read. A pass of a switched session leaves
 /// it unknown, and the next one removes the fold and serves the line, whether the list takes `bash` or not. A line that
 /// is kept known, as an answer is, stands under the fold's numbers unseen, and neither the model nor the summarizer gets
