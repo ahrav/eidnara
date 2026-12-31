@@ -296,33 +296,33 @@ fn seed_approval(root: &std::path::Path) {
         .unwrap();
 }
 
-/// Seeds `approval-b`, an approval object whose own admission cites `approval`.
-fn seed_dependent_approval(root: &std::path::Path) {
+/// Seeds the approval object `id`, whose own admission cites the approval `behind`.
+fn seed_approval_behind(root: &std::path::Path, id: &str, behind: &str) {
     let connection = Connection::open(root.join("kernel.sqlite")).unwrap();
     connection
-        .execute_batch(
+        .execute_batch(&format!(
             "PRAGMA foreign_keys=ON;
              INSERT INTO object_registry(
                  object_id,object_kind,domain_id,source_kind,source_id,source_revision,
                  created_commit_seq,sensitivity_class
              ) VALUES (
-                 'approval-b','decision','approval-domain','fixture','approval-b',1,1,'normal'
+                 '{id}','decision','approval-domain','fixture','{id}',1,1,'normal'
              );
              INSERT INTO decisions(
                  decision_id,object_id,decision_kind,decision_payload,created_commit_seq,
                  sensitivity_class
-             ) VALUES ('approval-b-decision','approval-b','adr_accepted',X'7b7d',1,'normal');
+             ) VALUES ('{id}-decision','{id}','adr_accepted',X'7b7d',1,'normal');
              INSERT INTO admission_decisions(
                  admission_decision_id,subject_object_id,source_kind,source_id,source_revision,
                  source_class,taint_class,event_kind,maturity,effective_maturity,disposition,visibility,
                  outcome,sensitivity_class,policy_revision,reason,approval_object_id,
                  elevated_support,commit_seq,decided_at
              ) VALUES (
-                 'approval-b-admission','approval-b','fixture','approval-b',1,'explicit_user',
+                 '{id}-admission','{id}','fixture','{id}',1,'explicit_user',
                  'user_explicit','approve','approved','approved','active','automatic','admit',
-                 'normal',1,'fixture','approval',1,1,1
-             );",
-        )
+                 'normal',1,'fixture','{behind}',1,1,1
+             );"
+        ))
         .unwrap();
 }
 
@@ -6448,6 +6448,11 @@ fn the_lineage_bearer_bound_is_enforced_where_authority_is_granted_not_withdrawn
         .unwrap();
 }
 
+/// Seeds `approval-b`, an approval object whose own admission cites `approval`.
+fn seed_dependent_approval(root: &std::path::Path) {
+    seed_approval_behind(root, "approval-b", "approval");
+}
+
 /// The outcome of the admission of a new model-inferred object that takes its support from `approval`.
 fn lean(store: &KernelStore, id: &str, approval: &str) -> String {
     stage(store, id);
@@ -6514,20 +6519,24 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
 
     // The row of evidence of no readable holder keeps its class where a project gives the same bytes another, so what the
     // approval vouches for turns on the class that its own project gave them. Each case names the scope and the citation of
-    // the approval that a memory leans on, those of the approval behind it, and who ingests which bytes afterwards. In the
-    // last three the stored set of the scope stops being an array of strings instead, and names no project to ask about.
+    // the approval that a memory leans on, those of the last approval behind it, and who ingests which bytes afterwards. In
+    // the last five the stored set of the scope stops being an array of strings instead, and names no project to ask about.
     let (normal, secret) = (Sensitivity::Normal, Sensitivity::Secret);
     let sensitive = Sensitivity::Sensitive;
     let (one, set, entity) = (Some("exact"), Some("set"), Some("entity"));
+    let (first, range) = (Some("set, its own first"), Some("range"));
     let (cites, second) = (Some("cited-evidence"), Some("second-evidence"));
     let (own, two, sets, other) = ((one, cites), (one, second), (set, cites), (entity, cites));
     let (bare, scoped, cited) = ((None, None), (one, None), (None, cites));
-    let (bytes, more, bad) = ("evidence cited", "evidence second", "damage");
+    let (turned, ranged, unread) = ((first, cites), (range, cites), (set, None));
+    let (bytes, more, bad, torn) = ("evidence cited", "evidence second", "damage", "no json");
     for (case, seed, behind, by, payload, class, stands) in [
         ("its own project", own, None, "1", bytes, secret, false),
         ("sensitive", own, None, "1", bytes, sensitive, false),
         ("one of its set", sets, None, "1", bytes, secret, false),
+        ("first of its set", turned, None, "1", bytes, secret, false),
         ("behind it", bare, Some(own), "1", bytes, secret, false),
+        ("two behind it", bare, Some(own), "1", bytes, secret, false),
         ("first of two", two, Some(own), "1", more, secret, false),
         ("last of two", two, Some(own), "1", bytes, secret, false),
         ("apart", scoped, Some(cited), "1", bytes, secret, true),
@@ -6537,9 +6546,12 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
         ("nothing cited", scoped, None, "1", bytes, secret, true),
         ("no scope", cited, None, "1", bytes, secret, true),
         ("no project", other, None, "1", bytes, secret, true),
+        ("a range", ranged, None, "1", bytes, secret, true),
         ("a string", sets, None, bad, r#""P""#, secret, false),
         ("an array", sets, None, bad, r#"[["P"]]"#, secret, false),
         ("an object", sets, None, bad, r#"{"1":"P"}"#, secret, false),
+        ("no JSON", sets, None, bad, torn, secret, false),
+        ("no JSON, uncited", unread, None, bad, torn, secret, true),
     ] {
         let directory = tempfile::tempdir().unwrap();
         seed_approval(directory.path());
@@ -6551,10 +6563,17 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
         let project = |digit: &str| ProjectScope::new(&digit.repeat(64)).unwrap();
         let ours = project("1");
         let mut term = project_term(&ours);
-        if seed.0 == set {
+        if seed.0 == set || seed.0 == first {
+            let mut members = vec!["3".repeat(64), ours.digest().to_string()];
+            if seed.0 == first {
+                members.reverse();
+            }
             term.operator = "set".to_string();
-            term.set_values = Some(vec!["3".repeat(64), ours.digest().to_string()]);
+            term.set_values = Some(members);
             term.exact_value = None;
+        } else if seed.0 == range {
+            term.operator = "range".to_string();
+            (term.range_start, term.range_end) = (term.exact_value.take(), Some("2".repeat(64)));
         } else if seed.0 == entity {
             term.dimension = "entity".to_string();
         }
@@ -6570,6 +6589,12 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
             "approval-b"
         } else {
             "approval"
+        };
+        let approval = if case == "two behind it" {
+            seed_approval_behind(directory.path(), "approval-c", approval);
+            "approval-c"
+        } else {
+            approval
         };
         for (object_id, of) in [(approval, Some(seed)), ("approval", behind)] {
             let Some((scope, cited)) = of else { continue };
@@ -6590,6 +6615,24 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
             assert_eq!(db.execute(laid, [set]), Ok(1));
         } else {
             ingest_evidence_of(&store, "again", payload, &project(by), class);
+        }
+        // A set that is no JSON is an error of each read of it: of the served rows, and of a new admission that names the
+        // approval, whose commit does not stand. An approval that cites nothing reads no set.
+        if case == "no JSON" {
+            let (tip, io) = (store.tip().unwrap(), KernelError::Io);
+            let read = store.visible_as_of(Surface::ExplicitSearch, tip);
+            assert_eq!(read.err(), Some(io), "{case}");
+            let mut names = subject_request("object-carries", EventKind::Verify);
+            names.source_class = Some(SourceClass::ModelInference);
+            names.taint_class = Some(TaintClass::AssistantInference);
+            names.event.approval_object_id = Some(approval.to_string());
+            let named = store.commit(intent("named"), |envelope| {
+                envelope.record_admission(names)?;
+                Ok(String::new())
+            });
+            assert_eq!(named.err(), Some(io), "{case}");
+            assert_eq!(store.tip().unwrap(), tip, "{case}");
+            continue;
         }
         assert_eq!(
             served_ids(&store).contains("object-leans"),
