@@ -25,9 +25,10 @@ for the [projection-cache epoch][epoch-read] and for
 reads the row and the overlay tables in one read transaction), and after the
 transform inside [`prepare_history_summarizer_fire`][prepare], whose `loaded` feeds the
 [`record_no_fire`][no-fire] CAS write with `loaded.row_version` and gates on
-[`pending_rewrite`][meta-pending]. The Emergency95 arm adds [two more
-loads][floor-a] that compare [`publication_floor_ordinal`][meta-floor] before
-and after history_summarizer work and may [rerun the transform][rerun]. A CAS conflict
+[`pending_rewrite`][meta-pending]. The Emergency95 arm adds a [final load][floor-b]
+of [`publication_floor_ordinal`][meta-floor], compares it with the floor from
+[ahead of the last transform][floor-a], and may [rerun the transform][rerun],
+which loads the floor ahead of itself. A CAS conflict
 [reruns `apply_once`][cas-retry], which reloads before the
 [main commit][main-commit]. Every durable write runs through
 [`with_conn_fenced`][fenced]: fence precheck, [`synchronous=FULL`
@@ -86,8 +87,8 @@ every prepared text is bounded by [`MAX_DURABLE_TEXT_BYTES`][max-text].
   `core.frozen_units` to `projected_post_drop_percentage` and the
   `fold_is_only_reclaim` debug assertion, and `meta.pending_rewrite`,
   `meta.history_summarizer.*`, and `meta.ordinal_continuation_base` to fire gating. The
-  Emergency95 arm reads `publication_floor_ordinal` [after the transform][floor-a]
-  and [again after history_summarizer work][floor-b]; those two reads must stay distinct
+  Emergency95 arm holds `publication_floor_ordinal` from [ahead of the transform][floor-a]
+  and reads it [again after history_summarizer work][floor-b]; the two must stay distinct
   because the comparison is the rerun trigger. Inside the transform, the
   lineage-switched path [loads][descent-load], [descends][descend], and then
   takes the [snapshot][snapshot], and the revert path [truncates][truncate] and

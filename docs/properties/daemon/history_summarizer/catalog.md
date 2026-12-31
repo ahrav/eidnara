@@ -937,8 +937,8 @@ Check: `always` - between two observations of the store, if
 `publication_floor_ordinal` changed then the number of committed publishes for
 that session increased. `always` because the emergency arm's correctness rests on
 it at every pass.
-Fault/timing angle: The emergency arm reads the floor before and after each of
-its four arms (`lib.rs:8346`, `:8395`, `:8421`, `:8447`, compared at `:8493`)
+Fault/timing angle: The emergency arm takes the floor from ahead of each
+transform and compares it at `crates/daemon/src/lib.rs#settle_transform_pass`
 precisely to detect a publish that interleaved with the request. A false positive
 costs one redundant transform re-run; a false negative serves pre-fold bytes at
 emergency pressure.

@@ -220,8 +220,9 @@ serde default, from a JSON
 type text because `->>` renders a boolean as the integer `1` or `0`. The three
 functions share one parse of `meta`: the bundled SQLite keys its JSON parse
 cache on a negative auxdata slot, which every function in a statement sees. The
-Emergency95 [floor reads][floor-live] share one
-[`load_publication_floor_ordinal`][floor-accessor] closure; the wrapup epoch
+Emergency95 floor reads, one [ahead of each rerun][floor-live] and one at the
+final check, use [`load_publication_floor_ordinal`][floor-accessor], and the first
+transform's floor comes from the pass's `meta` load; the wrapup epoch
 check uses [`load_revert_epoch`][epoch-accessor]; `history_summarizer_active` uses
 [`load_history_summarizer_phase`][phase-accessor] on `Reload` and on a loaded active
 phase with no live run.

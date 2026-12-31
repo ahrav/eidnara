@@ -61,7 +61,7 @@
 Relocation source anchors describe the implementation rebased onto
 `e451a2b4`. Upstream's metadata-only load and
 `pass_state_load` timing field are preserved. C5 keeps separate six-read Busy
-and four-read post-publish checks. The [rebased receipt](../existing-checks.md#rebased-working-tree-verification-2026-09-13)
+and four-read post-publish checks (five and three since #2503). The [rebased receipt](../existing-checks.md#rebased-working-tree-verification-2026-09-13)
 records final focused and Bun passes. The earlier full-workspace run failed
 with two known daemon deadlines and one additional timing-sensitive embedding
 failure. No workspace pass is claimed. Earlier `d6060f79` results stay historical.
@@ -987,9 +987,9 @@ executes after `commit_transform`, [`descend_lineage`][descend],
 [`truncate_history_segments_for_revert`][truncate], or an awaited history_summarizer
 firing observes a `row_version` at least as new as the one that work
 returned, any CAS write derived from that read ([`record_no_fire`][no-fire]
-under `loaded.row_version`) uses that value, and the two Emergency95
-`publication_floor_ordinal` reads ([`:8884-8888`][floor-a],
-[`:8943-8948`][floor-b]) stay distinct because their comparison is the rerun
+under `loaded.row_version`) uses that value, and the Emergency95
+`publication_floor_ordinal` from [ahead of the last transform][floor-a] and the one
+[read at the final check][floor-b] stay distinct because their comparison is the rerun
 trigger. Decode: for every stored `meta` text, a scalar projection of
 `revert_epoch` and `history_summarizer.state` returns the same value as
 `serde_json::from_str::<ModuleMeta>(meta)` when that succeeds, and when that
@@ -1250,17 +1250,13 @@ Exercised: yes - The
 [emergency interleave test](evidence/foreign-write-lands-between-pass-loads.md#marker-evidence)
 records the transform's committed `row_version` and the publish's committed
 `row_version` from the store inside the hook and asserts the publish landed
-after the transform. In upstream `e451a2b4`, publication follows the Emergency95
-pre-hook floor read and precedes `prepare_history_summarizer_fire`'s load and the final
-floor check. In relocation commit `d6060f79`, the hook instead precedes the
-first floor read; that test requires four scalar reads and a response containing
-the published fold. The final source restores `between_transform_and_prepare`
-after the first floor read and gives abort/panic tests their own earlier
-`after_transform_commit` gate. Its four Emergency95 tests pass with separate oracles:
-six reads for Busy and four for this post-publish witness. One count does not
-replace the other.
-The post-publish witness therefore constructs the between-two-post-commit-reads
-window required by the retained upstream check.
+after the transform. Publication precedes `prepare_history_summarizer_fire`'s load and
+the final floor check. Since #2503 no floor read stands ahead of the hook
+`between_transform_and_prepare`; the abort/panic tests have their own earlier `after_transform_commit` gate. The four
+Emergency95 tests have separate oracles: five reads for Busy and three for this
+post-publish witness. One count does not replace the other.
+The post-publish witness therefore constructs the window between the transform's
+commit and the pass's later reads.
 The witness reads through an Arc clone of the shared store, not an independently
 opened connection or the publisher's captured return value.
 Guarantee: A state-load campaign reaches the interleaving that distinguishes
@@ -1268,13 +1264,13 @@ one-load-per-pass from per-consumer loads.
 Check: `sometimes` - For some pass, a foreign commit by another actor
 (history_summarizer publish, wrapup recut, or state sync) through a second store
 handle returns a `row_version` greater than the one the pass's transform
-committed, and that commit returns between two of the pass's post-commit
-`cache_state` reads (the [upstream hook](evidence/foreign-write-lands-between-pass-loads.md#marker-evidence)
-sits after the Emergency95 pre-floor read and before `prepare_history_summarizer_fire`'s
+committed, and that commit returns before a later `cache_state` read of the pass
+(the [hook](evidence/foreign-write-lands-between-pass-loads.md#marker-evidence)
+sits after the transform's commit and before `prepare_history_summarizer_fire`'s
 load and the final floor check); both versions and the ordering are recorded from
 the store and the actor, never from the pass's own read, which is what C1
 tests. `sometimes` rather than `reachable` because the [final floor check][unit-settle-live]
-executes on every non-subagent Emergency95 pass while the
+executes on every non-subagent Emergency95 pass without late drops while the
 interleaving that makes C1 meaningful may never occur.
 Fault/timing angle: The window between `commit_transform` and
 [`prepare_history_summarizer_fire`][unit-prepare-live] or the floor check.
@@ -1282,10 +1278,10 @@ Required faults and enabling state: A concurrent publish or recut committed
 through a second handle inside that window; the
 [`between_transform_and_prepare`][unit-between-hook] hook is the existing seam.
 Confidence: high - [Evidence](evidence/foreign-write-lands-between-pass-loads.md).
-The rerun logic and separated hooks are source-verified. C5's hook follows the
-first floor read, matching upstream; W11's gate precedes lineage and guidance.
+The rerun logic and separated hooks are source-verified. C5's hook follows
+lineage and guidance; W11's gate precedes them.
 Existing check: [Emergency interleave test](existing-checks.md#cache-state-load-pass-trace-side-channel-and-meta-preparation)
-constructs the between-two-post-commit-reads interleaving in the final source.
+constructs the interleaving between that commit and the later reads.
 Unaudited.
 Impact: A single-load design and the current design are indistinguishable to
 the suite.
@@ -2814,8 +2810,8 @@ Required faults and enabling state: The [`after_transform_commit`][unit-after-ho
 hook triggering an abort; independent
 observation of the commit through the store's `row_version`.
 Confidence: medium - [Evidence](evidence/abort-lands-between-transform-commit-and-bookkeeping.md).
-The dedicated hook runs after `run_transform` and before lineage insertion,
-guidance removal, and the first floor read. It remains
+The dedicated hook runs after `run_transform` and before lineage insertion and
+guidance removal. It remains
 test-only, so deterministic construction retains that reachability class even
 when the surrounding host and handler are production code.
 Existing check: [Transform-unit checks](existing-checks.md#transform-unit-implementation-evidence-2026-09-13)

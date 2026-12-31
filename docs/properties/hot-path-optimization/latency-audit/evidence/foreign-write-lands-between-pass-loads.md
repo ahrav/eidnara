@@ -7,6 +7,12 @@ The rebased Emergency95 group passes all four tests, preserving six scalar reads
 for Busy and four for the post-publish hook witness. Historical hook orders and
 `d6060f79` results remain separate from that rebased receipt.
 
+Since #2503 the counts are five and three: the pass holds the floor from ahead of
+each transform, and no floor read stands between the first commit and the
+`between_transform_and_prepare` hook. The publish in the hook precedes the look's load
+and the final floor check, so the catalog's Check asks for a later read and no longer
+for a read on either side.
+
 ## Historical baseline, 2026-09-10
 
 Baseline: `913234433ae36a80a6e22c6aac14c7f9aab74386`.
@@ -80,8 +86,8 @@ needs usage at the emergency threshold so the floor reads run. The
 constructs the interleaving but records no marker.
 
 The witness is the foreign actor's own commit: record the `row_version` it
-returns through the second handle and its completion between two of the
-pass's post-commit `cache_state` reads, and compare it with the `row_version`
+returns through the second handle and its completion before a later
+post-commit `cache_state` read of the pass, and compare it with the `row_version`
 the pass's transform committed. The pass's own post-commit read is C1's
 subject and is not the witness.
 
@@ -123,8 +129,8 @@ Preservation authority: [implementation ticket](https://github.com/ahrav/eidnara
 and [parent specification](https://github.com/ahrav/eidnara/issues/350).
 
 This section includes the upstream `e451a2b4` clarification of hook order.
-Commit `d6060f79` temporarily used an earlier hook position. The final source
-restores this upstream order and gives W11 a separate post-commit gate.
+Commit `d6060f79` temporarily used an earlier hook position. The source behind it
+restored this upstream order and gave W11 a separate post-commit gate.
 
 The [emergency interleave test][marker-test] now carries the marker. Inside the
 `between_transform_and_prepare` hook it reads the `row_version` the transform
@@ -132,8 +138,9 @@ committed, releases the blocked producer, waits for the publish to leave the
 history_summarizer idle, and records the `row_version` that publish committed; after
 the pass it asserts the published version exceeds the transform's. Both values
 come from the store through the test's own handle, not from the pass's
-post-commit read, which is C1's subject. The hook runs after the Emergency95
-[pre-floor read][pre-floor-live], so the publish lands between that read and
+post-commit read, which is C1's subject. At `e451a2b4` the hook ran after the
+Emergency95 [pre-floor read][pre-floor-live], which #2503 took out. The publish lands
+between the transform's commit and
 `prepare_history_summarizer_fire`'s load; the [final floor read][floor-live] is a
 scalar read after this change and still observes the publish: the response
 carries the fold.
@@ -150,7 +157,7 @@ needs its own seam, as the investigation log records.
 [#438](https://github.com/ahrav/eidnara/issues/438) preserves the foreign-write
 witness while placing pass work in host-joined blocking units. In the final
 [first_transform][first-live], `between_transform_and_prepare` follows the
-first publication-floor read, matching upstream. Abort and panic tests instead
+lineage and guidance bookkeeping. Abort and panic tests instead
 use `after_transform_commit` before lineage and guidance bookkeeping. The
 temporary earlier C5 hook position in `d6060f79` is historical, not the final seam.
 
@@ -161,12 +168,12 @@ and asserts `published > transform_committed`. These are observations outside
 the pass's own read. The test uses an `Arc` clone of the store, not a separately
 opened SQLite connection, and does not capture the publisher's return value
 directly. Its response must contain `autonomous summary`, and its statement
-probe requires exactly four scalar reads during the exercised pass.
+probe requires exactly three scalar reads during the exercised pass.
 
 The [rerun code][rerun-live] names `PassState::Reload`, never the original
 pre-transform load. [Settlement][settle-live] performs a distinct final floor
-check and reruns if the floor changed. After an inline publication, the rerun,
-floor reload, and settlement share one final unit rather than adding a
+check and reruns if the floor changed. After an inline publication, the floor
+load, the rerun, and settlement share one final unit rather than adding a
 redundant check across another await.
 The four [Emergency95 tests][emergency-tests] cover inline success, busy-run
 completion, the foreign publish, and inline failure. They do not establish
@@ -184,10 +191,10 @@ every possible publication schedule or a global freshness theorem. The
 Both source versions require four scalar reads in this witness. Upstream's
 [assertion](https://github.com/ahrav/eidnara/blob/e451a2b4/crates/daemon/src/lib.rs#L37731-L37750)
 explicitly distinguishes those four reads from the six-read Busy path excluded
-by the hook. The rebased [Busy test][busy-live] separately requires six reads:
+by the hook. The rebased [Busy test][busy-live] separately requires six reads (five since #2503):
 live-completion refold and preparation add a history_summarizer-phase read and floor
 read before the inline follow-up. The [post-publish witness][post-publish-live]
-still requires four. The rebased Emergency95 group reports four passes with
+still requires four (three since #2503). The rebased Emergency95 group reports four passes with
 both oracles unchanged; no count was relaxed to accept the other path.
 
 The final C5 hook follows the first floor read, so the passing witness again

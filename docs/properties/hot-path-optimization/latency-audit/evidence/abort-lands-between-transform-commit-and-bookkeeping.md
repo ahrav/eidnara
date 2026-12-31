@@ -124,9 +124,9 @@ with completion.
 
 [#438](https://github.com/ahrav/eidnara/issues/438) gives abort and panic tests a
 dedicated `after_transform_commit` hook in [first_transform][first-live], after
-the transform returns and before lineage insertion, guidance-pin removal, and
-the first publication-floor read. The separate `between_transform_and_prepare`
-hook stays after the first floor read for C5, matching upstream. Both hooks are
+the transform returns and before lineage insertion and guidance-pin removal. The
+separate `between_transform_and_prepare` hook stays after both for C5. No read of
+the publication floor stands between the two since #2503. Both hooks are
 `#[cfg(test)]`, not production fault-injection APIs.
 
 [`aborted_waiter_preserves_commit_bookkeeping_and_worker_charges`][abort-test]

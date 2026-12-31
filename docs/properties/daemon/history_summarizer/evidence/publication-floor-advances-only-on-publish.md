@@ -14,24 +14,20 @@ rather than accepting.
 
 `crates/daemon/src/lib.rs#settle_transform_pass`:
 
-> Emergency passes must return the freshest fold obtainable in this request: an
-> active run can publish between this request's transform and any of the arms
-> above (live entry already released, inline attempt failed, busy wait timed out).
-> One final check catches every such interleaving — a PUBLISH is the only event
-> that advances the publication floor (an abandon also bumps the row version, so
-> row advancement alone would re-run spuriously after a failed inline drive); if
-> the floor moved past what this request's transform saw, re-run once so the
-> response carries the published fold instead of pre-fold bytes.
+> Once a floor stands, a PUBLISH is the only event that advances it; abandon also
+> bumps the row version. [...] The handler reruns once when the publication floor
+> differs from the one ahead of the last transform.
 
 ### The mechanism that depends on it
 
 `crates/daemon/src/lib.rs`:
 
-- `:8346` reads the floor into `emergency_pre_floor` before the fire attempt.
-- `:8395`, `:8421`, `:8447` re-read it after each of the arms that could have
-  published.
-- `:8490-8501` the final check: `floor_advanced` compares the current floor
-  against `emergency_pre_floor` and re-runs the transform once if they differ.
+- `crates/daemon/src/lib.rs#first_transform` takes the floor from the pass's own load
+  of the session into `floor_ahead_of_transform`, ahead of the render.
+- `crates/daemon/src/lib.rs#rerun_transform` reads it anew ahead of each rerun.
+- `crates/daemon/src/lib.rs#settle_transform_pass` holds the final check: it compares
+  the current floor against `floor_ahead_of_transform` and re-runs the transform once
+  if they differ. A pass with late drops re-runs there whatever the floor says.
 
 Note the comparison is `!=`, not `>`, so any change triggers the re-run. Combined
 with the monotone `max` at `memory-store:9484-9488`, a change can only be an increase.
@@ -43,14 +39,18 @@ I grepped every occurrence of `publication_floor_ordinal` in
 
 - `:1776` field declaration on `HistorySummarizerPublishRequest`.
 - `:2395` field declaration on `ModuleMeta`, as `Option<u64>`.
-- `:9484-9488` the only production assignment, inside the publish transaction.
+- `:9484-9488` the assignment inside the publish transaction.
 - `:12419` a read, used as a default range start for side-channel items when the
   history_segment list is empty.
 - everything from `:16812` onward is inside the store's test module.
 
-In `crates/daemon/src/lib.rs` every occurrence is a read
+Three writes stand outside it: the archive's publication, a HARD transform that sets
+a missing floor (`apply_once` in `crates/daemon/src/transform.rs`), and a reset of the
+session, which clears it. An emergency pass whose transform does either re-runs once.
+
+In the production code of `crates/daemon/src/lib.rs` every occurrence is a read
 (`:4769` writes a request field that is never consumed; `:7963` reports it in
-status; `:8346`, `:8395`, `:8421`, `:8447`, `:8493` are the emergency arm).
+status; the others are the emergency arm above).
 
 ### Why the abandon paths cannot touch it
 
@@ -103,8 +103,8 @@ assuming.
 
 ## Timing windows and dependencies
 
-The window is the whole emergency request: between the pre-read at `:8346` and the
-post-read at `:8493`, during which a background firing from a previous request can
+The window is the whole emergency request: between the load ahead of the first
+transform and the read at the final check, during which a background firing from a previous request can
 publish. That is minutes wide, so the interleaving is ordinary rather than rare.
 
 Dependencies:

@@ -179,7 +179,7 @@ async history_summarizer waits without a unit permit. Initial and rerun results 
 `PassContinuation`, whose last field, `env`, keeps request charges alive until
 the preceding pass and action values drop. The first unit matches the prepared
 action directly; no separate no-wait helper or optional action is needed.
-Reruns use `PassState::Reload`; an inline publication's rerun, floor reload,
+Reruns use `PassState::Reload`; an inline publication's floor load, rerun,
 and settlement run in one final unit. The final floor
 check, projection storage, native attachment, trace, observation, and snapshot
 publication live in [settlement][settle-live]. If cancellation is observed at

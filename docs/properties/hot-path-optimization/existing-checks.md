@@ -211,7 +211,7 @@ the final focused results do not replace that failed full run.
 
 The final source keeps two test-only gates: `after_transform_commit` runs before
 lineage and guidance bookkeeping for abort and panic tests, while
-`between_transform_and_prepare` runs after the first publication-floor read for
+`between_transform_and_prepare` runs after them and before the summarizer step for
 C5. The spent-meter guard test is included in the eleven-test blocking result.
 
 The upstream meter cases are
