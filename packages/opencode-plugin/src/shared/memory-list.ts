@@ -66,6 +66,11 @@ const BLOCK_OFF_LEGEND = `"block": it can enter the block${BLOCK_OFF}`;
 const BLOCK_LEGEND =
     '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
 const LIST_WORD = "list";
+/** `--page=<n>` names a page of a list by words, where a number between the words is a word. */
+const PAGE_FLAG = "--page=";
+const PAGE_WORD = /^--page=\d+$/;
+/** A word of fewer than eight characters, each of which an id of `mem_` and hexadecimal characters holds: it stands in many such ids by chance. */
+const IN_IDS_BY_CHANCE = /^[0-9a-fm_]{1,7}$/;
 /**
  * The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at
  * once where nothing contests a row, and of a page of five it cuts the last. Under the line with a person's name the
@@ -97,10 +102,15 @@ export interface MemoryListRequest {
     words: string[];
 }
 
-/** The bare command and `list [<page>|<words>]`; `undefined` for the command's other form. */
+/** The bare command and `list [<page>|<words> [--page=<n>]]`; `undefined` for the command's other form. */
 export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined {
     const [first = "", ...rest] = raw.trim().toLowerCase().split(/\s+/);
     if (first !== "" && first !== LIST_WORD) return undefined;
+    const flag = rest.find((word) => PAGE_WORD.test(word));
+    if (flag !== undefined) {
+        const words = rest.filter((word) => !PAGE_WORD.test(word));
+        return { page: Number(flag.slice(PAGE_FLAG.length)), words: [...new Set(words)] };
+    }
     const [page = ""] = rest;
     if (rest.length === 1 && /^\d+$/.test(page)) return { page: Number(page), words: [] };
     return { page: 1, words: [...new Set(rest)] };
@@ -198,11 +208,21 @@ function listedText(row: ReadRow): string {
         : summary;
 }
 
-/** An id is found as it is stored, as the list prints it, and as a search result shows it. */
+/**
+ * A word is looked for in the text, and in the id as it is stored, as the list prints it and as a search result shows
+ * it. A short word of the letters a to f, or a number, stands in many ids by chance: it finds an id that it is the
+ * whole of, and no part of one.
+ */
 function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     const id = row.object.object_id;
-    const text = `${id} ${markableId(id)} ${contestMemoryId(id)} ${listedText(row)}`.toLowerCase();
-    return words.every((word) => text.includes(word));
+    const ids = [id, markableId(id), contestMemoryId(id)].map((form) => form.toLowerCase());
+    const text = listedText(row).toLowerCase();
+    return words.every(
+        (word) =>
+            text.includes(word) ||
+            ids.includes(word) ||
+            (!IN_IDS_BY_CHANCE.test(word) && ids.some((form) => form.includes(word))),
+    );
 }
 
 const OWNER_WORDS = { person: "yours", project: "the project's" } as const;
@@ -566,7 +586,7 @@ async function renderPage(
     input: MemoryListInput,
     read: ReadPayload,
 ): Promise<string | { text: string; shown: number } | undefined> {
-    const { client, request } = input;
+    const { client } = input;
     const isOff = client.memoryOffCause !== undefined;
     // As in `listedMemory`, the read of a contesting memory keeps no token.
     const lifetime = { cacheTokens: false, signal: input.signal } as const;
@@ -575,6 +595,15 @@ async function renderPage(
     const name = person && shownPersonName(person);
     const now = Date.now();
     const stored = read.rows.filter((row) => isServedMemoryDecisionRow(row, now));
+    // A number typed alone is a page. Past the last page it is a word where a memory's text holds it: a port or a
+    // version. An id that is a number has its own form, which `markableId` gives.
+    const lastPage = Math.max(1, Math.ceil(stored.length / MEMORY_LIST_PAGE_ROWS));
+    const number = `${input.request.page}`;
+    const isNumberAWord =
+        input.request.words.length === 0 &&
+        input.request.page > lastPage &&
+        stored.some((row) => listedText(row).includes(number));
+    const request = isNumberAWord ? { page: 1, words: [number] } : input.request;
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
@@ -682,14 +711,24 @@ async function renderPage(
     const some = stored.length > 1 ? `${left} of the ${total}` : "It";
     const room = left > 0 ? ` ${some} ${left === 1 ? "finds" : "find"} no room in the block.` : "";
     const paged = request.words.length === 0;
-    const first =
-        pages > 1
-            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them.`
-            : "";
+    const ofPages = pages > 1 ? `, page ${page} of ${pages}` : "";
+    const asWord = isNumberAWord
+        ? [
+              `The list has ${lastPage} ${lastPage === 1 ? "page" : "pages"}, so "${number}" was looked for as a word.`,
+          ]
+        : [];
     const place = paged
         ? `${count}, page ${page} of ${pages}.${room}${older}`
-        : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
+        : `${found.length} of ${count} with "${words}"${ofPages}.${room}${older}`;
+    // The words as they were typed, where the answer shows them whole: a cut or an escaped word is no word to type.
+    const typed = request.words.join(" ");
+    const nextPage = paged
+        ? `${command} ${LIST_WORD} ${page + 1}`
+        : words === typed
+          ? `${command} ${LIST_WORD} ${typed} ${PAGE_FLAG}${page + 1}`
+          : `the same words and ${PAGE_FLAG}${page + 1}`;
     const text = [
+        ...asWord,
         place,
         ...(name === undefined
             ? []
@@ -713,7 +752,7 @@ async function renderPage(
         ),
         "",
         ...ownProjectLines(client.projectRoot, isOff ? 0 : blockMemoryCount(stored)),
-        ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
+        ...(page < pages ? ["Next page:", nextPage] : []),
         // Where memory is off no session is given one, which the list's first line says.
         ...(isOff ? [] : [input.autoInject === false ? BLOCK_OFF_LEGEND : BLOCK_LEGEND]),
         ...roomLines(shown),

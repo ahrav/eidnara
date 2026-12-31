@@ -244,6 +244,9 @@ describe("parseMemoryListArgs", () => {
             page: 1,
             words: ["tabs", "in"],
         });
+        // With the flag a number is a word, wherever the flag stands.
+        expect(parseMemoryListArgs("list tabs --page=2")).toEqual({ page: 2, words: ["tabs"] });
+        expect(parseMemoryListArgs("list --page=1 8080")).toEqual({ page: 1, words: ["8080"] });
         expect(parseMemoryListArgs("mark_stale mem_1")).toBeUndefined();
         expect(parseMemoryListArgs("lists")).toBeUndefined();
     });
@@ -1456,15 +1459,54 @@ describe("renderMemoryList", () => {
         expect(ids(await h.list(`list ${id(3)}`))).toEqual([id(3)]);
         const tabs = await h.list("list tabs");
         expect(ids(tabs)).toEqual([5, 2, 3].map(id));
-        expect(tabs).toContain(
-            '6 of 7 memories of /repo/project with "tabs". The first 3 are listed; add a word to narrow them.',
-        );
+        expect(tabs).toContain('6 of 7 memories of /repo/project with "tabs", page 1 of 2.\n');
+        // A list by words has its pages, and names the next one in a form that a number among the words leaves alone.
+        expect(tabs).toContain("\nNext page:\n/eidnara-memory-mark list tabs --page=2\n");
+        const rest = await h.list("list tabs --page=2");
+        expect(rest).toContain('6 of 7 memories of /repo/project with "tabs", page 2 of 2.\n');
+        expect(rest).not.toContain("Next page");
+        expect(ids(rest)).toEqual([6, 1, 4].map(id));
         // Every capture row's rationale holds "session" and "memory_capture".
         for (const word of ["session", "memory_capture"]) {
             expect(await h.list(`list ${word}`)).toBe(
                 `No memory of /repo/project has "${word}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
             );
         }
+    });
+
+    test("looks for a number typed alone past the last page as a word of a text, and says so", async () => {
+        const h = harness();
+        h.capture(1, "User stated: The service listens on port 8080.", false);
+        h.capture(2, "User stated: Use tabs.", false);
+        const port = await h.list("list 8080");
+        expect(port).toStartWith(
+            'The list has 1 page, so "8080" was looked for as a word.\n1 of 2 memories of /repo/project with "8080".\n',
+        );
+        expect(ids(port)).toEqual([id(1)]);
+        // A number that no text holds is the last page, and one within the pages is its page.
+        expect(await h.list("list 99")).toContain("2 memories of /repo/project, page 1 of 1.\n");
+        expect(ids(await h.list("list 1"))).toEqual([id(2), id(1)]);
+    });
+
+    test("looks for a short word of an id's own characters in the text alone", async () => {
+        const h = harness();
+        h.capture(1, "User stated: Every db change ships with a rollback script.", false);
+        h.kernel.seedDecision({
+            object_id: `mem_${"db".repeat(16)}`,
+            decision_kind: "PROJECT_RULES",
+            summary: "Dates are stored in UTC.",
+            source_id: "memory_capture",
+        });
+        // The second memory holds "db" in its id sixteen times, and "mem" as every id does.
+        const found = await h.list("list db");
+        expect(found).toContain('1 of 2 memories of /repo/project with "db".\n');
+        expect(ids(found)).toEqual([id(1)]);
+        expect(await h.list("list mem")).toStartWith("No memory of ");
+        // The whole id, and a part of eight characters, still find it.
+        expect(ids(await h.list(`list mem_${"db".repeat(16)}`))).toEqual([
+            `mem_${"db".repeat(16)}`,
+        ]);
+        expect(ids(await h.list("list dbdbdbdb"))).toEqual([`mem_${"db".repeat(16)}`]);
     });
 
     test("says that no memory has the words with the project's path escaped and the words cut", async () => {
