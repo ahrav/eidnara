@@ -58,7 +58,7 @@ export {
 } from "./owner";
 export type { RouteAnswer } from "./route-answer";
 export { RouteHandle, StaleRouteHandleError } from "./route-handle";
-export { MOVED_CLAIM, sourceClaims, sourceClaimVersion } from "./source-claim";
+export { MOVED_CLAIM, sourceClaimDigest, sourceClaims, sourceClaimVersion } from "./source-claim";
 export {
     AdmissionClass,
     type AuthenticatedPeer,

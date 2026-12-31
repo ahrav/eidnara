@@ -25,6 +25,11 @@ import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
+import {
+    dropDisabledAnswer,
+    hasDisabledAnswer,
+    noteDisabledAnswer,
+} from "../../shared/disabled-answers";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
@@ -43,15 +48,19 @@ import {
     captureNoStands,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    credentialMark,
     currentExtractionNotice,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
+    isMarkOf,
     isOfLoadedProject,
+    MAX_EARLIER_SESSIONS,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
+    markOpenCodeCapture,
     markOpenCodeUntypedParts,
     NativeCaptureError,
     noteLossTold,
@@ -87,6 +96,7 @@ import {
     isDeletionOpen,
     openDeletionOf,
     otherStoreNotice,
+    physical,
     ROUND_MS,
     resendDeletionOf,
     resendDeletions,
@@ -124,10 +134,11 @@ import {
     type LiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
     MAX_TRACKED_SESSIONS,
+    recordSession,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { answersLater } from "./module-transport";
-import { isCaptureNotUp, isToldByNotice } from "./not-up";
+import { answersLater, managedCredentialDigest } from "./module-transport";
+import { hasNoAnswer, isCaptureNotUp, isToldByNotice } from "./not-up";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -187,6 +198,8 @@ function nameLinesOnTheirWay(): void {
     flushLogger();
 }
 
+/** How long a prompt waits for OpenCode to name its session, which it answers in a few milliseconds. A working value. */
+const MARK_WAIT_MS = 250;
 /** A session whose checkpoint found no daemon is checkpointed again so long behind that failure, then at twice the
  * wait each time, up to the most, and for so long in all. */
 const FURTHER_FIRST_MS = 5_000;
@@ -882,12 +895,26 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     signal: captureStop.signal,
                     offer,
                 });
+                if (outcome === "disabled") noteDisabledAnswer(sessionId);
                 return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
             } finally {
                 guard.release();
                 inHand.delete(entry);
             }
         });
+    };
+    /** Marks a message that was typed while capture is on, so that a later session of the project can offer it where this
+     * one closes ahead of the daemon. OpenCode stores the parts as soon as the hook is over, so the prompt waits a moment
+     * for a session that has no name yet. A subagent's prompt, and one of a session that stays without a name, gets none. */
+    const markTyped = async (sessionId: string, parts: readonly unknown[]): Promise<void> => {
+        if (captureDisabled(sessionId, deps.directory)) return;
+        if (ownSessionCreatedAt(sessionId) === undefined) {
+            const read = Promise.resolve(sessionDirectoryFor(sessionId));
+            await withTimeout(read, MARK_WAIT_MS, "the session has no name").catch(() => undefined);
+        }
+        if (ownSessionCreatedAt(sessionId) === undefined || captureDisabled(sessionId)) return;
+        const mark = credentialMark(managedCredentialDigest);
+        if (mark) markOpenCodeCapture(mark, parts);
     };
     /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
      * was sent, and so can a code that the daemon's error carries. */
@@ -1079,8 +1106,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
-    /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
-    const checkpointMemory = async (sessionId: string, isFurther = false) => {
+    /** Answers `"no_daemon"` where its offer failed so that the session waits, and `"answered"` where the daemon took the
+     * offer or said that it never will. With `isMarked` it is of a session that closed earlier: it offers the messages
+     * whose mark passes alone, and tells no user of that session, makes it wait for no daemon and starts no drain. */
+    const checkpointMemory = async (
+        sessionId: string,
+        isFurther = false,
+        isMarked?: (mark: unknown) => boolean,
+    ): Promise<"no_daemon" | "answered" | undefined> => {
         // A close makes attempts of its own, which are further checkpoints.
         if (captureClosed || (isCaptureClosing && !isFurther)) return;
         // A session with no name yet gets it below, and each batch asks again.
@@ -1178,6 +1211,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
                     notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
+                    isMarked,
                     ...captureSources(),
                     unknown: (id, name) => {
                         unknownCommands.set(id, name);
@@ -1188,7 +1222,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
+            if (accepted === "disabled") {
+                // An earlier session's own word stands: it was said while the messages of that one were typed.
+                if (!isMarked) noteDisabledAnswer(sessionId);
+                return "answered";
+            }
             if (accepted !== "accepted") return;
+            if (!isMarked) dropDisabledAnswer(sessionId);
             endCaptureOutage(projectRoot, sessionId);
             // The daemon can still refuse what is in hand, and a message that the store did not hold yet
             // can come to stand ahead of others that it did. So the next read begins where this one did.
@@ -1200,7 +1240,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 waitingSessions.delete(sessionId);
             // This one can run during a turn, whose answer it does not offer while a prompt stands behind it already.
             // So the end of the turn reads from where the last one did.
-            if (isFurther) return;
+            if (isFurther) return "answered";
             if (stored.length > 0 && readAgainFrom.peek(sessionId) === again)
                 readAgainFrom.delete(sessionId);
             // An accepted checkpoint read every message, so the first unknown command is the transcript's.
@@ -1232,6 +1272,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (isCaptureClosing) return;
+            if (isMarked && !isOffering) return;
+            if (isMarked) return hasNoAnswer(error) ? "no_daemon" : "answered";
             // Where the session's own checkpoint was accepted meanwhile, a further one that fails brings no new wait.
             const mayWait = isOffering && (!isFurther || waitingSessions.has(sessionId));
             const waits = mayWait && !guard.stop() && failsForWantOfDaemon(error, isFurther);
@@ -1257,8 +1299,75 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
             // session deleted meanwhile must not be drained under, nor one whose capture is off here by now.
-            if (scope && !guard.stop() && !captureDisabled(sessionId) && !scope.isOver?.())
-                memoryCaptureDrain.schedule(scope);
+            const isLeft = isMarked !== undefined || guard.stop() || captureDisabled(sessionId);
+            if (scope && !isLeft && !scope.isOver?.()) memoryCaptureDrain.schedule(scope);
+        }
+    };
+    /** The session that was opened last while the offers of earlier ones had no answer. */
+    let openedLast: string | undefined;
+    let isOfferingEarlier = false;
+    /** Of each earlier session that was offered, when OpenCode had last changed it. */
+    const offeredEarlier = new BoundedSessionMap<number>(MAX_TRACKED_SESSIONS);
+    /** The project's newest sessions of the time that capture reads, but the user's open one, a subagent's and those that
+     * this instance checkpoints itself. OpenCode names at most a hundred, of each folder without a commit alike. */
+    const earlierSessions = async (opened: string, projectRoot: string) => {
+        const start = Date.now() - CAPTURE_MAX_AGE_MS;
+        const query = { directory: projectRoot, roots: true, start };
+        const { data } = await withTimeout(
+            Promise.resolve(deps.client.session.list({ query } as never)),
+            HOST_SDK_READ_TIMEOUT_MS,
+            "session list read timed out",
+        );
+        if (!Array.isArray(data)) throw new Error("session list read failed");
+        const root = physical(projectRoot);
+        const isEarlier = ({ id, parentID, directory, time }: (typeof data)[number]) =>
+            id !== opened && !parentID && time.updated >= start && physical(directory) === root;
+        return data
+            .filter(isEarlier)
+            .sort((a, b) => b.time.updated - a.time.updated)
+            .slice(0, MAX_EARLIER_SESSIONS)
+            .filter(({ id }) =>
+                [captureWatermark, waitingSessions, readingSessions].every((own) => !own.has(id)),
+            );
+    };
+    /** Offers what was typed in the project's earlier sessions while no daemon served, once for an opened session and as
+     * soon as the daemon answers a route of this instance. What has no answer then is offered at a later one. */
+    const offerEarlierSessions = async (): Promise<void> => {
+        const opened = openedLast;
+        if (opened === undefined || isOfferingEarlier || isCaptureClosing) return;
+        isOfferingEarlier = true;
+        try {
+            const projectRoot = await sessionDirectoryFor(opened);
+            if (captureDisabled(opened)) return;
+            if (goesByHome(projectRoot) && !deps.config.allow_home_project) return;
+            const isMarked = (mark: unknown) => isMarkOf(mark, managedCredentialDigest);
+            let isOffered = false;
+            for (const session of await earlierSessions(opened, projectRoot)) {
+                if (isCaptureClosing) return;
+                const { id } = session;
+                const { updated } = session.time;
+                if (offeredEarlier.peek(id) === updated || hasDisabledAnswer(id)) continue;
+                if (openDeletionOf(moduleClient, id)) continue;
+                recordSession(sessionDirectoryDeps, id, { ...session });
+                await sessionDirectoryFor(id, projectRoot);
+                const outcome = await checkpointMemory(id, true, isMarked);
+                // Its route is done with, unless the user has gone on with the session meanwhile.
+                if (!metSessions.has(id)) moduleClient.closeSession?.(id);
+                if (outcome === "no_daemon") return;
+                if (outcome !== "answered") continue;
+                offeredEarlier.set(id, updated);
+                isOffered = true;
+            }
+            openedLast = undefined;
+            const model = liveModelKey(opened);
+            const isOver = () =>
+                captureDisabled(opened) || isDeletionOpen(moduleClient, projectRoot, false);
+            const scope = { sessionId: opened, projectRoot, model, isUnattended, isOver };
+            if (isOffered && !isOver()) memoryCaptureDrain.schedule(scope);
+        } catch (error) {
+            log(`memory capture of earlier sessions pending: ${failureMessage(error)}`);
+        } finally {
+            isOfferingEarlier = false;
         }
     };
     /** The sessions whose opening this instance has heard of. */
@@ -1297,6 +1406,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return void met.then(() => heldSessions.has(sessionId) || drainForOpening(sessionId));
         // A session with no name yet gets it behind this, where the drain asks again.
         if (captureDisabled(sessionId, deps.directory)) return;
+        openedLast = sessionId;
         const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
         if (waits !== undefined) return;
         openedSessions.set(sessionId, true);
@@ -1342,6 +1452,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const checkpointWaitingSessions = async (): Promise<void> => {
         // A round that is out learns of each answer, for a close that would wait for it.
         if (furtherRound || performance.now() >= answersFrom) await checkpointAgain(true);
+        await offerEarlierSessions();
     };
     /** For an instance in which nothing asks the daemon, so that no answer to a route begins a round. A timer that is armed
      * and fires sooner stands. */
@@ -1971,6 +2082,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
             rejectedRepeats.delete(sessionId);
+            dropDisabledAnswer(sessionId);
             waitingSessions.delete(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
@@ -2118,7 +2230,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (servesEditor()) markEditorAttachments(parts);
             }
             if (input.sessionID) await meetSession(input.sessionID, true);
-            return chatMessage(input, output);
+            await chatMessage(input, output);
+            if (input.sessionID && Array.isArray(parts) && !untypedRun)
+                await markTyped(input.sessionID, parts);
         },
         event: eventHook,
         "command.execute.before": async (input: unknown, output: unknown) => {

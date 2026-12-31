@@ -31,6 +31,18 @@ export function isCaptureNotUp(
 }
 
 /**
+ * Whether an offer that failed with `error` got no answer of the daemon's, or one that it has no place now, so that the
+ * same offer can go out later. An error whose members cannot be read says nothing of that.
+ */
+export function hasNoAnswer(error: unknown): boolean {
+    try {
+        return answersLater(error) !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Whether a checkpoint or a drain failed with a start that was refused for a reason that stays, and a terminal has its
  * notice. The notice says what helps, and a toast on the capture says less behind it. Refusals with one advice have one
  * notice, and any other reason has one of its own, so behind a good start, or where no terminal took it, the toast is

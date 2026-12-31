@@ -7,6 +7,8 @@ import { loadedOffSources, type MemoryOptOutTier } from "../config/project-secur
 import { shownFilePath } from "../config/schema/eidnara";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import { _resetHarnessForTesting, setHarness } from "./harness";
+import { selectAwsSource } from "./host-client/aws-source";
+import { sourceClaimDigest, sourceClaimVersion } from "./host-client/source-claim";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -14,9 +16,11 @@ import {
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
+    credentialMark,
     givenUpIn,
     givenUpNotice,
     givenUpToast,
+    isMarkOf,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
@@ -58,6 +62,44 @@ describe("memory auto-capture gate", () => {
         expect(memoryAutoCaptureEnabled({ memory: { auto_promote: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_capture: false } })).toBe(false);
     });
+});
+
+it("a_mark_counts_only_under_its_credentials", () => {
+    const own = { OPENAI_API_KEY: "one person", ANTHROPIC_API_KEY: "the same person" };
+    const none = selectAwsSource({});
+    const under =
+        (env: Record<string, string>, person?: string, harness: "opencode" | "pi" = "pi") =>
+        (salt: Uint8Array) =>
+            sourceClaimDigest(salt, harness, env, none, person);
+    const mark = credentialMark(under(own));
+    if (!mark) throw new Error("no mark was made");
+    expect(isMarkOf(mark, under({ ...own }))).toBe(true);
+    for (const [others, digestUnder] of Object.entries({
+        "another key": under({ ...own, OPENAI_API_KEY: "another person" }),
+        "a key less": under({ OPENAI_API_KEY: own.OPENAI_API_KEY }),
+        "a key more": under({ ...own, GEMINI_API_KEY: "one person" }),
+        "no key": under({}),
+        "somebody with a name": under(own, "alice"),
+        "the other harness": under(own, undefined, "opencode"),
+        "credentials that cannot be read": () => undefined,
+    }))
+        expect([others, isMarkOf(mark, digestUnder)]).toEqual([others, false]);
+    const again = credentialMark(under(own));
+    for (const [what, value] of Object.entries({
+        "another mark's salt": { ...mark, salt: again?.salt },
+        "no digest": { salt: mark.salt },
+        "a short salt": { ...mark, salt: mark.salt.slice(2) },
+        "a mark that only says yes": true,
+        nothing: undefined,
+    }))
+        expect([what, isMarkOf(value, under(own))]).toEqual([what, false]);
+    expect(isMarkOf({ salt: mark.salt }, () => undefined)).toBe(false);
+    // Two marks of the same credentials cannot be told for that, and none holds what a route could be compared with.
+    expect(again?.digest).not.toBe(mark.digest);
+    expect(Object.keys(mark).sort()).toEqual(["digest", "salt"]);
+    expect(mark.digest).not.toBe(sourceClaimVersion("pi", own, none));
+    expect(JSON.stringify(mark)).not.toContain("person");
+    expect(credentialMark(() => undefined)).toBeUndefined();
 });
 
 describe("a configuration file that the daemon cannot read", () => {

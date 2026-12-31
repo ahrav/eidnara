@@ -8,6 +8,7 @@ export const SOURCE_CLAIM_DOMAIN: string = hostRelease.credential_fingerprint.do
 export const SOURCE_CLAIM_CANONICALIZATION: string =
     hostRelease.credential_fingerprint.canonicalization;
 const SOURCE_CLAIM_VERSION_DOMAIN = "eidnara-host-route-source-claims-v1";
+const SOURCE_CLAIM_DIGEST_DOMAIN = "eidnara-capture-mark-v1";
 
 const PROFILE_PROVIDER: ModelExecutionProvider = "amazon-bedrock";
 
@@ -114,4 +115,23 @@ export function sourceClaimVersion(
         hash.update(field(provider) + field(message ?? MOVED_CLAIM));
     }
     return hash.digest("hex");
+}
+
+/**
+ * What the claims of the harness are made of, and the name of the `person` whom its routes name, in one HMAC under a random
+ * `salt`. Unlike {@link sourceClaimVersion} it may stand on a disk: nobody can compare it with one of another salt. A
+ * provider counts by its credential also where the harness calls it elsewhere, which it may not have said by then.
+ */
+export function sourceClaimDigest(
+    salt: Uint8Array,
+    harness: "opencode" | "pi",
+    env: Readonly<Record<string, string | undefined>>,
+    selection: AwsSourceSelection,
+    person: string | undefined,
+): string {
+    const hmac = createHmac("sha256", salt).update(field(SOURCE_CLAIM_DIGEST_DOMAIN));
+    hmac.update(field(person ?? ""));
+    for (const [provider, message] of preimages(harness, env, selection, []))
+        hmac.update(field(provider) + field(message ?? MOVED_CLAIM));
+    return hmac.digest("hex");
 }

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { inspectPluginConfig, sessionConfigRoot, unknownUserKeyRefusal } from "../config";
@@ -134,6 +134,40 @@ export const TYPED_RECORD = "eidnara-typed";
  * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
  */
 export const TYPED_AT = "eidnara-typed-at";
+
+/** The key of the mark in the `metadata` of an OpenCode text part that was typed while capture was on. The plugin alone reads it. */
+export const CAPTURE_RECORD = "eidnara-capture";
+
+/** The type of the Pi custom entry that names the user entries of an offer that failed. The plugin alone reads it. */
+export const CAPTURE_WAITS_RECORD = "eidnara-capture-waits";
+
+/** How many of the project's earlier sessions, the newest first, an opening looks at. A working value. */
+export const MAX_EARLIER_SESSIONS = 8;
+
+/**
+ * Under whose credentials something was typed, as a file of the harness can hold it: a digest under a random salt, which
+ * tells nobody who lacks the credentials what they are, nor that two marks are of the same ones.
+ */
+interface CredentialMark {
+    salt: string;
+    digest: string;
+}
+
+/** The digest of this process's credentials under `salt`, `undefined` where they cannot be read. */
+type DigestUnder = (salt: Uint8Array) => string | undefined;
+
+export function credentialMark(digestUnder: DigestUnder): CredentialMark | undefined {
+    const salt = randomBytes(32);
+    const digest = digestUnder(salt);
+    return digest === undefined ? undefined : { salt: salt.toString("hex"), digest };
+}
+
+/** Whether `value` holds a mark of the credentials behind `digestUnder`. */
+export function isMarkOf(value: unknown, digestUnder: DigestUnder): boolean {
+    const { salt, digest } = record(value) ?? {};
+    if (typeof salt !== "string" || !/^[0-9a-f]{64}$/.test(salt)) return false;
+    return typeof digest === "string" && digest === digestUnder(Buffer.from(salt, "hex"));
+}
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
@@ -907,10 +941,16 @@ export function* openCodeCaptureMessages(
         if (!info || typeof info.id !== "string" || !Array.isArray(message?.parts)) continue;
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true) continue;
-        yield* openCodeOwnMessages(info.id, info.role, info, message.parts, options);
+        const { isMarked } = options;
+        const parts = isMarked
+            ? message.parts.filter((part) =>
+                  isMarked(record(record(part)?.metadata)?.[CAPTURE_RECORD]),
+              )
+            : message.parts;
+        yield* openCodeOwnMessages(info.id, info.role, info, parts, options);
         if (info.role !== "assistant") continue;
         const sessionId = options.sessionId ?? info.sessionID;
-        for (const part of message.parts)
+        for (const part of parts)
             if (record(part)?.messageID === info.id)
                 yield* openCodeQuestionAnswers(part, sessionId, options);
     }
@@ -923,6 +963,8 @@ type OpenCodeCaptureOptions = CaptureSourceOptions & {
     unknown?: (id: string, name: string | undefined) => void;
     /** Whether the host serves an editor, which attaches files and selections as text parts. */
     editor?: boolean;
+    /** Asked for what each part holds under {@link CAPTURE_RECORD}. Only the parts that pass are read then. */
+    isMarked?: (mark: unknown) => boolean;
 };
 
 /**
@@ -1224,13 +1266,22 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
 }
 
+/** Marks each text part that the message's user typed with the credentials of that time. */
+export function markOpenCodeCapture(mark: CredentialMark, parts: Iterable<unknown>): void {
+    markOpenCodeParts(mark, parts, CAPTURE_RECORD);
+}
+
 /** Whether a part took the mark. */
-function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
+function markOpenCodeParts(
+    mark: string | false | CredentialMark,
+    parts: Iterable<unknown>,
+    key = TYPED_RECORD,
+): boolean {
     let marked = false;
     for (const value of parts) {
         const part = sourceTextPart(value);
         if (!part) continue;
-        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        part.metadata = { ...record(part.metadata), [key]: mark };
         marked = true;
     }
     return marked;

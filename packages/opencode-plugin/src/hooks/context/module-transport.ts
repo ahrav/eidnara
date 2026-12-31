@@ -37,6 +37,7 @@ import {
     StaleRouteHandleError,
     sameDaemonId,
     sourceBinding,
+    sourceClaimDigest,
     sourceClaimVersion,
 } from "../../shared/host-client";
 import {
@@ -302,6 +303,21 @@ export function managedCredentialSourceVersion(
     return harness === "opencode" || harness === "pi"
         ? sourceClaimVersion(harness, env, managedAwsSource(process.env), moved)
         : "";
+}
+
+/**
+ * The digest under `salt` of the credentials and the person that the next route of this process names; `undefined` where
+ * they cannot be read.
+ */
+export function managedCredentialDigest(salt: Uint8Array): string | undefined {
+    const harness = getHarness();
+    if (harness !== "opencode" && harness !== "pi") return undefined;
+    try {
+        const source = managedAwsSource(process.env);
+        return sourceClaimDigest(salt, harness, process.env, source, configuredPerson?.name);
+    } catch {
+        return undefined;
+    }
 }
 
 /**

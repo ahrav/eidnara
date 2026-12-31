@@ -176,7 +176,7 @@ function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean | un
     return isTold && hasOne() ? false : undefined;
 }
 
-const physical = (root: string): string => physicalIdentityPath(root) ?? root;
+export const physical = (root: string): string => physicalIdentityPath(root) ?? root;
 
 /** Whether a deletion of a session of the project is noted for the client's store, for none, or for one that cannot be
  * told apart from the client's, and not confirmed. A note that cannot be read now can be of any project and any store,

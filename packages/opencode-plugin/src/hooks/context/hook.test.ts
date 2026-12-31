@@ -298,6 +298,9 @@ function unreadableError(): Error {
     });
 }
 
+/** What the plugin writes on a part that was typed while capture is on. */
+const TYPED = { "eidnara-capture": { salt: expect.any(String), digest: expect.any(String) } };
+
 /** A session as OpenCode gives it whole, so that a missing parent says that it has none. */
 function hostSession(id: string, directory = "/project", more: Record<string, unknown> = {}) {
     return {
@@ -545,7 +548,7 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID: "capture-plain" } },
         });
         await hook.memoryCaptureDrain.settle();
-        expect(parts).toEqual([{ type: "text", text: typed }]);
+        expect(parts).toEqual([{ type: "text", text: typed, metadata: TYPED }]);
         expect(
             fake.calls
                 .filter((call) => call.method === "memory.capture")
@@ -832,12 +835,12 @@ describe("eidnara hook", () => {
             // The word is `run` exactly: one that begins with it, or reads it in capitals, is not.
             ["a process whose word is runs", ["bun", "/$bunfs/root/opencode", "runs", "Why?"]],
             ["a process whose word is RUN", ["bun", "/$bunfs/root/opencode", "RUN", "Why?"]],
-        ])("marks no part in %s and offers its text byte for byte", async (_, processArgv) => {
+        ])("marks no part as untyped in %s and offers its text byte for byte", async (_, processArgv) => {
             useTempDataHome("capture-run-other-");
             const parts: unknown[] = [{ type: "text", text: PROMPT }];
             const { hook, offered } = runHook(processArgv);
             await post(hook, parts);
-            expect(parts).toEqual([{ type: "text", text: PROMPT }]);
+            expect(parts).toEqual([{ type: "text", text: PROMPT, metadata: TYPED }]);
             expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
         });
     });
@@ -14537,7 +14540,7 @@ describe("rust-mode guidance fetch", () => {
                 const out = deleteDaemonSession(elsewhere, BACK, join(home, "repo"));
                 try {
                     await prompts(BACK);
-                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                    expect(sent()).toEqual([`session.delete ${BACK}`, `memory.capture ${BACK}`]);
                 } finally {
                     answer.resolve();
                     await out;
