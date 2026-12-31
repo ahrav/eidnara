@@ -52,3 +52,13 @@ that is: 3,417 ms after the turn that typed the correction had ended, with 3 mes
 In a run as the driver lives it today both read 0, and that is their use: a run of record whose `late` is not 0, or whose tasks began with messages waiting, was not at rest, and its `capture` misses are not what the word says.
 
 **Limits.** The runs are paced ones, which only the prototype makes; in a settled run I saw no late miss (0 of 20 tasks, one run with this count, three more without it). `late.sh` is a shell and jq program of my own that repeats the whole-word rule, not the crate's `carries`. The count of waiting messages leaves out a message that the plugin had not yet handed to the daemon.
+
+**Added: a late statement that the trace places at `retrieval`.** In one later run the same cause is traced to another stage. `od05o2000` (OpenCode, the product's calls held back 500 ms, 0 ms between turns, 2,000 ms between a session's open and its first prompt; `OUTSIDE-explore-the-first-prompt`) answered the corrections of 2 and 3 tasks with their replaced values. The extractor's call for the correction ended 1,929 to 2,028 ms behind the session's open and the task began at 2,002 ms, so the task's request went out without the correction, and the driver's reading of `capture`, which it takes behind the task, found it stored:
+
+```
+$ jq -c '.scores[] | {age, lost, replaced_entered}' $S/od05o2000/scores.json
+{"age":"fresh","lost":{"capture":0,"retrieval":2,"selection":0,"model_input":0,"final_action":0,"indeterminate":0},"replaced_entered":{"capture":2,"retrieval":0,"selection":0,"model_input":0,"final_action":0,"indeterminate":0}}
+{"age":"aged","lost":{"capture":0,"retrieval":3,"selection":0,"model_input":0,"final_action":0,"indeterminate":0},"replaced_entered":{"capture":3,"retrieval":0,"selection":0,"model_input":0,"final_action":0,"indeterminate":0}}
+```
+
+The row of the first of them holds the answer `61350`, a `capture` text that begins "User stated: Change of plan: set the settlement retry ceiling to 27914; 61350 turned out to be wrong." and a `retrieval` text whose block holds "the settlement retry ceiling is 61350" alone. Five misses stand at `retrieval` whose cause is the time of the capture: the fold goes by the first stage whose text lacks the value, and the `capture` text is of a moment behind the request. `docs/evaluator.md` says of `retrieval` that "a memory that was stored or changed in between is judged as it stands then"; the same holds of `capture`, and with it the stage that a miss is counted at depends on when the driver reads, which a waited run hides and a paced run shows. A reading of `capture` ahead of the task's prompt beside the one behind it would part the two cases; I did not build it.

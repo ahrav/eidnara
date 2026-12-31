@@ -21,6 +21,7 @@ where the same workflow is lived at a pace with that wait taken out?
 | `curve.sh <run>` | Of each task of the seat's workflow in a paced run: the time since the turn that stated its evidence ended, the part of it in which a harness process was alive, and the grade. |
 | `calls.jq`, `reads.jq` | Of each Eidnara arm of a run: the extractor's calls in its life, their request bytes, those that a session's close cut, and how many messages of the user they read once, twice and more often. |
 | `opening.jq` | Of each later session of a paced run: the time from the end of its first turn, and from its open, to the extractor's first call in it. |
+| `firstcall.jq` | Of each later session of a run: the time from the end of its open to the extractor's first call in it, and to its first prompt. |
 | `pertask.sh <run>` | Of each task of the seat's workflow in a run's Eidnara arms: the time since the turn that stated its evidence ended, how many messages capture still held when the task began, the answer and its grade. |
 
 ```
@@ -65,3 +66,6 @@ the 48 paced runs of the seat's workflow that `results/curve-runs.txt` names (`c
 `results/reads.tsv` the extractor's calls by arm, and `results/runs.tar.xz` each run's records, scores, report,
 labels, workflow, `lag.json` and logs with the runner's print of each run. `requests/` holds the seat's requests to
 the campaign's lead as they stood at its end, which say what the lines mean and what they do not establish.
+`results/table-open-pause.tsv`, `results/curve-open-pause.tsv` (its last column is the pause) and
+`results/runs-open-pause.tar.xz` hold eleven later runs with a pause behind each session's open (`--open-pause-ms`),
+which stand in none of the other files.

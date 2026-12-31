@@ -50,6 +50,8 @@ const GAP_MS = Number(flag("gap-ms", "0"));
 const DELAY_MS = Number(flag("product-delay-ms", "0"));
 /** `--main-delay-ms` holds every answer to the agent of a task back, as a model that takes that long would. */
 const MAIN_DELAY_MS = Number(flag("main-delay-ms", "0"));
+/** `--open-pause-ms` waits so long between a session's open and its first prompt, as a person who types does. */
+const OPEN_PAUSE_MS = Number(flag("open-pause-ms", "0"));
 const WHICH = flag("workflow", "invented");
 mkdirSync(OUT, { recursive: true });
 const RUN = join(OUT, "run");
@@ -437,6 +439,16 @@ mkdirSync(LOGS, { recursive: true });
 for (const harness of [OpencodeArm.prototype, PiArm.prototype]) {
     timedStep(harness, "openSession");
     timedStep(harness, "closeSession");
+    if (OPEN_PAUSE_MS > 0) {
+        // The pause stands behind the timed step, so a session's open ends where the harness is up.
+        const methods = harness as unknown as Patched;
+        const opened = methods.openSession as Patched[string];
+        methods.openSession = async function (this: Arm, ...args: unknown[]) {
+            const result = await opened.apply(this, args);
+            await Bun.sleep(OPEN_PAUSE_MS);
+            return result;
+        };
+    }
 }
 timedStep(Arm.prototype, "start");
 timedStep(Arm.prototype, "stop", (arm) => {
@@ -477,6 +489,7 @@ try {
         gap_ms: GAP_MS,
         product_delay_ms: DELAY_MS,
         main_delay_ms: MAIN_DELAY_MS,
+        open_pause_ms: OPEN_PAUSE_MS,
         search: SEARCHES,
     };
     const arms = reports.map(({ harness, age, means, waits, stored, unanswered, product }) => ({
