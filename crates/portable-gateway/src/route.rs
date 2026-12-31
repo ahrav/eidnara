@@ -84,7 +84,9 @@ pub enum Cause {
     ConnectionRetired,
     /// The connect failed with a code the gateway does not know.
     ConnectFailed,
-    /// The connect succeeded, and `host.status` or `route.open` failed.
+    /// The connect succeeded, and `host.status` or `route.open` failed, or both succeeded and the read behind the open,
+    /// `kernel.project.show`, failed, ran past its limit or answered no state that the gateway knows: the daemon had
+    /// admitted the route then, and the gateway closed it.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
     /// none. No route was asked for.
