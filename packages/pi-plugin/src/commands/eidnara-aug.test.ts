@@ -8,6 +8,7 @@ import {
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
 import { resolveContextResearcherFromConfig } from "../index";
@@ -23,6 +24,63 @@ function installRunner(result: unknown) {
 }
 
 const noText = () => "";
+
+const FOUND = { ok: true, assistantText: "Relevant memory context.", durationMs: 5 };
+const AUGMENTED =
+    "implement feature\n\n<context_researcher-augmentation>\nRelevant memory context.\n</context_researcher-augmentation>";
+const HEARS_ESCAPE =
+    "🔍 Preparing augmentation… Press Escape to cancel. Your prompt is then not sent.";
+const CANCELLED = "/eidnara-aug: cancelled. Prompt not sent.";
+const ESCAPE = "\x1b";
+
+type Listener = (data: string) => { consume?: boolean; data?: string } | undefined;
+
+function typeInTerminal(given: object = {}, ended?: AbortSignal) {
+    const answer = Promise.withResolvers<unknown>();
+    const run = mock(({ signal }: { signal: AbortSignal }) => {
+        const error = "pi subagent aborted by caller";
+        const aborted = { ok: false, reason: "abort", error, durationMs: 5 };
+        signal.addEventListener("abort", () => answer.resolve(aborted), { once: true });
+        return answer.promise;
+    });
+    spyOn(subagentModule, "PiSubagentRunner").mockImplementation(() => ({ run }) as never);
+    const listeners = new Set<Listener>();
+    const notify = mock((_text: string, _level: string) => undefined);
+    const onTerminalInput = mock((listener: Listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+    });
+    const ui = { notify, onTerminalInput };
+    const ctx = { ...fakeContext("ses-aug"), mode: "tui", isIdle: () => true, ui, ...given };
+    const fake = createFakePi();
+    const sent = mock((_text: string, _typed: { prompt: string }) => undefined);
+    registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText, sent, ended);
+    const command = fake.commands.get("eidnara-aug") as {
+        handler: (args: string, ctx: never) => Promise<void>;
+    };
+    const done = command.handler("implement feature", ctx as never);
+    return {
+        done,
+        typeAnother: (its: object = ctx) => command.handler("another", its as never),
+        listening: () => listeners.size,
+        /** What memory capture is told that the user typed. */
+        typedAs: () => sent.mock.calls.map(([, { prompt }]) => prompt),
+        run,
+        answer: () => answer.resolve(FOUND),
+        isStopped: () => run.mock.calls[0]?.[0].signal.aborted,
+        press: (data: string) => {
+            for (const listen of listeners) {
+                const result = listen(data);
+                if (result?.consume) return "taken";
+                if (result?.data !== undefined) return "changed";
+            }
+            return "passed";
+        },
+        said: () => notify.mock.calls.map(([text]) => text),
+        sent: fake.sentMessages,
+        onTerminalInput,
+    };
+}
 
 describe("registerCtxAugCommand", () => {
     afterEach(() => {
@@ -252,57 +310,137 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
-    it("sends the original prompt without a UI when the session directory has no project identity", async () => {
-        const runner = installRunner({ ok: true, assistantText: "unused", durationMs: 1 });
-        const home = mkdtempSync(join(tmpdir(), "eidnara-pi-eidnara-aug-home-"));
+    it.each([
+        "print",
+        "json",
+    ])("refuses the command in %s mode, where no turn would follow, and calls no researcher", async (mode) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
         try {
-            __setProjectIdentityTestHooks({ homeDirectory: () => home });
-            const fake = createFakePi();
-            const notify = mock(() => undefined);
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
-            const command = fake.commands.get("eidnara-aug") as {
-                handler: (args: string, ctx: never) => Promise<void>;
-            };
-            const ctx = { ...fakeContext("ses-aug", home), hasUI: false, ui: { notify } };
+            const typed = typeInTerminal({ mode, hasUI: false });
+            typed.answer();
+            await typed.done;
 
-            await command.handler("implement feature", ctx as never);
-
-            expect(runner.run).not.toHaveBeenCalled();
-            expect(notify).not.toHaveBeenCalled();
-            expect(fake.sentMessages).toEqual(["implement feature"]);
+            expect(stderr.mock.calls).toEqual([
+                ["/eidnara-aug needs a session with an interface. Your prompt was not sent.\n"],
+            ]);
+            expect(process.exitCode).toBe(1);
+            expect(typed.run).not.toHaveBeenCalled();
+            expect([typed.sent, typed.typedAs(), typed.said()]).toEqual([[], [], []]);
         } finally {
-            runner.constructor.mockRestore();
-            __resetProjectIdentityForTests();
-            rmSync(home, { recursive: true, force: true });
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
         }
     });
 
-    it("does not send the prompt without a UI when the signal is aborted and there is no project identity", async () => {
-        const runner = installRunner({ ok: true, assistantText: "unused", durationMs: 1 });
-        const home = mkdtempSync(join(tmpdir(), "eidnara-pi-eidnara-aug-home-"));
-        try {
-            __setProjectIdentityTestHooks({ homeDirectory: () => home });
-            const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
-            const command = fake.commands.get("eidnara-aug") as {
-                handler: (args: string, ctx: never) => Promise<void>;
-            };
-            const controller = new AbortController();
-            controller.abort();
-            const ctx = {
-                ...fakeContext("ses-aug", home),
-                hasUI: false,
-                signal: controller.signal,
-            };
+    it("ends the call on Escape and sends nothing, also where the answer comes with the key", async () => {
+        for (const [key, isAnswering] of [
+            [ESCAPE, false],
+            ["\x1b[27u", false],
+            [ESCAPE, true],
+        ] as const) {
+            const logged = everyLogCall(spyOn);
+            const typed = typeInTerminal();
+            if (isAnswering) typed.answer();
+            expect(typed.press(key)).toBe("taken");
+            expect(typed.press(key)).toBe("taken");
+            await typed.done;
 
-            await command.handler("implement feature", ctx as never);
-
-            expect(runner.run).not.toHaveBeenCalled();
-            expect(fake.sentMessages).toEqual([]);
-        } finally {
-            runner.constructor.mockRestore();
-            __resetProjectIdentityForTests();
-            rmSync(home, { recursive: true, force: true });
+            expect(typed.isStopped()).toBe(true);
+            expect(typed.sent).toEqual([]);
+            expect(typed.typedAs()).toEqual([]);
+            expect(typed.said()).toEqual([HEARS_ESCAPE, CANCELLED]);
+            expect([typed.press(key), typed.listening()]).toEqual(["passed", 0]);
+            expect(logged.text()).toContain("prompt not sent");
+            expect(logged.text()).not.toContain("implement feature");
+            logged.restore();
         }
+    });
+
+    it("leaves every other key to Pi, and Escape too once the prompt is sent", async () => {
+        const typed = typeInTerminal();
+        // The last two are the release and the repeat of an Escape that was pressed ahead of the command.
+        for (const key of ["x", "\r", "\x1b[A", "\x1bb", "\x03", "\x1b[27;1:3u", "\x1b[27;1:2u"])
+            expect(typed.press(key)).toBe("passed");
+        expect(typed.isStopped()).toBe(false);
+        typed.answer();
+        await typed.done;
+
+        expect(typed.sent).toEqual([AUGMENTED]);
+        expect(typed.typedAs()).toEqual(["implement feature"]);
+        expect([typed.press(ESCAPE), typed.listening()]).toEqual(["passed", 0]);
+        expect(typed.isStopped()).toBe(false);
+        expect(typed.said()).toEqual([HEARS_ESCAPE]);
+    });
+
+    it("ends every prompt that waits with one Escape, and none that is typed behind it", async () => {
+        const typed = typeInTerminal();
+        const another = typed.typeAnother();
+        expect(typed.press(ESCAPE)).toBe("taken");
+        await Promise.all([typed.done, another]);
+        expect(typed.sent).toEqual([]);
+        expect(typed.said()).toEqual([HEARS_ESCAPE, HEARS_ESCAPE, CANCELLED, CANCELLED]);
+
+        const later = typed.typeAnother();
+        expect(typed.run.mock.calls[2]?.[0].signal.aborted).toBe(false);
+        expect(typed.press(ESCAPE)).toBe("taken");
+        await later;
+        expect(typed.run.mock.calls[2]?.[0].signal.aborted).toBe(true);
+    });
+
+    it("ends every prompt that waits also where the agent has come to rest meanwhile", async () => {
+        let isIdle = false;
+        const typed = typeInTerminal({ isIdle: () => isIdle });
+        const another = typed.typeAnother();
+        isIdle = true;
+        expect(typed.press(ESCAPE)).toBe("taken");
+        await Promise.all([typed.done, another]);
+        expect(typed.sent).toEqual([]);
+        expect(typed.listening()).toBe(0);
+    });
+
+    it("keeps the prompt back where the stop of the agent meets the answer", async () => {
+        const agent = new AbortController();
+        const typed = typeInTerminal({ signal: agent.signal });
+        typed.answer();
+        agent.abort();
+        await typed.done;
+        expect(typed.sent).toEqual([]);
+        expect(typed.said()).toEqual([HEARS_ESCAPE, CANCELLED]);
+    });
+
+    it("does nothing behind the end of its session, whose ctx Pi may have replaced", async () => {
+        const ctx = new Proxy(
+            {},
+            {
+                get: () => {
+                    throw new Error("Pi replaced this context");
+                },
+            },
+        );
+        const typed = typeInTerminal({}, AbortSignal.abort());
+        await typed.done;
+        await typed.typeAnother(ctx);
+        expect(typed.run).not.toHaveBeenCalled();
+        expect([typed.sent, typed.said()]).toEqual([[], []]);
+    });
+
+    it("hands Escape on to Pi where the agent is at work, so that one press stops both", async () => {
+        const typed = typeInTerminal({ isIdle: () => false });
+        expect(typed.press(ESCAPE)).toBe("passed");
+        await typed.done;
+
+        expect(typed.isStopped()).toBe(true);
+        expect(typed.sent).toEqual([]);
+    });
+
+    it("names no key and listens to none where Pi has no terminal", async () => {
+        const typed = typeInTerminal({ mode: "rpc" });
+        typed.answer();
+        await typed.done;
+
+        expect(typed.onTerminalInput).not.toHaveBeenCalled();
+        expect(typed.said()).toEqual(["🔍 Preparing augmentation…"]);
+        expect(typed.sent).toEqual([AUGMENTED]);
     });
 });

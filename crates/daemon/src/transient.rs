@@ -4,7 +4,8 @@
 //! list of its bind, and a tool-result block whose own tool name the list matches is a transient result: it goes to the
 //! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
 //! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
-//! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
+//! fixed word in the place of a digest; and the summarizer is shown its call, its status, its size and that its output was
+//! withheld.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
 //! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its

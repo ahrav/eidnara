@@ -5058,6 +5058,67 @@ describe("eidnara hook", () => {
             max_duration_ms: 1000,
         };
 
+        it("goes on with a reading and offers the message where the user stops the turn, and ends no sorting", async () => {
+            useTempDataHome("capture-stopped-turn-");
+            const works: unknown[] = [extractionWork];
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return works.shift() ?? { state: "ready" };
+                return { state: method === "memory.capture.submit" ? "processed" : "accepted" };
+            });
+            const begun = Promise.withResolvers<AbortSignal>();
+            const reading = Promise.withResolvers<{ model: string; text: string }>();
+            const executor = spyOn(nativeCapture, "openCodeMemoryCaptureExecutor").mockReturnValue(
+                (_work, signal) => {
+                    begun.resolve(signal);
+                    return reading.promise;
+                },
+            );
+            try {
+                const { hook } = createCaptureHook(fake, []);
+                const sessionID = SESSION;
+                const idle = () =>
+                    hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                await idle();
+                const signal = await begun.promise;
+
+                await hook["chat.message"](
+                    { sessionID, model: { providerID: "provider", modelID: "model" } },
+                    {
+                        message: { id: "stopped", role: "user", sessionID },
+                        parts: [{ type: "text", text: "Always run the linter." }],
+                    },
+                );
+                const error = { name: "MessageAbortedError", data: { message: "Aborted" } };
+                const time = { created: 1, completed: 2 };
+                const info = { id: "answer", role: "assistant", sessionID, error, time };
+                for (const event of [
+                    { type: "message.updated", properties: { info } },
+                    { type: "session.error", properties: { sessionID, error } },
+                ])
+                    await hook.event({ event });
+                await idle();
+                expect(signal.aborted).toBe(false);
+                expect(capturedMessages(fake)).toEqual([
+                    { id: "stopped", role: "user", text: "Always run the linter." },
+                ]);
+
+                reading.resolve({ model: extractionWork.model, text: "{}" });
+                await hook.memoryCaptureDrain.settle();
+                const submitted = fake.calls.filter(({ method }) => method.endsWith(".submit"));
+                expect(submitted.map(({ body }) => body)).toEqual([
+                    expect.objectContaining({ lease: extractionWork.lease, output: "{}" }),
+                ]);
+                const methods = new Set(fake.calls.map(({ method }) => method));
+                expect([...methods].toSorted()).toEqual([
+                    "memory.capture",
+                    "memory.capture.next",
+                    "memory.capture.submit",
+                ]);
+            } finally {
+                executor.mockRestore();
+            }
+        });
+
         it("tells of failed extractions at the third since the queue was last empty", async () => {
             useTempDataHome("capture-failed-extractions-");
             let next: unknown;
