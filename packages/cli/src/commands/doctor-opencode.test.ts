@@ -481,7 +481,10 @@ describe("doctor OpenCode conflict repair", () => {
         });
         const run = async (user: unknown) => {
             writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), user);
-            writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), { sqlite: { cache_size_mb: 256 } });
+            writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), {
+                sqlite: { cache_size_mb: 256 },
+                memory_reviewer: { enabled: false },
+            });
             warns.length = 0;
             await runDoctor({ cwd });
             return warns.filter((m) => m.includes("have no effect"));
@@ -507,6 +510,11 @@ describe("doctor OpenCode conflict repair", () => {
                 expect.stringContaining("have no effect: sqlite."),
             ]);
             expect(warns.filter((m) => m.includes(ofTheProject))).toHaveLength(1);
+            expect(warns.filter((m) => m.includes("memory_reviewer"))).toEqual([
+                expect.stringContaining(
+                    "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).",
+                ),
+            ]);
         } finally {
             warnSpy.mockRestore();
             restore();
@@ -862,6 +870,72 @@ describe("doctor OpenCode conflict repair", () => {
             __resetProjectIdentityForTests();
             infoSpy.mockRestore();
             restore();
+        }
+    });
+
+    // Rejects a doctor that warns in every folder, and one that says nothing of a folder without a project.
+    it("warns that a session has no project where the project root is the home directory, until the user's file allows one", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const home = String(process.env.HOME);
+        const [below, project] = [join(home, "notes"), join(home, "work")];
+        for (const made of [join(home, ".git"), below, join(project, ".git")])
+            mkdirSync(made, { recursive: true });
+        const infos: string[] = [];
+        const warns: string[] = [];
+        const spies = [
+            spyOn(log, "success").mockImplementation(() => {}),
+            spyOn(log, "error").mockImplementation(() => {}),
+            spyOn(log, "info").mockImplementation((line) => void infos.push(line)),
+            spyOn(log, "warn").mockImplementation((line) => void warns.push(line)),
+            spyOn(log, "message").mockImplementation((line) => void infos.push(line)),
+        ];
+        const run = async (cwd: string, settings: object | string) => {
+            infos.length = 0;
+            warns.length = 0;
+            const file = join(home, ".config", "eidnara", "eidnara.jsonc");
+            writeFileSync(file, typeof settings === "string" ? settings : JSON.stringify(settings));
+            await runDoctor({ cwd });
+            return {
+                noProject: [...infos, ...warns].filter((line) =>
+                    line.includes("has no project for a session"),
+                ),
+                project: infos.filter((line) => line.startsWith("Project: ")).length,
+                warned: Number(infos.join("\n").match(/Summary: PASS \d+ \/ WARN (\d+)/)?.[1]),
+            };
+        };
+        __setProjectIdentityTestHooks({ homeDirectory: () => home });
+        try {
+            const allowed = await run(below, { allow_home_project: true });
+            expect(allowed).toMatchObject({ noProject: [], project: 1 });
+            for (const cwd of [below, home])
+                for (const settings of [{}, { allow_home_project: false }])
+                    expect(await run(cwd, settings)).toEqual({
+                        noProject: [
+                            'WARN Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.',
+                        ],
+                        project: 0,
+                        warned: allowed.warned + 1,
+                    });
+            expect(await run(project, {})).toEqual(allowed);
+            // The file sets the key and is refused for another one, so the home directory is not the reason.
+            const refused = { allow_home_project: true, no_such_key: 1 };
+            expect(await run(below, refused)).toMatchObject({ noProject: [], project: 0 });
+            // So it is with one that does not parse, which the load takes for a file without a key.
+            const cut = '{ "allow_home_project": true "memory": {} }';
+            expect(await run(below, cut)).toMatchObject({ noProject: [], project: 0 });
+            // The user's file is read whole here, whatever is wrong with a block of it or with the project's file.
+            const { noProject } = await run(below, {});
+            for (const block of [{ compaction: { enabled: "no" } }, { memory: { enabled: false } }])
+                expect(await run(below, block)).toMatchObject({ noProject });
+            mkdirSync(join(home, ".eidnara"));
+            writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), cut);
+            expect(await run(below, {})).toMatchObject({ noProject });
+            expect(noProject).toHaveLength(1);
+        } finally {
+            __resetProjectIdentityForTests();
+            for (const spy of spies) spy.mockRestore();
         }
     });
 
@@ -1920,9 +1994,10 @@ describe("doctor OpenCode without any home directory", () => {
         });
         const { errors, successes, restore } = captureDoctorLog();
         const infos: string[] = [];
-        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
-            infos.push(message);
-        });
+        const spies = [
+            spyOn(log, "info").mockImplementation((line) => void infos.push(line)),
+            spyOn(log, "warn").mockImplementation((line) => void infos.push(line)),
+        ];
         // The lookup of a session's project binds `homedir` by its name, past the spy.
         __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
 
@@ -1945,8 +2020,9 @@ describe("doctor OpenCode without any home directory", () => {
             ).toBe(true);
             expect(infos.some((message) => message.startsWith("Fold authority: "))).toBe(true);
             expect(infos.filter((message) => message.startsWith("Project: "))).toEqual([]);
+            expect(infos.join("\n")).not.toContain("allow_home_project");
         } finally {
-            infoSpy.mockRestore();
+            for (const spy of spies) spy.mockRestore();
             restore();
             __resetProjectIdentityForTests();
             homedirSpy.mockRestore();
@@ -2393,7 +2469,7 @@ describe("doctor OpenCode below a checkout's root", () => {
         try {
             expect(await switches(sub)).toEqual([line]);
             expect(warnings[0]).toStartWith(
-                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off,`,
+                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there,`,
             );
             // At the root the file is no session's own, and with no user file beside it the line stands as well.
             expect(await switches(repo)).toEqual([]);

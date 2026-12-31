@@ -3,41 +3,45 @@
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
 //! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
-//! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
+//! to which `ThroughProgram` adds its program's own time of 2 s, and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES,
-    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    ResultForm, Retention, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_answer, decode_request,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
+    KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, EndCall,
-    EndExpect, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall, ReachExpect,
-    ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep,
-    holds_alike, load_cases, may_name, of_contract, one_report, source_name,
+    EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed, ReachCall,
+    ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, holds_alike, load_cases, may_name, named_by_version_2, one_report,
+    source_name, takes_form,
 };
 use crate::provider::{
-    Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
-    Stored,
+    Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
+    Statement, StoreState, Stored,
 };
+
+/// What a build of version 1 alone answers to each request of version 2.
+const MALFORMED: Refusal = Refusal::MalformedRequest;
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
 /// send the handle the close ended.
 pub const NO_BINDING: &str = "conformance-no-binding";
 
-/// Starting with `UNWRITTEN_KEY`, the suite selects a key outside the set returned by the case's puts.
+/// Starting with `UNWRITTEN_KEY`, the suite selects a key that no put of the case returned and no `refer` handed in.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
 
 /// How the summary of a statement opens that a provider stored as the user's own.
@@ -60,6 +64,9 @@ pub(crate) const REQUEST_IDS: &str = "conformance-";
 pub struct Report {
     /// The version of the contract that the release states, whatever versions the run bound.
     pub contract_version: u32,
+    /// The versions of the Bind answers that the run accepted, each once, in rising order, also of a case that failed at a
+    /// later step. A case that lacks a capability adds the version of its Bind. Empty where the run accepted none.
+    pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
     /// The revision of the host the run served, as the caller passed it in.
@@ -67,15 +74,23 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory, `write` or `capture` on `memory` where a binding allows one and Read on
-    /// `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
-    /// lack others, and `listed_but_not_served` weighs each.
+    /// where it states a caution or hides a memory, `write` on its source or `capture` on `memory` where a binding allows one
+    /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
+    /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
+    /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
+    /// that the case needs.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
     /// is of, lists a capability which that answer lacked. Any of them fails the run.
     pub listed_but_not_served: Vec<NotServed>,
     /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty.
     pub passed: bool,
+    /// The places of the build's answers that this crate's decoding does not keep and the provider passed over, each by its
+    /// path in the line, as `results[0].more`: the first of each line, each place once, in the order of its first sighting.
+    /// A place is a member or a word of a later build, a member beside such a word that its fallback does not carry, or a
+    /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
+    /// default.
+    pub passed_over: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -96,14 +111,24 @@ pub enum CaseResult {
         reason: String,
     },
     NotServed {
-        capability: Needed,
+        capability: Lacked,
     },
+}
+
+/// What a case that was not served lacked: a capability that its first accepted Bind answer did not list, or a version of the
+/// contract. The version is the lowest of the first set, in the order of the case's steps, of which the case needs one
+/// and the run's answers show none served.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Lacked {
+    Capability(Needed),
+    Version { version: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NotServed {
     pub case: String,
-    pub capability: Needed,
+    pub capability: Lacked,
 }
 
 /// Reads and checks every case file of `dir` as [`load_cases`] does, then runs them all; a refused file or directory
@@ -146,14 +171,18 @@ fn report(
     let mut run = Run {
         provider,
         sent: 0,
+        bound: BTreeSet::new(),
         listed: HashSet::new(),
-        lacking: Vec::new(),
+        lacking: BTreeMap::new(),
+        shown: BTreeSet::new(),
+        passed_by: BTreeSet::new(),
+        versions_listed: false,
         issued_handles: HashSet::new(),
         issued_work: HashSet::from([unleased().work_id]),
         classes: HashMap::new(),
         further: None,
     };
-    let cases: Vec<CaseReport> = cases
+    let mut reports: Vec<CaseReport> = cases
         .iter()
         .enumerate()
         .map(|(number, case)| CaseReport {
@@ -161,6 +190,19 @@ fn report(
             result: run.case(number, case, needs(case)),
         })
         .collect();
+    // Behind the last case, since the answers of any case tell which versions the build serves. A failure ahead of the first
+    // step stays: the loader refused the case, or its store did not open, which can be the fault of the case before it.
+    for (number, (report, case)) in reports.iter_mut().zip(cases).enumerate() {
+        if matches!(report.result, CaseResult::Fail { step: Some(_), .. })
+            && let Ok(sets) = case.needed_versions()
+            && let Some(version) = run.unserved_version(&sets)
+        {
+            let capability = Lacked::Version { version };
+            report.result = CaseResult::NotServed { capability };
+            run.lacking.insert(number, Vec::new());
+        }
+    }
+    let cases = reports;
     let not_served: Vec<NotServed> = cases
         .iter()
         .filter_map(|report| match &report.result {
@@ -173,7 +215,7 @@ fn report(
         .collect();
     let listed_but_not_served: Vec<NotServed> = not_served
         .iter()
-        .zip(&run.lacking)
+        .zip(run.lacking.values())
         .filter(|(_, lacking)| lacking.iter().any(|needed| run.listed.contains(needed)))
         .map(|(case, _)| case.clone())
         .collect();
@@ -184,12 +226,14 @@ fn report(
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
     Report {
         contract_version: CONTRACT_VERSION,
+        bound_versions: run.bound,
         build: run.provider.build_identity(),
         host_revision: host_revision.to_owned(),
         cases,
         not_served,
         listed_but_not_served,
         passed,
+        passed_over: run.provider.passed_over(),
     }
 }
 
@@ -197,11 +241,23 @@ struct Run<'p> {
     provider: &'p mut dyn Provider,
     /// Request ids sent so far in the run.
     sent: u64,
-    /// Every capability an accepted Bind answer of the run listed, with the version it bound: a build lists the same for
-    /// every binding of one version.
+    /// Every version an accepted Bind answer of the run bound, also one that listed nothing and so added nothing to
+    /// `listed`.
+    bound: BTreeSet<u32>,
+    /// Every capability a Bind answer of the run listed, also one that a later check of its step refused, with the version it
+    /// bound: a build lists the same for every binding of one version.
     listed: HashSet<(u32, Needed)>,
-    /// For each case that was not served, in the run's order, every capability its Bind answer lacked, with its version.
-    lacking: Vec<Vec<(u32, Needed)>>,
+    /// For each case that was not served, by its number in the run, every capability its Bind answer lacked, with its
+    /// version, and none where the case lacks a version.
+    lacking: BTreeMap<usize, Vec<(u32, Needed)>>,
+    /// The versions that a Bind was bound at, of those it offered and also where a later check of its step refused the answer,
+    /// or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The
+    /// build serves them, whatever another answer told.
+    shown: BTreeSet<u32>,
+    /// The versions above the bound one that the same Bind offered beside it, which the build then does not serve.
+    passed_by: BTreeSet<u32>,
+    /// Whether a refusal listed the versions served, so that the build serves no other.
+    versions_listed: bool,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
     /// Every `work_id` that a `work` of the run was answered, which no later one, of any case, is answered again, and that
@@ -230,8 +286,8 @@ struct CaseState {
     /// By version, the source-and-operation pairs, and the sources listed with `candidates`, of the case's first
     /// accepted Bind answer of that version, which every later one of it lists alike.
     listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
-    /// Whether a store state has made the store unavailable.
-    lost: bool,
+    /// Whether the store is unavailable, from the store state that says so to a restart.
+    unavailable: bool,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
     behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
@@ -243,6 +299,9 @@ struct CaseState {
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
+    /// Each key of `host_references` that a `write` was `written` under, the newest last, with the names of its gateway's
+    /// binding and the revision that stands behind it, `None` behind a `retire`.
+    references: Vec<([String; 3], String, Option<u64>)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
@@ -277,7 +336,8 @@ struct Remembered {
     copied: Option<(u64, Option<String>)>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
-    /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
+    /// Whether a hide, a retirement or an erase named the memory or a delete its workspace, so that every binding reads it
+    /// as an unwritten key.
     gone: bool,
     /// Whether the source kind and the lineage are the provider's choice, since a `write` put the memory, and no Read has
     /// answered them yet: the first that does states them for every later one.
@@ -311,9 +371,9 @@ impl Remembered {
     }
 }
 
-/// The words of the report for a provider's failure, with its party first.
+/// The words of the report for a failure, with its party first: the provider, unless the text opens with another.
 pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
-    if said.starts_with(PROGRAM_FAILED) {
+    if said.starts_with(PROGRAM_FAILED) || said.starts_with(FAR_END_FAILED) {
         said
     } else {
         format!("the provider failed: {said}")
@@ -430,13 +490,14 @@ impl Run<'_> {
             handles: HashMap::new(),
             grants: HashMap::new(),
             listings: BTreeMap::new(),
-            lost: false,
+            unavailable: false,
             behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
             versions: BTreeMap::new(),
             reads: HashMap::new(),
             writes: HashMap::new(),
+            references: Vec::new(),
             pieces: HashMap::new(),
             offered: Vec::new(),
             quoted: Vec::new(),
@@ -444,7 +505,10 @@ impl Run<'_> {
         for (index, step) in case.steps.iter().enumerate() {
             match self.step(&mut state, step) {
                 Ok(None) => {}
-                Ok(Some(capability)) => return CaseResult::NotServed { capability },
+                Ok(Some(needed)) => {
+                    let capability = Lacked::Capability(needed);
+                    return CaseResult::NotServed { capability };
+                }
                 Err(reason) => {
                     return CaseResult::Fail {
                         step: Some(index),
@@ -529,6 +593,23 @@ impl Run<'_> {
                 self.provider.seed(&statement).map_err(failed)?;
                 memory.gone = true;
             }
+            Step::Erase(erase) => {
+                let memory = state.memories.get_mut(&erase.memory).expect("checked");
+                let statement = Statement::Erase {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                };
+                self.operated(&statement)?;
+                memory.gone = true;
+            }
+            Step::Delete(delete) => {
+                let workspace = state.workspaces[&delete.workspace].id.clone();
+                self.operated(&Statement::Delete { workspace })?;
+                (state.memories.values_mut())
+                    .filter(|memory| memory.home == delete.workspace)
+                    .for_each(|memory| memory.gone = true);
+                (state.quoted).retain(|(home, _)| *home != delete.workspace);
+            }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");
                 let statement = Statement::Caution {
@@ -549,16 +630,21 @@ impl Run<'_> {
                 memory.gone = true;
             }
             Step::Store(store) => {
-                state.lost |= *store == crate::provider::StoreState::Unavailable;
-                if let crate::provider::StoreState::Behind { source } = store {
-                    state.behind.insert(source.clone());
-                }
-                if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
-                {
-                    let memories = state.memories.values_mut();
-                    memories.for_each(|memory| {
-                        memory.copied = Some((memory.latest, memory.memory.author.clone()));
-                    });
+                match store {
+                    StoreState::Unavailable => state.unavailable = true,
+                    StoreState::Restarted => {
+                        state.unavailable = false;
+                        (state.grants.values_mut()).for_each(|grant| grant.lost = true);
+                    }
+                    StoreState::Behind { source } => {
+                        state.behind.insert(source.clone());
+                        if source == MEMORY_SOURCE {
+                            let memories = state.memories.values_mut();
+                            memories.for_each(|memory| {
+                                memory.copied = Some((memory.latest, memory.memory.author.clone()));
+                            });
+                        }
+                    }
                 }
                 self.provider.set_store(store).map_err(failed)?;
             }
@@ -578,6 +664,14 @@ impl Run<'_> {
         Ok(None)
     }
 
+    /// Sends an erase or a delete, which stores nothing under a pair.
+    fn operated(&mut self, act: &Statement) -> Result<(), String> {
+        match self.provider.seed(act).map_err(failed)? {
+            None => Ok(()),
+            Some(_) => Err("the provider stored a memory at an erase or a delete".into()),
+        }
+    }
+
     fn stored(&mut self, statement: &Statement) -> Result<Stored, String> {
         let stored = self
             .provider
@@ -591,6 +685,48 @@ impl Run<'_> {
 }
 
 impl Run<'_> {
+    /// Keeps what the answer to a Bind that came to the choice of the version tells of those served, whatever the case
+    /// expects of it. A bound answer tells of the higher ones only where its words, its handle and its scope pass the
+    /// checks that [`Run::bind`] makes of them behind this one.
+    fn hear(&mut self, sent: &BindRequest, body: &BindBody) {
+        match body {
+            BindBody::Bound {
+                version,
+                handle,
+                scope,
+                ..
+            } if sent.versions.contains(version) => {
+                self.shown.insert(*version);
+                let is_whole = encodes(body).is_ok()
+                    && (HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len())
+                    && handle != NO_BINDING
+                    && !self.issued_handles.contains(handle)
+                    && (&scope.workspace, &scope.principal) == (&sent.workspace, &sent.principal);
+                (self.passed_by).extend(sent.versions.iter().filter(|v| is_whole && *v > version));
+            }
+            BindBody::Bound { .. } => {}
+            BindBody::Refused { refusal, versions } => {
+                self.shown.extend(versions.iter().flatten());
+                let list = served_versions(&sent.versions, *refusal, versions.as_deref());
+                self.versions_listed |= versions.is_some() && list.is_ok();
+            }
+        }
+    }
+
+    /// An answer other than `malformed_request` shows version 2 served, and `malformed_request` tells nothing. One that a
+    /// provider makes up in the place of a gateway that has ended counts too, which can keep a case failed.
+    fn saw_version_2(&mut self, is_shown: bool) {
+        (self.shown).extend(is_shown.then_some(CONTRACT_VERSION_2));
+    }
+
+    /// The lowest version of the first set of which the run saw every version unserved and none served.
+    fn unserved_version(&self, sets: &[Vec<u32>]) -> Option<u32> {
+        let told = |version: &u32| self.versions_listed || self.passed_by.contains(version);
+        let unserved = |version: &u32| told(version) && !self.shown.contains(version);
+        let set = sets.iter().find(|set| set.iter().all(unserved))?;
+        set.iter().min().copied()
+    }
+
     fn bind(&mut self, state: &mut CaseState, bind: &BindCall) -> Result<Option<Needed>, String> {
         let target = &state.workspaces[&bind.workspace];
         let request = BindRequest {
@@ -609,8 +745,11 @@ impl Run<'_> {
             extra: bind.extra.clone(),
         };
         let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed)?;
-        let (id, _) = judged(&sent.line());
+        let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
+        if !malformed && !state.grants.contains_key(&bind.gateway) {
+            self.hear(&sent.request, &answer.body);
+        }
         encodes(&answer.body)?;
         let request = sent.request;
         match (&bind.expect, answer.body) {
@@ -690,12 +829,16 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
-                let fits = |c: &Capability| {
-                    let hosted = c.candidates && c.operations == [Operation::Find];
-                    of_contract(&c.source) && (c.source == MEMORY_SOURCE || hosted)
+                let fits = |c: &Capability| match c.source.as_str() {
+                    HOST_RECORDS_SOURCE => c.candidates && c.operations == [Operation::Find],
+                    HOST_REFERENCES_SOURCE => {
+                        use Operation::{Find, Write};
+                        !c.candidates && matches!(c.operations[..], [Find, Write] | [Write, Find])
+                    }
+                    source => named_by_version_2(source),
                 };
                 if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
-                    return Err("a binding of version 2 lists more than `memory` and `host_records`, the latter with Find alone and candidates, and every other name is an alias of the host's".into());
+                    return Err("a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
                 }
                 let offered = listed(&capabilities);
                 for Capability {
@@ -704,7 +847,7 @@ impl Run<'_> {
                 {
                     if !may_name(source, *retention, bound == CONTRACT_VERSION_2) {
                         return Err(format!(
-                            "the capability of {source:?} names the retention class {retention:?}, which the contract does not give it under version {bound}"
+                            "the capability of {source:?} with the retention class {retention:?} is none that the contract gives under version {bound}"
                         ));
                     }
                     if bound == CONTRACT_VERSION_2
@@ -773,8 +916,9 @@ impl Run<'_> {
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
                 if first.is_some() {
+                    self.bound.insert(bound);
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
-                    self.lacking.push(lacking.collect());
+                    self.lacking.insert(state.number, lacking.collect());
                     return Ok(first);
                 }
                 // Behind the needs, since a case that the build does not serve is no failure.
@@ -791,6 +935,7 @@ impl Run<'_> {
                         ));
                     }
                 }
+                self.bound.insert(bound);
                 Ok(None)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
@@ -841,6 +986,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.reach(&reach.gateway, &sent).map_err(failed)?;
+        self.saw_version_2(answer.body != ReachBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -883,6 +1029,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.end(&end.gateway, &sent).map_err(failed)?;
+        self.saw_version_2(answer.body != EndBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -939,15 +1086,22 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.write(gateway, &sent).map_err(failed)?;
+        self.saw_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         let is_met = match (expect, &answer.body) {
+            (
+                WriteExpect::ChangedReference(pair),
+                WriteBody::Answered(WriteOutcome::Changed { key, revision }),
+            ) => (&pair.key, pair.revision) == (key, *revision),
             (WriteExpect::Refused(expected), WriteBody::Refused { refusal }) => expected == refusal,
             (expected, WriteBody::Answered(outcome)) => matches!(
                 (expected, outcome),
-                (WriteExpect::Written { .. }, WriteOutcome::Written { .. })
-                    | (WriteExpect::Changed { .. }, WriteOutcome::Changed { .. })
+                (
+                    WriteExpect::Written { .. } | WriteExpect::WrittenReference,
+                    WriteOutcome::Written { .. }
+                ) | (WriteExpect::Changed { .. }, WriteOutcome::Changed { .. })
                     | (WriteExpect::Missing { .. }, WriteOutcome::Missing)
                     | (WriteExpect::Denied, WriteOutcome::Denied)
                     | (WriteExpect::Unavailable, WriteOutcome::Unavailable)
@@ -969,9 +1123,10 @@ impl Run<'_> {
         if malformed {
             return Ok(());
         }
-        if state.allows(gateway, handle_of, &sent.request.source, Operation::Write)
-            == (*expect == WriteExpect::Denied)
-        {
+        let WriteRequest { source, form, .. } = &sent.request;
+        let allowed =
+            takes_form(source, form) && state.allows(gateway, handle_of, source, Operation::Write);
+        if allowed == (*expect == WriteExpect::Denied) {
             return Err(
                 "a `write` answers denied exactly where its binding does not allow it".into(),
             );
@@ -1024,6 +1179,7 @@ impl Run<'_> {
         };
         let sent = capture.sent(self.request_id(), handle, &result);
         let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
+        self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1117,6 +1273,7 @@ fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String
         }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
+        WriteForm::Refer(sent) => *key == sent.key && (!is_written || revision == sent.revision),
     };
     is_its_own
         .then_some(())
@@ -1189,6 +1346,35 @@ impl CaseState {
         grant.is_some_and(|grant| grant.source(workspace, stated) == Some(MEMORY_SOURCE))
     }
 
+    /// Whether the names are of the workspace identity and the principal of the gateway's binding.
+    fn shares(&self, gateway: &str, [workspace, principal, _]: &[String; 3]) -> bool {
+        self.keeps(gateway, workspace) && self.grants[gateway].principal == *principal
+    }
+
+    /// Holds a result of `host_references` to a pair that stands for the binding, by the `write`s that were `written`, with
+    /// no label and no provenance, and its source to a word that does not vouch for it.
+    fn holds_reference(
+        &self,
+        gateway: &str,
+        result: &FindResult,
+        sources: &[SourceReport],
+    ) -> Result<(), String> {
+        let mut newest = self.references.iter().rev();
+        let last = newest.find(|(of, key, _)| *key == result.key && self.shares(gateway, of));
+        if last.and_then(|(_, _, stands)| *stands) != Some(result.revision) {
+            return Err("a result of `host_references` is no pair that stands for its binding's workspace and principal".into());
+        }
+        let mut own = sources.iter().filter(|it| it.source == result.source);
+        let is_vouched = own.any(|it| match &it.coverage {
+            Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
+                *freshness == Freshness::Current
+            }
+            _ => false,
+        });
+        let is_bare = result.label.is_none() && result.provenance.is_none();
+        (is_bare && !is_vouched).then_some(()).ok_or_else(|| "a result of `host_references` carries a label or a provenance, or stands beside `current`".into())
+    }
+
     /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
     fn remember(
         &mut self,
@@ -1250,7 +1436,13 @@ impl CaseState {
                     WriteCallForm::Retire { .. } => {
                         self.memories.get_mut(memory).expect("checked").gone = true;
                     }
+                    WriteCallForm::Refer { .. } => {}
                 }
+            }
+            (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision }) => {
+                let is_refer = matches!(write.form, WriteCallForm::Refer { .. });
+                let names = self.grants[&write.gateway].names();
+                (self.references).push((names, key.clone(), is_refer.then_some(*revision)));
             }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
                 let head = &self.memories[memory];
@@ -1325,6 +1517,11 @@ impl CaseState {
         })
     }
 
+    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    fn lost_to(&self, gateway: &str) -> bool {
+        self.unavailable || self.grants.get(gateway).is_some_and(|grant| grant.lost)
+    }
+
     /// Whether the source answers from the records of a workspace, as `Grant::of_records` says.
     fn of_records(&self, gateway: &str, source: &str) -> bool {
         (self.grants.get(gateway)).map_or(source == MEMORY_SOURCE, |grant| grant.of_records(source))
@@ -1387,11 +1584,13 @@ impl CaseState {
                 )
             }
             KeyRef::Unwritten => (self.unwritten_key(), 0),
+            KeyRef::Host(HostPair { key, revision }) => (key.clone(), *revision),
         }
     }
 
     fn unwritten_key(&self) -> String {
-        let stored: HashSet<&str> = self.memories.values().map(|m| m.key.as_str()).collect();
+        let mut stored: HashSet<&str> = self.memories.values().map(|m| m.key.as_str()).collect();
+        stored.extend(self.references.iter().map(|(_, key, _)| key.as_str()));
         std::iter::once(UNWRITTEN_KEY.to_owned())
             .chain((1..).map(|n| format!("{UNWRITTEN_KEY}-{n}")))
             .find(|key| !stored.contains(key.as_str()))
@@ -1466,14 +1665,16 @@ impl Run<'_> {
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, or is a statement that a Find with
         // `user_stated` counts, of a memory the binding reaches,
-        // that no hide or retirement named and whose head lies within its fields' bounds. A source of records, `memory` or
+        // that no hide, retirement, erase or delete took and whose head lies within its fields' bounds. A result of
+        // `host_references` is a pair that stands, as `CaseState::holds_reference` judges here with its provenance. A source of
+        // records, `memory` or
         // an alias a `reach` mapped, returns it with the returned revision within those bounds too, at its latest
         // revision or, for `memory` alone and only where the answer reports
         // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind. The results of one answer
         // do not mix the two: all are at the latest revisions, or all at those of that copy, which `StoreState::Behind`
         // keeps as the records stood. All at the latest pass beside `stale` too, since the run does not see which state
         // was searched. `current` says that the state searched is not behind the records visible to the binding. Once the
-        // store is lost, neither `memory` nor a source that a store state put behind holds a result or reports that it
+        // store is lost, none of `memory`, `host_references` and a source put behind holds a result or reports that it
         // was read; `complete` with `current` stays open, since the provider may find no term in the query. The revision
         // is judged behind `found` and ahead of the joins, the loss, the mix and the provenance behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
@@ -1492,8 +1693,10 @@ impl Run<'_> {
             });
             let taking = |source: &String| taking.is_some_and(|takes| takes.contains(source));
             let of_lost = |source: &String| {
-                state.lost
-                    && (state.of_records(&find.gateway, source) || state.behind.contains(source))
+                state.lost_to(&find.gateway)
+                    && (source == HOST_REFERENCES_SOURCE
+                        || state.of_records(&find.gateway, source)
+                        || state.behind.contains(source))
             };
             any_lost |= sources.iter().any(|report| {
                 let read = match &report.coverage {
@@ -1515,6 +1718,10 @@ impl Run<'_> {
                 }
                 let recorded = state.of_records(&find.gateway, &result.source);
                 any_lost |= of_lost(&result.source);
+                if result.source == HOST_REFERENCES_SOURCE {
+                    state.holds_reference(&find.gateway, result, sources)?;
+                    continue;
+                }
                 let barred = |m: &Remembered| {
                     let past = m.past_bound.contains(&m.latest)
                         || recorded && m.past_bound.contains(&result.revision);
@@ -1570,11 +1777,13 @@ impl Run<'_> {
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
         }
-        // Each other result names a memory's key, as judged above, or is read below.
+        // Each other result names a memory's key, as judged above, or is read below. A reference is judged above, whatever
+        // memory holds its key as well.
         let attributed = |result: &FindResult| {
             let mut memories = state.memories.values();
             let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
-            counts && memory.is_none()
+            result.source == HOST_REFERENCES_SOURCE
+                || counts && memory.is_none()
                 || result.provenance
                     == memory.and_then(|m| state.attribution(&find.gateway, m, result.revision))
         };
@@ -1779,6 +1988,18 @@ fn found(
     if !all && listed.iter().any(|memory| found_under_its_key(memory)) {
         return Err(format!("{listed:?} are neither all found nor all absent"));
     }
+    if let Some(expected) = &expect.references {
+        let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE;
+        let named = results
+            .iter()
+            .filter(of_source)
+            .map(|it| (&it.key, it.revision));
+        let expected = expected.iter().map(|it| (&it.key, it.revision));
+        let (named, expected): (BTreeSet<_>, BTreeSet<_>) = (named.collect(), expected.collect());
+        if named != expected {
+            return Err(format!("the references are {named:?}, not {expected:?}"));
+        }
+    }
     for (first, second) in &expect.before {
         match (rank(first), rank(second)) {
             (Some(ahead), Some(behind)) if ahead < behind => {}
@@ -1835,7 +2056,7 @@ impl Run<'_> {
             return Err("a Read answers denied exactly where its binding does not allow it".into());
         }
         let of_records = state.of_records(gateway, &sent.request.source);
-        let behind = state.lost && allowed && of_records;
+        let behind = state.lost_to(gateway) && allowed && of_records;
         if behind && matches!(&answer.body, ReadBody::Answered(o) if *o != ReadOutcome::Unavailable)
         {
             return Err("a Read of memory behind the loss of the store answers unavailable".into());
@@ -1849,8 +2070,7 @@ impl Run<'_> {
         // The answer passed, so it is of the record: the first for a `put` of a `write` states its source kind and lineage.
         if of_records
             && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answer.body
-            && let Some(memory) = read.key.memory()
-            && let Some(memory) = state.memories.get_mut(memory)
+            && let Some(memory) = (state.memories.values_mut()).find(|m| m.key == sent.request.key)
             && memory.is_unstated
         {
             memory.is_unstated = false;
@@ -1900,8 +2120,9 @@ fn read_met(
     }
     let source = request.source.as_str();
     let of_records = state.of_records(&read.gateway, source);
-    // A Read of a memory's own key is held to the pair the suite remembers, whatever the case states of it.
-    let own = (read.key.memory().filter(|_| of_records)).map(|memory| &state.memories[memory]);
+    // A Read of a memory's own key, also one that the case writes out, is held to the pair the suite remembers, whatever
+    // the case states of it.
+    let own = (state.memories.values()).find(|memory| of_records && memory.key == request.key);
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
             if memory.gone
@@ -1930,9 +2151,9 @@ fn read_met(
             );
         }
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, None)
-            if read.key == KeyRef::Unwritten && of_records =>
+            if matches!(read.key, KeyRef::Unwritten | KeyRef::Host(_)) && of_records =>
         {
-            return Err("no record stands under the unwritten key, so its Read answers neither content nor changed".into());
+            return Err("no record stands under the unwritten key or one of the host's, so its Read answers neither content nor changed".into());
         }
         _ => {}
     }

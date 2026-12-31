@@ -432,7 +432,8 @@ struct ServedSegment {
 }
 
 impl ServedSegment {
-    /// The title and the texts are those that the history shows: the title in one line, and no blanks around a text. A
+    /// The title and the texts are those that the history shows, but for the `(` it puts into a marker that they copied
+    /// and the indent of a heading line: the title in one line, and no blanks around a text. A
     /// secret can stand in that spelling alone. Each is judged by itself, directly behind the title, as the history puts a
     /// tier out, and in the whole, for a secret that only the text ahead of it tells. `None` where a scan fails, of one
     /// text or of them together: what the
@@ -1508,6 +1509,36 @@ mod tests {
         }
     }
 
+    /// The history shows `(` for the `[` of a false mark; the search answers with the stored sign. Rejects a change of
+    /// what the store keeps, and one in the step that the search and the history share, on each of its two ways.
+    #[test]
+    fn a_false_mark_of_a_summary_stays_as_stored_in_the_answer_of_a_search() {
+        let body = "The gate file says [corrected @47: lamp.hue = teal].";
+        let titles = ["[retracted @3: gate]", "[retracted\t@3: gate]"];
+        let rows = titles.map(|title| (title, body, "short"));
+        let (_dir, store) = store_of("memory-tool-false-mark", &rows);
+        let (by_words, _) = answer(search_history_segments_by_words(
+            &store,
+            "session",
+            "gate file",
+            9,
+        ));
+        let (literally, _) = answer(search_history_segments_and_notes_for_session(
+            &store,
+            "project",
+            "session",
+            "gate file",
+            9,
+        ));
+        for hits in [by_words.unwrap(), literally.unwrap()] {
+            assert_eq!(hits.len(), 2);
+            for hit in hits {
+                assert_eq!(hit.title.as_deref(), Some("[retracted @3: gate]"));
+                assert!(hit.snippet.contains(body), "{}", hit.snippet);
+            }
+        }
+    }
+
     /// The piece begins inside the one secret and ends inside the other. A cut ahead of the mask would leave the half of a
     /// secret without its name.
     #[test]
@@ -1546,47 +1577,6 @@ mod tests {
         }
         let shown = format!("Gate {}", kept("<REDACTED:password>"));
         assert_eq!(hit.title.as_deref(), Some(shown.as_str()));
-    }
-
-    /// `cargo test -p daemon --release --lib -- --ignored --nocapture the_time_of_a_question`
-    #[test]
-    #[ignore = "a measurement: it prints milliseconds and asserts none"]
-    fn the_time_of_a_question_over_three_thousand_summaries() {
-        let words = [
-            "parquet", "writer", "gateway", "export", "format", "harbour", "ledger", "window",
-        ];
-        let rows: Vec<(String, String)> = (0..3_000)
-            .map(|row| {
-                let line = |part: usize| {
-                    let (one, other) = (words[(row + part) % 8], words[row * part % 7]);
-                    format!("{row}.{part} The {one} of the {other} was read, and it is kept so. ")
-                };
-                let content: String = (0..64).map(line).collect();
-                (format!("Work {row}"), content)
-            })
-            .collect();
-        let bytes: usize = rows.iter().map(|(_, content)| content.len()).sum();
-        let rows: Vec<_> = rows
-            .iter()
-            .map(|(title, content)| (title.as_str(), content.as_str(), &content[..1_000]))
-            .collect();
-        let (_dir, store) = store_of("memory-tool-time", &rows);
-        for search in ["first", "second"] {
-            let began = std::time::Instant::now();
-            let (hits, _) = answer(search_history_segments_by_words(
-                &store,
-                "session",
-                &words.join(" "),
-                3,
-            ));
-            assert_eq!(hits.unwrap().len(), 3);
-            println!(
-                "{search} search of {} summaries, {} bytes each: {} ms",
-                rows.len(),
-                bytes / rows.len(),
-                began.elapsed().as_millis()
-            );
-        }
     }
 
     /// Two tiers show one text, whether the secrets behind it are equal or not.

@@ -104,14 +104,13 @@ async fn reviewed_through(
     (rig, host, worker)
 }
 
-/// The calls of kind review that the host's accounting holds for the project, one row's worth.
+/// The calls of kind review that the host's accounting holds for the project.
 fn review_calls(rig: &Rig) -> Value {
     let binding = binding_with_harness(rig.project.to_str().unwrap(), "pi", "s1");
-    let status = rig.handler.model_usage.status(&binding);
-    let rows = json!(status)["project"].clone();
-    assert_eq!(rows.as_array().map(Vec::len), Some(1), "{rows}");
-    assert_eq!(rows[0]["kind"], "review");
-    rows[0]["calls"].clone()
+    let status = json!(rig.handler.model_usage.status(&binding));
+    let rows = status["project"].as_array().unwrap();
+    let review = rows.iter().find(|row| row["kind"] == "review");
+    review.unwrap()["calls"].clone()
 }
 
 /// A memory with a later message, for a review under `config` through `scripted`.
@@ -317,7 +316,14 @@ async fn a_further_send_asks_the_gate_and_stands_inside_the_first_ones_deadline(
                 &|| asks.fetch_add(1, Ordering::SeqCst) == 0,
             )
             .await;
-        assert_eq!(failed.err(), Some(HostFailure { error, sent: true }));
+        assert_eq!(
+            failed.err(),
+            Some(HostFailure {
+                error,
+                sent: true,
+                reached: true
+            })
+        );
         assert_eq!(asks.into_inner(), asked);
         assert_eq!(state.starts.load(Ordering::SeqCst), 1);
     }

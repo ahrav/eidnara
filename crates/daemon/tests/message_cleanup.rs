@@ -642,6 +642,7 @@ fn cleanup_removes_exactly_the_eligible_rows_and_replays_resurrect_nothing() {
         jobs_after_replay, jobs_before_replay,
         "the replayed window queued nothing"
     );
+    drop(cleanup);
     fixture.reopen();
     let mut cleanup = fixture.cleanup(fixture.acknowledged);
     let report = cleanup

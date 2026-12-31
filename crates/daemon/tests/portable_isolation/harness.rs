@@ -7,13 +7,16 @@ use std::any::Any;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use daemon::kernel_route_fixtures::{
+    commit_request, read_request, route_identity, route_request, sha256_hex,
+};
 use eval_core::{
     IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
 };
@@ -24,7 +27,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::cited::ruling;
+use super::cited::rulings;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
     FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
@@ -108,7 +111,7 @@ async fn open_route(
     let mut identity = route_identity(root, harness, session);
     identity.principal = person.map(str::to_owned);
     let route = client.open_route(target, identity).await;
-    route.expect("route opens")
+    route.unwrap_or_else(|error| panic!("{session}: no route opens: {error}"))
 }
 
 /// The values of a session's rows, by their table.
@@ -142,11 +145,17 @@ impl<'a> Session<'a> {
         }
     }
 
+    /// Closes the session's route, as a plugin does at its end.
+    pub async fn close(self) {
+        let closed = self.site.client.close_route(self.route).await;
+        closed.unwrap_or_else(|error| panic!("{}: no route closes: {error}", self.id));
+    }
+
     /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
     pub async fn send(&self, body: Value) -> Result<Value, CallError> {
         let answer = try_request_json(&self.site.client, self.route, body).await;
         if let Err(error) = &answer {
-            assert!(error.code().starts_with("host."), "{error}");
+            assert!(error.code().starts_with("host."), "{}: {error}", self.id);
         }
         answer
     }
@@ -156,6 +165,71 @@ impl<'a> Session<'a> {
         body["method"] = json!(method);
         body["session_id"] = json!(self.id);
         self.send(body).await
+    }
+
+    /// The daemon's answer to the message `text` that this session's user typed, offered to capture under the id `id`.
+    pub async fn offer(&self, id: &str, text: &str) -> Value {
+        let mut capture = route_request("memory.capture", &self.id, self.project);
+        capture["messages"] = json!([{"id": id, "role": "user", "text": text}]);
+        let answer = self.send(capture).await;
+        answer.unwrap_or_else(|error| panic!("{}: an offer was refused: {error}", self.id))
+    }
+
+    /// [`Self::offer`] of a message that the daemon takes as one job, and its answer.
+    pub async fn taken(&self, (id, text): (&str, &str)) -> Value {
+        let answer = self.offer(id, text).await;
+        let jobs = answer["jobs"].as_array().map(Vec::len);
+        assert_eq!(
+            (&answer["state"], jobs),
+            (&json!("accepted"), Some(1)),
+            "{}: {id}: {answer}",
+            self.id
+        );
+        answer
+    }
+
+    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
+    pub async fn next_work(&self) -> Value {
+        let next = route_request("memory.capture.next", &self.id, self.project);
+        let answer = self.send(next).await;
+        answer.unwrap_or_else(|error| panic!("{}: no answer on work: {error}", self.id))
+    }
+
+    /// The messages that `work`, an answer of [`Self::next_work`], offers a model.
+    pub fn offered(&self, work: &Value) -> Vec<Value> {
+        assert_eq!(work["state"], "work", "{}: {work}", self.id);
+        let prompt = work["prompt"].as_str().unwrap_or_default();
+        let prompt: Value = serde_json::from_str(prompt)
+            .unwrap_or_else(|error| panic!("{}: no work, {error}: {work}", self.id));
+        let messages = prompt["messages"].as_array();
+        messages
+            .unwrap_or_else(|| panic!("{}: no messages: {prompt}", self.id))
+            .clone()
+    }
+
+    /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
+    /// and the text of each, in their order.
+    pub fn queued(&self) -> Vec<(String, String)> {
+        self.queued_under(None)
+    }
+
+    /// [`Self::queued`] of this session's project alone, on a route that names no person.
+    pub fn queued_here(&self) -> Vec<(String, String)> {
+        let root = self.project.as_os_str().as_bytes();
+        self.queued_under(Some(&sha256_hex(root)))
+    }
+
+    fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = "SELECT message_id, text FROM memory_capture_jobs \
+                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
+            let mut statement = store.prepare(sql)?;
+            let rows =
+                statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the queue is not read: {error}", self.id))
     }
 
     /// A pass's request, in the form that the session's profile reads. Its window is one user message for each of
@@ -215,41 +289,50 @@ impl<'a> Session<'a> {
 
     /// [`Self::rows`] of the store `file`.
     fn rows_in(&self, file: &str) -> SessionRows {
+        let store = self.site.store(file);
+        let (tables, held) = (self.read_rows(&store))
+            .unwrap_or_else(|error| panic!("{}: the rows are not read: {error}", self.id));
+        assert!(
+            tables.contains("cache_state"),
+            "{}: no store of sessions: {tables:?}",
+            self.id
+        );
+        held
+    }
+
+    /// The tables of `store` that have a column `session_id`, and the session's rows of each that has some.
+    fn read_rows(
+        &self,
+        store: &rusqlite::Connection,
+    ) -> rusqlite::Result<(BTreeSet<String>, SessionRows)> {
         const SETTLED: [&str; 3] = [
             "last_received_at_ms",
             "last_completed_at_ms",
             "receive_count",
         ];
-        let store = self.site.store(file);
         let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
                    ON c.name = 'session_id' WHERE m.type = 'table'";
-        let mut tables = store.prepare(sql).expect("a query of the schema");
-        let tables = tables.query_map([], |row| row.get::<_, String>(0));
-        let tables: rusqlite::Result<BTreeSet<_>> = tables.expect("the tables").collect();
-        let tables = tables.expect("the tables' names");
-        assert!(
-            tables.contains("cache_state"),
-            "no store of sessions: {tables:?}"
-        );
+        let mut statement = store.prepare(sql)?;
+        let tables = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let tables = tables.collect::<rusqlite::Result<BTreeSet<_>>>()?;
         let mut held = SessionRows::new();
-        for table in tables {
+        for table in &tables {
             let quoted = table.replace('"', "\"\"");
             let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
-            let mut statement = store.prepare(&sql).expect("a query of the session's rows");
+            let mut statement = store.prepare(&sql)?;
             let mut columns = statement.column_names();
             columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
             let columns: Vec<String> = columns.into_iter().map(str::to_owned).collect();
             let rows = statement.query_map([&self.id], |row| {
                 let values = columns.iter().map(|column| row.get(column.as_str()));
                 values.collect::<rusqlite::Result<Vec<_>>>()
-            });
-            let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
-            let rows = rows.expect("the session's rows");
+            })?;
+            let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             if !rows.is_empty() {
-                held.insert(table, rows);
+                held.insert(table.clone(), rows);
             }
         }
-        held
+        Ok((tables, held))
     }
 }
 
@@ -732,6 +815,16 @@ impl Site {
         ids.expect("the memories' ids")
     }
 
+    /// The project that each note with the text `content` is stored under.
+    pub fn note_projects(&self, content: &str) -> Vec<String> {
+        let store = self.store(MEMORY_STORE);
+        let sql = "SELECT project_path FROM notes WHERE content = ?1";
+        let mut statement = store.prepare(sql).expect("a query of the notes");
+        let projects = statement.query_map([content], |row| row.get(0));
+        let projects: rusqlite::Result<_> = projects.expect("the notes").collect();
+        projects.expect("the notes' projects")
+    }
+
     /// The commits of the gateway library's `seed` that the kernel's store holds.
     pub fn seed_commits(&self) -> i64 {
         let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";
@@ -1016,11 +1109,11 @@ impl Table {
     }
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
-    /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that a
-    /// sentence of the contract rules holds that sentence in `basis`, and fails here without it.
+    /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that
+    /// sentences of the contract rule holds each of them in `basis`, and fails here without one.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
         assert!(
-            ruling(name).is_none_or(|sentence| basis.contains(sentence)),
+            rulings(name).all(|sentence| basis.contains(sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
@@ -1040,7 +1133,7 @@ impl Table {
     fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
         let [class, probe, requires] = said;
         assert!(
-            ruling(name).is_none(),
+            rulings(name).next().is_none(),
             "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
             self.case
         );
@@ -1550,11 +1643,11 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 }
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
-/// sentence on the daemon's key. With the sentence of another probe it fails at its report, and so does each of the
-/// fifteen ruled probes that reports itself registered.
+/// sentence on the daemon's key. With the sentence of another probe it fails at its report, as 5.2 does with one of
+/// its two sentences alone, and so does each of the fifteen ruled probes that reports itself registered.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
-    use super::cited::{DAEMON_USER_READS_THE_KEY, ONE_MEMORY};
+    use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, ONE_MEMORY};
     let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
         let mut table = Table::new("0", "a case that holds no row");
         report(&mut table, name);
@@ -1567,6 +1660,15 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
     assert!(
         other.contains("5.6 reports itself `same` without the sentence that rules it"),
         "{other}"
+    );
+    let one = failure(|| {
+        case("5.2", |table, name| {
+            table.same(name, "", "", HOST_CLOSES_THE_INPUT);
+        });
+    });
+    assert!(
+        one.contains("5.2 reports itself `same` without the sentence that rules it"),
+        "{one}"
     );
     for name in [
         "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",

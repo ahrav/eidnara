@@ -1,6 +1,6 @@
 //! One verified, one-use sender for Anthropic Messages requests.
 //!
-//! The sender opens a fresh TCP connection to the fixed production host, completes a rustls handshake that verifies the full chain and hostname against the webpki roots with SNI for that host and TLS 1.2 or newer, and completes an HTTP/1 handshake, all without writing a byte of any request. The caller then hands over exactly one owned request; the handoff is synchronous and moves the request into the connection's dispatch queue, and no request byte reaches the peer until the caller asks for completion. Completing polls the connection once, reads the response under the raw-byte allowance, refuses compressed or non-JSON bodies, decodes the message under the closed bounds, runs the common render check, and yields one [`AssistantText`]. There is no retry, redirect, reconnect, proxy, pool, or fallback anywhere in this module; a second request needs a second connection. The TCP connect itself follows the standard resolver contract and may try each address the host resolves to until one accepts, all under the connect deadline; no request exists on the wire until after the TLS and HTTP handshakes, so a refused address is not a resend. The credential is written into the `x-api-key` header and nowhere else.
+//! The sender opens a fresh TCP connection to the fixed production host, completes a rustls handshake that verifies the full chain and hostname against the webpki roots with SNI for that host and TLS 1.2 or newer, and completes an HTTP/1 handshake, all without writing a byte of any request. The caller then hands over exactly one owned request; the handoff is synchronous and moves the request into the connection's dispatch queue, and no request byte reaches the peer until the caller asks for completion. Completing polls the connection once, reads the response under the raw-byte allowance, refuses compressed or non-JSON bodies, decodes the message under the closed bounds, runs the common render check, by the strings of a text that is JSON, and yields one [`AssistantText`]. There is no retry, redirect, reconnect, proxy, pool, or fallback anywhere in this module; a second request needs a second connection. The TCP connect itself follows the standard resolver contract and may try each address the host resolves to until one accepts, all under the connect deadline; no request exists on the wire until after the TLS and HTTP handshakes, so a refused address is not a resend. The credential is written into the `x-api-key` header and nowhere else.
 //!
 //! Hyper and rustls connection types never leave this module; callers see [`Sender`], [`Connected`], [`InFlight`], and [`AssistantText`]. An endpoint other than the production one exists only under the `test-support` feature, for the local TLS peer the sender proof runs against.
 
@@ -24,7 +24,7 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use zeroize::Zeroizing;
 
-use super::broker::check_render;
+use super::broker::check_json;
 use crate::json_string::push_json_string;
 pub use memory_store::memory_reviewer_ledger::ResponseAllowance;
 
@@ -1152,7 +1152,7 @@ where
             accounting.decoded_text_bytes = text_bytes;
             let decoded = decoded.map_err(SendError::Decode)?;
             accounting.parser_scratch_bytes = decoded.scratch_bytes;
-            check_render(decoded.text.as_bytes(), None).map_err(|_| SendError::EgressCheck)?;
+            check_json(&decoded.text).map_err(|_| SendError::EgressCheck)?;
             Ok(AssistantText {
                 text: decoded.text,
                 stop_reason: decoded.stop_reason,

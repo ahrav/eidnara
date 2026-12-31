@@ -19,6 +19,7 @@ import {
 } from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
 import { writeUserFile } from "../user-file";
+import { claimPort } from "./port-claims";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 /** OpenCode loads the built bundle: loading `src/index.ts` can delay startup enough to exhaust readiness polling on slow CI. */
@@ -124,23 +125,25 @@ export interface SpawnOptions {
     bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
-/**
- * Ports this process has picked. A picked port stays unbound until its `opencode serve` binds it,
- * so a concurrent spawn in the same process could otherwise pick it again and reach the other
- * spawn's server.
- */
-const pickedPorts = new Set<number>();
+/** The ports to pick from. By default Linux gives a listener on port 0 one from 32768 on, and macOS one from 49152 on. */
+const SERVE_PORTS = { from: 20_000, count: 12_000 };
 
+/**
+ * A free port for an `opencode serve`, which binds it seconds later. A peer that listens on port 0 in between does not
+ * get it, where the system has its default range, and `waitForReady` would take that peer's 404 for a server that is up.
+ */
 async function pickFreePort(): Promise<number> {
-    for (;;) {
-        const server = Bun.serve({ port: 0, fetch: () => new Response() });
-        const port: number = server.port ?? 0;
-        server.stop(true);
-        if (!port) throw new Error("could not allocate a free port");
-        if (pickedPorts.has(port)) continue;
-        pickedPorts.add(port);
-        return port;
+    for (let tries = 0; tries < SERVE_PORTS.count; tries++) {
+        const port = SERVE_PORTS.from + Math.floor(Math.random() * SERVE_PORTS.count);
+        try {
+            Bun.serve({ port, fetch: () => new Response() }).stop(true);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") continue;
+            throw error;
+        }
+        if (claimPort(port)) return port;
     }
+    throw new Error("could not allocate a free port");
 }
 
 /**
@@ -579,6 +582,11 @@ export function openCodeChildEnv(
     // about two minutes where npm's cache holds no earlier result, and OpenCode drops its report.
     childEnv.npm_config_audit = "false";
     if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
+    // npm reads a setting's name in any case and takes the spelling that comes last, so an inherited spelling of a
+    // setting that `extraEnv` gives is dropped: the child holds the caller's alone.
+    const given = Object.keys(options.extraEnv ?? {}).map((name) => name.toLowerCase());
+    for (const key of Object.keys(childEnv))
+        if (/^npm_config_/i.test(key) && given.includes(key.toLowerCase())) delete childEnv[key];
     return { ...childEnv, ...options.extraEnv };
 }
 
@@ -740,6 +748,7 @@ export const __spawnOpencodeTest = {
     assertSecretsBoundToLoopback,
     canonicalizeSpawnConfigs,
     isInheritableEnvKey,
+    pickFreePort,
     rejectOnSpawnError,
     spawnOpencodeWithProvision,
     writeConfigs,

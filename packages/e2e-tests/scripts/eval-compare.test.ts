@@ -1,0 +1,1023 @@
+/**
+ * The command `eval:compare` with an invented harness, whose program the test writes, a scripted model and a checkout
+ * of the test's own. The driver is the real one but where a test says otherwise. No daemon runs, no process of the
+ * isolation target or of the scorer starts, and no call leaves the loopback.
+ */
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+    chmodSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
+import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
+import { CommandArm } from "../src/ab-eval/command-arm";
+import { type ArmReport, armPlace, type Comparison, type RecordHead } from "../src/ab-eval/compare";
+import type { Upstream } from "../src/ab-eval/gateway";
+import {
+    inventedArguments,
+    inventedInputs,
+    model,
+    PROJECT,
+    turn,
+    WORKFLOW,
+    withoutNamespaces,
+} from "../src/ab-eval/invented-harness";
+import type { Start } from "../src/ab-eval/isolation-run";
+import { readJsonl } from "../src/ab-eval/results";
+import { launcher } from "../src/ab-eval/sandbox";
+import { COMPARE_FLAGS } from "../src/ab-eval/usage";
+import { type Given, main } from "./eval-compare";
+
+setDefaultTimeout(120_000);
+
+const REPO_ROOT = join(import.meta.dir, "../../..");
+const CASES = [
+    "case1::case1_two_users",
+    "case2::case2_two_overlapping_teams",
+    "case3::case3_two_organizations",
+    "case4::case4_a_shared_project",
+    "case5::case5_a_revoked_membership",
+    "case6::case6_identical_names",
+];
+const digestOf = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+describe("eval:compare", () => {
+    let root = "";
+    let out = "";
+    let runner = "";
+    let given: ReturnType<typeof inventedArguments>;
+    let started: Start[] = [];
+    let asked = 0;
+    let built = 0;
+    let scorers = 0;
+    const heard: string[] = [];
+    const spies: { mockRestore(): void }[] = [];
+
+    const counted: Upstream = (command, sent) => {
+        asked++;
+        return model(command, sent);
+    };
+    /** Keeps the start of each process, and plants what the isolation target and the report's step would leave. */
+    const planting = (of: Start): number => {
+        started.push(of);
+        const { argv, env = {} } = of;
+        const records = env.PORTABLE_ISOLATION_RECORD;
+        if (records) {
+            const daemon = env.PORTABLE_ISOLATION_DAEMON as string;
+            for (const [i, name] of CASES.entries()) {
+                if (!argv.at(-1)?.includes(name)) continue;
+                const isOpen = daemon === "build" && [0, 3].includes(i);
+                const probe = isOpen ? { not_run: "an invented reason" } : "same";
+                const record = { case: i + 1, daemon, probes: { [`${i + 1}.8`]: probe } };
+                writeFileSync(
+                    join(records, `case-${i + 1}-${daemon}.json`),
+                    JSON.stringify(record),
+                );
+            }
+        }
+        if (argv[1] === "compare-report") {
+            mkdirSync(join(out, "report"));
+            writeFileSync(join(out, "report/report.md"), "An invented report.\n");
+        }
+        return 0;
+    };
+    /** Runs the command over the test's checkout. */
+    const command = (more: string[] = [], change: Partial<Given> = {}) =>
+        main([...given.argv, "--out", out, ...more], {
+            repo: given.repo,
+            upstream: counted,
+            start: planting,
+            build: () => void built++,
+            runner: async () => {
+                scorers++;
+                return runner;
+            },
+            platform: () => ({ ok: true, target: "linux-x64-gnu" }),
+            isSandboxed: () => true,
+            ...change,
+        });
+    /** The arguments of a run of record. */
+    const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.payload];
+    /** The Pi plugin of an earlier release as its build leaves it, of which the command asks for the entry alone. */
+    const releasePlugin = () => {
+        const plugin = join(root, "release-plugin");
+        mkdirSync(join(plugin, "dist"), { recursive: true });
+        writeFileSync(join(plugin, "dist/index.js"), "An invented build of a release.");
+        return plugin;
+    };
+
+    beforeEach(() => {
+        // The sandbox hides this directory on every host, so a run of record takes the labels that stand in it.
+        root = realpathSync(mkdtempSync("/tmp/eval-compare-"));
+        runner = join(root, "runner");
+        out = join(root, "runs/one");
+        given = inventedArguments(root);
+        writeFileSync(runner, "An invented runner.");
+        started = [];
+        asked = 0;
+        built = 0;
+        scorers = 0;
+        heard.length = 0;
+        for (const name of ["log", "error"] as const)
+            spies.push(
+                spyOn(console, name).mockImplementation((text) => void heard.push(String(text))),
+            );
+    });
+    afterEach(() => {
+        for (const spy of spies.splice(0)) spy.mockRestore();
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    /** The directory of an arm of the one harness, by the arm's name behind the harness's. */
+    const armDir = (arm: string) => join(out, "arms", armPlace(0, `outside-${arm}`));
+
+    /** Nothing was asked, built, started or made. */
+    const expectUntouched = () => {
+        expect({ asked, built, scorers, started, out: existsSync(out) }).toEqual({
+            asked: 0,
+            built: 0,
+            scorers: 0,
+            started: [],
+            out: false,
+        });
+    };
+
+    it("says in the manifest what the run was, ahead of the first arm", async () => {
+        const before = Date.now();
+        const bound = ["--host-revision", "invented-host-7", "--contract-version", "2"];
+        expect(await command(bound)).toBe(0);
+        // The program of the first arm kept what stood there as it was asked for its version, ahead of all else.
+        const atFirstArm = readFileSync(join(armDir("fresh-none"), "home/manifest.json"), "utf8");
+        const manifest = JSON.parse(atFirstArm);
+        const digests = Object.fromEntries(
+            manifest.binaries.map(({ name, digest }: { name: string; digest: object }) => [
+                name,
+                digest,
+            ]),
+        );
+        const present = (path: string) => ({ kind: "present", sha256: digestOf(path) });
+        expect(digests).toEqual({
+            direct_host_fixture: present(given.fixture),
+            eval_runner: present(runner),
+            bun: present(process.execPath),
+            outside: present(given.program),
+        });
+        expect(manifest.checkout).toEqual({ commit: given.git("rev-parse", "HEAD"), clean: true });
+        expect(manifest).toMatchObject({ host_revision: "invented-host-7", contract_version: 2 });
+        const at = Date.parse(manifest.started_at);
+        expect(at >= before && at <= Date.now()).toBe(true);
+        expect(manifest.started_at).toEndWith("Z");
+        expect(Object.keys(manifest.fixed).sort()).toEqual(
+            ["budget", "evidence", "model", "permissions", "time"].sort(),
+        );
+        expect(manifest.fixed.time.value.task_deadline_ms).toBe(120_000);
+        expect(manifest.fixed.model.value.harness.identifier).toBe("invented.scripted-model-v1");
+        expect("kind" in manifest).toBe(false);
+        // Nothing of the run changes it.
+        expect(readFileSync(join(out, "records/manifest.json"), "utf8")).toBe(atFirstArm);
+    });
+
+    it("says that a checkout with a change was not clean, and runs the trial", async () => {
+        writeFileSync(join(given.repo, "a new file"), "");
+        expect(await command()).toBe(0);
+        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifest.checkout.clean).toBe(false);
+        expect(manifest.fixed.permissions.value.sandbox).toBe("off");
+    });
+
+    it("runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon", async () => {
+        expect(await command()).toBe(0);
+        const [build, fixture, score, report, ...more] = started;
+        expect(more).toEqual([]);
+        const filter = (names: (string | undefined)[]) =>
+            names.map((name) => `test(=${name})`).join(" | ");
+        const words =
+            "cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final -E";
+        const records = join(out, "isolation");
+        expect(build).toEqual({
+            argv: [...words.split(" "), filter(CASES)],
+            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "build" },
+        });
+        // The planted records of the real build say of the cases 1 and 4 that a probe did not run.
+        expect(fixture).toEqual({
+            argv: [...words.split(" "), filter([CASES[0], CASES[3]])],
+            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "fixture" },
+        });
+        const { labels } = given.files;
+        const scores = join(out, "scores.json");
+        expect(score?.argv).toEqual(
+            [runner, "compare-score", "--run", join(out, "records")].concat(
+                "--labels",
+                labels,
+                "--out",
+                scores,
+            ),
+        );
+        expect(report?.argv).toEqual(
+            [runner, "compare-report", "--run", out].concat(
+                "--scores",
+                scores,
+                "--out",
+                join(out, "report"),
+            ),
+        );
+        expect(readFileSync(join(out, "fault-cases.tsv"), "utf8")).toBe(
+            "# An invented registry.\n",
+        );
+    });
+
+    it("hands the thresholds on by path, and takes no value of them or of the labels", async () => {
+        const thresholds = join(root, "thresholds.json");
+        // Neither is JSON, so a command that read one for its form would end here.
+        for (const path of [thresholds, given.files.labels])
+            writeFileSync(path, "An invented value, kept from the arms.");
+        expect(await command(["--thresholds", thresholds])).toBe(0);
+        const { argv = [] } = started[2] ?? {};
+        expect(argv.slice(argv.indexOf("--thresholds"))[1]).toBe(thresholds);
+        // The command says nothing of them, and no file of the run holds what they hold.
+        expect(heard).toEqual([]);
+        const left = readdirSync(out, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
+        expect(left.length).toBeGreaterThan(0);
+        expect(left.filter((text) => text.includes("An invented value"))).toEqual([]);
+    });
+
+    it("refuses a run of record in one line ahead of its claim", async () => {
+        const { harness } = given.files;
+        const refusal = async (line: string, more: string[], change: Partial<Given> = {}) => {
+            heard.length = 0;
+            expect(await command(more, change)).toBe(1);
+            expect(heard).toEqual([`eval:compare: ${line}. Nothing was started.`]);
+            expectUntouched();
+        };
+        // A `sudo` that refuses is what a host without the right has.
+        const sudo = join(root, "bin/sudo");
+        writeFileSync(sudo, "#!/bin/sh\nexit 1\n");
+        chmodSync(sudo, 0o755);
+        const { path } = launcher;
+        launcher.path = join(root, "bin");
+        try {
+            await refusal(
+                "a run of record needs the sandbox (passwordless `sudo` that can create mount and PID namespaces)",
+                ofRecord(),
+                { isSandboxed: undefined },
+            );
+        } finally {
+            launcher.path = path;
+        }
+        await refusal(
+            "a run of record needs `--payload-manifest`, the path of a built payload's manifest, for the production search route",
+            ["--kind", "held_out"],
+        );
+        const detail = "unsupported operating system";
+        await refusal(`this host is not Linux x64 gnu (${detail})`, [], {
+            platform: () => ({ ok: false, reason: "unsupported_platform", detail }),
+        });
+        // A file that the checkout ignores leaves `git status` empty.
+        writeFileSync(join(given.repo, ".git/info/exclude"), "ignored.json\n");
+        const ignored = join(given.repo, "ignored.json");
+        writeFileSync(ignored, readFileSync(harness));
+        given.argv[1] = ignored;
+        await refusal(
+            `a run of record needs a clean checkout; ${ignored} is not tracked`,
+            ofRecord(),
+        );
+        given.argv[1] = harness;
+        writeFileSync(harness, `${readFileSync(harness, "utf8")}\n`);
+        await refusal(
+            "a run of record needs a clean checkout; `git status` shows changes",
+            ofRecord(),
+        );
+    });
+
+    it.each([
+        "pi",
+        "opencode",
+    ])("refuses for a run of record a harness file of another release than the pinned one: %s", async (name) => {
+        const { harness } = given.files;
+        const harnesses = join(REPO_ROOT, "packages/e2e-tests/harnesses");
+        const file = readFileSync(join(harnesses, `${name}.json`), "utf8");
+        const { version } = JSON.parse(file);
+        writeFileSync(harness, file.replace(`"version": "${version}"`, '"version": "0.0.0"'));
+        // The file as it stands is taken, and the one behind it is named.
+        const pinned = join(given.repo, "pinned.json");
+        writeFileSync(pinned, file);
+        given.git("add", ".");
+        given.git("commit", "--quiet", "-m", "An invented release");
+        given.argv[1] = `${pinned},${harness}`;
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard).toEqual([
+            `eval:compare: a run of record needs harness files of the pinned releases; ${harness} states 0.0.0 and the pinned release is ${version}. Nothing was started.`,
+        ]);
+        expectUntouched();
+    });
+
+    // A home of `/` is the one mask of all, so no place under `/dev/shm` stands outside the masks and the refusals of
+    // such a place have no case. The refusals of a place in a kept directory have one there too, and the skip leaves
+    // them out with the others.
+    const outsideHome = it.skipIf(homedir() === "/");
+
+    outsideHome(
+        "refuses a run of record whose labels or workflow an arm could read, ahead of its claim",
+        async () => {
+            const refusal = (path: string) =>
+                `eval:compare: a run of record needs ${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout). Nothing was started.`;
+            // The program's own directory is kept for the arms, and /dev/shm is no place that the sandbox hides.
+            const beside = mkdtempSync("/dev/shm/eval-compare-");
+            try {
+                for (const [flag, name] of [
+                    ["--labels", "labels"],
+                    ["--workflow", "workflow"],
+                    ["--thresholds", "labels"],
+                ] as const)
+                    for (const place of ["kept", "beside", "linked"]) {
+                        const dir = place === "kept" ? join(root, "bin") : beside;
+                        const file = join(dir, `${name}.json`);
+                        writeFileSync(file, readFileSync(given.files[name]));
+                        // A link that stands in a hidden place hides nothing of the file that it names.
+                        const moved = place === "linked" ? join(root, `${flag}.json`) : file;
+                        if (place === "linked") symlinkSync(file, moved);
+                        const own = [...given.argv];
+                        if (flag === "--thresholds") given.argv.push(flag, moved);
+                        else given.argv[given.argv.indexOf(flag) + 1] = moved;
+                        heard.length = 0;
+                        expect(await command(ofRecord())).toBe(1);
+                        expect(heard).toEqual([refusal(moved)]);
+                        expectUntouched();
+                        given.argv = own;
+                    }
+            } finally {
+                rmSync(beside, { recursive: true, force: true });
+            }
+        },
+    );
+
+    outsideHome(
+        "refuses a run of record in a place where the arms could read it or an earlier one, ahead of its claim",
+        async () => {
+            // The program's own directory is kept for the arms.
+            out = join(root, "bin/run");
+            expect(await command(ofRecord())).toBe(1);
+            expect(heard.join()).toContain("which every sandboxed arm can read");
+            expectUntouched();
+            heard.length = 0;
+            out = join("/dev/shm", basename(root), "run");
+            expect(await command(ofRecord())).toBe(1);
+            expect(heard).toEqual([
+                "eval:compare: a run of record needs --out below `/tmp` or the home directory, where the sandbox hides earlier runs. Nothing was started.",
+            ]);
+            expectUntouched();
+        },
+    );
+
+    it("launches each arm of a run of record in the sandbox and states that it did", async () => {
+        // Programs of these names on the harness's own PATH are the arm's, and the launcher starts none of them.
+        const ran = join(root, "ran");
+        for (const name of ["sudo", "mount", "setpriv", "env", "find"]) {
+            writeFileSync(join(root, "bin", name), `#!/bin/sh\necho ${name} >> ${ran}\nexit 1\n`);
+            chmodSync(join(root, "bin", name), 0o755);
+        }
+        const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
+        file.command.env.PATH = `${join(root, "bin")}:{path}`;
+        writeFileSync(given.files.harness, JSON.stringify(file));
+        given.git("commit", "--quiet", "-am", "An own PATH");
+        // The keyed arm meets a late event behind two cut attempts in each turn, which ends no comparison, and its
+        // harness leaves a file of the marks' name in its own directory.
+        const { prompt } = CommandArm.prototype;
+        const met = async function (this: CommandArm, text: string, ms: number) {
+            const lived = await prompt.call(this, text, ms);
+            if (this.spec.memory !== "keyed") return lived;
+            writeFileSync(join(this.ctx.root, "marks.json"), "An invented file.");
+            return { ...lived, lateEvents: 1, cutAttempts: 2 };
+        };
+        spies.push(spyOn(CommandArm.prototype, "prompt").mockImplementation(met));
+        const launches = await withoutNamespaces(root, async () => {
+            // The planted report's step writes no gate's object, which a run of record is held to.
+            expect(await command(ofRecord())).toBe(1);
+        });
+        expect(heard).toEqual(["the run has no gate object"]);
+        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifest.binaries.at(-1)).toEqual({
+            name: "payload_manifest",
+            digest: { kind: "present", sha256: digestOf(given.files.payload) },
+        });
+        // Each launch keeps of the run its own arm's root alone.
+        const keptOf = (isInRun: boolean) =>
+            launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
+        // The version, then the two turns and the task; a keyed arm registers its tool server too.
+        const arm = (name: string, count: number) =>
+            Array.from({ length: count }, () => [armDir(name)]);
+        expect(keptOf(true)).toEqual([
+            ...arm("fresh-none", 4),
+            ...arm("fresh-keyed", 5),
+            ...arm("aged-none", 4),
+            ...arm("aged-keyed", 5),
+        ]);
+        for (const kept of launches) {
+            expect(kept).toContain(join(root, "bin"));
+            for (const hidden of ["/tmp", root, given.repo, given.files.labels])
+                expect(kept).not.toContain(hidden);
+        }
+        // Each arm keeps the same directories beside its own root, the one of the keyed log's Bun among them.
+        const shared = keptOf(false);
+        for (const kept of shared) expect(kept).toEqual(shared[0] as string[]);
+        expect(shared[0]).toContain(realpathSync(dirname(process.execPath)));
+        expect(existsSync(ran)).toBe(false);
+        // The script stands in the run's root, which it masks with the user's home and /tmp.
+        expect(existsSync(join(out, "sandbox.sh"))).toBe(true);
+        // The stand-in for `sudo` set another home, and the harness was given the one of its file.
+        const home = join(armDir("fresh-none"), "home");
+        const env = JSON.parse(readFileSync(join(home, "env.json"), "utf8"));
+        expect(env.HOME).toBe(home);
+        expect(env.PATH).toBe(`${join(root, "bin")}:${process.env.PATH}`);
+        expect(Object.keys(env).filter((name) => /^(AB|SUDO)_/.test(name))).toEqual([]);
+        expect(manifest.kind).toBe("development");
+        expect(manifest.fixed.permissions.value.sandbox).toBe("on");
+        const work: ArmReport[] = JSON.parse(readFileSync(join(out, "work.json"), "utf8"));
+        for (const age of ["fresh", "aged"])
+            for (const means of ["none", "keyed"]) {
+                const record = join(out, `records/outside-${age}-${means}.jsonl`);
+                const [head] = readJsonl<RecordHead>(record);
+                expect(head?.run?.sandbox).toBe("on");
+                expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
+                // A mark for each turn of history and for the task, in the file and in the arm's report.
+                const counts = { cutAttempts: 2, lateEvents: 1 };
+                const names = [{ turn: "0:0" }, { turn: "1:0" }, { task: "task-1" }];
+                const met = means === "keyed" ? names.map((name) => ({ ...name, ...counts })) : [];
+                const marks = join(out, `results/outside-${age}-${means}/marks.json`);
+                expect(JSON.parse(readFileSync(marks, "utf8"))).toEqual(met);
+                expect(work.find((arm) => arm.age === age && arm.means === means)?.marks).toEqual(
+                    met,
+                );
+            }
+        // The harness's own file stands as it left it.
+        expect(readFileSync(join(armDir("aged-keyed"), "marks.json"), "utf8")).toBe(
+            "An invented file.",
+        );
+    });
+
+    const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({
+        harness: "outside",
+        age: "aged",
+        means,
+        place: "0-invented",
+        unanswered: 0,
+        failures: [],
+        stored: null,
+        searchAdmission: null,
+        fusedSearches: [],
+        workTurns: [],
+        marks: [],
+        ...change,
+    });
+    const reason = "task-1: the invented stream ended without a stop reason";
+    it.each([
+        [
+            "a task got no answer",
+            report("none", { unanswered: 1, failures: [reason] }),
+            `outside-aged-none: 1 of 1 probes got no answer; ${reason}`,
+        ],
+        [
+            "an arm with Eidnara stored nothing",
+            report("eidnara", { stored: false }),
+            "outside-aged-eidnara: Eidnara stored no memory",
+        ],
+    ])("ends nonzero and says so with the report written where %s", async (_, of, line) => {
+        const live = async ({ dir }: { dir: string }) => {
+            mkdirSync(dir, { recursive: true });
+            return [of, report("eidnara_off", {})];
+        };
+        expect(await command([], { live })).toBe(1);
+        expect(heard).toEqual([line]);
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it("hands the driver the route of a payload's manifest, and the sandbox for a run of record alone", async () => {
+        const handed: unknown[] = [];
+        const live = async (of: Comparison) => {
+            mkdirSync(of.dir, { recursive: true });
+            handed.push([of.stated?.kind, of.sandbox, of.productionSearchManifest]);
+            return [];
+        };
+        const { payload } = given.files;
+        for (const [name, more] of [
+            ["record", ofRecord()],
+            ["trial", ["--payload-manifest", payload]],
+            ["scan", []],
+        ] as const) {
+            out = join(root, name);
+            await command([...more], { live });
+        }
+        expect(handed).toEqual([
+            ["development", true, payload],
+            [undefined, false, payload],
+            [undefined, false, undefined],
+        ]);
+    });
+
+    it("names a run of the isolation target that failed, and writes the report", async () => {
+        const start = (of: Start) => planting(of) || (of.argv[0] === "cargo" ? 100 : 0);
+        expect(await command([], { start })).toBe(1);
+        expect(heard).toEqual([
+            "the isolation target ended with 100 on build",
+            "the isolation target ended with 100 on fixture",
+        ]);
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it("runs the older-store test over an earlier release, and names its digest and its failure", async () => {
+        const release = join(root, "bin/release-fixture");
+        const plugin = releasePlugin();
+        writeFileSync(release, "An invented release.");
+        chmodSync(release, 0o755);
+        const more = ["--release-fixture", release, "--release-pi-plugin", plugin];
+        const file = "tests/standing-rules-older-store.test.ts";
+        const start = (of: Start) => planting(of) || (of.argv[2] === file ? 3 : 0);
+        expect(await command(more, { start })).toBe(1);
+        expect(heard).toEqual(["the older-store test ended with 3"]);
+        // It loads this tree's Pi extension, which no arm of the run did.
+        expect(built).toBe(1);
+        expect(started.find(({ argv }) => argv[2] === file)).toEqual({
+            argv: [process.execPath, "test", file, "--reporter=junit"].concat(
+                `--reporter-outfile=${join(out, "older-store.xml")}`,
+            ),
+            env: {
+                EIDNARA_E2E_RELEASE_FIXTURE: release,
+                EIDNARA_E2E_RELEASE_PI_PLUGIN: plugin,
+                EIDNARA_E2E_REQUIRE_RELEASE: "1",
+                EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN: given.fixture,
+            },
+            cwd: join(REPO_ROOT, "packages/e2e-tests"),
+        });
+        const { binaries } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(binaries.at(-1)).toEqual({
+            name: "release_direct_host_fixture",
+            digest: { kind: "present", sha256: digestOf(release) },
+        });
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it.each([
+        ["the checkout", "an edit", () => {}],
+        [
+            "a binary",
+            "another program",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                writeFileSync(given.program, `${readFileSync(given.program, "utf8")}\n`);
+            },
+        ],
+        [
+            "a binary",
+            "no program",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                rmSync(given.program);
+            },
+        ],
+        [
+            "a binary",
+            "another build of a plugin",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                // A process beside the run writes a chunk where it lies, and no entry of a plugin differs.
+                writeFileSync(
+                    join(given.repo, "packages/pi-plugin/dist/chunk.js"),
+                    "Another build.",
+                );
+            },
+        ],
+        [
+            "the checkout",
+            "a commit",
+            () => {
+                const before = given.git("rev-parse", "HEAD");
+                given.git("add", ".");
+                given.git("commit", "--quiet", "-m", "An edit");
+                expect(given.git("rev-parse", "HEAD")).not.toBe(before);
+                expect(given.git("status", "--porcelain")).toBe("");
+            },
+        ],
+    ])("leaves no gate object of a run of record under which %s changed: %s", async (what, _, then) => {
+        const start = (of: Start) => {
+            // The older-store test is the last step that runs from the checkout.
+            if (of.env?.EIDNARA_E2E_REQUIRE_RELEASE) {
+                writeFileSync(join(given.repo, "an edit"), "");
+                then();
+            }
+            const status = planting(of);
+            // The report's step gives an object to a directory that holds the isolation target's records.
+            if (of.argv[1] === "compare-report" && existsSync(join(out, "isolation")))
+                writeFileSync(join(out, "report/gate.json"), "{}");
+            return status;
+        };
+        const release = [
+            "--release-fixture",
+            given.fixture,
+            "--release-pi-plugin",
+            releasePlugin(),
+        ];
+        // The checkout ignores what a build leaves, as the real one does: scripts at any depth, and files that no arm runs.
+        const scripts = ["opencode-plugin/dist/deep/entry.js", "pi-plugin/dist/chunk.js"];
+        writeFileSync(join(given.repo, ".gitignore"), "dist/\n");
+        given.git("add", ".");
+        given.git("commit", "--quiet", "-m", "An ignored build");
+        for (const file of [...scripts, "opencode-plugin/dist/index.d.ts", "cli/dist/index.js"]) {
+            mkdirSync(dirname(join(given.repo, "packages", file)), { recursive: true });
+            writeFileSync(join(given.repo, "packages", file), `An invented build of ${file}.`);
+        }
+        const built = scripts.map((file) => ({
+            name: `packages/${file}`,
+            digest: { kind: "present", sha256: digestOf(join(given.repo, "packages", file)) },
+        }));
+        await withoutNamespaces(root, async () => {
+            expect(await command([...ofRecord(), ...release], { start })).toBe(1);
+        });
+        expect(heard).toEqual([
+            `${what} changed while the run was made`,
+            "the run has no gate object",
+        ]);
+        const { binaries } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(binaries.filter(({ name }: { name: string }) => name.includes("/"))).toEqual(built);
+        expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(8);
+    });
+
+    it("takes the directory of a trial for no change of the checkout that it stands in", async () => {
+        out = join(given.repo, "trial");
+        expect(await command()).toBe(0);
+    });
+
+    it("starts each step with the run's own variables, and counts one that a signal ended as failed", async () => {
+        // In the place of cargo stands a program that says what it was given and ends itself.
+        const bin = join(root, "stand-in");
+        const said = join(root, "said");
+        mkdirSync(bin);
+        writeFileSync(
+            join(bin, "cargo"),
+            `#!/bin/sh\necho "$PORTABLE_ISOLATION_DAEMON $PORTABLE_ISOLATION_RECORD" > ${said}\nkill -9 $$\n`,
+        );
+        writeFileSync(runner, "#!/bin/sh\nexit 0\n");
+        for (const path of [join(bin, "cargo"), runner]) chmodSync(path, 0o755);
+        const before = { ...process.env };
+        // A value of the caller's gives way.
+        Object.assign(process.env, {
+            PATH: `${bin}:${before.PATH}`,
+            PORTABLE_ISOLATION_DAEMON: "fixture",
+        });
+        try {
+            expect(await command([], { start: undefined })).toBe(1);
+        } finally {
+            process.env.PATH = before.PATH;
+            delete process.env.PORTABLE_ISOLATION_DAEMON;
+        }
+        expect(heard).toEqual(["the isolation target ended with 1 on build"]);
+        expect(readFileSync(said, "utf8")).toBe(`build ${join(out, "isolation")}\n`);
+    });
+
+    it("ends with the status of a report's step that failed", async () => {
+        const start = (of: Start) => planting(of) || (of.argv[1] === "compare-report" ? 3 : 0);
+        expect(await command([], { start })).toBe(3);
+    });
+
+    it("ends at the scoring step's refusal with its status, and starts no report", async () => {
+        const start = (of: Start) => planting(of) || (of.argv[1] === "compare-score" ? 2 : 0);
+        expect(await command([], { start })).toBe(2);
+        expect(started.map(({ argv }) => argv[1])).toEqual(["+1.98", "+1.98", "compare-score"]);
+        expect(existsSync(join(out, "report"))).toBe(false);
+    });
+
+    it("takes a directory once", async () => {
+        expect(await command()).toBe(0);
+        const record = readFileSync(join(out, "records/outside-aged-keyed.jsonl"), "utf8");
+        started = [];
+        expect(await command()).toBe(1);
+        expect(heard.at(-1)).toContain("an earlier run");
+        expect(started).toEqual([]);
+        expect(readFileSync(join(out, "records/outside-aged-keyed.jsonl"), "utf8")).toBe(record);
+    });
+
+    it("refuses a directory that is taken, a fixture that does not run and a place that is no checkout, ahead of its request", async () => {
+        const refused = async (named: string, more: string[], change: Partial<Given> = {}) => {
+            heard.length = 0;
+            expect(await command(more, change)).toBe(1);
+            expect(heard.join()).toContain(named);
+            expect({ asked, started }).toEqual({ asked: 0, started: [] });
+        };
+        await refused("is not read as a checkout", [], { repo: join(root, "bin") });
+        chmodSync(given.fixture, 0o644);
+        await refused("is not an executable file", []);
+        chmodSync(given.fixture, 0o755);
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(out, "of another"), "");
+        await refused("an earlier run", []);
+        expect(readdirSync(out)).toEqual(["of another"]);
+    });
+
+    it("reads its own checkout, whatever repository the environment names", async () => {
+        const other = join(root, "other");
+        mkdirSync(other);
+        const second = inventedArguments(other);
+        second.git("commit", "--quiet", "--allow-empty", "-m", "Another commit");
+        const own = given.git("rev-parse", "HEAD");
+        const names = { GIT_DIR: join(second.repo, ".git"), GIT_WORK_TREE: second.repo };
+        Object.assign(process.env, names);
+        try {
+            expect(await command()).toBe(0);
+            writeFileSync(join(given.repo, "a new file"), "");
+            heard.length = 0;
+            out = join(root, "runs/two");
+            expect(await command(ofRecord())).toBe(1);
+        } finally {
+            for (const name of Object.keys(names)) delete process.env[name];
+        }
+        const manifest = readFileSync(join(root, "runs/one/records/manifest.json"), "utf8");
+        expect(JSON.parse(manifest).checkout).toEqual({ commit: own, clean: true });
+        expect(heard.join()).toContain("`git status` shows changes");
+    });
+
+    it("takes the name of a harness file as it is written and as no pattern", async () => {
+        // The name of the ignored file would match the tracked one's.
+        const ignored = join(given.repo, "outsid[e].json");
+        writeFileSync(join(given.repo, ".git/info/exclude"), "outsid\\[e\\].json\n");
+        writeFileSync(ignored, readFileSync(given.files.harness));
+        given.argv[1] = ignored;
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard.join()).toContain(`${ignored} is not tracked`);
+        expectUntouched();
+    });
+
+    it("refuses a harness whose name another binary of the manifest has", async () => {
+        const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
+        writeFileSync(given.files.harness, JSON.stringify({ ...file, name: "bun" }));
+        const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
+        inputs.permissions.tools.bun = inputs.permissions.tools.outside;
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        expect(await command()).toBe(1);
+        expect(heard).toEqual(["eval:compare: two binaries of the run are named bun"]);
+        expectUntouched();
+    });
+
+    it("starts the scorer that it hashed, where its path is the caller's own", async () => {
+        const near = relative(process.cwd(), runner);
+        expect(await command([], { runner: async () => near })).toBe(0);
+        expect(started.slice(2).map(({ argv }) => argv[0])).toEqual([runner, runner]);
+    });
+
+    it("goes by the files and the directory that it checked, where a link to one changes during the run", async () => {
+        const link = join(root, "link.json");
+        const place = join(root, "place");
+        const [first = "", second = ""] = ["first", "second"].map((name) => join(root, name));
+        for (const dir of [first, second]) mkdirSync(dir);
+        symlinkSync(given.files.labels, link);
+        symlinkSync(first, place);
+        given.argv[given.argv.indexOf("--labels") + 1] = link;
+        const real = join(first, "run");
+        out = join(place, "run");
+        const upstream: Upstream = (command, sent) => {
+            if (asked === 1)
+                for (const [path, to] of [
+                    [link, given.files.workflow],
+                    [place, second],
+                ] as const) {
+                    rmSync(path);
+                    symlinkSync(to, path);
+                }
+            return counted(command, sent);
+        };
+        const start = (of: Start) => {
+            // What the steps leave stands in the directory that they are given.
+            out = real;
+            return planting(of);
+        };
+        expect(await command([], { upstream, start })).toBe(0);
+        expect(started[2]?.argv).toContain(given.files.labels);
+        expect(started[2]?.argv).toContain(join(real, "records"));
+        expect(readdirSync(real)).toContain("fault-cases.tsv");
+        expect(readdirSync(second)).toEqual([]);
+    });
+
+    it("goes on to the report where a record of the isolation target was cut short", async () => {
+        const start = (of: Start) => {
+            const status = planting(of);
+            if (of.env?.PORTABLE_ISOLATION_DAEMON === "build")
+                writeFileSync(join(out, "isolation/case-3-build.json"), "{");
+            return status;
+        };
+        expect(await command([], { start })).toBe(0);
+        const steps = started.map(({ argv }) => argv[1]).join(" ");
+        expect(steps).toBe("+1.98 +1.98 compare-score compare-report");
+        // What the record says cannot be known, so its case is not run on the fixture daemon either.
+        expect(started[1]?.argv.at(-1)).not.toContain("case3");
+    });
+
+    /**
+     * Runs the command in a process of its own, with `more` in its environment and no credentials or profile of the
+     * host's. Bun colors what a process says under the caller's `FORCE_COLOR`, also into a pipe.
+     */
+    const inProcess = (more: Record<string, string>) => {
+        const own = Object.entries(process.env).filter(([name]) => !name.startsWith("AWS_"));
+        const none = {
+            AWS_CONFIG_FILE: "/dev/null",
+            AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+            AWS_EC2_METADATA_DISABLED: "true",
+            FORCE_COLOR: "0",
+        };
+        const env = { ...Object.fromEntries(own), ...none, ...more };
+        const words = [join(import.meta.dir, "eval-compare.ts"), ...given.argv, "--out", out];
+        const run = spawnSync(process.execPath, words, { env, encoding: "utf8", timeout: 60_000 });
+        return [run.status, run.stderr];
+    };
+
+    // The script itself asks this host what it is, and starts nothing on another than Linux x64 gnu.
+    const here = it.skipIf(!checkPlatform().ok);
+
+    here(
+        "builds the scorer that it runs, and ends where that build fails",
+        () => {
+            writeFileSync(join(root, "bin/cargo"), "#!/bin/sh\necho $@ >&2\nexit 1\n", {
+                mode: 0o755,
+            });
+            const PATH = `${join(root, "bin")}:${process.env.PATH}`;
+            const [status, said] = inProcess({ PATH, EIDNARA_E2E_EVAL_RUNNER_BIN: "" });
+            expect(status).toBe(1);
+            expect(said).toMatch(
+                /^eval:compare: eval_runner example build failed build .*eval_runner/,
+            );
+            expectUntouched();
+        },
+        90_000,
+    );
+
+    here(
+        "ends at the deadline of its request, also where the credentials never come",
+        () => {
+            // The program that the profile names for them writes down who it is and does not end.
+            const [program, pid, config] = ["credentials", "pid", "config"].map((of) =>
+                join(root, of),
+            );
+            writeFileSync(program, `#!/bin/sh\necho $$ > ${pid}\nexec sleep 300\n`, {
+                mode: 0o755,
+            });
+            writeFileSync(
+                config,
+                `[default]\nregion = us-west-2\ncredential_process = ${program}\n`,
+            );
+            writeFileSync(given.files.inputs, JSON.stringify(inventedInputs(2000)));
+            const asked = { AWS_CONFIG_FILE: config, EIDNARA_E2E_EVAL_RUNNER_BIN: given.program };
+            const ended = inProcess(asked);
+            // The command may end ahead of the program's first line, and a file that is made holds no number yet.
+            // Where no number comes within five seconds of the command's end, the test ends no program.
+            let child = 0;
+            for (let waited = 0; !(child > 0) && waited < 5_000; waited += 50) {
+                child = existsSync(pid) ? Number(readFileSync(pid, "utf8")) : 0;
+                if (!(child > 0)) Bun.sleepSync(50);
+            }
+            if (child > 0) process.kill(child, "SIGKILL");
+            expect(ended).toEqual([1, "eval:compare: the call timed out after 2000 ms\n"]);
+            expectUntouched();
+        },
+        90_000,
+    );
+
+    it("answers --help with each flag, and --plan with the run's size, and starts nothing", async () => {
+        expect(await main(["--help"])).toBe(0);
+        const listed = [...heard.join("\n").matchAll(/^ {2}--(\S+) </gm)].map(([, name]) => name);
+        expect(listed).toEqual(Object.keys(COMPARE_FLAGS));
+        heard.length = 0;
+        const none = () => {
+            throw new Error("a plan starts nothing");
+        };
+        const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
+        const { projects, ...rest } = WORKFLOW;
+        const sessions = [[turn("Hello."), turn("Go on.")], ...PROJECT.sessions];
+        const workflow = { ...rest, projects: { ...projects, aged: { ...PROJECT, sessions } } };
+        writeFileSync(given.files.workflow, JSON.stringify(workflow));
+        expect(await command(["--plan", ...ofRecord()], change)).toBe(0);
+        // By hand from the invented workflow: a session of one turn, then one of a turn and the task; the aged project
+        // has one of two turns ahead of them.
+        expect(heard.join("\n").split("\n")).toEqual([
+            "cell outside, fresh: none, keyed",
+            "cell outside, aged: none, keyed",
+            "fresh: 2 sessions, 3 turns an arm, 1 of them probes",
+            "aged: 3 sessions, 5 turns an arm, 1 of them probes",
+        ]);
+        expectUntouched();
+    });
+
+    it("refuses arguments and inputs that name no run, ahead of its claim", async () => {
+        const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
+        const refused = async (named: string, more: string[]) => {
+            heard.length = 0;
+            expect(await command(more)).toBe(1);
+            expect(heard.length).toBe(1);
+            expect(heard[0]).toStartWith("eval:compare: ");
+            expect(heard[0]).toContain(named);
+            expectUntouched();
+        };
+        await refused('--kind "held-out"; accepted: development, held_out', ["--kind", "held-out"]);
+        await refused("--contract-version", ["--host-revision", "invented"]);
+        await refused("--release-pi-plugin go together", ["--release-fixture", given.program]);
+        given.argv.splice(given.argv.indexOf("--means"), 2);
+        const labels = given.argv.splice(given.argv.indexOf("--labels"), 2);
+        await refused("--labels has to be given", []);
+        given.argv.push(...labels);
+        await refused('--means "keyd"; accepted: none, keyed, eidnara, eidnara_off', [
+            "--means",
+            "none,keyd",
+        ]);
+        await refused("whole number", ["--host-revision", "invented", "--contract-version", "2a"]);
+        await refused("unexpected arguments: --bogus", ["--bogus"]);
+        await refused("unexpected arguments: stray", ["stray"]);
+        // A name that every object inherits is no flag.
+        await refused("unexpected arguments: --constructor", ["--constructor"]);
+        await refused("unexpected arguments: --plan=true", ["--plan=true"]);
+        await refused("--kind needs a value", ["--kind", ""]);
+        await refused("--kind needs a value", ["--kind"]);
+        await refused("is no payload manifest", ["--payload-manifest", given.files.labels]);
+        // The schema alone is no payload: what the daemon starts from it stands beside it.
+        const bare = join(root, "bare");
+        mkdirSync(bare);
+        writeFileSync(join(bare, "payload-manifest.json"), readFileSync(given.files.payload));
+        await refused("is no payload manifest", [
+            "--payload-manifest",
+            join(bare, "payload-manifest.json"),
+        ]);
+        await refused("--kind needs a value", ["--kind", "--plan"]);
+        await refused("--kind given twice", ["--kind", "held_out", "--kind", "held_out"]);
+        await refused("is absent", ["--thresholds", join(root, "absent.json")]);
+        // The scorer opens both files behind the last arm, so one that is no file or is not read is refused here.
+        await refused(`${root} is no file`, ["--thresholds", root]);
+        chmodSync(given.files.labels, 0o000);
+        if (process.getuid?.() !== 0) await refused("permission denied", []);
+        chmodSync(given.files.labels, 0o644);
+        // The driver makes the run's directory behind the builds: a place that takes none is refused here.
+        const first = out;
+        out = join(given.files.labels, "run");
+        await refused("not a directory", []);
+        mkdirSync(join(root, "closed"), { mode: 0o500 });
+        out = join(root, "closed/deep/run");
+        if (process.getuid?.() !== 0) await refused("permission denied", []);
+        out = first;
+        const { budget: _, ...short } = inputs;
+        writeFileSync(given.files.inputs, "{");
+        await refused(given.files.inputs, []);
+        writeFileSync(given.files.inputs, JSON.stringify(short));
+        await refused("inputs file: $.budget is absent", []);
+        writeFileSync(
+            given.files.inputs,
+            JSON.stringify({ ...inputs, time: { ...inputs.time, pace_ms: -1 } }),
+        );
+        await refused("inputs file: $.time.pace_ms is not a count", []);
+        // The scorer reads a budget in 32 bits.
+        const wide = { ...inputs, budget: { ...inputs.budget, max_tool_calls: 2 ** 32 } };
+        writeFileSync(given.files.inputs, JSON.stringify(wide));
+        await refused("inputs file: $.budget.max_tool_calls is not a count", []);
+        // A timer holds 2^31 - 1 ms, and an arm waits up to twice a deadline and six minutes.
+        for (const name of ["history_deadline_ms", "task_deadline_ms"]) {
+            const long = { ...inputs, time: { ...inputs.time, [name]: 1_073_561_824 } };
+            writeFileSync(given.files.inputs, JSON.stringify(long));
+            await refused(`inputs file: $.time.${name} is over 1073561823 ms`, []);
+        }
+        const tools = { outside: { none: "bash" } };
+        writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
+        await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
+        // So is what only a later step would open: a release that is no program or is not read, a release's plugin that
+        // was not built, and a scorer to take.
+        const release = join(root, "release");
+        const ofRelease = ["--release-pi-plugin", root, "--release-fixture", release];
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        await refused(`${root}/dist/index.js is absent`, ofRelease);
+        mkdirSync(join(root, "dist"));
+        writeFileSync(join(root, "dist/index.js"), "An invented build.");
+        await refused("release is not an executable file", ofRelease);
+        writeFileSync(release, "An invented release.", { mode: 0o300 });
+        // Root reads it all the same.
+        if (process.getuid?.() !== 0) await refused("permission denied", ofRelease);
+        process.env.EIDNARA_E2E_EVAL_RUNNER_BIN = given.files.labels;
+        await refused("EIDNARA_E2E_EVAL_RUNNER_BIN=", []);
+        process.env.EIDNARA_E2E_EVAL_RUNNER_BIN = release;
+        if (process.getuid?.() !== 0) await refused(`permission denied, access '${release}'`, []);
+        delete process.env.EIDNARA_E2E_EVAL_RUNNER_BIN;
+        // What the driver refuses is refused here too, ahead of the builds.
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        await refused("outside runs none of the means", ["--means", "eidnara"]);
+        const permissions = { tools: { outside: { none: ["bash"] } } };
+        writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions }));
+        await refused("the inputs state no tools of outside with keyed", ["--means", "keyed"]);
+        given.argv[1] = [given.files.harness, given.files.harness].join();
+        await refused("not one or more of distinct names", ["--means", "none"]);
+    });
+});

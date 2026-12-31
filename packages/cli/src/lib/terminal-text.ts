@@ -25,6 +25,14 @@ export function printableLine(text: string, maxLength: number): string {
     return `${flat.slice(0, Math.max(0, maxLength - 3))}...`;
 }
 
+/** Text as it stands but for its controls, each as the escape that a JSON string has for it. */
+export function escapeControls(text: string): string {
+    return text.replace(
+        TERMINAL_CONTROL_CHARS,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+}
+
 /** Multi-line text keeps its line and tab structure; every other control is replaced. */
 export function printableBlock(text: string): string {
     return text

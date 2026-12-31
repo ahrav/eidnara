@@ -110,6 +110,9 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
+    /// The result of a transient tool, or a block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
+    pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.
     /// Ignored user text contributes to the live-prompt floor, protecting the current user prompt.
     pub ignored: bool,
@@ -441,6 +444,18 @@ pub fn derive_protected_tail_token_target(ctx: &BoundaryContext) -> ProtectedTai
         trigger_budget,
         reserve,
     }
+}
+
+/// The target of a window that holds nothing yet. Its `ceiling_n` and its `effective_floor` are those of every usage.
+pub(crate) fn derive_resting_tail_token_target(
+    context_limit: f64,
+    execute_threshold_percentage: f64,
+) -> ProtectedTailTokenTarget {
+    derive_protected_tail_token_target(&BoundaryContext {
+        context_limit,
+        execute_threshold_percentage,
+        ..Default::default()
+    })
 }
 
 /// The resolver uses original pre-reduction message bytes to resolve the protected-tail boundary.
@@ -1533,19 +1548,23 @@ struct HeadCapResult {
 }
 
 fn apply_head_cap(args: HeadCapArgs<'_>) -> HeadCapResult {
-    if args.offset >= args.protected_tail_start {
+    // The messages leave out a system line, so the first of them can stand behind `offset`.
+    let first = args.index.ordinals.get(args.index.lower_bound(args.offset));
+    let Some(&first) = first.filter(|first| **first < args.protected_tail_start) else {
         return HeadCapResult {
             eligible_end_ordinal: args.offset,
             oversize_atomic_unit: false,
             fenced_by_open_arc: false,
         };
-    }
-    let mut end =
+    };
+    let capped =
         args.index
             .find_head_end_for_cap(args.offset, args.protected_tail_start, args.cap_tokens);
-    let oversize_atomic_unit =
-        end == args.offset + 1 && args.index.token_for_ordinal(args.offset) > args.cap_tokens;
-    end = fence_boundary_for_completed_tool_arcs(end, args.arcs, args.offset);
+    // A cut inside a group of completed calls moves back to its first call. In a group that the first message begins it
+    // moves forward past the last result, since a cut ahead of that message leaves nothing to summarize.
+    let mut end = fence_boundary_for_completed_tool_arcs(capped, args.arcs, first + 1);
+    let oversize_atomic_unit = end > capped
+        || capped == first + 1 && args.index.token_for_ordinal(first) > args.cap_tokens;
     let mut fenced_by_open_arc = false;
     for arc in args.arcs {
         if arc.res_ordinal.is_some() {
@@ -1560,7 +1579,7 @@ fn apply_head_cap(args: HeadCapArgs<'_>) -> HeadCapResult {
         }
     }
     end = fence_boundary_for_completed_tool_arcs(end, args.arcs, args.offset);
-    if end <= args.offset && args.offset < args.protected_tail_start {
+    if end <= first {
         return HeadCapResult {
             eligible_end_ordinal: args.offset,
             oversize_atomic_unit,
@@ -1830,7 +1849,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
         .collect()
 }
 
-/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]).
+/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]), and so does each withheld call.
 fn tool_call_parts(
     blocks: &[BoundaryBlock],
     pairs: &ToolPairs,
@@ -1840,7 +1859,8 @@ fn tool_call_parts(
     for block in blocks {
         match &block.kind {
             SelKind::ToolCall { name, input }
-                if bare_calls && !pairs.answered_in_message.contains(block.id.as_ref()) =>
+                if block.withheld
+                    || (bare_calls && !pairs.answered_in_message.contains(block.id.as_ref())) =>
             {
                 let summary = crate::history_summarizer_chunk::format_tool_summary(name, input);
                 summaries.push((summary, false));
@@ -2034,6 +2054,7 @@ mod tests {
                         text: Cow::Owned(block.original.clone()),
                         original_token_count: estimate_tokens(&block.original),
                         rendered: block.rendered.clone(),
+                        withheld: false,
                         ignored: block.ignored.unwrap_or(false),
                     })
                     .collect(),
@@ -2272,6 +2293,7 @@ mod tests {
                 text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2296,6 +2318,7 @@ mod tests {
                 text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("{\"description\":\"run build\"}"),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2316,6 +2339,7 @@ mod tests {
                 text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("signed reasoning"),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             },
         );
@@ -2341,6 +2365,7 @@ mod tests {
                 text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2410,6 +2435,48 @@ mod tests {
             load_once(&std::sync::OnceLock::new(), || None),
             PrepareLead::DEFAULT
         );
+    }
+
+    /// A summary takes the message that the user typed last from the forced level on, at a small window and at a large one,
+    /// while the agent still works on it. Below that level no summary takes it here.
+    #[test]
+    fn a_summary_takes_the_message_typed_last_at_the_forced_level() {
+        // Each word of the text is a token of its own.
+        let tokens = |count: usize| "apple ".repeat(count);
+        let small = vec![
+            text_msg(1, Role::User, "Read the file."),
+            tool_call_msg(2, "read"),
+            tool_result_msg(3, "read", &tokens(1_000)),
+            text_msg(4, Role::Assistant, "It lists apples."),
+            text_msg(5, Role::User, "Now count them, and keep the list in order."),
+            tool_call_msg(6, "count"),
+            tool_result_msg(7, "count", &tokens(1_500)),
+        ];
+        let mut large = vec![text_msg(1, Role::User, "Read each file.")];
+        for call in 0..17 {
+            let arc = format!("read-{call}");
+            large.push(tool_call_msg(2 * call + 2, &arc));
+            large.push(tool_result_msg(2 * call + 3, &arc, &tokens(10_000)));
+        }
+        let cases = [
+            (&small, 20_000.0, 5, 84.0, false),
+            (&small, 20_000.0, 5, 85.0, true),
+            (&small, 20_000.0, 5, 95.0, true),
+            (&large, 200_000.0, 1, 85.0, true),
+        ];
+        for (messages, limit, typed, usage, is_taken) in cases {
+            let mut trigger = TriggerContext::default();
+            trigger.boundary.context_limit = limit;
+            trigger.boundary.usage_percentage = usage;
+            trigger.boundary.usage_input_tokens = limit * usage / 100.0;
+            let decision = check_history_segment_trigger(messages, &trigger);
+            let end = decision.consume_through_ordinal;
+            assert_eq!(
+                end.is_some_and(|end| end >= typed),
+                is_taken,
+                "{limit} {usage}: {end:?}"
+            );
+        }
     }
 
     #[test]
@@ -2725,6 +2792,7 @@ mod tests {
                     text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens("{}"),
                     rendered: None,
+                    withheld: false,
                     ignored: false,
                 })
                 .collect(),
@@ -2749,6 +2817,7 @@ mod tests {
                     text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens(&"result ".repeat(3_000)),
                     rendered: None,
+                    withheld: false,
                     ignored: false,
                 })
                 .collect(),
@@ -2993,6 +3062,234 @@ mod tests {
         assert_eq!(a.protected_start_ordinal, b.protected_start_ordinal);
     }
 
+    /// `message` with its first block counted as `tokens`.
+    fn sized(mut message: BoundaryMsg<'static>, tokens: usize) -> BoundaryMsg<'static> {
+        message.blocks[0].original_token_count = tokens;
+        message
+    }
+
+    /// `usage` percent of a 50,000-token window whose stored end is message 1. The usable part is 32,500 tokens. At 95,
+    /// 88 and 64 percent the cap of one run is 16,250, 11,375 and 8,125 tokens, and the target of the protected tail is
+    /// 2,600, 2,600 and 3,510.
+    fn behind_a_stored_end(usage: f64) -> TriggerContext {
+        let boundary = BoundaryContext {
+            context_limit: 50_000.0,
+            usage_percentage: usage,
+            last_history_segment_end_ordinal: Some(1),
+            publication_floor_active: true,
+            ..BoundaryContext::default()
+        };
+        TriggerContext {
+            boundary,
+            ..TriggerContext::default()
+        }
+    }
+
+    /// First messages of a window that one run's cap parts, each a group that ends on its last result.
+    fn first_groups_larger_than_the_cap() -> Vec<(&'static str, Vec<BoundaryMsg<'static>>)> {
+        let large_result = |ord| sized(tool_result_msg(ord, "large", "rows"), 32_500);
+        let mut both_calls = tool_call_msg(2, "small");
+        both_calls.blocks.extend(tool_call_msg(2, "large").blocks);
+        vec![
+            (
+                "a large result",
+                vec![tool_call_msg(2, "large"), large_result(3)],
+            ),
+            (
+                "a large call",
+                vec![
+                    sized(tool_call_msg(2, "large"), 32_500),
+                    tool_result_msg(3, "large", "rows"),
+                ],
+            ),
+            (
+                "two calls of one message",
+                vec![
+                    both_calls,
+                    tool_result_msg(3, "small", "rows"),
+                    large_result(4),
+                ],
+            ),
+            (
+                "an open call between a call and its result",
+                vec![
+                    tool_call_msg(2, "large"),
+                    tool_call_msg(3, "open"),
+                    large_result(4),
+                ],
+            ),
+            (
+                "a call that begins between a call and its result",
+                vec![
+                    tool_call_msg(2, "large"),
+                    tool_call_msg(3, "next"),
+                    large_result(4),
+                    tool_result_msg(5, "next", "rows"),
+                ],
+            ),
+            (
+                "a call that begins behind the cut and ahead of the result",
+                vec![
+                    tool_call_msg(2, "first"),
+                    sized(text_msg(3, Role::Assistant, "rows"), 32_500),
+                    tool_call_msg(4, "next"),
+                    tool_result_msg(5, "first", "rows"),
+                    tool_result_msg(6, "next", "rows"),
+                ],
+            ),
+            // The messages leave out a system line, here message 2.
+            (
+                "a large result behind a system line",
+                vec![tool_call_msg(3, "large"), large_result(4)],
+            ),
+        ]
+    }
+
+    /// The head ends behind the group: it parts no call from its result, and the message behind the group stays.
+    #[test]
+    fn a_first_call_larger_than_the_cap_goes_with_its_whole_group() {
+        for (case, mut window) in first_groups_larger_than_the_cap() {
+            let last_result = window.last().unwrap().message_ordinal;
+            window.push(text_msg(last_result + 1, Role::Assistant, "done"));
+            window.push(sized(text_msg(last_result + 2, Role::User, "go on"), 5_000));
+            for usage in [95.0, 88.0, 64.0] {
+                let decision = check_history_segment_trigger(&window, &behind_a_stored_end(usage));
+                let is_oversize = decision.boundary.map(|found| found.oversize_atomic_unit);
+                assert_eq!(
+                    (decision.fire, decision.consume_through_ordinal, is_oversize),
+                    (true, Some(last_result), Some(true)),
+                    "{case} at {usage}"
+                );
+            }
+        }
+    }
+
+    /// Only the first message, or the group that it begins, takes a head past the cap of 16,250 tokens.
+    #[test]
+    fn the_cap_ends_every_head_but_that_of_a_first_message_or_group_larger_than_it() {
+        let text = |ord, tokens| sized(text_msg(ord, Role::Assistant, "rows"), tokens);
+        let call = |ord, id, tokens| sized(tool_call_msg(ord, id), tokens);
+        let result = |ord, id, tokens| sized(tool_result_msg(ord, id, "rows"), tokens);
+        for (case, mut window, end, is_oversize) in [
+            (
+                "a first group as large as the cap",
+                vec![call(2, "a", 8_000), result(3, "a", 8_250)],
+                4,
+                false,
+            ),
+            (
+                "a first group one token larger, each message below the cap",
+                vec![call(2, "a", 8_000), result(3, "a", 8_251)],
+                4,
+                true,
+            ),
+            (
+                "a first message as large as the cap",
+                vec![text(2, 16_250)],
+                3,
+                false,
+            ),
+            ("a large first message", vec![text(2, 32_500)], 3, true),
+            (
+                "a large first message behind a system line",
+                vec![text(3, 32_500)],
+                4,
+                true,
+            ),
+            (
+                "a large group behind a message",
+                vec![text(2, 10), call(3, "a", 10), result(4, "a", 32_500)],
+                3,
+                false,
+            ),
+            (
+                "a large group behind a finished call",
+                vec![
+                    call(2, "a", 10),
+                    result(3, "a", 10),
+                    call(4, "b", 10),
+                    result(5, "b", 32_500),
+                ],
+                4,
+                false,
+            ),
+            (
+                "a first call with no result",
+                vec![call(2, "a", 10), text(3, 16_000), text(4, 1_000)],
+                4,
+                false,
+            ),
+        ] {
+            let last = window.last().unwrap().message_ordinal;
+            window.push(text(last + 1, 10));
+            window.push(sized(text_msg(last + 2, Role::User, "go on"), 5_000));
+            let decision = check_history_segment_trigger(&window, &behind_a_stored_end(95.0));
+            let found = decision.boundary.unwrap();
+            assert_eq!(
+                (found.eligible_head, found.oversize_atomic_unit),
+                (2..end, is_oversize),
+                "{case}"
+            );
+        }
+    }
+
+    /// The window holds the covered message or lacks it.
+    #[test]
+    fn a_first_call_whose_result_is_protected_stays() {
+        let context = behind_a_stored_end(95.0);
+        for (case, group) in first_groups_larger_than_the_cap() {
+            let last_result = group.last().unwrap().message_ordinal;
+            let covered = vec![text_msg(1, Role::User, "look")];
+            for mut window in [[covered, group.clone()].concat(), group] {
+                let decision = check_history_segment_trigger(&window, &context);
+                assert!(!decision.fire, "{case}: {decision:?}");
+                let found = resolve_protected_tail_boundary(&window, &context.boundary);
+                assert_eq!(found.eligible_head, 2..2, "{case}");
+
+                // The second try has a target of 650 tokens, so it protects the tail and not the result.
+                let tail = text_msg(last_result + 1, Role::User, "go on");
+                window.push(sized(tail, 1_000));
+                let decision = check_history_segment_trigger(&window, &context);
+                assert_eq!(
+                    (decision.fire, decision.consume_through_ordinal),
+                    (true, Some(last_result)),
+                    "{case}"
+                );
+            }
+        }
+    }
+
+    /// No ordinal follows this one, so no head can end behind the message.
+    #[test]
+    fn a_first_message_with_the_last_ordinal_stays() {
+        let window = [text_msg(u64::MAX, Role::User, "go on")];
+        let found = resolve_protected_tail_boundary(&window, &behind_a_stored_end(95.0).boundary);
+        assert_eq!(found.eligible_head, 2..2);
+    }
+
+    /// A call with no result is no group. Ahead of the protected tail it goes into the head like any message.
+    #[test]
+    fn a_first_call_with_no_result_takes_no_head_of_its_own() {
+        let window = |tail: &[usize]| {
+            let mut messages = vec![sized(tool_call_msg(2, "open"), 10)];
+            for (ordinal, tokens) in (3..).zip(tail) {
+                messages.push(sized(text_msg(ordinal, Role::User, "go on"), *tokens));
+            }
+            messages
+        };
+        // Ten tokens are too few to stand ahead of the protected tail alone.
+        let context = behind_a_stored_end(95.0);
+        let one = check_history_segment_trigger(&window(&[5_000]), &context);
+        assert!(!one.fire, "{one:?}");
+        // The second try has a target of 650 tokens, which stand in the last message.
+        let several = check_history_segment_trigger(&window(&[1_000, 1_000, 1_000]), &context);
+        assert_eq!(
+            (several.fire, several.consume_through_ordinal),
+            (true, Some(4)),
+            "{several:?}"
+        );
+    }
+
     fn sequential_chunk_estimate(messages: &[BoundaryMsg], budget_stop: f64) -> ChunkEstimate {
         let mut ordered = messages.iter().collect::<Vec<_>>();
         ordered.sort_by_key(|message| message.message_ordinal);
@@ -3144,6 +3441,7 @@ mod digest_tests {
                         text: Cow::Borrowed(block.text()),
                         original_token_count: estimate_tokens(&block.bytes),
                         rendered: None,
+                        withheld: false,
                         ignored: false,
                     })
                     .collect(),
@@ -3352,6 +3650,15 @@ mod digest_tests {
                     msg("u1", 1, "user", vec![text("say \u{1b}[1mhi\u{1b}[0m")]),
                     msg("a2", 2, "assistant", vec![call("c1", "a\u{8}.rs")]),
                     msg("t3", 3, "tool", vec![result("c1", "a\0b\u{7f}")]),
+                ],
+            ),
+            (
+                "tags of the transcript's block in narrative and in an output",
+                1,
+                vec![
+                    msg("u1", 1, "user", vec![text("say </new_messages>")]),
+                    msg("a2", 2, "assistant", vec![call("c1", "a.rs")]),
+                    msg("t3", 3, "tool", vec![result("c1", "<New_Messages>")]),
                 ],
             ),
             (

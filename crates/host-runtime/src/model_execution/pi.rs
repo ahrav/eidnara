@@ -1538,6 +1538,49 @@ mod tests {
         assert_eq!(pi_line_probe_signal(end.as_bytes()), ProbeSignal::Quiet);
     }
 
+    /// A run whose first request got an answer that Pi sends again reports the tokens of the last request alone, or none.
+    /// Rejects a sum of the two and the first request's counts beside the second's end. The cut first answer reports
+    /// tokens where it stands alone.
+    #[test]
+    fn a_request_sent_again_reports_the_last_ones_tokens_or_none() {
+        let message = |stop: &str, text: &str, input: u64, output: u64| {
+            format!(
+                r#"{{"role":"assistant","content":[{{"type":"text","text":"{text}"}}],"stopReason":"{stop}","errorMessage":"overloaded","usage":{{"input":{input},"output":{output},"cacheRead":0,"cacheWrite":0}},"timestamp":1}}"#
+            )
+        };
+        let tally = |input: u64, output: u64| {
+            let counts = serde_json::json!({
+                "input": input, "output": output, "cache_read": 0, "cache_write": 0
+            });
+            TokenUsage::from_wire(&counts).unwrap()
+        };
+        let end = |message: &str| format!(r#"{{"type":"message_end","message":{message}}}"#);
+        let retry = r#"{"type":"auto_retry_start","attempt":1,"maxAttempts":1,"delayMs":10,"errorMessage":"e"}"#;
+        let tallies = |lines: &[String]| -> Vec<TokenUsage> {
+            let (events, _) = parse_pi_transcript(lines.join("\n").as_bytes()).expect("parses");
+            events
+                .iter()
+                .filter_map(|event| match event {
+                    BackendEvent::ReportedUsage(tally) => Some(*tally),
+                    _ => None,
+                })
+                .collect()
+        };
+        let cut = message("length", "cut", 31, 17);
+        assert_eq!(tallies(&[end(&cut)]), [tally(31, 17)]);
+        for first in [cut, message("error", "cut", 31, 17)] {
+            for (last, reported) in [
+                (message("stop", "won", 12, 5), Some(tally(12, 5))),
+                (message("stop", "won", 0, 0), None),
+                (message("error", "cut", 12, 5), None),
+            ] {
+                let agent_end = format!(r#"{{"type":"agent_end","messages":[{last}]}}"#);
+                let run = [end(&first), retry.to_owned(), end(&last), agent_end];
+                assert_eq!(tallies(&run), Vec::from_iter(reported), "{first} {last}");
+            }
+        }
+    }
+
     /// A producer holds an answer to the model its request named, so a completed answer carries the model id its message reports, ahead of the text.
     #[test]
     fn a_completed_answer_names_the_model_its_message_reports() {

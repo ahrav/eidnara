@@ -47,7 +47,7 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 /** The events that must cite evidence. */
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
-/** The marks whose replies name `mark_stale` as the way back (`takeBack`), so that `judgeWayBack` asks for its verdict. `contradict` hides a memory too, and its reply names no way back. */
+/** The marks whose replies name `mark_stale` as the way back (`takeBack`), so that `judgeWayBack` asks for its verdict. `contradict` hides a memory too, and the way back in its reply is no command. */
 const REJECTING_EVENTS: readonly DispositionEvent[] = ["explicit_reject", "quarantine"];
 
 /** What each mark says of a memory and does to it. */
@@ -64,13 +64,13 @@ const MARK_MEANINGS: Record<DispositionEvent, string> = {
 };
 
 export const MEMORY_MARK_USAGE = [
-    `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}], or /${MEMORY_MARK_COMMAND} show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.`, // Two printed lines, so that the lines below keep the numbers that docs/properties cites.
+    `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}], or /${MEMORY_MARK_COMMAND} show <object_id>\n\`list --all [<words>]\`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.`, // Three printed lines, so that the lines below keep the numbers that docs/properties cites.
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
     ...DISPOSITION_EVENTS.map(markLine),
     "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
-    "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.",
+    "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also for a mark other than mark_stale, explicit_reject and quarantine where the daemon alone has memory off for this project, and for every mark while the workspace is archived), class_over_declared, operation_key_reused.",
     "The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.",
 ].join("\n");
 
@@ -384,7 +384,8 @@ function outcomeUnknown(state: MemoryState): boolean {
 
 /** `runMemoryMarkCommand` checks `unsettledCommits` and `commitsUnderWay` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can begin or lose its answer during the wait. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
-    const outcome = await judgeMark(input);
+    // Each judgment and the commit go by the arguments of now, whatever the caller makes of them meanwhile.
+    const outcome = await judgeMark({ ...input, args: structuredClone(input.args) });
     const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
     const key = unsettledKey(input);
     const isOpen = unsettledCommits.has(key) || commitsUnderWay.includes(key);
@@ -423,7 +424,7 @@ async function judgeWayBack(
     return isSame && second.previous_disposition === first.disposition ? { noWayBack: true } : {};
 }
 
-async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
+async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
         op: "disposition",
@@ -447,6 +448,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         // Under its own identity a commit that landed replays, and one that did not is judged and asked about.
         intent.operationId = unsettled;
     }
+    const previewedAs = client.person()?.name;
     let previewed = await client.previewDispositions({ ...intent, operations });
     const repeated =
         input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
@@ -465,7 +467,12 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const open = earlier === undefined ? {} : { open: earlier };
     if (!isAvailable(previewed)) return refused("preview", previewed.state, earlier);
     let wayBack: BehindMark | undefined;
-    const previewedAs = client.person()?.name;
+    // The preview, or a call that waited behind it, opened the route under another name, so it is judged under that one, once.
+    if (client.person()?.name !== previewedAs) {
+        if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
+        if (isAnew) return refused("preview", unavailable("snapshot_diverged"), earlier);
+        return judgeMark(input, true);
+    }
     // A recorded identity replays its receipt whatever the object's state is now, so the preview has nothing to judge and asks nothing.
     let visibilityChanged: boolean | undefined;
     if (previewed.receipt === undefined) {
@@ -507,10 +514,12 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     if (client.person()?.name !== previewedAs)
         return refused("commit", unavailable("snapshot_diverged"), earlier);
     const recorded = previewed.receipt !== undefined;
+    // The commit can still open the route anew, under the name configured by then.
+    const expectedPerson = { name: previewedAs };
     const outcome = await commitMark(
         input,
         // As the reads of the user's command do, its commit keeps no token: the agent's tool would pass with it over a change that the agent has not read.
-        { ...intent, operations, cacheTokens: sourceKind !== "user" },
+        { ...intent, operations, cacheTokens: sourceKind !== "user", expectedPerson },
         recorded ? "recorded" : earlier,
         visibilityChanged,
     );
@@ -642,13 +651,17 @@ function appliedLine(event: DispositionEvent, before: string): string {
 /**
  * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is
  * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
- * a reply has a line to itself, since a comma copied with an id would be read as part of it.
+ * a reply has a line to itself, since a comma copied with an id would be read as part of it. A contradiction
+ * holds back no words, so stating them again is the way back, where no other copy that was rejected or quarantined does.
  */
 function takeBack(disposition: string, objectId: string, noWayBack?: true): string[] {
     const again = "state the rule again. A rule stored again has a new id.";
-    if (disposition === "stale") return [`To have it back, ${again}`];
-    if (disposition !== "rejected" && disposition !== "quarantined") return [];
     const kept = "The memory's text stays in the store and is hidden from every read";
+    const copies = "Another copy of the same words that you took out can still hold them back.";
+    if (disposition === "stale") return [`To have it back, ${again}`];
+    if (disposition === "contradicted")
+        return [`${kept} while the memory is ${disposition}.`, `To have it back, ${again}`, copies];
+    if (disposition !== "rejected" && disposition !== "quarantined") return [];
     if (noWayBack) return [`${kept}.`, NO_WAY_BACK];
     return [
         `${kept} while the memory is ${disposition}.`,
@@ -656,7 +669,7 @@ function takeBack(disposition: string, objectId: string, noWayBack?: true): stri
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
         `Once that is applied, ${again}`,
         "The command is refused when this memory has no valid approval.",
-        "Another copy of the same words that you took out can still hold them back.",
+        copies,
     ];
 }
 
