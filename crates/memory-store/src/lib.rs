@@ -24701,6 +24701,13 @@ mod tests {
         commit_root("idle-live", None, 1);
         commit_root("deleted", None, 1);
         commit_root("idle-stored", None, 1);
+        assert_eq!(
+            store
+                .prune_transform_session_roots(Some(now_ms + DAY_MS))
+                .unwrap(),
+            TransformRootPrune::Pruned(0),
+            "the activity that a commit dates by the clock agrees with a clock a day ahead"
+        );
         store
             .inner
             .with_conn_unfenced(|conn| {
