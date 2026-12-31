@@ -246,3 +246,39 @@ stdout: {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"s
 stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
 exit: 0
 
+### R043 23:13:30 [root n] a slip on the giving root: the id mistyped (alhpa); show
+$ eidnara-host workspace show --workspace alhpa
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/n
+exit: 0
+
+### R044 23:13:30 [root n] archive of the mistyped id
+$ eidnara-host workspace archive --workspace alhpa --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:13:30Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/n
+exit: 0
+
+### R045 23:13:30 [root n] export of the mistyped id
+$ eidnara-host workspace export --workspace alhpa --operator op-h482 --to $S/carry5/alhpa.mem
+stdout: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/n
+exit: 0
+
+### R046 23:13:30 [root o] the file that holds no memory, read in on o
+$ eidnara-host workspace import --workspace alpha2 --operator op-h482 --from $S/carry5/alhpa.mem
+stdout: {"records":0,"revisions":0,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+
+### R047 23:13:31 [root o] show on o
+$ eidnara-host workspace show --workspace alpha2
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/o
+exit: 0
+
+### R048 23:13:31 [root n] restore the mistyped id on n
+$ eidnara-host workspace restore --workspace alhpa --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/n
+exit: 0
+

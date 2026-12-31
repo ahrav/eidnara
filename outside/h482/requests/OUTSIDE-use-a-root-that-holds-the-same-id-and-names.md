@@ -12,9 +12,11 @@ Seat h482 (use, usability), host x86_64 by `uname -m`, for the source's statemen
 
 The giving root's workspace `alpha` holds 13 memories under the names m01 to m10, p01 to p03 and w01 (14 records, 15 revisions in its file). Each receiving root holds, before anything arrives, another organization's own workspace of the same id `alpha`, written under the same names with other words. A seeded memory's key is a function of the workspace's id and the write's name and of no data root, so the two workspaces hold the same keys: `put a alpha m01` and `put b alpha m01` both printed `mem_0df6ea463a300fbe25c0745d4631d911` (`world-w1.log`).
 
+How a person gets there: the contract's Deployment section gives each organization a data root of its own, so a hand-over between two organizations is one between two roots whose hosts may name their workspaces and their writes alike (`main`, `default`, the README's `ws-1` and `first`); and a workspace that was handed to a root once before, or copied there, is such a neighbour too. Whether a harness's own captured memories can clash so I did not run: their keys come from the session and the capture job (`crates/daemon/src/memory_capture.rs`), not from a name.
+
 ### What I typed and saw
 
-| Receiving root | Its own `alpha` holds | The section's import | What it printed (standard output empty, exit 1) | Record |
+| Receiving root | Its own `alpha` holds| Receiving root | Its own `alpha` holds | The section's import | What it printed (standard output empty, exit 1) | Record |
 | --- | --- | --- | --- | --- |
 | b | m01 to m08, p01 | under a free id, `alpha-from-a` | `import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored` | W1-R007 |
 | c | m01 to m08, p01 | under `alpha`, the id that the memory has on the giving root | `import refused: the workspace holds a memory of the file with another text; nothing was written` | W1-R008 |

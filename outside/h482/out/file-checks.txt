@@ -1,0 +1,10 @@
+# seat h482: three sentences of the section held to the files that the exports wrote
+# 'The digest is the SHA-256 of every line ahead of the last', and the last line's count of revisions:
+a-alpha.mem: digest equal (5df7480a03b2f83e3d7b570930f01d7327bab5fe193f530b6cc9ba2d93c87676), lines member 15, lines between the head and the last 15
+proj.mem: digest equal (4e3037edf8db7fb4f6dc487c0a83b27b9b9d22d5ddc748fc64e4ed7f789d92c0), lines member 7, lines between the head and the last 7
+Alpha.mem: digest equal (08b112de08fba3d4213c7e3e9ffb25cdcc83de0cf675132eb5ceb8429d68edd2), lines member 3, lines between the head and the last 3
+big.mem: digest equal (4b7863ee98abf493aa99fd5416ebe951552e9f5ecccc6b3b268d651902a1109d), lines member 300, lines between the head and the last 300
+# 'It holds no memory of another workspace':
+a-alpha.mem (the workspace alpha of root a, beside beta, Alpha, P/proj, P/proj2): lines with a marker of another workspace: 0; with alpha's: 15
+proj.mem (the project P/proj of root f): lines with a marker of another workspace: 0; with the project's: 7
+# 'Keep the file as you keep the data root': the mode of the file as the export left it: 600
