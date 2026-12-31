@@ -218,8 +218,9 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
     let second = filed(&fixtures_version_2_dir());
     let dirs = [("fixtures", release), ("fixtures-version-2", second)];
     let mut table = String::from(
-        "fault\tdir\tarrangement\truns\tcases\tfailed\tfailed_least\tfailed_most\tverdicts_not_as_in_the_whole_run\n",
+        "fault\tdir\tarrangement\truns\truns_that_passed\tcases\tfailed\tfailed_least\tfailed_most\tverdicts_not_as_in_the_whole_run\n",
     );
+    let mut bytes = String::from("fault\tdir\tthe_whole_run_twice\tverdicts_whose_bytes_differ\n");
     let mut failures = String::from("fault\tdir\tarrangement\tdetail\tfile\tverdict\n");
     for fault in [Fault::HandlesByStore, Fault::ListsWhatBindAllows] {
         for (dir, cases) in &dirs {
@@ -229,6 +230,32 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
                 (by_file(cases, &report), report)
             };
             let whole = ran(cases);
+            // The same run a second time, byte for byte: a reason that prints a set can stand in two orders.
+            let again = ran(cases);
+            let tag = fault.name().replace(' ', "-");
+            let text = |report| serde_json::to_string_pretty(report).expect("a report encodes");
+            let differing = (whole.0.iter())
+                .filter(|(file, verdict)| again.0[*file] != **verdict)
+                .count();
+            let same = text(&whole.1) == text(&again.1);
+            let word = if same {
+                "the same bytes"
+            } else {
+                "other bytes"
+            };
+            bytes += &format!("{}\t{dir}\t{word}\t{differing}\n", fault.name());
+            std::fs::write(
+                out.join(format!("planted.{tag}.{dir}.whole.json")),
+                text(&whole.1),
+            )
+            .expect("the whole run's report");
+            if !same {
+                std::fs::write(
+                    out.join(format!("planted.{tag}.{dir}.whole-again.json")),
+                    text(&again.1),
+                )
+                .expect("the second run's report");
+            }
             let mut jobs: Vec<(&str, String, Vec<Filed>)> = vec![
                 ("whole", "-".into(), cases.clone()),
                 ("reverse", "-".into(), cases.iter().rev().cloned().collect()),
@@ -244,16 +271,16 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
                 jobs.push(("alone", case.file.clone(), vec![case.clone()]));
             }
             let mut at = "";
-            let mut sums = [0usize; 6];
-            let mut flush = |at: &str, sums: &mut [usize; 6]| {
+            let mut sums = [0usize; 7];
+            let mut flush = |at: &str, sums: &mut [usize; 7]| {
                 if !at.is_empty() {
-                    let [runs, cases, failed, least, most, differ] = *sums;
+                    let [runs, cases, failed, least, most, differ, passed] = *sums;
                     table += &format!(
-                        "{}\t{dir}\t{at}\t{runs}\t{cases}\t{failed}\t{least}\t{most}\t{differ}\n",
+                        "{}\t{dir}\t{at}\t{runs}\t{passed}\t{cases}\t{failed}\t{least}\t{most}\t{differ}\n",
                         fault.name()
                     );
                 }
-                *sums = [0, 0, 0, usize::MAX, 0, 0];
+                *sums = [0, 0, 0, usize::MAX, 0, 0, 0];
             };
             for (arrangement, detail, set) in &jobs {
                 if *arrangement != at {
@@ -277,6 +304,7 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
                 sums[3] = sums[3].min(failed);
                 sums[4] = sums[4].max(failed);
                 sums[5] += differ;
+                sums[6] += usize::from(here.1.passed);
                 let listed = matches!(*arrangement, "whole" | "reverse" | "alone" | "shared");
                 for (file, verdict) in here
                     .0
@@ -295,5 +323,6 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
         }
     }
     std::fs::write(out.join("planted-table.tsv"), table).expect("the table");
+    std::fs::write(out.join("planted-bytes.tsv"), bytes).expect("the table of the run twice");
     std::fs::write(out.join("planted-failures.tsv"), failures).expect("the failed cases");
 }
