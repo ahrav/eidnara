@@ -2,7 +2,8 @@
 //! keeps of one, and what is left of it behind a newer hand-in, a retirement and a project's delete.
 //!
 //! Every key and every field is made up. A scan for a word looks for it in clear, in base64 and in hexadecimal under the
-//! test's own data root, and each scan that must find nothing stands beside one that found the word.
+//! test's own data root, and each scan that must find nothing stands beside one that found the word, but for the secret
+//! that the store refuses.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -14,10 +15,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
-    decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, read_request,
+    admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, read_request,
 };
 use host_runtime::RouteHandle;
-use kernel::ArtifactStorageStep;
+use kernel::{ArtifactStorageStep, EventKind, SourceClass, TaintClass};
 use serde_json::{Value, json};
 
 use super::delete::{bind_as, delete};
@@ -140,6 +141,8 @@ async fn a_retired_decision_keeps_its_words_until_the_delete() {
 
     let retired = send(&daemon, alice, "retire", retire_decision("pointer")).await;
     assert_eq!(state_kind(&retired), "available", "{retired}");
+    let served = page(&daemon, alice, "a-tests-own", "cobaltmooring").await;
+    assert_eq!(object_ids(&served), [""; 0]);
     assert_stands(root, &words);
     let deleted = send(&daemon, alice, "delete", delete()).await;
     assert_eq!(erased(&deleted), &done());
@@ -156,15 +159,27 @@ fn retire(key: &str, revision: i64) -> Value {
     json!({"op": "retire_reference", "key": key, "revision": revision})
 }
 
-/// The member `reference` of the answer to `operation` on `route`, whose other members name no row.
-async fn told(daemon: &KernelDaemon, route: RouteHandle, key: &str, operation: Value) -> Value {
+/// The members `reference` and `receipt` of the answer to `operation` on `route`, which holds nothing else that a caller
+/// could learn of a row or of the checkpoint from.
+async fn answered(
+    daemon: &KernelDaemon,
+    route: RouteHandle,
+    key: &str,
+    operation: Value,
+) -> (Value, Value) {
     let mut answer = send(daemon, route, key, operation).await;
-    assert_eq!(state_kind(&answer), "available", "{key}: {answer}");
-    assert_eq!(
-        (&answer["tokens"], &answer["merged"]),
-        (&json!([]), &json!([]))
-    );
-    answer["reference"].take()
+    let (reference, receipt) = (answer["reference"].take(), answer["receipt"].take());
+    let whole = json!({
+        "state": {"kind": "available"}, "known_as_of": receipt["commit_seq"], "tokens": [], "merged": [],
+        "receipt": null, "reference": null,
+    });
+    assert_eq!(answer, whole, "{key}");
+    assert_eq!(receipt.as_object().unwrap().len(), 2, "{receipt}");
+    (reference, receipt)
+}
+
+async fn told(daemon: &KernelDaemon, route: RouteHandle, key: &str, operation: Value) -> Value {
+    answered(daemon, route, key, operation).await.0
 }
 
 /// A reference stands as it was handed in.
@@ -220,8 +235,7 @@ fn revisions(root: &Path) -> (i64, i64, i64) {
                    WHERE o.domain_id='host-references'";
         count(root, &format!("{sql}{more}"))
     };
-    let text =
-        " AND json_extract(CAST(decision_payload AS TEXT),'$.summary')<>'[redacted:operator]'";
+    let text = r#" AND CAST(decision_payload AS TEXT)<>'{"summary":"[redacted:operator]","rationale":""}'"#;
     (
         of(""),
         of(" AND d.invalidated_commit_seq IS NULL"),
@@ -306,10 +320,32 @@ async fn a_newer_reference_leaves_no_word_of_the_earlier_fields() {
     for query in ["cobaltmooring", "key revision order fields"] {
         assert_eq!(served(&daemon, alice, query).await, [], "{query}");
     }
+    // The key of the hand-in that was overwritten is spent, and that of a retirement answers it behind a later hand-in.
+    let again = send(
+        &daemon,
+        alice,
+        "first",
+        refer("lanternquay", 3, 7, &earlier),
+    )
+    .await;
+    assert_eq!(state_reason(&again), Some("operation_key_reused"));
+    let end = retire("lanternquay", 4);
+    assert_eq!(told(&daemon, alice, "end", end.clone()).await, gone(8));
+    told(
+        &daemon,
+        alice,
+        "last",
+        refer("lanternquay", 4, 9, &["mapleoar"]),
+    )
+    .await;
+    let (reference, receipt) = answered(&daemon, alice, "end", end).await;
+    assert_eq!((reference, &receipt["replayed"]), (gone(8), &json!(true)));
+    assert_eq!(served(&daemon, alice, "mapleoar").await.len(), 1);
 }
 
 /// Each answer of the two operations on one key, in order, with what the operation wrote: a hand-in takes effect above
-/// the row's order alone, one sent again is answered as the first, and every other answer says what stands.
+/// the row's order alone, one sent again is answered as the first, and every other answer says what stands. Rejects an
+/// order that is compared with the host's revision or not at all, and a retirement of any revision.
 #[tokio::test]
 async fn each_operation_is_answered_by_what_stands() {
     let daemon = KernelDaemon::start().await;
@@ -391,13 +427,13 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
         let hand_in = |route, order: i64| {
             let field = ["cobaltmooring", "ambertiller"][usize::from(order == 5)];
             let operation = refer(&key, order, order, &[field]);
-            let sent = format!("{key}-{order}");
+            let sent = format!("round-{round}-{order}");
             let daemon = &daemon;
-            async move { told(daemon, route, &sent, operation).await }
+            async move { answered(daemon, route, &sent, operation).await }
         };
         if round >= 4 {
             let standing = refer(&key, 3, 3, &["cobaltmooring"]);
-            told(&daemon, first, &format!("{key}-3"), standing).await;
+            told(&daemon, first, &format!("round-{round}-3"), standing).await;
             assert_stands(root, &["cobaltmooring"]);
         }
         let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
@@ -420,10 +456,17 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
         } else {
             [behind, ahead]
         };
+        let ((four, at_four), (five, at_five)) = (four, five);
         assert_eq!(five, taken(5, 5), "{key}");
-        assert!([taken(4, 4), stands(5, 5)].contains(&four), "{key}: {four}");
+        let at = |receipt: &Value| receipt["commit_seq"].as_i64().unwrap();
+        let is_first = at(&at_four) < at(&at_five);
+        assert_eq!(
+            four,
+            if is_first { taken(4, 4) } else { stands(5, 5) },
+            "{key}"
+        );
         let late = refer(&key, 4, 4, &["cobaltmooring"]);
-        let late = told(&daemon, first, &format!("{key}-late"), late).await;
+        let late = told(&daemon, first, &format!("round-{round}-late"), late).await;
         assert_eq!(late, stands(5, 5));
     }
     assert_eq!(served(&daemon, first, "ambertiller").await.len(), 8);
@@ -431,7 +474,8 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
 }
 
 /// A project's delete takes a standing reference and a retired one: no word of either stands, no page serves one, and a
-/// hand-in takes effect above the kept order alone, whether an operation or the delete ended the row.
+/// hand-in takes effect above the kept order alone, whether an operation or the delete ended the row. Rejects a delete
+/// that passes the domain over, and a hand-in that takes an ended row for no row.
 #[tokio::test]
 async fn a_delete_takes_each_reference_and_leaves_its_order() {
     let daemon = KernelDaemon::start().await;
@@ -453,9 +497,10 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     );
     for (key, order) in [(words[0], 7), ("russethalyard", 2)] {
         let at = |order| refer(key, 3, order, &["mapleoar"]);
-        let late = told(&daemon, alice, &format!("{key}-late"), at(order)).await;
+        let late = told(&daemon, alice, &format!("late-{order}"), at(order)).await;
         assert_eq!(late, retired(order), "{key}");
-        let above = told(&daemon, alice, &format!("{key}-above"), at(order + 1)).await;
+        assert_eq!(places(root, &[key]), BTreeSet::new());
+        let above = told(&daemon, alice, &format!("above-{order}"), at(order + 1)).await;
         assert_eq!(above, taken(3, order + 1), "{key}");
     }
     assert_eq!(served(&daemon, alice, "mapleoar").await.len(), 2);
@@ -488,7 +533,7 @@ async fn a_route_of_an_archived_project_reads_no_reference() {
 }
 
 /// No other operation of a caller writes the domain, writes a row under an id of a reference, or changes or erases one:
-/// each is refused and writes nothing.
+/// each is refused and writes nothing. Rejects a domain or an id that is left out of the daemon's own.
 #[tokio::test]
 async fn no_other_operation_of_a_caller_reaches_a_reference() {
     let daemon = KernelDaemon::start().await;
@@ -533,6 +578,11 @@ async fn no_other_operation_of_a_caller_reaches_a_reference() {
             "a correction",
             hers(supersede(id, "own", 8, "own"), REFERENCES),
         ),
+        // At 8 the Kernel would refuse the other domain by itself.
+        (
+            "a memory in its place",
+            hers(supersede(id, "own", 7, "own"), "memory"),
+        ),
         ("a retirement", retire_decision(id)),
         (
             "a mark",
@@ -551,7 +601,8 @@ async fn no_other_operation_of_a_caller_reaches_a_reference() {
 }
 
 /// A route of another principal and one of none read no reference, on a matching page or a plain one. The other hands the
-/// same key in for itself, at an order of its own; the operations are refused on the route of none.
+/// same key in for itself, at an order of its own; the operations are refused on the route of none. Rejects ids that are
+/// made without the principal, and a row under the project's scope.
 #[tokio::test]
 async fn a_reference_is_its_principals_own() {
     let daemon = KernelDaemon::start().await;
@@ -592,7 +643,7 @@ async fn a_reference_is_its_principals_own() {
 
 /// A key or a field in which the store's scan finds a secret is refused, since a page would serve the mask in its place:
 /// also where the escapes of the stored form hide it, and where that form joins it from two fields. Nothing is written.
-/// The secret is made up and put together here.
+/// The secret is made up and put together here. Rejects a scan of the fields alone or of the stored form alone.
 #[tokio::test]
 async fn a_reference_that_the_store_would_mask_is_refused() {
     let daemon = KernelDaemon::start().await;
@@ -668,6 +719,8 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
         vec![retire("k", MOST + 1)],
         vec![fits.clone(), fits.clone()],
         vec![retire("k", 0), insert("own", "own")],
+        vec![insert("own", "own"), fits.clone()],
+        vec![insert("own", "own"), retire("k", 0)],
     ] {
         let request = commit_request(daemon.project(), "spent", "spent", operations.clone());
         let answer = daemon.call_on(alice, request).await;
@@ -681,11 +734,11 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
     assert_eq!(daemon.tip(), tip);
 }
 
-/// A checkpoint that is held back changes no answer: the earlier text then stands in the log alone until the store's next
+/// A checkpoint that fails changes no answer: the earlier text then stands, here in the log alone, until the store's next
 /// truncating checkpoint. A repeat under the commit's key is answered from its receipt and runs none, and one under the
 /// key of a hand-in that was overwritten since is refused.
 #[tokio::test]
-async fn a_checkpoint_that_is_held_back_leaves_the_text_in_the_log_and_the_answer_as_it_is() {
+async fn a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it_is() {
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     let alice = alice(&daemon).await;
@@ -747,12 +800,13 @@ async fn a_commit_that_stands_behind_an_error_leaves_no_word() {
     assert_eq!(state_kind(&answer), "unavailable", "{answer}");
     assert_eq!(places(root, &words), BTreeSet::new());
     store.fail_commit_record_writes_for_test(false);
-    let checkpoints = count_checkpoints(&daemon, false);
+    let (checkpoints, tip) = (count_checkpoints(&daemon, false), daemon.tip());
+    let again = answered(&daemon, alice, "retire", retire(words[0], 3)).await;
     assert_eq!(
-        told(&daemon, alice, "retire", retire(words[0], 3)).await,
-        gone(7)
+        again,
+        (gone(7), json!({"commit_seq": tip, "replayed": true}))
     );
-    assert_eq!(checkpoints.load(SeqCst), 0);
+    assert_eq!((daemon.tip(), checkpoints.load(SeqCst)), (tip, 0));
 }
 
 /// A build that knows no reference can retire one with its text, since the store's schema is the same: a retirement and a
@@ -898,6 +952,7 @@ async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
 }
 
 /// Where memory is off a plugin's route refuses both operations as it does every write, and a `cli` route takes both.
+/// Neither is served a row but on the list that a user asks for.
 #[tokio::test]
 async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
     let off = json!({"memory": {"enabled": false}});
@@ -929,6 +984,20 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
         assert_eq!(state_reason(&refused), Some("admission_policy"));
     }
     assert_eq!(daemon.tip(), tip);
+    let mut listed = read_request(daemon.project(), SESSION, "explicit_search", None);
+    listed["matching"] = json!("cobaltmooring");
+    listed["decisions_of"] = json!(REFERENCES);
+    listed["user_list"] = json!(true);
+    for route in [plugin, cli] {
+        let unread = page(&daemon, route, REFERENCES, "cobaltmooring").await;
+        let of = |member: &str| unread[member].clone();
+        assert_eq!(
+            [of("rows"), of("tip"), of("known_as_of")],
+            [json!([]), json!(0), json!(0)]
+        );
+        let answer = daemon.call_on(route, listed.clone()).await;
+        assert_eq!(object_ids(&answer).len(), 1, "{answer}");
+    }
     assert_eq!(
         told(&daemon, cli, "retire", retire("lanternquay", 3)).await,
         gone(7)
@@ -974,5 +1043,171 @@ async fn a_principal_whose_name_holds_a_secret_hands_nothing_in() {
     let tip = daemon.tip();
     let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
     assert_eq!(send(&daemon, route, "refer", first).await, invalid());
+    assert_eq!(daemon.tip(), tip);
+}
+
+/// The object id of the first stored revision under `key` for alice, by Section 7.2's digest of her name and
+/// `sha256sum`'s of the two parts, each behind its length.
+fn first_id(daemon: &KernelDaemon, key: &str) -> String {
+    use sha2::Digest as _;
+    const ALICE: &str =
+        "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+    let mut digest = sha2::Sha256::new();
+    for part in [&*format!("{}:{ALICE}", daemon.project_digest()), key] {
+        digest.update((part.len() as u64).to_le_bytes());
+        digest.update(part);
+    }
+    format!("hrp_{:x}_1", digest.finalize())
+}
+
+/// A row that a caller of an earlier build stored under a derived id is no reference: both operations are refused as an
+/// insert under a held id is, whether the row is live or ended, and leave it as it stands. Rejects a build that takes
+/// whatever holds the id for a reference.
+#[tokio::test]
+async fn a_row_of_another_writer_under_a_derived_id_is_left_as_it_stands() {
+    let daemon = KernelDaemon::start().await;
+    let (alice, store) = (alice(&daemon).await, daemon.store());
+    for key in ["live", "ended"] {
+        let id = first_id(&daemon, key);
+        let planted = store.commit(intent(key), |envelope| {
+            let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+            ensure_domain(envelope, "memory")?;
+            let spec = decision_spec_in_domain(&id, &scope, "memory", "DECISION", "cobaltmooring");
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        });
+        planted.unwrap();
+        if key == "ended" {
+            let ended = store.commit(intent("end"), |envelope| {
+                envelope.retire_decision(&id)?;
+                Ok(String::new())
+            });
+            ended.unwrap();
+        }
+        let (tip, stood) = (daemon.tip(), payload(daemon.data_home(), &id));
+        for operation in [refer(key, 1, 0, &[]), refer(key, 1, 9, &[]), retire(key, 1)] {
+            let refused = send(&daemon, alice, "refused", operation).await;
+            assert_eq!(state_reason(&refused), Some("already_exists"), "{key}");
+        }
+        assert_eq!(
+            (daemon.tip(), payload(daemon.data_home(), &id)),
+            (tip, stood)
+        );
+    }
+}
+
+/// A row of the domain that a caller of an earlier build stored can look like a reference in all but its source kind, by
+/// which a reader of one page tells the two apart. Rejects a reference that is stored under a caller's source kind.
+#[tokio::test]
+async fn a_page_tells_a_reference_from_a_callers_row_of_the_domain_by_the_source_kind() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    told(
+        &daemon,
+        alice,
+        "refer",
+        refer("lanternquay", 3, 7, &["cobaltmooring"]),
+    )
+    .await;
+    let planted = daemon.store().commit(intent("plant"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        let mut spec =
+            decision_spec_in_domain("own", &scope, REFERENCES, "host_reference", "lanternquay");
+        spec.payload.rationale = r#"[3,["cobaltmooring"]]"#.to_owned();
+        envelope.insert_decision(spec)?;
+        let classes = (SourceClass::ModelInference, TaintClass::AssistantInference);
+        envelope.record_admission(admission("own", EventKind::Other, None, classes))?;
+        Ok(String::new())
+    });
+    planted.unwrap();
+    let served = page(&daemon, alice, REFERENCES, "cobaltmooring").await;
+    let of = |row: &Value, member: &str| row["decision"]["payload"][member].clone();
+    let rows = served["rows"].as_array().unwrap();
+    let texts = |row| [of(row, "summary"), of(row, "rationale")];
+    assert_eq!(rows.len(), 2, "{served}");
+    assert_eq!(texts(&rows[0]), texts(&rows[1]));
+    let kinds = |row: &Value| {
+        let id = row["object"]["object_id"].as_str().unwrap().to_owned();
+        (
+            id == first_id(&daemon, "lanternquay"),
+            row["object"]["source_kind"] == "host_reference",
+        )
+    };
+    let told_apart: BTreeSet<_> = rows.iter().map(kinds).collect();
+    assert_eq!(told_apart, BTreeSet::from([(false, false), (true, true)]));
+}
+
+/// A mark that another build recorded on a reference bars a successor in the Kernel and no hand-in: a higher order takes
+/// effect, as it does behind a retirement, and leaves no word of the row that stood. Rejects a hand-in that supersedes.
+#[tokio::test]
+async fn a_reference_that_another_build_marked_gives_way_to_a_higher_order() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let classes = (SourceClass::ModelInference, TaintClass::AssistantInference);
+    for kind in [
+        EventKind::Quarantine,
+        EventKind::ExplicitReject,
+        EventKind::Contradict,
+    ] {
+        let (key, sent) = (format!("{kind:?}"), format!("{kind:?}-newer"));
+        told(&daemon, alice, &key, refer(&key, 3, 7, &["cobaltmooring"])).await;
+        let marked = daemon.store().commit(intent(&key), |envelope| {
+            envelope.record_admission(admission(&first_id(&daemon, &key), kind, None, classes))?;
+            Ok(String::new())
+        });
+        marked.unwrap();
+        assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
+        let newer = refer(&key, 3, 8, &["ambertiller"]);
+        assert_eq!(told(&daemon, alice, &sent, newer).await, taken(3, 8));
+        assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::new());
+        assert_eq!(served(&daemon, alice, &key).await.len(), 1);
+    }
+}
+
+/// An operation that fails behind its overwrite changes nothing and runs no checkpoint. Here another row holds the next
+/// decision id, which a caller of an earlier build could store.
+#[tokio::test]
+async fn an_operation_that_fails_behind_its_overwrite_runs_no_checkpoint() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    told(
+        &daemon,
+        alice,
+        "refer",
+        refer("lanternquay", 3, 7, &["cobaltmooring"]),
+    )
+    .await;
+    let next = first_id(&daemon, "lanternquay").replace("hrp_", "hrd_");
+    let next = format!("{}2", next.strip_suffix('1').unwrap());
+    let planted = daemon.store().commit(intent("plant"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        let mut spec = decision_spec_in_domain("own", &scope, "memory", "DECISION", "own");
+        spec.decision_id = next;
+        envelope.insert_decision(spec)?;
+        Ok(String::new())
+    });
+    planted.unwrap();
+    let (checkpoints, tip) = (count_checkpoints(&daemon, false), daemon.tip());
+    let newer = refer("lanternquay", 4, 8, &["ambertiller"]);
+    let refused = send(&daemon, alice, "newer", newer).await;
+    assert_eq!(state_reason(&refused), Some("already_exists"));
+    assert_eq!((daemon.tip(), checkpoints.load(SeqCst)), (tip, 0));
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await.len(), 1);
+}
+
+/// A reference's operation under the key and digest of another operation's commit is not answered as that commit is, since
+/// the answer would tell of no reference. Rejects an `available` answer with no member `reference`.
+#[tokio::test]
+async fn the_receipt_of_another_operation_answers_no_reference() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let written = send(&daemon, alice, "note", insert("note", "note")).await;
+    assert_eq!(state_kind(&written), "available", "{written}");
+    let tip = daemon.tip();
+    for operation in [refer("lanternquay", 3, 7, &[]), retire("lanternquay", 3)] {
+        let refused = send(&daemon, alice, "note", operation).await;
+        assert_eq!(state_reason(&refused), Some("operation_key_reused"));
+    }
     assert_eq!(daemon.tip(), tip);
 }

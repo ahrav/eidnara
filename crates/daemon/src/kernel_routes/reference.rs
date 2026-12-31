@@ -142,6 +142,11 @@ impl Row {
             }
         }
         let Some(entry) = newest else { return Ok(None) };
+        // A caller could store a row under the id before its prefix was reserved, and under no such source kind.
+        let held = envelope.object_state(&self.id(OBJECT_PREFIX, number))?;
+        if held.is_none_or(|held| held.object.source_kind != REFERENCE) {
+            return Err(KernelError::Conflict);
+        }
         let standing = if entry.invalidated_commit_seq.is_none() {
             let payload = self.payload(envelope, number)?;
             let standing = StoredDecision::decode(&payload)
@@ -162,19 +167,25 @@ impl Row {
         Ok(content.stored_payload)
     }
 
-    /// Overwrites the payload of a stored revision by the function that an erase uses, and sets `overwrote` where it held
-    /// a text. One that is not live is asked too: a build that knows no reference can have retired it with its text.
-    fn overwrite(
+    /// Overwrites the payload of the newest stored revision by the function that an erase uses, sets `overwrote` where it
+    /// held a text, and retires it where it is live. One that is not live is overwritten too: a build that knows no
+    /// reference can have retired it with its text.
+    fn end(
         &self,
         envelope: &mut Envelope<'_>,
-        number: u64,
+        newest: &Newest,
         overwrote: &mut bool,
     ) -> Result<(), KernelError> {
-        let held = self.payload(envelope, number)?;
-        let object_id = self.id(OBJECT_PREFIX, number);
-        let target = RemediationTarget::DecisionPayload { object_id };
+        let held = self.payload(envelope, newest.number)?;
+        let object_id = self.id(OBJECT_PREFIX, newest.number);
+        let target = RemediationTarget::DecisionPayload {
+            object_id: object_id.clone(),
+        };
         envelope.remediate_text(target, REFERENCE, crate::now_ms())?;
-        *overwrote |= self.payload(envelope, number)? != held;
+        *overwrote |= self.payload(envelope, newest.number)? != held;
+        if newest.standing.is_some() {
+            envelope.retire_decision(&object_id)?;
+        }
         Ok(())
     }
 }
@@ -239,18 +250,11 @@ pub(super) fn refer(
         source_revision: refer.order,
         sensitivity: Sensitivity::Normal,
     };
+    // The row that stood ends and has no successor: the Kernel refuses one behind a mark that another build recorded.
     if let Some(newest) = &newest {
-        row.overwrite(envelope, newest.number, overwrote)?;
+        row.end(envelope, newest, overwrote)?;
     }
-    match newest.filter(|newest| newest.standing.is_some()) {
-        Some(newest) => {
-            let before = row.id(OBJECT_PREFIX, newest.number);
-            envelope.supersede_attributed_decision(&before, spec, attribution)?;
-        }
-        None => {
-            envelope.insert_attributed_decision(spec, attribution)?;
-        }
-    }
+    envelope.insert_attributed_decision(spec, attribution)?;
     admit(envelope, &object_id, classes)?;
     Ok(handed_in)
 }
@@ -272,12 +276,30 @@ pub(super) fn retire(
     {
         return Ok(Answer::Stands { revision, order });
     }
-    row.overwrite(envelope, newest.number, overwrote)?;
-    if newest.standing.is_some() {
-        envelope.retire_decision(&row.id(OBJECT_PREFIX, newest.number))?;
-    }
+    row.end(envelope, &newest, overwrote)?;
     Ok(Answer::Done {
         revision: None,
         order,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Stores hold these ids, so they never change. The digest is `sha256sum` over the two parts, each behind its length
+    /// as a little-endian u64: `<sha256 of "/workspace/project">:principal:<Section 7.2's digest of "alice">`, and "k".
+    #[test]
+    fn the_ids_of_a_reference_are_these() {
+        let project = ProjectBinding::new(std::path::Path::new("/workspace/project"));
+        let row = Row::of(&project.read_by(Some("alice")), "k");
+        assert_eq!(
+            row.id(OBJECT_PREFIX, 1),
+            "hrp_fc4a518cc1ab0c9bebeb35fc9d35ecbd74fce0886dae6f32cbe8b45ad4acbe69_1"
+        );
+        assert_eq!(
+            row.id(DECISION_PREFIX, 12),
+            "hrd_fc4a518cc1ab0c9bebeb35fc9d35ecbd74fce0886dae6f32cbe8b45ad4acbe69_12"
+        );
+    }
 }

@@ -275,15 +275,6 @@ impl Operation {
         }
     }
 
-    /// Whether the members of an operation on a host's reference are taken; `None` for every other operation.
-    fn reference_is_taken(&self) -> Option<bool> {
-        match self {
-            Self::ReferReference(refer) => Some(refer.is_taken()),
-            Self::RetireReference(retire) => Some(retire.is_taken()),
-            _ => None,
-        }
-    }
-
     fn disposition(&self) -> Option<DispositionArgs<'_>> {
         match self {
             Self::Disposition {
@@ -1547,7 +1538,10 @@ fn run(
                     return Err(KernelError::Conflict);
                 }
             }
-            apply(envelope, &mut filter, plan, &mut refused, &mut overwrote)
+            let applied = apply(envelope, &mut filter, plan, &mut refused, &mut overwrote);
+            // Nothing of a failed operation stands.
+            overwrote &= applied.is_ok();
+            applied
         },
     );
     if overwrote {
@@ -1706,10 +1700,11 @@ impl HandlerCore {
             })
         };
         // Without a principal a reference would have no reader of its own.
-        let is_reference_refused = |operation: &Operation| {
-            operation
-                .reference_is_taken()
-                .is_some_and(|is_taken| !lone || !is_taken || scope.project.principal().is_none())
+        let is_placed = lone && scope.project.principal().is_some();
+        let is_reference_refused = |operation: &Operation| match operation {
+            Operation::ReferReference(refer) => !(is_placed && refer.is_taken()),
+            Operation::RetireReference(retire) => !(is_placed && retire.is_taken()),
+            _ => false,
         };
         if (parsed.operations.iter())
             .any(|operation| refused(operation) || is_reference_refused(operation))
@@ -1830,10 +1825,14 @@ impl HandlerCore {
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
         };
+        let is_reference = matches!(
+            *plan.operations,
+            [Operation::ReferReference(_) | Operation::RetireReference(_)]
+        );
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
-                Ok((receipt, settled)) => commit_response(receipt, settled),
+                Ok((receipt, settled)) => commit_response(receipt, settled, is_reference),
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
         });
@@ -1845,9 +1844,17 @@ impl HandlerCore {
     }
 }
 
-fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome {
+fn commit_response(
+    receipt: CommitReceipt,
+    settled: Settled,
+    is_reference: bool,
+) -> PreparedOutcome {
     let result: CommitResult =
         serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
+    // The receipt is another operation's, under the same key and digest: the reference's was not applied.
+    if is_reference && result.reference.is_none() {
+        return state_only(KernelOutcome::invalid(InvalidReason::OperationKeyReused));
+    }
     let tokens: Vec<Value> = result
         .touched
         .iter()
