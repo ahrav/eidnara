@@ -1,0 +1,12 @@
+# case s19: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s19","sources":["memory","host_records","host_references"],"operations":["find","read","write"]}}
+< {"request_id":"b1","version":2,"handle":"29931dd07dfd7ab06a07b35fb496cef8a1d403da38def4e60941e1c43108e194","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f1","handle":"29931dd07dfd7ab06a07b35fb496cef8a1d403da38def4e60941e1c43108e194","query":"quillfeather","sources":["memory","host_records","host_references"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}}
+< {"request_id":"f1","results":[{"source":"memory","key":"mem_72566fd7e1ab4cbbbc9b4c6f2bdba346","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6b86a106803d7c1aedf8d76ec6df1a77","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9523afa357c6d287c3a83708bef8b517","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6b18293488ff4a831cc38b344cfc066e","revision" …[865 bytes in all]… },{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"denied"}]}   [2 ms]
+> {"write":{"request_id":"w1","handle":"29931dd07dfd7ab06a07b35fb496cef8a1d403da38def4e60941e1c43108e194","source":"host_references","write_id":"w-1","refer":{"key":"ticket/41","revision":7,"fields":["quillfeather ticket 41"]},"deadline_ms":5000}}
+< {"request_id":"w1","refusal":"malformed_request"}   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3182,"wait_us":315,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"f1","outcome":"complete","duration_us":1448,"wait_us":12}
+! {"event":"answered","request_id":"w1","outcome":"malformed_request","fault":{"what":"missing_member"},"duration_us":16,"wait_us":11}
+! {"event":"input_ended"}
+= exit status 0

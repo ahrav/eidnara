@@ -1,0 +1,1 @@
+[{"request_id":"b1","version":1,"handle":"a0881acd375ed283f8d8a5d848784a926571240b23372500642861d22635a010","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-o34","principal":"dana"}},{"request_id":"f1","refusal":"malformed_request"},{"request_id":"f2","refusal":"malformed_request"},{"request_id":"f3","refusal":"malformed_request"}]

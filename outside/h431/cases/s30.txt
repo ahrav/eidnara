@@ -1,0 +1,15 @@
+# case s30: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s30","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":1,"handle":"2385cbb6a5d3d6e11f8196a3143721addc3da518fab652cd28a5d2df027dbda2","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f1-with-candidates","handle":"2385cbb6a5d3d6e11f8196a3143721addc3da518fab652cd28a5d2df027dbda2","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41","closed on 30 December by Dana"]}]}}
+< {"request_id":"f1-with-candidates","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f2-empty-candidates","handle":"2385cbb6a5d3d6e11f8196a3143721addc3da518fab652cd28a5d2df027dbda2","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[]}}
+< {"request_id":"f2-empty-candidates","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f3-no-candidates","handle":"2385cbb6a5d3d6e11f8196a3143721addc3da518fab652cd28a5d2df027dbda2","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f3-no-candidates","results":[{"source":"memory","key":"mem_741f7d0bc668d475f4e77af30b85139f","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"denied"}]}   [3 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":2185,"wait_us":345}
+! {"event":"answered","request_id":"f1-with-candidates","outcome":"malformed_request","fault":{"what":"not_served","member":"candidates"},"duration_us":20,"wait_us":14}
+! {"event":"answered","request_id":"f2-empty-candidates","outcome":"malformed_request","fault":{"what":"not_served","member":"candidates"},"duration_us":7,"wait_us":9}
+! {"event":"answered","request_id":"f3-no-candidates","outcome":"complete","duration_us":2787,"wait_us":8}
+! {"event":"input_ended"}
+= exit status 0

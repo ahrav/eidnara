@@ -1,0 +1,30 @@
+# case s11: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1],"workspace":"ws-o34","principal":"dana","host_session":"h431-s11","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":1,"handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f1","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather a"]},{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather b"]}]}}
+< {"request_id":"f1","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f2","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"memory","key":"ticket/41","revision":6,"fields":["quillfeather a"]}]}}
+< {"request_id":"f2","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f3","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather a"]}]}}
+< {"request_id":"f3","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f4","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory"],"limit":3,"deadline_ms":5000,"candidates":[]}}
+< {"request_id":"f4","refusal":"malformed_request"}   [1 ms]
+> {"find":{"request_id":"f5","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":-1,"fields":["quillfeather a"]}]}}
+< {"request_id":"f5","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f6","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":"7","fields":["quillfeather a"]}]}}
+< {"request_id":"f6","refusal":"malformed_request"}   [1 ms]
+> {"find":{"request_id":"f7","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":"quillfeather a"}]}}
+< {"request_id":"f7","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f8","handle":"cc43c2740e8e0bb8360e349f95412ced42ad734399b36383bd3ade267aedd4b8","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7}]}}
+< {"request_id":"f8","refusal":"malformed_request"}   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3204,"wait_us":361,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"f1","outcome":"malformed_request","fault":{"what":"out_of_range","member":"candidates"},"duration_us":18,"wait_us":15}
+! {"event":"answered","request_id":"f2","outcome":"malformed_request","fault":{"what":"not_served","member":"candidates"},"duration_us":15,"wait_us":11}
+! {"event":"answered","request_id":"f3","outcome":"malformed_request","fault":{"what":"out_of_range","member":"candidates"},"duration_us":5,"wait_us":8}
+! {"event":"answered","request_id":"f4","outcome":"malformed_request","fault":{"what":"not_served","member":"candidates"},"duration_us":6,"wait_us":11}
+! {"event":"answered","request_id":"f5","outcome":"malformed_request","fault":{"what":"out_of_range","member":"candidates"},"duration_us":20,"wait_us":9}
+! {"event":"answered","request_id":"f6","outcome":"malformed_request","fault":{"what":"wrong_type","member":"candidates"},"duration_us":7,"wait_us":8}
+! {"event":"answered","request_id":"f7","outcome":"malformed_request","fault":{"what":"wrong_type","member":"candidates"},"duration_us":5,"wait_us":8}
+! {"event":"answered","request_id":"f8","outcome":"malformed_request","fault":{"what":"missing_member"},"duration_us":5,"wait_us":8}
+! {"event":"input_ended"}
+= exit status 0

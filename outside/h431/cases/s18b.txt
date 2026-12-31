@@ -1,0 +1,9 @@
+# case s18b: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s18b","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","refusal":"daemon_unreachable"}   [3 ms]
+> {"find":{"request_id":"f1-records-alone","handle":"none","query":"quillfeather","sources":["host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}}
+< {"request_id":"f1-records-alone","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":359,"wait_us":319}
+! {"event":"answered","request_id":"f1-records-alone","outcome":"denied","duration_us":42,"wait_us":25}
+! {"event":"input_ended"}
+= exit status 0

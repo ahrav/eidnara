@@ -1,0 +1,15 @@
+# case p-s07: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s07","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":1,"handle":"a0881acd375ed283f8d8a5d848784a926571240b23372500642861d22635a010","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [5 ms]
+> {"find":{"request_id":"f1","handle":"a0881acd375ed283f8d8a5d848784a926571240b23372500642861d22635a010","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather ticket 41"],"fetched_at_ms":1798714800000}]}}
+< {"request_id":"f1","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f2","handle":"a0881acd375ed283f8d8a5d848784a926571240b23372500642861d22635a010","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather ticket 41"]}],"candidates_freshness":"stale"}}
+< {"request_id":"f2","refusal":"malformed_request"}   [0 ms]
+> {"find":{"request_id":"f3","handle":"a0881acd375ed283f8d8a5d848784a926571240b23372500642861d22635a010","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather ticket 41"]}],"candidates_complete":false}}
+< {"request_id":"f3","refusal":"malformed_request"}   [1 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":2093,"wait_us":291}
+! {"event":"answered","request_id":"f1","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":33,"wait_us":17}
+! {"event":"answered","request_id":"f2","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":22,"wait_us":22}
+! {"event":"answered","request_id":"f3","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":8,"wait_us":9}
+! {"event":"input_ended"}
+= exit status 0

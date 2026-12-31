@@ -1,0 +1,9 @@
+# case s01: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1],"workspace":"ws-o34","principal":"dana","host_session":"h431-s01","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":1,"handle":"a24f91a03f58216ddf3df7ba7f60db9ca11c9806107dddb90f7363e08f31c0cb","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f1","handle":"a24f91a03f58216ddf3df7ba7f60db9ca11c9806107dddb90f7363e08f31c0cb","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41","closed on 30 December by Dana"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52","open: the Tuesday deploy fails"]}]}}
+< {"request_id":"f1","results":[{"source":"memory","key":"mem_6b18293488ff4a831cc38b344cfc066e","revision":1,"label":"inferred"},{"source":"host_records","key":"ticket/41","revision":7},{"source":"host_records","key":"ticket/52","revision":1},{"source":"memory","key":"mem_72566fd7e1ab4cbbbc9b4c6f2bdba346","revision":1,"label":"inferred"},{"source":"memory","key":"mem_6b86a106803d7c1aedf8d76ec6df1a77","revision":1,"label":"inferred"},{"source":"memory","key":"mem_9523afa357c6d287c3a83708bef8b517","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"}]}   [4 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3122,"wait_us":332,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"f1","outcome":"complete","duration_us":3505,"wait_us":21}
+! {"event":"input_ended"}
+= exit status 0

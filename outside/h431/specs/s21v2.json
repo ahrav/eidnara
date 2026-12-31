@@ -1,0 +1,4 @@
+{"args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s21v2","sources":["memory","host_records"],"operations":["find","read"]}},
+{"find":{"request_id":"f1-keys-out-of-order","handle":"$H","query":"zebrafinch","sources":["host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/9","revision":1,"fields":["zebrafinch nine"]},{"source":"host_records","key":"ticket/55","revision":1,"fields":["zebrafinch fifty-five"]},{"source":"host_records","key":"ticket/10","revision":1,"fields":["zebrafinch ten"]},{"source":"host_records","key":"Ticket/7","revision":1,"fields":["zebrafinch seven"]}]}}
+]}

@@ -1,0 +1,11 @@
+{"args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1],"workspace":"ws-o34","principal":"dana","host_session":"h431-s11","sources":["memory","host_records"],"operations":["find","read"]}},
+{"find":{"request_id":"f1","handle":"$H","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather a"]},{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather b"]}]}},
+{"find":{"request_id":"f2","handle":"$H","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"memory","key":"ticket/41","revision":6,"fields":["quillfeather a"]}]}},
+{"find":{"request_id":"f3","handle":"$H","query":"quillfeather","sources":["memory"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather a"]}]}},
+{"find":{"request_id":"f4","handle":"$H","query":"quillfeather","sources":["memory"],"limit":3,"deadline_ms":5000,"candidates":[]}},
+{"find":{"request_id":"f5","handle":"$H","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":-1,"fields":["quillfeather a"]}]}},
+{"find":{"request_id":"f6","handle":"$H","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":"7","fields":["quillfeather a"]}]}},
+{"find":{"request_id":"f7","handle":"$H","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":"quillfeather a"}]}},
+{"find":{"request_id":"f8","handle":"$H","query":"quillfeather","sources":["memory","host_records"],"limit":3,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7}]}}
+]}

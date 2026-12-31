@@ -1,0 +1,4 @@
+{"args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1],"workspace":"ws-o34","principal":"dana","host_session":"h431-s03","sources":["memory","host_records"],"operations":["find","read"]}},
+{"find":{"request_id":"f1","handle":"$H","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":6,"fields":["quillfeather ticket 41","open, waits for Dana"]}]}}
+]}

@@ -1,0 +1,8 @@
+{"args":["gateway","--tools","{\"request_id\":\"launch\",\"versions\":[1,2],\"workspace\":\"ws-o34\",\"principal\":\"dana\",\"host_session\":\"h431-s27\",\"sources\":[\"memory\",\"host_records\"],\"operations\":[\"find\",\"read\"]}"],"lines":[
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h431","version":"0"}}},
+{"$tell":{"jsonrpc":"2.0","method":"notifications/initialized"}},
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"okapi","sources":["memory","host_records"],"limit":8}}},
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"okapi","sources":["memory"],"limit":8}}},
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"quillfeather","sources":["memory","host_references"],"limit":2}}},
+{"jsonrpc":"2.0","id":5,"method":"tools/list"}
+]}

@@ -1,0 +1,5 @@
+{"args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s19","sources":["memory","host_records","host_references"],"operations":["find","read","write"]}},
+{"find":{"request_id":"f1","handle":"$H","query":"quillfeather","sources":["memory","host_records","host_references"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}},
+{"write":{"request_id":"w1","handle":"$H","source":"host_references","write_id":"w-1","refer":{"key":"ticket/41","revision":7,"fields":["quillfeather ticket 41"]},"deadline_ms":5000}}
+]}

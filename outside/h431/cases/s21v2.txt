@@ -1,0 +1,9 @@
+# case s21v2: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s21v2","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":2,"handle":"eda4bb641355d6669b23f2d62919eed6e9b382ebf84e6569ac9ba997544280e4","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f1-keys-out-of-order","handle":"eda4bb641355d6669b23f2d62919eed6e9b382ebf84e6569ac9ba997544280e4","query":"zebrafinch","sources":["host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/9","revision":1,"fields":["zebrafinch nine"]},{"source":"host_records","key":"ticket/55","revision":1,"fields":["zebrafinch fifty-five"]},{"source":"host_records","key":"ticket/10","revision":1,"fields":["zebrafinch ten"]},{"source":"host_records","key":"Ticket/7","revision":1,"fields":["zebrafinch seven"]}]}}
+< {"request_id":"f1-keys-out-of-order","results":[{"source":"host_records","key":"Ticket/7","revision":1},{"source":"host_records","key":"ticket/10","revision":1},{"source":"host_records","key":"ticket/55","revision":1},{"source":"host_records","key":"ticket/9","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3275,"wait_us":360,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"f1-keys-out-of-order","outcome":"complete","duration_us":33,"wait_us":10}
+! {"event":"input_ended"}
+= exit status 0

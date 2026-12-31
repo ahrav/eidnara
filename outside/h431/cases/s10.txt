@@ -1,0 +1,12 @@
+# case s10: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s10","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":2,"handle":"6acc6cfe6951dc1ab658480a06fafe917fd6d38aaeabc3c6c8be0219092531f6","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"no-deadline-at-65536-bytes","handle":"6acc6cfe6951dc1ab658480a06fafe917fd6d38aaeabc3c6c8be0219092531f6","query":"quillfeather","sources":["memory","host_records"],"limit":3,"candidates":[{"source":"host_records","key":"p0","revision":1,"fields":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx …[65536 bytes in all]… xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}]}}
+< {"request_id":"no-deadline-at-65536-bytes","refusal":"malformed_request"}   [1 ms]
+> {"find":{"request_id":"no-deadline-at-65537-bytes","handle":"6acc6cfe6951dc1ab658480a06fafe917fd6d38aaeabc3c6c8be0219092531f6","query":"quillfeather","sources":["memory","host_records"],"limit":3,"candidates":[{"source":"host_records","key":"p0","revision":1,"fields":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx …[65537 bytes in all]… xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}]}}
+< {"request_id":"no-deadline-at-65537-bytes","refusal":"malformed_request"}   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3213,"wait_us":288,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"no-deadline-at-65536-bytes","outcome":"malformed_request","fault":{"what":"missing_member","member":"deadline_ms"},"duration_us":113,"wait_us":55}
+! {"event":"answered","request_id":"no-deadline-at-65537-bytes","outcome":"malformed_request","fault":{"what":"missing_member"},"duration_us":40,"wait_us":38}
+! {"event":"input_ended"}
+= exit status 0

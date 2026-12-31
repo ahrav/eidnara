@@ -1,0 +1,6 @@
+{"program":"/data/tsw/tmp/h431.XcY2ln/contract/build/payload/bin/eidnara-host","data":"/data/tsw/tmp/h431.XcY2ln/contract/data","args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s30","sources":["memory","host_records"],"operations":["find","read"]}},
+{"find":{"request_id":"f1-with-candidates","handle":"$H","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41","closed on 30 December by Dana"]}]}},
+{"find":{"request_id":"f2-empty-candidates","handle":"$H","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[]}},
+{"find":{"request_id":"f3-no-candidates","handle":"$H","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000}}
+]}

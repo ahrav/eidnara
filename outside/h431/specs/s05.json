@@ -1,0 +1,6 @@
+{"args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s05","sources":["memory","host_records"],"operations":["find","read"]}},
+{"find":{"request_id":"f1","handle":"$H","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000}},
+{"find":{"request_id":"f2","handle":"$H","query":"quillfeather ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[]}},
+{"find":{"request_id":"f3","handle":"$H","query":"quillfeather ticket 41","sources":["host_records"],"limit":8,"deadline_ms":5000}}
+]}
