@@ -40,6 +40,7 @@ import {
 import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/tokenizer-calibration";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
+import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import {
     formatCompactionTimingLines,
@@ -1110,7 +1111,8 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        if (compactionOff && foldAuthority?.edits_alone === undefined)
+            detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
@@ -1129,6 +1131,8 @@ export function registerRpcHandlers(
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });
+
+    rpcServer.handle("cancel-augmentation", async ({ id }) => ({ ended: cancelAugmentation(id) }));
 
     rpcServer.handle("toast-duration", async () => ({
         toastDurationMs: resolveToastDurationMs(rawConfig),

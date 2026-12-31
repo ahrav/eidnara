@@ -53,6 +53,8 @@ type Fails = Option<CallFailed>;
 /// the path, which refuses an unmapped workspace.
 pub(super) enum AtOpen {
     Fail(Cause),
+    /// The connect finds no free connection, at this attempt and at each one behind it.
+    Busy,
     Pend,
     Reserve(PathBuf),
 }
@@ -233,6 +235,10 @@ impl Seam for Workspaces {
         assert!(store.open.contains(first), "the binding's own route stands");
         match store.at_open.take() {
             Some((0, AtOpen::Fail(cause))) => return Err(Unreachable::Down(cause)),
+            Some((0, AtOpen::Busy)) => {
+                store.at_open = Some((0, AtOpen::Busy));
+                return Err(Unreachable::Busy);
+            }
             Some((0, AtOpen::Reserve(path))) => std::fs::create_dir(path).unwrap(),
             Some((left, at_open)) => store.at_open = Some((left - 1, at_open)),
             None => {}
@@ -638,6 +644,91 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
         );
         assert!(double.store().at_open.is_some());
     }
+}
+
+/// AU2: an entry that names a source beginning `host_` denies its `reach` ahead of each refusal that the entry beside it
+/// has alone, or that the two have together, whichever stands first, and no route is asked for. Rejects a check of the name
+/// behind the workspaces.
+#[tokio::test]
+async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it() {
+    let double = Workspaces::default();
+    let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "b", "host_x"])).await;
+    let reserved = bound.scratch.path().join("reserved");
+    let absent = bound.scratch.path().join("absent");
+    for refusal in [
+        "directory_unresolved",
+        "reserved_path_present",
+        "daemon_unreachable",
+        "daemon_busy",
+        "malformed_request",
+    ] {
+        let own = [("a", "ws-own")];
+        let other = [("a", "w-a")];
+        let is_own = refusal == "malformed_request";
+        let mut alone = reach_of(&bound.handle, if is_own { &own } else { &other });
+        if refusal == "directory_unresolved" {
+            alone.sources[0].directory = absent.to_str().map(str::to_owned);
+            alone.sources[0].existing_project = true;
+        }
+        if refusal == "reserved_path_present" {
+            std::fs::create_dir(&reserved).unwrap();
+        }
+        let named = reach_of(&bound.handle, &[("host_x", "w-h")])
+            .sources
+            .remove(0);
+        let (mut ahead, mut behind) = (alone.clone(), alone.clone());
+        ahead.sources.insert(0, named.clone());
+        behind.sources.push(named);
+        for (request, answer) in [
+            (alone, json!({"refusal": refusal})),
+            (ahead, json!({"outcome": "denied"})),
+            (behind, json!({"outcome": "denied"})),
+        ] {
+            let at_open = match refusal {
+                "daemon_busy" => AtOpen::Busy,
+                _ => AtOpen::Fail(Cause::RouteNotOpened),
+            };
+            double.store().at_open = Some((0, at_open));
+            let before = double.store().seam_calls;
+            let given = bound.gateway.reach(&request).await;
+            let given = without_id(serde_json::to_value(given).unwrap(), "h-1");
+            assert_eq!(given, answer, "{refusal}: {request:?}");
+            assert_eq!(double.store().open.len(), 1, "{refusal}");
+            let asks = refusal.starts_with("daemon_") && answer["refusal"] == refusal;
+            assert_eq!(
+                double.store().seam_calls > before,
+                asks,
+                "{refusal}: {request:?}"
+            );
+        }
+        if refusal == "reserved_path_present" {
+            std::fs::remove_dir(&reserved).unwrap();
+        }
+    }
+    double.store().at_open = None;
+    // Two names of one memory: malformed for two aliases, denied where one of the two begins `host_`.
+    let before = double.store().seam_calls;
+    for (entries, answer) in [
+        (
+            [("a", "w-a"), ("b", "w-a")],
+            json!({"refusal": "malformed_request"}),
+        ),
+        (
+            [("a", "w-a"), ("host_x", "w-a")],
+            json!({"outcome": "denied"}),
+        ),
+        (
+            [("host_x", "w-a"), ("a", "w-a")],
+            json!({"outcome": "denied"}),
+        ),
+    ] {
+        assert_eq!(bound.reach(&entries).await, answer, "{entries:?}");
+    }
+    assert_eq!(double.store().seam_calls, before);
+    assert_eq!(
+        bound.reach(&[("a", "w-a")]).await,
+        json!({"outcome": "reached"})
+    );
 }
 
 /// SC1, I2: a source the binding does not reach answers `denied` with no call to the daemon, for a key that stands in

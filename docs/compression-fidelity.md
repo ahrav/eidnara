@@ -178,8 +178,9 @@ The summarizer sees each tool result as one digest:
 
 The first form shows an output of at most 2,000 bytes whole; the second
 shows a larger one through two excerpts. A result of a transient tool
-(`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
-whatever its size. Of the model's answer to such a result the summarizer is shown
+(`retention.transient_tools`) is shown as
+`<call>; <status>; bytes=N; output withheld`, whatever its size. Of the model's
+answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is.
@@ -587,7 +588,7 @@ serving in the default suite over scripted-producer captures shaped like real
 output: every output carries `<unprocessed_from>`, and the sources add
 whitespace and an escaped entity around P1, a `<p1 >` opener closed by
 `</p2>`, a one-sentence P4, the P1-only fallback, an escaped title, a heading
-line in P1, and a P2 that ends with P3.
+line and a copied marker in P1, and a P2 that ends with P3.
 
 **Summarizer recovery guidance.** Two separate facts bound recovery. The
 history summarizer system prompt states once that the primary agent's

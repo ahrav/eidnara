@@ -725,6 +725,14 @@ pub(crate) fn untime_looks_for_test(project: &ProjectBinding) {
     UNTIMED_LOOKS.lock().unwrap().push(digest);
 }
 
+/// Puts the time back on each later look for own statements in `project`, for a test whose next look has to end by it: with
+/// every reader held, a look that has no time waits for one and never fails.
+#[cfg(test)]
+pub(crate) fn time_looks_for_test(project: &ProjectBinding) {
+    let mut untimed = UNTIMED_LOOKS.lock().unwrap();
+    untimed.retain(|digest| digest != project.digest());
+}
+
 /// The row and byte caps a test set for a part of each memory read of a project, behind the
 /// project's digest.
 #[cfg(test)]

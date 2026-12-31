@@ -447,7 +447,7 @@ export function memoryStatusText(
 
 /** Behind the sentence on capture that is off, which is no word on the history. */
 const STILL_SUMMARIZED =
-    "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+    "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
 
 /**
  * Whether nothing in this `session.status` keeps the daemon from a next summary. Eidnara folds the session, and no change

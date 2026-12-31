@@ -820,6 +820,56 @@ fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<
     roots.collect()
 }
 
+/// The persons' marks that the store holds of `session_id`, each as the key of the queue of its person's routes on the
+/// mark's root.
+fn lineage_marks(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+    let mut statement = tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)>0")?;
+    let marks = statement.query_map(params![session_id, super::MARK.to_string()], |row| {
+        let value = row.get_ref(0)?.as_bytes()?;
+        let mut parts = value.splitn(2, |byte| *byte == super::MARK as u8);
+        let [root, who] = [parts.next(), parts.next()].map(Option::unwrap_or_default);
+        Ok(format!("{:x}:{}", Sha256::digest(root), who.escape_ascii()))
+    })?;
+    marks.collect()
+}
+
+/// What the host's lineage rule said of a session on the route that deletes it, for as long as no other deletion of the
+/// session has ended since.
+#[derive(Debug, Clone, Copy)]
+pub struct AskedLineage {
+    /// The session is proven on the root of the route's project.
+    pub is_proven: bool,
+    /// The person that the route names has a mark on that root.
+    pub is_marked: bool,
+}
+
+/// Whether the lineage that the store holds now refuses a deletion of `session_id` on a route whose queues are `own`: the
+/// session has lineage on another root and none on the route's own, and is not proven there, or the route names a person
+/// and its own root holds another person's mark and none of theirs. The stored values are compared as they stand, and no
+/// file system is asked. Without a proof each row was written behind the rule's answer, with its root as that pass's
+/// commit resolved it: under a link that has moved since the bind this is another root, and the deletion is refused. A
+/// mark counts beside its root's own row alone, as it does for the rule.
+pub(crate) fn refuses_deletion(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    own: &[String],
+    asked: AskedLineage,
+) -> rusqlite::Result<bool> {
+    let mut roots = lineage_projects(tx, session_id)?;
+    let has_a_root = !roots.is_empty();
+    roots.retain(|root| own.iter().any(|key| queue_project(key) == root));
+    if roots.is_empty() {
+        return Ok(has_a_root && !asked.is_proven);
+    }
+    // The key of a route that names nobody is its root's, which stands here.
+    if asked.is_marked || own.iter().any(|key| roots.contains(key)) {
+        return Ok(false);
+    }
+    let marks = lineage_marks(tx, session_id)?;
+    let is_marked = own.iter().any(|key| marks.contains(key));
+    Ok(!is_marked && marks.iter().any(|mark| roots.contains(queue_project(mark))))
+}
+
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
 /// the same project under another principal, or none, does. One of another project does where the session has lineage on
 /// that project, or on none: then nothing shows that the two are not one conversation.
@@ -2108,7 +2158,8 @@ impl MemoryStore {
     }
 
     /// Abandons every pending source that a deletion of `session_id` takes, on a route whose queues are `own` and with the
-    /// lineage rule's answer `is_proven` as [`Self::delete_session_of`] says, those with a frozen plan too. The deletion
+    /// lineage rule's answer `is_proven` as [`Self::delete_session_of`] says, those with a frozen plan too. A host whose
+    /// deletion can still be refused hands `false`, and the sources of other queues are left to that call. The deletion
     /// does so right ahead of the first thing it commits elsewhere: one that then ends partway leaves none of these
     /// sources to be read or published. The text and the plan go as [`Self::abandon_captures_of_project`] says, with the
     /// mark of a cleared text. Each counts as ended with its session here, and [`Self::delete_session_of`], which deletes
@@ -6875,6 +6926,158 @@ mod tests {
         (dir, store)
     }
 
+    /// The deletion of [`session_of`]'s session on a route of the queues `own`, which nothing refuses.
+    fn delete_on(
+        store: &MemoryStore,
+        own: &[String],
+        is_proven: bool,
+    ) -> Result<crate::DeletedSession, MemoryStoreError> {
+        let asked = AskedLineage {
+            is_proven,
+            is_marked: false,
+        };
+        let deleted = store.delete_session_of("session", "/notes", own, asked)?;
+        Ok(deleted.expect("the lineage refuses no such deletion"))
+    }
+
+    /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then
+    /// changes nothing. Fails for a rule that takes a mark for a root, one that counts a mark without its root's row or on
+    /// another root, one that holds a mark against a route that names nobody, one that passes over what was asked, one
+    /// that looks for the person's mark under the route's first queue alone, and a deletion that reads the lineage outside
+    /// the transaction that it writes in.
+    #[test]
+    fn a_deletion_is_refused_by_another_root_or_another_persons_mark_alone() {
+        let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
+        let (acme, globex) = ("/acme", "/globex");
+        let (proven, marked, unasked) = ((true, false), (true, true), (false, false));
+        let beside = [format!("{GLOBEX}:principal:alice"), alice.clone()];
+        let [nobodys, alice, bob] = [ACME.to_owned(), alice, bob].map(|key| [key]);
+        for (roots, marks, own, asked, is_refused) in [
+            (&[][..], &[][..], &nobodys[..], unasked, false),
+            (&[globex], &[], &nobodys, unasked, true),
+            (&[globex], &[], &nobodys, proven, false),
+            (&[acme, globex], &[], &nobodys, unasked, false),
+            (&[acme], &[(acme, "bob")], &nobodys, unasked, false),
+            (&[acme], &[(acme, "bob")], &alice, unasked, true),
+            (&[acme], &[(acme, "bob")], &alice, proven, true),
+            (&[acme], &[(acme, "bob")], &alice, marked, false),
+            (&[acme], &[(acme, "bob")], &bob, unasked, false),
+            (
+                &[acme],
+                &[(acme, "bob"), (acme, "alice")],
+                &alice,
+                unasked,
+                false,
+            ),
+            (&[], &[(acme, "bob")], &alice, unasked, false),
+            (&[acme, globex], &[(globex, "bob")], &alice, unasked, false),
+            (&[globex], &[(globex, "alice")], &alice, unasked, true),
+            (
+                &[acme, globex],
+                &[(acme, "bob"), (globex, "alice")],
+                &alice,
+                unasked,
+                true,
+            ),
+            (
+                &[acme],
+                &[(acme, "bob"), (acme, "alice")],
+                &beside,
+                proven,
+                false,
+            ),
+            (&[acme], &[(acme, "bob")], &beside, proven, true),
+        ] {
+            let case =
+                format!("lineage on {roots:?}, marks {marks:?}, a route of {own:?}, {asked:?}");
+            let (_dir, store) = session_of(roots, &[(own.last().unwrap(), true)]);
+            for (root, name) in marks {
+                let mark = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session','{root}'||char(0)||'principal:{name}',0);"
+                );
+                store.execute_tag_sql_for_test(&mark).unwrap();
+            }
+            let (is_proven, is_marked) = asked;
+            let asked = AskedLineage {
+                is_proven,
+                is_marked,
+            };
+            let refuses = store.refuses_session_deletion("session", own, asked);
+            assert_eq!(refuses.unwrap(), is_refused, "{case}");
+            store.start_statement_work_ledger();
+            let deleted = store.delete_session_of("session", "/notes", own, asked);
+            assert_eq!(deleted.unwrap().is_none(), is_refused, "{case}");
+            // A pass can commit between a read that stands ahead of the transaction, or in one of its own, and its begin.
+            let ran = store.take_statement_work();
+            let at = |part: &str| ran.iter().position(|work| work.sql.contains(part)).unwrap();
+            let begins = (ran.iter()).filter(|work| work.sql.contains("BEGIN IMMEDIATE"));
+            assert_eq!(begins.count(), 1, "{case}");
+            let read = at("SELECT project_root FROM transform_session_roots");
+            assert!(
+                at("BEGIN IMMEDIATE") < read && read < at("COMMIT"),
+                "{case}"
+            );
+            let rows =
+                "SELECT (SELECT COUNT(*) FROM transform_session_roots WHERE session_id='session')
+                             + (SELECT COUNT(*) FROM memory_capture_jobs)";
+            let left =
+                |conn: &GuardedConn<'_>| conn.query_row(rows, [], |row| row.get::<_, i64>(0));
+            let stands = (roots.len() + marks.len() + 1) as i64;
+            let left = store.with_conn_for_test(left).unwrap();
+            assert_eq!(left, if is_refused { stands } else { 0 }, "{case}");
+        }
+    }
+
+    /// A root whose stored bytes are no UTF-8 is one root in its own row and in a mark on it, stored as text or as a BLOB,
+    /// and the refused deletion leaves both rows and the message. Fails for a mark that is decoded ahead of its hash: bob's
+    /// mark is then of another root, and alice's deletion takes his session.
+    #[test]
+    fn a_mark_on_a_root_that_is_no_utf8_refuses_as_on_any_other() {
+        let root = b"/ac\xffme";
+        let digest = format!("{:x}", Sha256::digest(root));
+        let asked = AskedLineage {
+            is_proven: false,
+            is_marked: false,
+        };
+        for is_a_blob in [false, true] {
+            let (_dir, store) = session_of(&[], &[(&digest, true)]);
+            for value in [root.to_vec(), [&root[..], b"\0principal:bob"].concat()] {
+                let hex: String = value.iter().map(|byte| format!("{byte:02x}")).collect();
+                let value = match is_a_blob {
+                    true => format!("x'{hex}'"),
+                    false => format!("CAST(x'{hex}' AS TEXT)"),
+                };
+                let row = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session',{value},0);"
+                );
+                store.execute_tag_sql_for_test(&row).unwrap();
+            }
+            let left = || {
+                let rows = "SELECT (SELECT COUNT(*) FROM transform_session_roots WHERE session_id='session'),
+                                   (SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>'')";
+                let read = |row: &rusqlite::Row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?));
+                store
+                    .with_conn_for_test(|conn| conn.query_row(rows, [], read))
+                    .unwrap()
+            };
+            for (name, is_refused) in [("alice", true), ("bob", false)] {
+                let own = [format!("{digest}:principal:{name}")];
+                let refuses = store.refuses_session_deletion("session", &own, asked);
+                assert_eq!(refuses.unwrap(), is_refused, "{name}, {is_a_blob}");
+                let deleted = store.delete_session_of("session", "/notes", &own, asked);
+                assert_eq!(
+                    deleted.unwrap().is_none(),
+                    is_refused,
+                    "{name}, {is_a_blob}"
+                );
+                let stands = if is_refused { (2, 1) } else { (0, 0) };
+                assert_eq!(left(), stands, "{name}, {is_a_blob}");
+            }
+        }
+    }
+
     /// A row of another project keeps a source out where the session has lineage on that project or on none. A rule that
     /// goes by the lineage of the source's own project alone fails at the session with lineage on both, one by the id
     /// alone at the first case, one that takes a row for its whole key's project at those that name a principal, and one
@@ -7157,7 +7360,7 @@ mod tests {
         assert_eq!(dropped.unwrap().count, 2);
         let own = [ACME.to_owned()];
         let deletes = |is_proven| {
-            let deleted = store.delete_session_of("session", "/notes", &own, is_proven);
+            let deleted = delete_on(&store, &own, is_proven);
             let deleted = deleted.unwrap();
             (deleted.rows, Vec::from_iter(deleted.projects))
         };
@@ -7189,7 +7392,7 @@ mod tests {
                         VALUES ('session','/acme'||char(0)||'principal:hers',0);";
             store.execute_tag_sql_for_test(mark).unwrap();
             let own = [ACME.to_owned()];
-            let deleted = store.delete_session_of("session", "/notes", &own, true);
+            let deleted = delete_on(&store, &own, true);
             let (projects, left) = if takes_all {
                 (vec![ACME, GLOBEX], vec![])
             } else {
@@ -7210,9 +7413,7 @@ mod tests {
             store.execute_tag_sql_for_test(row).unwrap();
             assert_eq!(queues_of(&store), [ACME, ACME]);
             let own = [ACME.to_owned()];
-            store
-                .delete_session_of("session", "/notes", &own, is_proven)
-                .unwrap();
+            delete_on(&store, &own, is_proven).unwrap();
             assert_eq!(queues_of(&store), Vec::<String>::new(), "{is_proven}");
         }
     }
@@ -7231,7 +7432,7 @@ mod tests {
                 ..source("Run the linter before each commit.")
             };
             accepted(store.enqueue_memory_capture(offer, 2).unwrap());
-            let deleted = store.delete_session_of("session", "/notes", &[ACME.to_owned()], true);
+            let deleted = delete_on(&store, &[ACME.to_owned()], true);
             assert_eq!(deleted.unwrap().rows, 3 + roots.len(), "{roots:?}");
             assert_eq!(queues_of(&store), Vec::<String>::new(), "{roots:?}");
         }
@@ -7248,7 +7449,7 @@ mod tests {
         );
         store.execute_tag_sql_for_test(&keeps).unwrap();
         let own = [ACME.to_owned()];
-        let failed = store.delete_session_of("session", "/notes", &own, true);
+        let failed = delete_on(&store, &own, true);
         assert!(failed.is_err());
         assert_eq!(queues_of(&store), [ACME, GLOBEX]);
         let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
@@ -7261,7 +7462,7 @@ mod tests {
         store
             .execute_tag_sql_for_test("DROP TRIGGER keeps;")
             .unwrap();
-        let deleted = store.delete_session_of("session", "/notes", &own, true);
+        let deleted = delete_on(&store, &own, true);
         assert_eq!(deleted.unwrap().rows, 2, "its own row and the lineage's");
     }
 
@@ -7294,8 +7495,8 @@ mod tests {
     /// A deletion on a route where the session is proven takes every row of it, and one where it is not its route's own
     /// rows, with those of the project that name nobody where the route names a person. It counts these alone, also where
     /// it takes others. The first is for its own project, each of the lineage and each whose waiting source it took, and
-    /// the row of `/initech` is finished; the second is for its own project alone, also where another project's first
-    /// pass has given the session lineage since the question. One that was proven and finds the lineage gone, as behind
+    /// the row of `/initech` is finished; the second is for its own project alone, also where a first pass there has given
+    /// the session lineage since the question. One that was proven and finds the lineage gone, as behind
     /// another deletion, is as the second. Fails for a deletion by the id alone, one of the route's own
     /// rows alone, one that takes another person's rows, and a count of another person's or another project's.
     #[test]
@@ -7335,7 +7536,7 @@ mod tests {
                 &[ACME],
             ),
             (
-                &["/globex"],
+                &["/acme"],
                 false,
                 ACME,
                 1,
@@ -7355,9 +7556,7 @@ mod tests {
         ] {
             let case = format!("lineage on {roots:?}, proven {is_proven}, a route of {own}");
             let (_dir, store) = session_of(roots, &queues);
-            let deleted = store
-                .delete_session_of("session", "/notes", &[own.to_owned()], is_proven)
-                .unwrap();
+            let deleted = delete_on(&store, &[own.to_owned()], is_proven).unwrap();
             assert_eq!(queues_of(&store), kept, "{case}");
             assert_eq!(
                 deleted.rows,
@@ -7385,9 +7584,7 @@ mod tests {
         let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
         for (held, counted) in [(alice.as_str(), 1), (ACME, 1), (bob.as_str(), 0)] {
             let (_dir, store) = session_of(&["/acme"], &[(held, true)]);
-            let deleted = store
-                .delete_session_of("session", "/notes", std::slice::from_ref(&alice), true)
-                .unwrap();
+            let deleted = delete_on(&store, std::slice::from_ref(&alice), true).unwrap();
             assert_eq!(deleted.rows, 1 + counted, "the lineage's row beside {held}");
             let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
             assert_eq!(overview.ended_since_open, 1, "{held} is taken");

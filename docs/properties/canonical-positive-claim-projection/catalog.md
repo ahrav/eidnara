@@ -108,8 +108,10 @@ causality) equals the stored canonical row at S, and a later commit does not
 change those fields for S. `served` and `supporting_approval.valid_at_snapshot`
 are excluded: they read the cited evidence's class as it is today
 (`admission.rs` `served_classes` and `supporting_approval_valid_sql`), and
-classification merging rewrites `evidence_meta.sensitivity_class` in place
-(`cas/ingest.rs` `MergedClassification::apply`), so a later tightening changes
+a later ingest rewrites `evidence_meta.sensitivity_class` in place on the rows of
+the project it names, and on every row of the digest where it names none or is
+the replay of an earlier build's commit that finds a secret in the stored bytes
+(`crates/kernel/src/cas/ingest.rs#fold_classes`), so a later tightening changes
 them for an older S. That is fail-closed serving, not a snapshot fact.
 `payload_id` and `artifact_digest` of an occurrence are excluded behind an
 erase, which overwrites both in place for every S
@@ -127,7 +129,8 @@ Fault/timing angle: a write between two reads of the same S; a snapshot before
 the object existed; evidence reclassified after S.
 Required faults and enabling state: at least one later commit after S touching
 the same lineage; one request naming an id created after S; the same artifact
-re-ingested as secret after S; the address of retired evidence overwritten
+re-ingested as secret after S, for the project that holds the cited evidence or
+for none; the address of retired evidence overwritten
 after S.
 Confidence: medium - [evidence](evidence/canonical-claim-fields-match-fenced-source.md).
 Verified `claim_facts_copy_stored_values_and_stay_bound_to_their_snapshot` in

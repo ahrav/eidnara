@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
+import { closeOverWait } from "./augmentation-wait";
 import { log } from "./logger";
 import {
     acknowledgeNotifications,
@@ -340,6 +341,7 @@ export class EidnaraRpcServer {
             ackScope?: string;
             protocol?: number;
             instanceId?: string;
+            shownWait?: unknown;
             ids?: unknown;
             cursor?: number;
         };
@@ -394,6 +396,7 @@ export class EidnaraRpcServer {
                 protocol: 2,
                 instanceId: this.instanceId,
             });
+            closeOverWait(msg.shownWait);
 
             let backlog: ReturnType<typeof drainNotifications>;
             if (usesExactAcknowledgements) {
