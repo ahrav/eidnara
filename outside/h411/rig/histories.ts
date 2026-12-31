@@ -32,13 +32,13 @@ function draw(): number {
 const pick = <T>(items: readonly T[]): T => items[Math.floor(draw() * items.length)] as T;
 
 type Step = Record<string, unknown>;
-function tool(harness: "pi" | "opencode", steps: Step[], clockOffsetMs = 0): string[] {
+function tool(harness: "pi" | "opencode", steps: Step[], clockOffsetMs = 0, src = pluginSrc): string[] {
     const env: Record<string, string> = {
         PATH: "/opt/node/line-24/bin:/usr/bin:/bin",
         HOME: `${S}/home`,
         XDG_CONFIG_HOME: `${S}/cfg`,
         XDG_DATA_HOME: root,
-        H411_PLUGIN_SRC: pluginSrc,
+        H411_PLUGIN_SRC: src,
     };
     if (clockOffsetMs !== 0) env.H411_CLOCK_OFFSET_MS = String(clockOffsetMs);
     const run = Bun.spawnSync(["bun", `${RIG}/tool.ts`, conn, harness, "-", JSON.stringify(steps)], {
@@ -142,7 +142,8 @@ for (let n = 1; n <= Number(countText); n += 1) {
         args = { objectIds: [T, T2], category: "CONSTRAINTS", content: `${W} the gate opens at six and closes at nine` };
     else args = { objectId: T, reason: `${W} superseded` };
     const word = action === "archive" ? B : W;
-    const first = tool("opencode", [memory("ses-a", "c1", action, args)])[0] as string;
+    // H411_FIRST_SRC: the plugin source of the first send alone, for a call that one build delivers first and another again.
+    const first = tool("opencode", [memory("ses-a", "c1", action, args)], 0, process.env.H411_FIRST_SRC ?? pluginSrc)[0] as string;
     const firstAnswer = parsed(first);
     // The other hands, each on the newest version at its moment; a version that is archived or rejected ends the chain.
     let head = firstAnswer.objectId;

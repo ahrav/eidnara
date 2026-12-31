@@ -23,8 +23,10 @@ cd /data/tsw/checkout || exit 1
 git status --short | head -3
 echo "##### head $(git rev-parse --short HEAD)"
 build; suite head
-echo "##### execute.ts of origin/main"
-cd /data/tsw/checkout && git show origin/main:$F > $F && build && suite tip
-cd /data/tsw/checkout && git checkout HEAD -- $F && build
+if [ "${ARMS:-head tip}" = "head tip" ]; then
+  echo "##### execute.ts of origin/main"
+  cd /data/tsw/checkout && git show origin/main:$F > $F && build && suite tip
+  cd /data/tsw/checkout && git checkout HEAD -- $F && build
+fi
 git status --short | head -3
 echo E2E-BOTH-DONE

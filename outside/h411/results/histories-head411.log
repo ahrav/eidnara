@@ -1,4 +1,4 @@
-# histories.ts 2026-12-31T07:20:03.920Z root=/data/tsw/tmp/h411b.by36q8/h3 plugin=/data/tsw/checkout/packages/opencode-plugin/src label=head411 seed=411 count=150
+# histories.ts 2026-12-31T07:27:07.916Z root=/data/tsw/tmp/h411b.by36q8/g3 plugin=/data/tsw/checkout/packages/opencode-plugin/src label=head411 seed=411 count=150
 ## 1: archive / nothing (project /data/tsw/tmp/h411b.by36q8/proj/head411/1; word hwhead4111x)
 call under test: archive {"objectId":"mem_27d16d053d70a835e7dd4fa133d0f84d","reason":"hwhead4111x superseded"}
 first: {"action":"archive","outcome":"applied","commitSeq":4,"knownAsOf":4,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_27d16d053d70a835e7dd4fa133d0f84d"]}

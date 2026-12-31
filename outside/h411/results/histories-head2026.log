@@ -1,4 +1,4 @@
-# histories.ts 2026-12-31T07:20:04.103Z root=/data/tsw/tmp/h411b.by36q8/h4 plugin=/data/tsw/checkout/packages/opencode-plugin/src label=head2026 seed=2026 count=150
+# histories.ts 2026-12-31T07:27:07.917Z root=/data/tsw/tmp/h411b.by36q8/g4 plugin=/data/tsw/checkout/packages/opencode-plugin/src label=head2026 seed=2026 count=150
 ## 1: revise / pi-archive, pi-revise (project /data/tsw/tmp/h411b.by36q8/proj/head2026/1; word hwhead20261x)
 call under test: revise {"objectId":"mem_50cf89cacecbd849851af5638731ce5a","content":"hwhead20261x the gate opens at six"}
 first: {"action":"revise","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_7a4b16461fb5d5df13df5574d8414bdd","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_50cf89cacecbd849851af5638731ce5a","mem_7a4b16461fb5d5df13df5574d8414bdd"]}

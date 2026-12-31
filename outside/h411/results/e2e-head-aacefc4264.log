@@ -1,0 +1,73 @@
+##### head aacefc4264
+bundles built: exit 0
+=== head memory-epoch-opencode 07:39:35
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [8.14s]
+exit: 0
+=== head memory-epoch-pi 07:39:43
+ 1 pass
+ 1 skip
+ 0 fail
+Ran 2 tests across 1 file. [1.98s]
+exit: 0
+=== head pi-smoke 07:39:45
+ 1 pass
+ 2 skip
+ 0 fail
+Ran 3 tests across 1 file. [1.66s]
+exit: 0
+=== head rust-native-delivery 07:39:47
+ 3 pass
+ 0 fail
+Ran 3 tests across 1 file. [22.82s]
+exit: 0
+=== head pi-rust-delivery 07:40:10
+ 2 pass
+ 1 skip
+ 0 fail
+Ran 3 tests across 1 file. [4.51s]
+exit: 0
+=== head command-run-opencode 07:40:14
+ 5 pass
+ 0 fail
+Ran 5 tests across 1 file. [21.79s]
+exit: 0
+=== head opencode-own-compaction 07:40:36
+ 13 pass
+ 0 fail
+Ran 13 tests across 1 file. [140.41s]
+exit: 0
+=== head start-directory-opencode 07:42:56
+ 2 pass
+ 0 fail
+Ran 2 tests across 1 file. [13.71s]
+exit: 0
+=== head start-directory-pi 07:43:10
+ 2 pass
+ 1 skip
+ 0 fail
+Ran 3 tests across 1 file. [2.83s]
+exit: 0
+=== head pi-emptied-project-file 07:43:13
+ 4 pass
+ 1 skip
+ 0 fail
+Ran 5 tests across 1 file. [3.43s]
+exit: 0
+=== head opencode-emptied-project-file 07:43:16
+ 4 pass
+ 0 fail
+Ran 4 tests across 1 file. [43.98s]
+exit: 0
+=== head same-id-pi 07:44:00
+H411 turn 3 (the same revise, the same tool-call id): [toolCallId toolu_h411_same] {"action":"revise","outcome":"already applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_67f1","note":"An earlier delivery of this call wrote it, and this delivery wrote nothing. Another change has replaced it or taken it out since: read it with
+H411 rows behind turn 3: the call's word 1|0, the other hand's 1|1
+ 1 pass
+ 0 fail
+=== head same-id-opencode 07:44:02
+H411 turn 3 (the same revise, the same tool-call id): [callID toolu_h411_same, 2 tool part(s) of it in the session, status completed] {"action":"revise","outcome":"already applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_a680","note":"An earlier delivery of this call wrote it, and this delivery wrote nothing. Another change 
+H411 rows behind turn 3: the call's word 1|0, the other hand's 1|1
+ 1 pass
+ 0 fail
+E2E-BOTH-DONE
