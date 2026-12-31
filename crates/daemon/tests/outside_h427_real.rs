@@ -209,3 +209,43 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_a_real_build() {
         std::fs::write(out.join("real-runs.tsv"), &notes).expect("the runs");
     }
 }
+
+/// A launcher in front of `launcher` that writes one line for each `workspace` command it hands on: the seconds at its
+/// start and at its end, its status, its arguments and what it printed.
+fn tracing_launcher(directory: &Path, launcher: &Path, trace: &Path) -> PathBuf {
+    let word = |path: &Path| gateway_process::shell_word(path.to_str().expect("a UTF-8 path"));
+    let (launcher, trace) = (word(launcher), word(trace));
+    let text = format!(
+        "#!/bin/sh\n# outside seat h427: a trace of the operator's commands\nif [ \"$1\" = workspace ]; then\n  began=$(date +%s.%N)\n  said=$({launcher} \"$@\")\n  status=$?\n  printf '%s\\n' \"$said\"\n  printf '%s\\t%s\\t%s\\t%s\\t%s\\n' \"$began\" \"$(date +%s.%N)\" \"$status\" \"$*\" \"$said\" >> {trace}\n  exit $status\nfi\nexec {launcher} \"$@\"\n"
+    );
+    let written = directory.join("tracing-launcher.sh");
+    std::fs::write(&written, text).expect("the launcher's text");
+    let made = directory.join("tracing-launcher");
+    let installed = (Command::new("install").args(["-T", "-m", "700"]))
+        .args([&written, &made])
+        .status();
+    assert!(installed.expect("`install` runs").success());
+    made
+}
+
+/// The operator's commands of the case files that `H427_TRACE_FILES` names (comma-separated, of version 2's directory),
+/// each file alone on a real build of its own: what each command answered and when.
+#[test]
+fn the_operators_commands_of_a_case_by_their_answers_on_a_real_build() {
+    let Some(out) = out("trace") else { return };
+    let named = std::env::var("H427_TRACE_FILES").expect("the files to trace");
+    let cases = filed(&fixtures_version_2_dir());
+    for file in named.split(',') {
+        let case = cases.iter().find(|case| case.file == file);
+        let case = case.unwrap_or_else(|| panic!("no case file {file}"));
+        let trace = out.join(format!("real-trace.{file}.tsv"));
+        let mut build = Build::new();
+        build.launcher = tracing_launcher(build.scratch.path(), &build.launcher, &trace);
+        let began = Instant::now();
+        let mut provider = build.provider();
+        let report = arrange::run_set(&mut provider, std::slice::from_ref(case));
+        provider.stop().expect("the daemon stops");
+        let verdict = serde_json::to_string(&report.cases[0].result).expect("a verdict encodes");
+        println!("{file}: {verdict} in {}", seconds(began.elapsed()));
+    }
+}

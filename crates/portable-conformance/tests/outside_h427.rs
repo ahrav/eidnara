@@ -11,6 +11,8 @@
 #[allow(dead_code)]
 #[path = "outside_h427/arrange.rs"]
 mod arrange;
+#[path = "outside_h427/planted.rs"]
+mod planted;
 
 use std::path::PathBuf;
 
@@ -199,4 +201,99 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_the_pinned_build() {
             .expect("the differing verdicts");
         std::fs::write(out.join("pinned-runs.tsv"), &notes).expect("the runs");
     }
+}
+
+/// The arrangements over two planted faults that no single binding shows, on the scripted provider that serves every
+/// case: how many cases each arrangement fails, and how many verdicts are not the whole run's. `H427_PHASE=planted`.
+#[test]
+fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
+    use planted::{Fault, Planted};
+
+    let out = std::env::var_os("H427_OUT").map(PathBuf::from);
+    let Some(out) = out.filter(|_| std::env::var("H427_PHASE").as_deref() == Ok("planted")) else {
+        return;
+    };
+    let seeds: u64 = arrange::number("H427_SEEDS", 20) as u64;
+    let release = filed(&fixtures_dir());
+    let second = filed(&fixtures_version_2_dir());
+    let dirs = [("fixtures", release), ("fixtures-version-2", second)];
+    let mut table = String::from(
+        "fault\tdir\tarrangement\truns\tcases\tfailed\tfailed_least\tfailed_most\tverdicts_not_as_in_the_whole_run\n",
+    );
+    let mut failures = String::from("fault\tdir\tarrangement\tdetail\tfile\tverdict\n");
+    for fault in [Fault::HandlesByStore, Fault::ListsWhatBindAllows] {
+        for (dir, cases) in &dirs {
+            let ran = |cases: &[Filed]| -> Ran {
+                let inner = ScriptedProvider::optional_operations().with_write();
+                let report = arrange::run_set(&mut Planted::new(inner, fault), cases);
+                (by_file(cases, &report), report)
+            };
+            let whole = ran(cases);
+            let mut jobs: Vec<(&str, String, Vec<Filed>)> = vec![
+                ("whole", "-".into(), cases.clone()),
+                ("reverse", "-".into(), cases.iter().rev().cloned().collect()),
+            ];
+            for seed in 1..=seeds {
+                jobs.push(("shuffle", format!("seed {seed}"), shuffled(cases, seed)));
+            }
+            for seed in 1..=seeds {
+                jobs.push(("half", format!("seed {seed}"), half(cases, seed)));
+            }
+            jobs.push(("shared", "-".into(), shared(cases)));
+            for case in cases {
+                jobs.push(("alone", case.file.clone(), vec![case.clone()]));
+            }
+            let mut at = "";
+            let mut sums = [0usize; 6];
+            let mut flush = |at: &str, sums: &mut [usize; 6]| {
+                if !at.is_empty() {
+                    let [runs, cases, failed, least, most, differ] = *sums;
+                    table += &format!(
+                        "{}\t{dir}\t{at}\t{runs}\t{cases}\t{failed}\t{least}\t{most}\t{differ}\n",
+                        fault.name()
+                    );
+                }
+                *sums = [0, 0, 0, usize::MAX, 0, 0];
+            };
+            for (arrangement, detail, set) in &jobs {
+                if *arrangement != at {
+                    flush(at, &mut sums);
+                    at = arrangement;
+                }
+                let here = ran(set);
+                let failed = arrange::count(&here.1, "fail");
+                // By the verdict's word and what a case not served lacked: a failure's reason can print a set in any order.
+                let kind = |verdict: &str| {
+                    let verdict: serde_json::Value =
+                        serde_json::from_str(verdict).expect("a verdict");
+                    format!("{} {}", verdict["result"], verdict["capability"])
+                };
+                let differ = (here.0.iter())
+                    .filter(|(file, verdict)| kind(&whole.0[*file]) != kind(verdict))
+                    .count();
+                sums[0] += 1;
+                sums[1] += set.len();
+                sums[2] += failed;
+                sums[3] = sums[3].min(failed);
+                sums[4] = sums[4].max(failed);
+                sums[5] += differ;
+                let listed = matches!(*arrangement, "whole" | "reverse" | "alone" | "shared");
+                for (file, verdict) in here
+                    .0
+                    .iter()
+                    .filter(|(_, verdict)| verdict.contains("\"fail\""))
+                {
+                    if listed {
+                        failures += &format!(
+                            "{}\t{dir}\t{arrangement}\t{detail}\t{file}\t{verdict}\n",
+                            fault.name()
+                        );
+                    }
+                }
+            }
+            flush(at, &mut sums);
+        }
+    }
+    std::fs::write(out.join("planted-table.tsv"), table).expect("the table");
+    std::fs::write(out.join("planted-failures.tsv"), failures).expect("the failed cases");
 }
