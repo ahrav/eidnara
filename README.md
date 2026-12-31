@@ -409,8 +409,8 @@ volume, since a second one can join the daemon of the first, which reads the pro
 image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
-name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
-old path does not bring them back.
+name, on this machine or a new one, begins without its statements; they stay in the store, no command moves them, and a
+link at the old path does not bring them back.
 
 To take the memory to another machine:
 
@@ -422,7 +422,8 @@ To take the memory to another machine:
    that you open now starts the daemon again, so leave them all closed until the copy is in its place.
 4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
    be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
-   its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
+   its place, made with `cp -a` or the like. `context` and `context/kernel` must be directories and no links: `cp -a`
+   copies a link as a link. A file of the former store that stays beside the copy can damage it. Where
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
 
@@ -436,6 +437,14 @@ the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new
 local disk; a link in its path must belong to you or to root, and lie in a directory that only its owner can write. Make
 it and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
 neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
+
+To keep the data on another disk under the same name, close every harness, run `eidnara daemon stop`, and wait until
+`eidnara daemon status` says `stopped (not_running)`. Then move the data home itself, `~/.local/share`, and leave a link
+of your own in its place; the data of other programs in it moves too. `~/.local` must not be writable by its group:
+`chmod g-w ~/.local` takes that away. A link at `eidnara` or at `eidnara/context` is refused, and Eidnara is off until
+the directory is back in its place. Close every harness and run `eidnara daemon stop` before you move it back, then open
+the harness again. On a day when that disk is not mounted, Eidnara does not start where you cannot write its mount
+point. Where you can, it begins with an empty store there; what you type then is not in the other store.
 
 ### What to look at before the first session
 
