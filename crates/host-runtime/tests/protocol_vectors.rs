@@ -9,12 +9,19 @@ mod support;
 
 use std::time::Duration;
 
+use host_runtime::{
+    BindOutcome, HealthReport, HostHandler, HostInit, InitError, ManifestSnapshot, ProjectList,
+    RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, StoredProject,
+};
 use support::raw_client::{
     self, CLIENT_DOMAIN, FLAGS_INTERACTIVE, FLAGS_PURE_HEADER, HEADER_LEN, RawClient,
     SERVER_DOMAIN, TY_ERROR, TY_GOODBYE, TY_HELLO, TY_HELLO_ACK, TY_PING, TY_PUSH, TY_REQUEST,
     TY_RESPONSE, TY_STREAM_DATA, TY_STREAM_END,
 };
-use support::{LINKED_MODULE_ID, TestHost};
+use support::{
+    CompositeTestHost, LINKED_MODULE_ID, StubComponent, StubProjects, TestHandler, TestHost,
+};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 const BUDGET: Duration = Duration::from_secs(5);
 const VECTOR_DAEMON_VER: &str = "eidnara-host/0.1.0";
@@ -870,8 +877,365 @@ async fn three_component_catalog_order_is_pinned() {
     assert_eq!(ids, ["context", "local_embeddings", "model_execution"]);
     assert_eq!(
         body["host_ops"],
-        serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status",])
+        serde_json::json!([
+            "route.open",
+            "catalog.list",
+            "host.shutdown",
+            "host.status",
+            "host.projects"
+        ])
     );
 
+    host.shutdown().await.expect("graceful shutdown");
+}
+
+const PROJECTS: &[u8] = br#"{"op":"host.projects"}"#;
+
+/// A host whose `context` answers `projects`, and its three components.
+async fn projects_host(
+    projects: StubProjects,
+    bound: Option<Duration>,
+) -> (CompositeTestHost, [StubComponent; 3]) {
+    let (context, local_embeddings, model_execution) = support::stub_trio();
+    let context = context.with_projects(projects);
+    let stubs = [context, local_embeddings, model_execution];
+    let [context, local_embeddings, model_execution] = stubs.clone();
+    let composite = host_runtime::StaticComposite::new(context, local_embeddings, model_execution)
+        .expect("distinct component ids");
+    let host = CompositeTestHost::start(composite, |config| {
+        if let Some(bound) = bound {
+            config.timing.projects_bound = bound;
+        }
+    })
+    .await;
+    (host, stubs)
+}
+
+/// Sends the committed request and returns the body of the one answer to it.
+async fn projects_answer(client: &mut RawClient) -> Vec<u8> {
+    let corr = client.next_corr();
+    client
+        .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 0, 0, corr, PROJECTS)
+        .await
+        .expect("send");
+    let frame = client.frame_within(BUDGET).await.expect("answer");
+    assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr));
+    assert_eq!(raw_client::control_response_violation(&frame), None);
+    frame.body
+}
+
+fn stored(at: usize, path_bytes: usize) -> StoredProject {
+    StoredProject {
+        digest: format!("{at:064x}"),
+        path: Some(format!("/{}", "p".repeat(path_bytes - 1))),
+        directory: Some("absent"),
+        memories: 1,
+        ..StoredProject::default()
+    }
+}
+
+/// V57: the first projects that fit 65,536 bytes, in the order of their digests, with the count of the others.
+///
+/// Rejects an answer over the bound, which a client drops, a cut that nobody is told of, and one that passes over a
+/// project that does not fit for a shorter one behind it.
+#[tokio::test]
+async fn v57_projects_stop_at_the_channel_0_bound_and_count_the_rest() {
+    // Around the array and a count of one digit stand 65 bytes, and 134 around the path of an object.
+    let whole = 65_536 - 65 - 134;
+    for (paths, left_out, held) in [
+        (vec![whole], 0, 1),
+        (vec![whole + 1], 0, 0),
+        (vec![whole + 1, 10], 3, 0),
+        // The comma between two objects counts, and so does a second digit of the count.
+        (vec![32_601, 32_601], 0, 2),
+        (vec![32_601, 32_602], 0, 1),
+        (vec![whole, 10], 9, 0),
+        // Ten are one digit longer than the nine that are left once the object is held.
+        (vec![whole], 9, 1),
+        (vec![whole + 1], 9, 0),
+        (vec![4_096; 256], 0, 15),
+        (vec![4_096; 256], 44, 15),
+    ] {
+        let projects = paths.iter().enumerate();
+        let list = ProjectList {
+            projects: projects.map(|(at, bytes)| stored(at, *bytes)).collect(),
+            more: left_out,
+        };
+        let (host, stubs) = projects_host(StubProjects::List(list), None).await;
+        let mut client = host.client().await;
+        let body = projects_answer(&mut client).await;
+        assert!(body.len() <= 65_536, "{}", body.len());
+        if paths == [whole] || paths == [32_601, 32_601] {
+            assert_eq!(body.len(), 65_536);
+        }
+        let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+        assert_eq!(answer["op"], "host.projects");
+        assert_eq!(answer["state"], "available");
+        let digests = answer["projects"].as_array().expect("projects").iter();
+        let digests: Vec<_> = digests.map(|project| project["digest"].clone()).collect();
+        let expected: Vec<_> = (0..held).map(|at| format!("{at:064x}")).collect();
+        assert_eq!(digests, expected);
+        assert_eq!(answer["more"], paths.len() + left_out - held);
+        // The read is of `context` alone, and no route is bound or dispatched to.
+        assert_eq!(stubs.each_ref().map(StubComponent::bind_count), [0, 0, 0]);
+        assert_eq!(
+            stubs.each_ref().map(StubComponent::project_read_count),
+            [1, 0, 0]
+        );
+        assert_eq!(
+            stubs.each_ref().map(StubComponent::dispatch_count),
+            [0, 0, 0]
+        );
+        host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
+/// V57: one `unavailable` answer where the handler has no list, panics or is still at work at the bound, and the
+/// connection serves on. Rejects a host that ends with the callback's bound, and one that answers a second time.
+#[tokio::test]
+async fn v57_projects_are_unavailable_once_where_the_handler_gives_no_list() {
+    for (projects, bound) in [
+        (StubProjects::Unavailable, None),
+        (StubProjects::Panic, None),
+        (StubProjects::Hang, Some(Duration::from_millis(1))),
+    ] {
+        let (host, stubs) = projects_host(projects, bound).await;
+        let mut client = host.client().await;
+        for reads in 1..=2 {
+            let body = projects_answer(&mut client).await;
+            let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+            let unavailable = serde_json::json!({"op": "host.projects", "state": "unavailable"});
+            assert_eq!(answer, unavailable);
+            assert_eq!(stubs[0].project_read_count(), reads);
+        }
+        // The next frame answers the next request.
+        let corr = client
+            .control(&serde_json::json!({"op": "host.status"}))
+            .await
+            .expect("send");
+        let frame = client.frame_within(BUDGET).await.expect("status");
+        assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr));
+        host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
+/// V57: a handler that has no list of projects answers `unavailable`, and a peer without the key reaches none.
+#[tokio::test]
+async fn v57_projects_ask_nothing_of_a_handler_without_a_list_or_for_a_peer_without_the_key() {
+    let host = TestHost::start().await;
+    let mut client = host.client().await;
+    let body = projects_answer(&mut client).await;
+    let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+    assert_eq!(answer["state"], "unavailable");
+    host.shutdown_gracefully().await;
+
+    let (host, stubs) = projects_host(StubProjects::List(ProjectList::default()), None).await;
+    // The request itself on the setup socket, in the place of the proof: the host ends the connection.
+    let mut keyless = raw_client::connect_unauthenticated(&host.info)
+        .await
+        .expect("connects");
+    let len = u32::try_from(PROJECTS.len()).unwrap();
+    let mut request = raw_client::header(len, TY_REQUEST, FLAGS_INTERACTIVE, 0, 0, 1);
+    request.extend_from_slice(PROJECTS);
+    let _ = keyless.write_all(&request).await;
+    let mut answered = Vec::new();
+    let read = tokio::time::timeout(BUDGET, keyless.read_to_end(&mut answered)).await;
+    assert!(read.is_ok(), "the host ends the connection");
+    let answered = String::from_utf8_lossy(&answered);
+    assert!(!answered.contains("host.projects"), "{answered}");
+    assert_eq!(stubs[0].project_read_count(), 0);
+    // A peer with the key is answered, and the handler is told the deadline of one second.
+    let ahead = std::time::Instant::now();
+    let mut client = host.client().await;
+    projects_answer(&mut client).await;
+    assert_eq!(stubs[0].project_read_count(), 1);
+    let (one, told) = (Duration::from_secs(1), stubs[0].project_deadline().unwrap());
+    assert!(ahead + one <= told && told <= std::time::Instant::now() + one);
+    assert_eq!(host_runtime::HostTiming::default().projects_bound, one);
+    // The bind count rises with a route, so its zeros above say something.
+    let route = client
+        .route_open("context", "/made-up", "opencode", "s")
+        .await;
+    route.expect("route");
+    assert_eq!(stubs[0].bind_count(), 1);
+    host.shutdown().await.expect("graceful shutdown");
+}
+
+/// V57: a path counts with the bytes that it takes in the answer. Each escape character takes six of them there.
+#[tokio::test]
+async fn v57_a_path_counts_with_its_escapes() {
+    // With "/" and two letters, as many bytes as the longest path that fits.
+    let escapes = "\u{1b}".repeat((65_536 - 65 - 134 - 3) / 6);
+    for (path, held) in [(format!("/pp{escapes}"), 1), (format!("/ppp{escapes}"), 0)] {
+        let project = StoredProject {
+            path: Some(path.clone()),
+            ..stored(0, 1)
+        };
+        let list = ProjectList {
+            projects: vec![project],
+            more: 0,
+        };
+        let (host, _stubs) = projects_host(StubProjects::List(list), None).await;
+        let body = projects_answer(&mut host.client().await).await;
+        let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+        let projects = answer["projects"].as_array().expect("projects");
+        assert_eq!(
+            (projects.len(), &answer["more"]),
+            (held, &(1 - held).into())
+        );
+        if held == 1 {
+            assert_eq!(body.len(), 65_536);
+            assert_eq!(projects[0]["path"], path);
+        }
+        host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
+/// A handler that is no composite, whose projects are `answer`.
+struct Direct {
+    inner: TestHandler,
+    answer: StubProjects,
+}
+
+impl HostHandler for Direct {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        self.inner.manifests()
+    }
+
+    async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
+        self.inner.initialize(init).await
+    }
+
+    async fn bind(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> BindOutcome {
+        self.inner.bind(route, target, identity).await
+    }
+
+    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
+        self.inner.handle(ctx).await
+    }
+
+    async fn route_gone(&self, route: RouteHandle) {
+        self.inner.route_gone(route).await;
+    }
+
+    fn projects(
+        &self,
+        _deadline: std::time::Instant,
+    ) -> impl Future<Output = Option<ProjectList>> + Send {
+        let is_early = matches!(self.answer, StubProjects::PanicAtOnce);
+        assert!(!is_early, "the handler panics ahead of its future");
+        self.answer.answer()
+    }
+
+    async fn health(&self) -> HealthReport {
+        self.inner.health().await
+    }
+
+    async fn shutdown(&self) {
+        self.inner.shutdown().await;
+    }
+}
+
+/// V57: the host itself takes the panic of a handler, in its future, ahead of it and where the bound drops it, and the
+/// connection serves on. Rejects a host that leaves it to a composite, whose request then ends with no answer.
+#[tokio::test]
+async fn v57_projects_are_unavailable_where_a_handler_that_is_no_composite_panics() {
+    for answer in [
+        StubProjects::Panic,
+        StubProjects::PanicAtOnce,
+        StubProjects::HangAndPanicInDrop,
+    ] {
+        let inner = TestHandler::new();
+        let host = CompositeTestHost::start(Direct { inner, answer }, |config| {
+            config.timing.projects_bound = Duration::from_millis(50);
+        })
+        .await;
+        let mut client = host.client().await;
+        for _ in 0..2 {
+            let body = projects_answer(&mut client).await;
+            let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+            assert_eq!(answer["state"], "unavailable");
+        }
+        let status = serde_json::json!({"op": "host.status"});
+        let corr = client.control(&status).await.expect("send");
+        let status = client.frame_within(BUDGET).await.expect("the status");
+        assert_eq!((status.ty, status.corr), (TY_RESPONSE, corr));
+        host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
+/// V57: the one second bounds the read and not the way of its answer. A list that was given ahead of the bound waits for
+/// its bytes of the egress budget past it, and is one `available` answer still.
+#[tokio::test]
+async fn v57_a_list_given_in_time_is_available_however_long_its_bytes_wait() {
+    let bound = Duration::from_millis(50);
+    let answer = StubProjects::List(ProjectList {
+        projects: vec![stored(0, 10)],
+        more: 0,
+    });
+    let inner = TestHandler::new();
+    let handler = Direct {
+        inner: inner.clone(),
+        answer,
+    };
+    let host = CompositeTestHost::start(handler, |config| {
+        config.timing.projects_bound = bound;
+        config.timing.frame_deadline = Duration::from_secs(20);
+    })
+    .await;
+    let mut holder = host.client().await;
+    let mut client = host.client().await;
+    // One handler reserves the whole egress budget and waits.
+    let (channel, epoch) = holder
+        .route_open(LINKED_MODULE_ID, "/made-up", "opencode", "holder")
+        .await
+        .expect("route");
+    let held = holder.next_corr();
+    let reserve =
+        serde_json::json!({"mode": "reserve_then_await_completion", "bytes": 64 * 1024 * 1024});
+    let reserve = support::mode_body(reserve);
+    holder
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            held,
+            &reserve,
+        )
+        .await
+        .expect("send");
+    let landed = async {
+        while inner.output_reservation_count() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let landed = tokio::time::timeout(Duration::from_secs(30), landed).await;
+    landed.expect("the reservation lands");
+
+    let corr = client.next_corr();
+    client
+        .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 0, 0, corr, PROJECTS)
+        .await
+        .expect("send");
+    let early = client.frame_within(bound * 6).await;
+    assert!(
+        matches!(&early, Err(error) if error.starts_with("timed out")),
+        "the answer waits for its bytes: {early:?}"
+    );
+    inner.release_completion();
+    let frame = client.frame_within(Duration::from_secs(30)).await;
+    let frame = frame.expect("the answer");
+    assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr));
+    let answer = frame.json();
+    assert_eq!(answer["state"], "available", "{answer}");
+    assert_eq!(answer["projects"][0]["digest"], "0".repeat(64));
+    // One answer: the next frame is of the next request.
+    projects_answer(&mut client).await;
     host.shutdown().await.expect("graceful shutdown");
 }

@@ -269,7 +269,7 @@ const INPUTS: GivenInputs = {
                 none: OPENCODE_TOOLS,
                 keyed: [...OPENCODE_TOOLS, "keyed_lookup", "keyed_search"],
                 eidnara: EIDNARA_TOOLS,
-                eidnara_off: EIDNARA_TOOLS,
+                eidnara_off: EIDNARA_TOOLS.filter((tool) => tool !== "eidnara_memory"),
             },
         },
     },
