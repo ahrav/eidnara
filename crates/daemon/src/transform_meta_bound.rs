@@ -758,6 +758,10 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         history_identity_runs => 2 + memory_store::MAX_HISTORY_IDENTITY_RUNS * (2 * int + 4);
         deferred_coverage_cut => deferred_coverage_cut;
         coverage_start_ordinal => int;
+        carried_message => object(&inventory!(memory_store::CarriedMessage {
+            message_id => mid;
+            ordinal => int;
+        }));
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
         project_memory => 256;
@@ -843,7 +847,7 @@ fn every_metadata_field_has_a_recorded_bound_within_the_headroom() {
     );
     let with_selection = total + SELECTED_IDENTITY_BUDGET_BYTES;
     assert!(
-        with_selection <= 384 * 1024,
+        with_selection <= 385 * 1024,
         "the recorded bounds and the selected identities sum to {with_selection} bytes"
     );
     eprintln!(
@@ -1006,6 +1010,10 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             }),
         }),
         coverage_start_ordinal: Some(u64::MAX),
+        carried_message: Some(memory_store::CarriedMessage {
+            message_id: escaped(mid),
+            ordinal: u64::MAX,
+        }),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),
         project_memory_reader: Some(format!("principal:{}", "f".repeat(64))),

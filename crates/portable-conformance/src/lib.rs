@@ -46,8 +46,9 @@
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
 //! lists for `memory` once it serves them, and no `host_references`; a case of these words holds what Bind's answer names
 //! under `unsupported`
-//! ([`BindExpect::Bound`]). No case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind
-//! [`ThroughClient`] or [`ThroughProgram`], which carry version 1 alone. A case that
+//! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
+//! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
+//! carries version 1 alone. A case that
 //! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-three of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
@@ -84,14 +85,14 @@
 //! client that keeps the contract's rules reads each answer as it stands.
 //!
 //! [`ThroughProgram`] asks the same of a client that is a program, in any language, that speaks the contract on
-//! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
-//! behind a launcher of [`BuildProvider`], whose calls [`Launch`] lists. The page of [`ThroughProgram`] has its rules
-//! and its limits: Unix hosts (`sh`, `cat`, `mkfifo`,
+//! both sides as the example `client_filter`, a client of version 1, does; the same program stands in a gateway's place on
+//! a real build, behind a launcher of [`BuildProvider`], whose calls [`Launch`] lists. The page of [`ThroughProgram`] has
+//! its rules and its limits: Unix hosts (`sh`, `cat`, `mkfifo`,
 //! `kill`); the lines the contract's decoding refuses are the program's own, so they reach no provider; nothing
 //! checks the request id it uses inside, or the lines it writes to its gateway, which [`ThroughClient`] lists for a
 //! client it holds; the wait for its gateway command is bounded; and in a gateway's place the
 //! build identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input
-//! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each Find or Read
+//! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each request's
 //! deadline from relay hand-off, so the time of the wrapped provider's call counts.
 
 #![forbid(unsafe_code)]

@@ -49,7 +49,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `toolCallId ?? "read"`.
 - `packages/opencode-plugin/src/agents/context-researcher.ts:1`
   `CONTEXT_RESEARCHER_AGENT = "context-researcher"`.
-- `packages/opencode-plugin/src/plugin/tool-registry.ts:59`: `allowedActions:
+- `packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`: `allowedActions:
   eidnaraMemoryActions(pluginConfig)` at registration, so `dispute` is off and
   `candidates` is on only where the loaded configuration turns it on.
 - `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`: the
@@ -64,7 +64,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `eidnara_memory`"; `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`: `if (opts.memoryToolEnabled !== false)`
   registers it with `allowedActions: opts.memoryActions`, and the default
   applies where that option is left out;
-  `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
+  `packages/pi-plugin/src/subagent-entry.ts:84` `memoryToolEnabled: false`;
   `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`
   and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.
 - Tests (opencode, `tools.test.ts`):
