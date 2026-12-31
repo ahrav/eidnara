@@ -17,7 +17,14 @@
 
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+    appendFileSync,
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -819,6 +826,89 @@ async function walk(world: World, homes: Homes): Promise<void> {
         );
     };
 
+    /**
+     * The prototype's launch as a person would register it in a harness that takes servers of the protocol: OpenCode,
+     * with the server in a configuration file of project b. A real person puts it into her own configuration, since a
+     * file that a repository ships is no trusted host; the walk has no other door into the fixture's own file.
+     */
+    const registered = async () => {
+        section(
+            "6c. The launch with `--reach`, registered in OpenCode as a server, and called from a session in b",
+        );
+        const sources = ["memory", "mine_a", "mine_c"];
+        const bind = {
+            request_id: "launch",
+            versions: [1, 2],
+            workspace: "ws-1",
+            principal: "mirel",
+            host_session: "tools-1",
+            sources,
+            operations: ["find", "read", "reach"],
+            directory: world.places.b,
+            existing_project: true,
+        };
+        const entries = (["a", "c"] as const).map((place) => ({
+            source: `mine_${place}`,
+            workspace: `ws-${place}`,
+            directory: world.places[place],
+            existing_project: true,
+        }));
+        const command = [
+            HOST_BIN,
+            "gateway",
+            "--tools",
+            JSON.stringify(bind),
+            "--reach",
+            JSON.stringify(entries),
+        ];
+        const server = {
+            type: "local",
+            command,
+            environment: { XDG_DATA_HOME: world.dataDir },
+            enabled: true,
+        };
+        const file = join(world.places.b, "opencode.json");
+        writeFileSync(file, JSON.stringify({ mcp: { eidnara_mine: server } }, null, 2));
+        verbatim(
+            "the file `opencode.json` of project b",
+            JSON.stringify({ mcp: { eidnara_mine: server } }, null, 2),
+        );
+        try {
+            // Another project first: a server reads its configuration when it starts.
+            await open("mirel", "c");
+            const reader = await open("mirel", "b");
+            await reader.session.prompt("What is left to do here?");
+            const names = reader.session.mock
+                .requests()
+                .slice(reader.before)
+                .flatMap(({ body }) =>
+                    Array.isArray(body.tools) ? (body.tools as { name?: string }[]) : [],
+                )
+                .map(({ name }) => String(name));
+            const offered = [...new Set(names)].filter((name) => /memory_(find|read)$/.test(name));
+            verbatim(
+                "the tools of the registered server that the session's model is offered",
+                offered.join("\n") || "(none)",
+            );
+            const find = offered.find((name) => name.endsWith("memory_find"));
+            if (find === undefined) return;
+            for (const query of ["zq06", "zq01", "zr02"])
+                await reader.tool("one call of the registered server", find, {
+                    query,
+                    sources,
+                    limit: 8,
+                });
+        } finally {
+            rmSync(file, { force: true });
+        }
+    };
+    if (process.env.H438_SHORT !== undefined) {
+        const short = await open("mirel", "a");
+        await short.type("said once, in a", P.zq06);
+        if (HARNESS === "opencode") await registered();
+        return;
+    }
+
     section("1. mirel, named, says eight things of herself in project a");
     const first = await open("mirel", "a");
     await first.command("/eidnara-status");
@@ -989,6 +1079,8 @@ async function walk(world: World, homes: Homes): Promise<void> {
         "zr02",
         "answer me",
     ]);
+
+    if (HARNESS === "opencode") await registered();
 
     section("7. One correction and one mark in b");
     const fix = await open("mirel", "b");
