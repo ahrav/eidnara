@@ -1,0 +1,153 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index 6daaeeb4da..2efcdd28cb 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -1437,8 +1437,12 @@ async fn keys<D: Daemon>(
+                 caution,
+                 ..
+             } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) => {
++                // PROTOTYPE of the outside seat h475, in no build: a memory corrected since the scan read it keeps its
++                // place where the daemon serves its new head to this binding, and is answered at the revision ranked.
++                let moved = head_id != memory.object_id;
+                 keyed.push(Keyed {
+-                    is_result: head_live && head_id == memory.object_id && memory.is_carried(),
++                    is_result: head_live && memory.is_carried(),
++                    head: moved.then_some(head_id),
+                     rank,
+                     memory,
+                     first_id,
+@@ -1515,6 +1519,8 @@ struct Keyed {
+     memory: Memory,
+     first_id: String,
+     is_result: bool,
++    /// PROTOTYPE: the id of the chain's head where it is another object than the row the scan ranked.
++    head: Option<String>,
+     caution: Option<Label>,
+     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
+     /// lookup gave no caution; the mark that read serves it with decides no label.
+@@ -1538,50 +1544,86 @@ async fn served<D: Daemon>(
+ ) -> Result<Confirmed, Lost> {
+     let asked = keyed.len();
+     keyed.iter_mut().for_each(|keyed| keyed.served = None);
+-    loop {
+-        let unread: Vec<&str> = keyed
+-            .iter()
+-            .filter(|keyed| keyed.served.is_none())
+-            .map(|keyed| keyed.memory.object_id.as_str())
++    for pass in 0..2 {
++        loop {
++            let unread: Vec<&str> = keyed
++                .iter()
++                .filter(|keyed| keyed.served.is_none())
++                .map(|keyed| keyed.head.as_deref().unwrap_or(&keyed.memory.object_id))
++                .collect();
++            if unread.is_empty() {
++                break;
++            }
++            let rows = Rows::Objects {
++                ids: &unread,
++                as_of,
++            };
++            let asked: HashSet<&str> = unread.iter().copied().collect();
++            let Some(heads) = page(daemon, source, budget, rows).await?.filter(|heads| {
++                let mut ids = HashSet::new();
++                as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
++                    as_of == heads.known_as_of
++                }) && heads.rows.iter().all(|row| {
++                    let id = row.object.object_id.as_str();
++                    asked.contains(id) && ids.insert(id)
++                })
++            }) else {
++                let left_out = keyed.iter().any(|keyed| keyed.served == Some(false));
++                let first = left_out.then_some(Gap::ReadInterrupted);
++                return Ok((Vec::new(), first.or(Some(budget.gap())), 0));
++            };
++            as_of = Some(heads.known_as_of);
++            let mut progressed = false;
++            for keyed in keyed.iter_mut().filter(|keyed| keyed.served.is_none()) {
++                let id = keyed.head.as_deref().unwrap_or(&keyed.memory.object_id);
++                let Some(head) = heads.rows.iter().find(|row| row.object.object_id == id) else {
++                    continue;
++                };
++                let revision = u64::try_from(head.object.source_revision);
++                // PROTOTYPE: a new head confirms its record as served to the binding; the row the scan ranked is gone.
++                let as_ranked = keyed.head.is_some()
++                    || revision == Ok(keyed.memory.revision)
++                        && head.object.created_commit_seq == keyed.memory.recency;
++                keyed.served = Some(
++                    head.in_contract() && as_ranked && (keyed.caution.is_some() || !head.labeled),
++                );
++                progressed = true;
++            }
++            if !heads.truncated || !progressed {
++                break;
++            }
++        }
++        // PROTOTYPE: a row that the read does not serve may have been corrected behind the lookup. One more lookup
++        // names its head, and one more read, at the state of the first, says whether the daemon serves that head to
++        // this binding.
++        let unserved: Vec<usize> = (0..keyed.len())
++            .filter(|&at| keyed[at].served.is_none() && keyed[at].head.is_none())
+             .collect();
+-        if unread.is_empty() {
++        if pass == 1 || unserved.is_empty() || as_of.is_none() {
+             break;
+         }
+-        let rows = Rows::Objects {
+-            ids: &unread,
+-            as_of,
+-        };
+-        let asked: HashSet<&str> = unread.iter().copied().collect();
+-        let Some(heads) = page(daemon, source, budget, rows).await?.filter(|heads| {
+-            let mut ids = HashSet::new();
+-            as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
+-                as_of == heads.known_as_of
+-            }) && heads.rows.iter().all(|row| {
+-                let id = row.object.object_id.as_str();
+-                asked.contains(id) && ids.insert(id)
+-            })
+-        }) else {
+-            let left_out = keyed.iter().any(|keyed| keyed.served == Some(false));
+-            let first = left_out.then_some(Gap::ReadInterrupted);
+-            return Ok((Vec::new(), first.or(Some(budget.gap())), 0));
++        let ids: Vec<&str> = (unserved.iter())
++            .map(|&at| keyed[at].memory.object_id.as_str())
++            .collect();
++        let Some(chains) = lookup(daemon, source, budget, &ids).await? else {
++            break;
+         };
+-        as_of = Some(heads.known_as_of);
+-        let mut progressed = false;
+-        for keyed in keyed.iter_mut().filter(|keyed| keyed.served.is_none()) {
+-            let id = keyed.memory.object_id.as_str();
+-            let Some(head) = heads.rows.iter().find(|row| row.object.object_id == id) else {
+-                continue;
+-            };
+-            let revision = u64::try_from(head.object.source_revision);
+-            keyed.served = Some(
+-                head.in_contract()
+-                    && revision == Ok(keyed.memory.revision)
+-                    && head.object.created_commit_seq == keyed.memory.recency
+-                    && (keyed.caution.is_some() || !head.labeled),
+-            );
+-            progressed = true;
++        let mut moved = false;
++        for (&at, chain) in unserved.iter().zip(chains) {
++            if let Chain::Resolved {
++                head_id,
++                head_live: true,
++                caution,
++                ..
++            } = chain
++                && head_id != keyed[at].memory.object_id
++            {
++                keyed[at].head = Some(head_id);
++                keyed[at].caution = caution;
++                moved = true;
++            }
+         }
+-        if !heads.truncated || !progressed {
++        if !moved {
+             break;
+         }
+     }

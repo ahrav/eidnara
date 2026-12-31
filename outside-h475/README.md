@@ -78,3 +78,21 @@ cargo test --release --config 'profile.release.debug-assertions=true' -p daemon 
 The daemon and the gateways are then the package's `payload/bin/eidnara-host`, started as the README's block for a
 build starts one, under a data root of the test's own and in an environment that holds nothing else. The test binary
 alone is of this checkout.
+
+## A corrected record keeps its place: a prototype, as a patch
+
+`a_memory_corrected_under_a_find_leaves_its_place_empty_and_no_candidate_takes_it` counts the Finds of both sources
+that lose a place while a second gateway corrects the memories of the list (`table-corrected-under-a-find.md`: 536,
+528 and 574 of 3,000 on the tip).
+
+`prototype-corrected-record-keeps-its-place.patch` changes `keys` and `served` in
+`crates/portable-gateway/src/find.rs`, in no build: where the chain's head is another live object than the row the
+scan ranked, the gateway reads that head by id on the scan's surface, and where the daemon serves it to the binding
+the record keeps its place at the revision ranked; a row that the read by id no longer serves gets one more lookup
+and one more read. On the patched build the same test answers the one list in 3,000 of 3,000 Finds in each of three
+runs (`table-corrected-under-a-find-prototype.md`); a first version without the second lookup left 123, 175 and 138
+places empty. Seven of the 494 tests of `portable_gateway` and `portable_build` fail on the patched build
+(`run-prototype-suites-summary.txt`): they pin the tip's choice to leave every corrected record out.
+
+`git apply outside-h475/prototype-corrected-record-keeps-its-place.patch`, the same build and tests, then
+`git checkout -- crates/portable-gateway/src/find.rs`.

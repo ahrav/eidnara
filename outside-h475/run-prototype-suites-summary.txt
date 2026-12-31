@@ -1,0 +1,8 @@
+        FAIL [   0.007s] (304/494) daemon::portable_gateway scripted::host_records_scripted::a_memory_left_out_leaves_its_place_empty
+        FAIL [   0.008s] (274/494) daemon::portable_gateway scripted::a_result_whose_head_is_no_longer_served_is_left_out
+        FAIL [   0.008s] (296/494) daemon::portable_gateway scripted::heads_past_one_answer_are_read_again
+        FAIL [   0.008s] (299/494) daemon::portable_gateway scripted::host_records_scripted::a_deadline_behind_the_scan_leaves_a_ranked_memorys_place_empty
+        FAIL [   0.011s] (285/494) daemon::portable_gateway scripted::a_tie_row_without_a_key_is_partial
+        FAIL [  14.344s] (165/494) daemon::portable_gateway find::a_scan_reads_one_snapshot_while_the_store_moves
+        FAIL [  16.034s] (232/494) daemon::portable_gateway find::a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves
+     Summary [ 299.418s] 494 tests run: 487 passed (3 slow), 7 failed, 0 skipped
