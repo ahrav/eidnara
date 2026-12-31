@@ -1,0 +1,9 @@
+staged alone: writes {"tag":"alone","statements":150,"seconds":15,"median_ms":14.3,"p95_ms":19.3,"longest_ms":23.6,"over_100_ms":0,"over_1000_ms":0}
+staged alone: finds  {"tag":"alone","finds_with_their_reads":150,"median_ms":2.96,"p95_ms":3.17,"longest_ms":4.29,"over_10_ms":0,"not_the_records_text":0}
+staged import: writes {"tag":"import","statements":112,"seconds":12.6,"median_ms":38.4,"p95_ms":199.5,"longest_ms":282.8,"over_100_ms":29,"over_1000_ms":0}
+staged import: finds  {"tag":"import","finds_with_their_reads":126,"median_ms":3.3,"p95_ms":3.79,"longest_ms":4.23,"over_10_ms":0,"not_the_records_text":0}
+staged import: {"commits_taken":814,"lines_of_the_file":7914,"lines_that_stand":7914,"most_in_one_commit":256,"operations":8722,"seconds":12.493,"staged":true,"stopped":null,"workspace":"w-in"}
+staged restore: 28 ms
+staged behind: writes {"tag":"behind","statements":1731,"seconds":180,"median_ms":14.7,"p95_ms":128.5,"longest_ms":406.6,"over_100_ms":133,"over_1000_ms":0}
+staged behind: finds  {"tag":"behind","finds_with_their_reads":1801,"median_ms":5.43,"p95_ms":6.65,"longest_ms":8.41,"over_10_ms":0,"not_the_records_text":0}
+staged: {"memories":4492,"kept_for_one_person":0,"state":"open"}; the neighbour: {"memories":2043,"kept_for_one_person":0,"state":"open"}

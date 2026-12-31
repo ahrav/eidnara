@@ -6,7 +6,11 @@
 //! It names no person, so it sends no line that is kept for one. It stops at the first commit that is not taken and
 //! prints how many lines stand. It was built as an example of the `daemon` crate and then taken out of its tree.
 //!
-//! handover <workspace> <file> <group> [operator]
+//! With `levels` as its last argument the lines are sent by their place in their records and not in the file's order:
+//! every record's first line, then every line that replaces a first line, and so on, and the retirements last, so
+//! that a commit seldom has to end ahead of its bound.
+//!
+//! handover <workspace> <file> <group> [operator|-] [levels]
 
 use std::time::{Duration, Instant};
 
@@ -21,7 +25,8 @@ fn main() {
     let workspace = args[1].clone();
     let file = std::fs::read_to_string(&args[2]).expect("the file");
     let group: usize = args[3].parse().expect("the most operations in one commit");
-    let operator = args.get(4).cloned();
+    let operator = args.get(4).filter(|word| *word != "-").cloned();
+    let by_levels = args.get(5).is_some_and(|word| word == "levels");
     let lines: Vec<Value> = file
         .lines()
         .map(|line| serde_json::from_str(line).expect("a line of JSON"))
@@ -51,6 +56,22 @@ fn main() {
             let retire = json!({"op": "retire_decision", "object_id": text("object_id")});
             steps.push((at, text("source_kind"), retire));
         }
+    }
+    if by_levels {
+        // A line's level is one more than that of the line it replaces; a retirement stands behind every line.
+        let mut level_of: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut highest = 0;
+        for line in revisions {
+            let replaced = line.get("replaces").and_then(Value::as_str);
+            let level = replaced.map_or(0, |id| level_of[id] + 1);
+            highest = highest.max(level);
+            level_of.insert(line["object_id"].as_str().expect("an id").to_owned(), level);
+        }
+        let level = |step: &(usize, String, Value)| match step.2["spec"]["object_id"].as_str() {
+            Some(id) => level_of[id],
+            None => highest + 1,
+        };
+        steps.sort_by_key(|step| (level(step), step.0));
     }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

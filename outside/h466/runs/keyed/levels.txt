@@ -1,0 +1,5 @@
+{"state":"archived","at":"2026-12-31T19:48:09Z"}
+{"records":5300,"revisions":7914,"retired":808,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+as sets without the last line: b9a96ba196722277 and b9a96ba196722277
+{"state":"open"}
+{"workspace":"w-in","served_as_at_the_source":4492,"served_though_corrected_since":0,"served_though_retired_since":0,"not_yet_served":0}

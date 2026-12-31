@@ -1,0 +1,8 @@
+tip alone: writes {"tag":"alone","statements":150,"seconds":15,"median_ms":12.8,"p95_ms":15.7,"longest_ms":24.4,"over_100_ms":0,"over_1000_ms":0}
+tip alone: finds  {"tag":"alone","finds_with_their_reads":150,"median_ms":2.81,"p95_ms":3.16,"longest_ms":4.36,"over_10_ms":0,"not_the_records_text":0}
+tip import: writes {"tag":"import","statements":116,"seconds":13.2,"median_ms":35.3,"p95_ms":217.6,"longest_ms":376.6,"over_100_ms":24,"over_1000_ms":0}
+tip import: finds  {"tag":"import","finds_with_their_reads":132,"median_ms":3.32,"p95_ms":3.83,"longest_ms":4.36,"over_10_ms":0,"not_the_records_text":0}
+tip import: {"commits_taken":814,"lines_of_the_file":7914,"lines_that_stand":7914,"most_in_one_commit":256,"operations":8722,"seconds":13.144,"staged":false,"stopped":null,"workspace":"w-in"}
+tip behind: writes {"tag":"behind","statements":837,"seconds":90,"median_ms":14.9,"p95_ms":161.7,"longest_ms":284.5,"over_100_ms":129,"over_1000_ms":0}
+tip behind: finds  {"tag":"behind","finds_with_their_reads":901,"median_ms":5.17,"p95_ms":5.71,"longest_ms":7.41,"over_10_ms":0,"not_the_records_text":0}
+tip: {"memories":4492,"kept_for_one_person":0,"state":"open"}; the neighbour: {"memories":1153,"kept_for_one_person":0,"state":"open"}

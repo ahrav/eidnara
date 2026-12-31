@@ -1,0 +1,4 @@
+{"commits_taken":21,"lines_of_the_file":5300,"lines_that_stand":5300,"most_in_one_commit":256,"operations":5300,"seconds":4.655,"staged":false,"stopped":null,"workspace":"w-level0"}
+{"workspace":"w-level0","served_as_at_the_source":2670,"served_though_corrected_since":1822,"served_though_retired_since":808,"not_yet_served":0}
+  mem_2901d9a62c3879a81f3a7676c40dd1c2 revision 1: rq00002x wording 0 of rule 2: the market opens at 2
+  mem_f37aa44622dfe5e686b426efb61ce981 revision 1: rq00004x wording 0 of rule 4: the mill opens at 4

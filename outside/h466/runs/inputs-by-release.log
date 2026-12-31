@@ -1,0 +1,10 @@
+eidnara-host-linux-x64-gnu-0.1.0.tgz: OK
+bundle_manifest: the release's file has the lock's sha256 and equals the cache's entry
+config: the release's file has the lock's sha256 and equals the cache's entry
+corpus: the release's file has the lock's sha256 and equals the cache's entry
+model_onnx: the release's file has the lock's sha256 and equals the cache's entry
+ort_runtime: the release's file has the lock's sha256 and equals the cache's entry
+special_tokens_map: the release's file has the lock's sha256 and equals the cache's entry
+tokenizer: the release's file has the lock's sha256 and equals the cache's entry
+tokenizer_config: the release's file has the lock's sha256 and equals the cache's entry
+8 of 8 inputs of the release match the lock

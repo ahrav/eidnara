@@ -63,6 +63,14 @@ one boxed variant) and `822f9c03…` (commit `046260bd91`).
   the bound's file on the tip and staged; `rig/look.ts`: the four counts for a target as it stands. `runs/keyed/`:
   the staged target whose export equals the source's file in every byte, #2304's stop at an id that another
   workspace holds, and the groups.
+- `rig/phases.sh`, `rig/nbf.ts`, `rig/windows.ts`: a neighbour workspace that writes one statement and makes one
+  Find with its Read every 100 ms, alone, beside the import of the bound's file with its keys, and behind it, each
+  form on a daemon and a store of its own: one commit a line, at most 256 a commit in the file's order, and by level
+  (`handover … levels`), on the tip's open target and staged (`runs/phases*.log`, `runs/phases-*/`).
+- `rig/inputs-by-release.sh`: the eight locked inputs of a payload from the repository's own release on GitHub,
+  checked against the lock, by the driver's road of 19:45 UTC on 31 December (`runs/inputs-by-release.log`: 8 of
+  8). `rig/build.sh` takes the inputs so. The seat's own build of 18:06 UTC ran `bun run inputs:fetch` once, which
+  asks `huggingface.co` for five of them; `requests/OUTSIDE-explore-inputs-fetch.md` reports it.
 - `requests/`: the seat's requests as filed.
 
 ## The prototype
@@ -81,7 +89,8 @@ lead to weigh and open no pull request.
 export PATH=/opt/node/line-24/bin:$PATH
 S=$(mktemp -d "$TMPDIR/h466.XXXXXX")      # then write $S into rig/host.sh, rig/*.sh and export H466_SCRATCH=$S
 mkdir -p $S/rig $S/out $S/t $S/home/.local $S/cfg-a $S/cfg-b $S/cfg-c; mkdir -m 700 $S/a $S/b $S/c; cp rig/* $S/rig/
-rig/build.sh                               # at 77cc66a206; copy packages/host-linux-x64-gnu/{payload,payload-manifest.json,package.json} to $S/tip-pkg
+rig/build.sh                               # at 77cc66a206; the inputs from the release on GitHub; then copy
+                                           # packages/host-linux-x64-gnu/{payload,payload-manifest.json,package.json} to $S/tip-pkg
 digest=$(head -c -1 $S/tip-pkg/payload-manifest.json | sha256sum | cut -d ' ' -f 1)
 for r in a b; do rig/host.sh $r start --payload-dir $S/tip-pkg --payload-manifest-digest $digest < /dev/null; touch $S/$r/eidnara/portable-seeding.marker; done
 cd $S/rig; bun gen.ts 40 466 $S/out/run1/events.jsonl; bun source.ts a w-src-1 $S/out/run1/events.jsonl $S/out/run1

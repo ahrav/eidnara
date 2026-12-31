@@ -42,6 +42,18 @@ Within a round the two builds differ by 0.1 in 100. The rounds on the idle host 
 
 **Table F: one held route, and a neighbour that writes.** These tables stand whole in `OUTSIDE-explore-one-commit-a-line`. Their heads: the bound's 8,192 lines over one held route took 52.6 to 151.3 s at one line a commit (six runs, four daemons) and 0.74 to 0.88 s at 256 lines a commit (six runs, three daemons; 4.9 and 10.3 s on one daemon that had just taken some 8,700 and 17,400 single commits); for 1,024 lines the daemon made 2,318 `fsync` and 221,170 `pwrite64` calls at one line a commit against 9 and 5,982 at 256; a neighbour workspace's writes had a median of 14.2 ms alone, 43.3 ms beside the single-line import for its 83.8 s (148 of 510 over 100 ms, the longest 1,247 ms) and 14.6 ms beside the import of 256 lines a commit (none over 43.5 ms).
 
+With the file's own lines and keys, a neighbour that writes and reads every 100 ms, each form on a daemon and a store of its own (the last table of `OUTSIDE-explore-one-commit-a-line`):
+
+| the import of the bound's file | commits | seconds | the neighbour's writes meanwhile (alone: median 12.8 to 14.3 ms, none over 100 ms) | behind the import |
+| --- | --- | --- | --- | --- |
+| tip, one commit a line, open target | 8,722 | 90.2 | median 45.3 ms, 191 of 791 over 100 ms | as before at once |
+| tip, at most 256 a commit, the file's order, open target | 814 | 13.1 | median 35.3 ms, 24 of 116 over 100 ms | slow for 45 s more (114 of 396 over 100 ms) |
+| staged, at most 256 a commit, the file's order | 814 | 12.5 | median 38.4 to 45.1 ms, 24 of 117 and 29 of 112 over 100 ms | restore in 18 and 28 ms; slow for 45 s more (113 of 392 over 100 ms) |
+| staged, at most 256 a commit, by level | 35 | 1.73 | median 21.2 ms, none over 100 ms | restore in 16 ms; 25 of 107 over 100 ms in the first 15 s, then 6 of 597; all 4,492 records served as the source served them |
+| tip, at most 256 a commit, by level, open target (a control) | 35 | 1.67 | median 27.7 ms, none over 100 ms | 24 of 111 over 100 ms in the first 15 s, then 2 of 448; all 4,492 served at the end; an open target that holds the first lines alone serves 1,822 records in a corrected wording and 808 retired ones (`keyed/level0.txt`) |
+
+The neighbour's Find with its Read stayed under 10 ms in every phase of every form and gave the record's own text each time. The row of the insert-only table that reads "none over 43.5 ms" beside 256 lines a commit watched for 3 s; a control that watched for 75 s saw 23 of 120 writes over 100 ms in the first 15 s behind that import.
+
 **Table G: the prototype's checks, at the branch's head `8243e4dd3f`** (the production change is of `046260bd91`; `4d8407949d` and `27acb47f4d` change the test file alone).
 
 | check | result |

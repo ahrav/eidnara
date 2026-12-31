@@ -1,0 +1,1 @@
+{"tag":"import","statements":30,"seconds":3,"median_ms":27.7,"p95_ms":61.7,"longest_ms":79.1,"over_100_ms":0,"over_1000_ms":0}

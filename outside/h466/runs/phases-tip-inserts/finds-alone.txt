@@ -1,0 +1,1 @@
+{"tag":"alone","finds_with_their_reads":150,"median_ms":2.89,"p95_ms":3.23,"longest_ms":4.17,"over_10_ms":0,"not_the_records_text":0}

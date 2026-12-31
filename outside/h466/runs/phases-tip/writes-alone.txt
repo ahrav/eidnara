@@ -1,0 +1,1 @@
+{"tag":"alone","statements":150,"seconds":15,"median_ms":28.9,"p95_ms":46.1,"longest_ms":101.3,"over_100_ms":1,"over_1000_ms":0}
