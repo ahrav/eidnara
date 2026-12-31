@@ -1,0 +1,17 @@
+{
+  "name": "a store that is down answers unavailable to a find and a read of memory under a binding of version 2",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "victor", "rationale": "a memory read before the store goes down", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept", "label": "inferred"}}},
+    {"bind": {"gateway": "r", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}},
+    {"store": "unavailable"},
+    {"read": {"gateway": "r", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
+    {"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "unavailable"}]
+    }}}
+  ]
+}

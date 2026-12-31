@@ -1172,6 +1172,8 @@ fn words(bin: &[String; 4]) -> Vec<Word> {
 struct Shown {
     /// Whether the case passed.
     passed: Vec<bool>,
+    /// Whether the case was not served.
+    not_served: Vec<bool>,
     /// The words that the case's answers held.
     words: Vec<std::collections::BTreeSet<Word>>,
     /// The case's statements, store states and answers in their order, with names in the place of what a provider chose.
@@ -1187,8 +1189,12 @@ fn shown<P: Provider>(provider: P, cases: &[portable_conformance::Case]) -> (Sho
         .cases
         .iter()
         .map(|case| case.result == CaseResult::Pass);
+    let not_served = |case: &portable_conformance::CaseReport| {
+        matches!(case.result, CaseResult::NotServed { .. })
+    };
     let mut shown = Shown {
         passed: passed.collect(),
+        not_served: report.cases.iter().map(not_served).collect(),
         words: vec![std::collections::BTreeSet::new(); cases.len()],
         answers: vec![Vec::new(); cases.len()],
     };
@@ -1315,4 +1321,149 @@ fn outside_h465_the_comparison_parts_at_every_planted_fault_that_changed_an_answ
         }
     }
     assert_eq!((changed, passing), (1197, 262));
+}
+/// Whether a whole run passes with a planted fault, on the scripted provider that lists what this commit's gateway
+/// lists (`both_versions`, which serves no `write`, no `capture` and no `host_references`): one line for each directory
+/// and fault, with the report's verdict and the counts of cases that passed, failed, were not served, and had an answer
+/// changed. A run that passes with changed answers holds the changed member in no file that such a build is served.
+#[test]
+fn outside_h465_the_planted_faults_that_a_whole_run_passes_on_what_this_build_lists() {
+    let Some(out) = out() else { return };
+    let mut text = String::new();
+    for (set, dir) in [("v1", fixtures_dir()), ("v2", fixtures_version_2_dir())] {
+        let cases = load_cases(&dir).expect("the cases load");
+        for fault in FAULTS {
+            let inner = ScriptedProvider::both_versions();
+            let mut planted = Planted {
+                inner,
+                fault,
+                changed: Vec::new(),
+            };
+            let report = run(&mut planted, &cases, "outside-h465");
+            let count = |wanted: fn(&CaseResult) -> bool| {
+                report
+                    .cases
+                    .iter()
+                    .filter(|case| wanted(&case.result))
+                    .count()
+            };
+            let passed = count(|result| *result == CaseResult::Pass);
+            let failed = count(|result| matches!(result, CaseResult::Fail { .. }));
+            let not_served = count(|result| matches!(result, CaseResult::NotServed { .. }));
+            let changed = planted
+                .changed
+                .iter()
+                .filter(|changed| **changed > 0)
+                .count();
+            let failing: Vec<&str> = (report.cases.iter())
+                .filter(|case| matches!(case.result, CaseResult::Fail { .. }))
+                .map(|case| case.name.get(..60).unwrap_or(&case.name))
+                .collect();
+            writeln!(
+                text,
+                "{set}\t{fault:?}\t{}\t{passed}\t{failed}\t{not_served}\t{changed}\t{}",
+                report.passed,
+                failing.join(" / ")
+            )
+            .expect("a line");
+        }
+    }
+    std::fs::write(out.join("planted-runs.tsv"), text).expect("the lines are written");
+}
+/// A wrong build that the standing tests pass and the comparison rejects, shown on a real build of this commit: its
+/// Reads carry no label. The standing run of version 2's directory, `passes_but_for_the_operations_it_does_not_list`,
+/// passes on it, since no case file of that directory that this build is served states the label of a Read's content.
+/// Held to the scripted provider answer by answer, the same build parts in every file whose Read answers a content.
+#[test]
+fn outside_h465_a_real_build_whose_reads_carry_no_label_passes_the_standing_run_of_version_2() {
+    let fault = Fault::ReadLabelDropped;
+    let build = Build::new();
+    let mut planted = Planted {
+        inner: build.provider(),
+        fault,
+        changed: Vec::new(),
+    };
+    super::version_2::passes_but_for_the_operations_it_does_not_list(&mut planted, "outside-h465");
+    let changed = planted
+        .changed
+        .iter()
+        .filter(|changed| **changed > 0)
+        .count();
+    planted.inner.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+
+    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+    let model = ScriptedProvider::optional_operations().with_write();
+    let (model, _) = shown(model, &cases);
+    let build = Build::new();
+    let planted = Planted {
+        inner: build.provider(),
+        fault,
+        changed: Vec::new(),
+    };
+    let (wrong, mut planted) = shown(planted, &cases);
+    planted.inner.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    let both = |at: &usize| model.passed[*at] && wrong.passed[*at];
+    let parted = (0..cases.len()).filter(both);
+    let parted = parted.filter(|at| parts(&model.answers[*at], &wrong.answers[*at]).is_some());
+    // The standing run holds two cases of its own beside the 83 files, and each reads a content.
+    assert_eq!((changed, parted.count()), (30, 28));
+}
+/// The case files of this seat, `outside/h465/cases`: each states what the ledger and the planted faults showed that no
+/// file of the two directories holds. All four pass on the scripted provider. A real build of this commit passes the two
+/// that it is served, and is not served the two that need a `write` or a `capture`. And a build whose Reads carry no
+/// label, which passes every file of version 2's directory, fails the first of them at its Read.
+#[test]
+fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_a_build_with_no_label() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h465/cases");
+    let cases = load_cases(&dir).expect("the cases load");
+    let names: Vec<&str> = cases.iter().map(|case| &case.name[..24]).collect();
+    let model = ScriptedProvider::optional_operations().with_write();
+    let (model, _) = shown(model, &cases);
+    assert_eq!(model.passed, [true; 4], "{names:?}");
+    let words = |shown: &Shown, word: [&str; 3]| {
+        let word = word.map(str::to_owned);
+        shown
+            .words
+            .iter()
+            .filter(|drawn| drawn.contains(&word))
+            .count()
+    };
+    assert_eq!(words(&model, ["capture", "outcome", "unavailable"]), 1);
+    assert_eq!(words(&model, ["write", "outcome", "unavailable"]), 1);
+
+    let build = Build::new();
+    let (real, mut provider) = shown(build.provider(), &cases);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    // In the order of the files' names: the capture, the label, the Read behind the loss, the write.
+    assert_eq!(real.passed, [false, true, true, false], "{names:?}");
+    assert_eq!(real.not_served, [true, false, false, true], "{names:?}");
+    for at in [1, 2] {
+        assert_eq!(
+            parts(&model.answers[at], &real.answers[at]),
+            None,
+            "{}",
+            names[at]
+        );
+    }
+    assert_eq!(words(&real, ["read", "outcome", "unavailable"]), 1);
+
+    let build = Build::new();
+    let fault = Fault::ReadLabelDropped;
+    let mut planted = Planted {
+        inner: build.provider(),
+        fault,
+        changed: Vec::new(),
+    };
+    let report = run(&mut planted, &cases, "outside-h465");
+    planted.inner.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    let failed = &report.cases[1].result;
+    assert!(
+        matches!(failed, CaseResult::Fail { step: Some(4), .. }),
+        "{failed:?}"
+    );
+    assert!(!report.passed);
 }
