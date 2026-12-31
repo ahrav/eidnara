@@ -23,7 +23,7 @@ const WORKSPACE: &str = "ws-alpha";
 const ALIAS: &str = "team";
 
 /// Sends `statement` once for `principal` in [`WORKSPACE`], and holds the store's tip where it is not written.
-async fn state(
+pub(super) async fn state(
     daemon: &Daemon,
     principal: &str,
     statement: &SeedStatement<'_>,
@@ -39,7 +39,7 @@ async fn state(
     answer
 }
 
-fn note<'a>(name: &'a str, text: &'a str, writer: &'a str) -> SeedStatement<'a> {
+pub(super) fn note<'a>(name: &'a str, text: &'a str, writer: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),
@@ -513,7 +513,7 @@ async fn a_memory_in_a_name_that_holds_a_secret_is_refused() {
 }
 
 /// Stores `payload` as the decision's of the object `id`, beside the kernel's write.
-fn plant(daemon: &Daemon, id: &str, payload: &str) {
+pub(super) fn plant(daemon: &Daemon, id: &str, payload: &str) {
     let path = "eidnara/context/kernel/kernel.sqlite";
     let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
     let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";

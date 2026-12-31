@@ -1,5 +1,13 @@
 # h4c-authority-prepare-route-bind-is-a-second-transaction
 
+Superseding note, #2562: the handler refuses a request on a channel with no
+binding, and one that names a project that is not its route's, ahead of the
+transition, so the non-writing path of `bind_authority_route` below no longer
+answers an administrative call. `authority.status` is removed: no status method
+answers the row that landed, and a test reads it through the store's
+`authority_status`. The two-transaction shape stands. The trail below is as of
+its commit.
+
 ## Discovery trigger
 
 `handle_authority_prepare_value` looked like a clean single-transaction handler:

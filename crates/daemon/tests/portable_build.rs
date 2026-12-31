@@ -68,7 +68,7 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
+    ReadRequest, ReferForm, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
 };
 use sequences::sent;
 use serde_json::{Map, Value};
@@ -1481,7 +1481,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read, `capture` or `write` `unavailable` for another request id and ends
 /// with status 1
-/// (`stray`), answers one Read, `capture` or `write` `unavailable` and ends with status 1 at once (`away`), answers one
+/// (`stray`), answers one Read, `capture` or `write` `unavailable` and ends with status 1 at once (`away`), does the same
+/// behind a Bind whose answer lists no `write` (`unlisted`), answers one
 /// `capture` or `write`
 /// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
 /// with status 1 at once (`ends`), refuses one `reach` `daemon_unreachable` and ends with status 1 at once (`bars`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
@@ -1542,7 +1543,7 @@ case "$1" in
       [ "$GATEWAY" = exit3 ] && exit 3
       bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
-      case "$line" in *'"write"'*'"versions":[2]'*) bound=$(echo "$bound" | sed 's/"version":1/"version":2/') ;; esac
+      case "$line" in *'"write"'*'"versions":[2]'*) bound=$(echo "$bound" | sed 's/"version":1/"version":2/; s/"find","read"/"find","read","write"/') ;; esac
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
         partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
@@ -1568,6 +1569,7 @@ case "$1" in
           case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
           found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        unlisted) echo "$bound" | sed 's/,"write"//'; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         denies) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"denied"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
@@ -2952,7 +2954,9 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     }
     // A `capture` and a `write` give leave to end where they are answered `unavailable` under their own request id with the
     // store down or behind a restart. One with the store up gives none, nor does one answered under another id (`stray`) or
-    // `denied` (`denies`), nor a `write` that the binding, here of version 1, does not allow.
+    // `denied` (`denies`), nor a `write` that the binding, here of version 1, does not allow, nor one of a source for which
+    // the build's Bind listed no `write` (`unlisted`), nor a `refer` of `memory`, a form that the source does not take:
+    // the gateway owes each of these its answer with no call to the daemon.
     let down = Some(StoreState::Unavailable);
     let leaves = [
         ("away", &down, "unavailable", true),
@@ -2971,18 +2975,39 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         ..writing.clone()
     };
     let of_version_1 = (true, of_version_1, ("away", &down, "unavailable", false));
+    let unlisted = (
+        true,
+        writing.clone(),
+        ("unlisted", &down, "unavailable", false),
+    );
+    let of_a_refer = (
+        true,
+        writing.clone(),
+        ("refers", &down, "unavailable", false),
+    );
     let allowing = [(false, bind_ws()), (true, writing)]
         .into_iter()
         .flat_map(|(is_write, bind)| leaves.map(|row| (is_write, bind.clone(), row)));
-    for (is_write, bind, (gateway, state, outcome, leave)) in allowing.chain([of_version_1]) {
+    let others = [of_version_1, unlisted, of_a_refer];
+    for (is_write, bind, (gateway, state, outcome, leave)) in allowing.chain(others) {
+        let is_refer = gateway == "refers";
+        let gateway = if is_refer { "away" } else { gateway };
         let (_recorded, mut provider) = bound_by(gateway, bind);
         if let Some(state) = state {
             provider.set_store(state).expect("the state applies");
         }
         let answer = if is_write {
-            let pair = RetireForm {
-                key: "a-key".to_owned(),
-                revision: 1,
+            let (key, revision) = ("a-key".to_owned(), 1);
+            let refer = ReferForm {
+                key: key.clone(),
+                revision,
+                order: 1,
+                fields: vec![],
+            };
+            let pair = RetireForm { key, revision };
+            let form = match is_refer {
+                true => WriteForm::Refer(refer),
+                false => WriteForm::Retire(pair),
             };
             let write = sent(WriteRequest {
                 request_id: "r".to_owned(),
@@ -2990,7 +3015,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 source: "memory".to_owned(),
                 write_id: "a-lamp".to_owned(),
                 deadline_ms: 1000,
-                form: WriteForm::Retire(pair),
+                form,
             });
             serde_json::to_value(provider.write("g", &write).expect("the gateway answers"))
         } else {
@@ -3976,7 +4001,7 @@ fn every_reach_case_passes_on_a_real_build() {
 }
 
 /// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
-/// `summarize` and `edit`, so the cases that need one are not served.
+/// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();

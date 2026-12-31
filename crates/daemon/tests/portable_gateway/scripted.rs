@@ -4053,7 +4053,7 @@ impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
 }
 
 /// The wall time as `serve` reads it, in milliseconds.
-fn wall_ms() -> u64 {
+pub(super) fn wall_ms() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     u64::try_from(now.as_millis()).unwrap()
 }

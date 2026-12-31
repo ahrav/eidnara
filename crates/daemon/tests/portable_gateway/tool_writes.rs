@@ -1,6 +1,7 @@
 //! The tool mode's third tool, `memory_write`, as a process over the fixture daemon: where it is offered, what a call of
 //! it writes under the launch's binding, what a call cannot name, and what each word of an answer says to do next.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use portable_contract::Request;
@@ -180,6 +181,25 @@ async fn a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_ret
     assert!(!holds_a_handle(
         &log.replace(&daemon.fixture.root().display().to_string(), "")
     ));
+}
+
+/// Two calls with one text whose `write_id`s differ in the case of one letter, or in a space at the end, are two writes: each
+/// answers `written` with a key of its own, and each sent again answers its own key and commits nothing. Rejects a mode that
+/// trims a `write_id` or folds its case, under which the later call answers the earlier one's key.
+#[tokio::test]
+async fn write_ids_that_differ_in_a_letters_case_or_a_space_are_two_writes() {
+    let daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let form = put("a velvet harbor");
+    let calls = ["a-lamp", "a-Lamp", "a-stool", "a-stool "].map(|id| write_call(1, id, &form));
+    let first = calls.each_ref().map(|call| answer(&mut server, call));
+    let keys: HashSet<String> = first.iter().map(|written| pair_of(written).0).collect();
+    assert_eq!(keys.len(), calls.len(), "{first:?}");
+    let tip = daemon.tip().await;
+    let again = calls.each_ref().map(|call| answer(&mut server, call));
+    assert_eq!(again, first);
+    assert_eq!(daemon.tip().await, tip, "a call sent again commits nothing");
+    assert_eq!(server.finish().0, 0);
 }
 
 /// The schema of each form lists, and requires, the members of the form that the tests here send and that the gateway takes.

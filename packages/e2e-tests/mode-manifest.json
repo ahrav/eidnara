@@ -509,6 +509,14 @@
             ]
         },
         {
+            "path": "tests/shell-delete-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer within the wait, the command ends all the same, the note stays, and the next OpenCode deletes the session",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/history-edits-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
@@ -575,7 +583,7 @@
         {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again; the session that stated a rule is folded and is told of its correction in another one",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -583,7 +591,7 @@
         {
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one",
             "contract_refs": [
                 "U5-PORT"
             ]

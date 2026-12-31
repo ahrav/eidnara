@@ -297,10 +297,15 @@ impl Page {
             })
     }
 
+    /// Whether the page is the whole answer: it is not truncated and names no position to read on from.
+    pub(crate) fn is_whole(&self) -> bool {
+        !self.truncated && self.next.is_none()
+    }
+
     /// Whether the page is whole, holds no row and stands at `seq`. At 0 it is the page of a route whose memory
     /// is off, or of a store ahead of its first commit.
     fn is_empty_at(&self, seq: u64) -> bool {
-        self.known_as_of == seq && self.rows.is_empty() && !self.truncated && self.next.is_none()
+        self.known_as_of == seq && self.rows.is_empty() && self.is_whole()
     }
 
     /// Whether the page continues a scan after the position `after` names: its `known_as_of` equals `after.as_of`,
@@ -1254,7 +1259,7 @@ async fn scan<D: Daemon>(
     })
 }
 
-/// A Find or Read call detected a closed connection, or an answer read while the budget
+/// A Find, a Read or a `write` call detected a closed connection, or an answer read while the budget
 /// lasted says the daemon refused the route's root. A closed
 /// connection, and the end of the Bind's own route, also mark the gateway lost through [`Budget::lose`]; every other
 /// loss leaves the gateway serving.

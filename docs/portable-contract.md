@@ -1949,7 +1949,7 @@ says so.
   statement and a record that an approval stands behind: a `correct` and a `retire` of one are refused with
   `record_protected`. It also protects each record of scope `workspace` whose lineage is not `eidnara_memory`,
   and each record that an integration captured for the binding's principal alone. A `correct` is also refused with
-  `record_protected` if the build cannot keep the current record's source kind or its `applies_to` at scope `workspace`;
+  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`;
   those facts alone do not prevent a `retire`. A `put` or a `correct` whose binding names a principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
   effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string

@@ -1700,6 +1700,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         answer: Arc::new(Mutex::new(Ok(Value::Null))),
         requests: Arc::default(),
         routes: Arc::default(),
+        unshown: Arc::default(),
     };
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
