@@ -5128,13 +5128,22 @@ describe("fail-open after an applied pass", () => {
     });
     const HISTORY = "<session-history>\n## 1-3 · A title\nTags ship.\n</session-history>";
     const BLOCK = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
-    /** The roads to the last applied output: a declined pass, a failed one, and an answer whose history no scan could read. */
+    /**
+     * The roads to the last applied output: a declined pass, a failed one, an error code of the daemon, and an answer
+     * whose history no scan could read.
+     */
     const FAILURES = [
         ["session_busy", () => ({ status: "session_busy" })],
         [
             "an error",
             () => {
                 throw new Error("request deadline expired after a possible send");
+            },
+        ],
+        [
+            "transform_failed",
+            () => {
+                throw new HostCallError("terminal", "refused", "transform_failed");
             },
         ],
         [
@@ -5210,6 +5219,15 @@ describe("fail-open after an applied pass", () => {
                 const { own, served } = await behindFailure([ahead(m0)], fail, memoryEnabled);
                 expect(served, road).toEqual([ahead(m0), own[3], own[4]]);
             }
+        }
+    });
+
+    // The limit of "recognizes by a tag" in the wire document: nothing tells these rows from the rest of the message.
+    it("serves with memory off the rows of a retained block whose two tags two masks have taken", async () => {
+        const m0 = `${HISTORY}\n\n<REDACTED:secret>\nmem_1: Deploy from main.\n<REDACTED:secret>`;
+        for (const [road, fail] of FAILURES) {
+            const { own, served } = await behindFailure([ahead(m0)], fail, false);
+            expect(served, road).toEqual([ahead(m0), own[3], own[4]]);
         }
     });
 

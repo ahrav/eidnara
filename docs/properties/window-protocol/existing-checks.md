@@ -349,3 +349,4 @@ out of the last applied output while memory is off. No recorded run yet.
 | --- | --- | --- | --- | --- |
 | "serves no retained output that holds a project-memory block once the instance's memory is off" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
 | "serves a retained output whole while the instance's memory is on, and with memory off one that holds no project-memory block" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "serves with memory off the rows of a retained block whose two tags two masks have taken" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
