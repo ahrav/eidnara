@@ -267,6 +267,12 @@ describe.skipIf(!rustPrereqs.ok)(
                 { fold: false, ownSummary: true, statement: true },
                 { fold: false, ownSummary: true, statement: true },
             ]);
+            // Eidnara is off: no request of the session offers a tool of its own.
+            const offered = (h.mock.requests() as Request[]).flatMap(({ body }) =>
+                ((body.tools ?? []) as { name: string }[]).map(({ name }) => name),
+            );
+            expect(offered).not.toEqual([]);
+            expect(offered.filter((name) => name.startsWith("eidnara"))).toEqual([]);
         }, 600_000);
 
         it("with Eidnara folding, keeps the fold and the statement where OpenCode's tail starts at the rendered boundary", async () => {
