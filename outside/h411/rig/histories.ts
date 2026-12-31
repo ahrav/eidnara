@@ -41,7 +41,8 @@ function tool(harness: "pi" | "opencode", steps: Step[], clockOffsetMs = 0, src 
         H411_PLUGIN_SRC: src,
     };
     if (clockOffsetMs !== 0) env.H411_CLOCK_OFFSET_MS = String(clockOffsetMs);
-    const run = Bun.spawnSync(["bun", `${RIG}/tool.ts`, conn, harness, "-", JSON.stringify(steps)], {
+    // H411_PRINCIPAL: every hand of a run names this person in the user's configuration, so the memories are kept for that person alone.
+    const run = Bun.spawnSync(["bun", `${RIG}/tool.ts`, conn, harness, process.env.H411_PRINCIPAL ?? "-", JSON.stringify(steps)], {
         env,
         stdout: "pipe",
         stderr: "pipe",

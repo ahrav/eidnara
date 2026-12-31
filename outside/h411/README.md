@@ -54,6 +54,8 @@ same send again, and what does the tool answer once it has the gateway's shape?
   branch's head 300 of 300; no second delivery wrote at either. `results/histories-tipfirst*.jsonl`: the same
   histories with the first send by the tip's source and the second by the branch at `aacefc4264`: 174 of 300, the
   tip's own answer in every history (at `063b10217a` seed 411 gave 62 where the tip gives 84).
+  `results/histories-alice-*.jsonl`: seed 411 with every hand under one name of the user's configuration: the tip 84
+  of 150, the head 150, a call of the tip's build 84, the tip's own answer in every history.
 - `results/e2e-proto.log`: six files of the tree's end-to-end suite on bundles built from `a6e8c841d8`; `rig/e2e-both.sh`
   and `results/e2e-both.log`: eleven files on bundles of the branch's head and on bundles with the tip's `execute.ts`
   (38 pass, 6 skip, 0 fail on each, equal file by file); `results/e2e-head-aacefc4264.log`: the eleven files and the two
