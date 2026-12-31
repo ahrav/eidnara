@@ -412,3 +412,55 @@ async fn bounds_census_a_foreign_first_page_and_the_owners_series() {
     let logs = handler.transform_page_discard_logs.lock().unwrap().clone();
     println!("BOUND\t{bound}\t7 the daemon's lines of ended series\t{logs:?}");
 }
+
+/// Held by the prototype alone: a series of a route that another reader is bound through holds back no pass and ends no
+/// series of the session's own route, and that route is still given nothing. The default branch at `408858314f` answers
+/// the second step with `authority_transform_page_in_progress` and the fourth with
+/// `authority_transform_page_attempt_mismatch`; the expected answers are what the statement asks, that the session's
+/// owner is served as if the other reader had sent nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_series_of_another_reader_takes_no_pass_from_the_sessions_own_route() {
+    for (owner, foreign) in [(None, 8), (Some("alice"), 9)] {
+        let (handler, _store, _dir, _roots) = page_site(owner).await;
+        let theirs = pass_of("ses", "x1", 1, "another conversation");
+        let parked = page(&theirs, theirs["messages"].clone(), "theirs", 0, 2);
+        let staged = passed(&handler, foreign, parked.clone()).await;
+        assert!(staged.contains("\"staged\":true"), "{staged}");
+        let own = passed(&handler, 7, pass_of("ses", "m2", 2, "b")).await;
+        assert!(
+            own.contains("\"committed\":true"),
+            "the owner's pass behind a parked page: {own}"
+        );
+
+        let longer = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b"), ck("m3", 3, "c")]);
+        let parts = longer["messages"].as_array().unwrap().clone();
+        let first = passed(
+            &handler,
+            7,
+            page(&longer, json!([parts[0], parts[1]]), "own", 0, 2),
+        )
+        .await;
+        assert!(first.contains("\"staged\":true"), "{first}");
+        let refused = passed(&handler, foreign, parked).await;
+        assert!(
+            refused.starts_with("authority_transform_page_attempt_mismatch"),
+            "{refused}"
+        );
+        let last = passed(&handler, 7, page(&longer, json!([parts[2]]), "own", 1, 2)).await;
+        assert!(
+            last.contains("\"committed\":true"),
+            "the owner's series behind a foreign first page: {last}"
+        );
+
+        let whole = passed(
+            &handler,
+            foreign,
+            page(&theirs, theirs["messages"].clone(), "theirs-2", 0, 1),
+        )
+        .await;
+        assert_eq!(
+            whole,
+            "session_unresolved: this session is not open on this route; start a new session."
+        );
+    }
+}
