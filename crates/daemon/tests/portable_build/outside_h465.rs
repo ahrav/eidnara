@@ -1375,63 +1375,6 @@ fn outside_h465_the_planted_faults_that_a_whole_run_passes_on_what_this_build_li
     }
     std::fs::write(out.join("planted-runs.tsv"), text).expect("the lines are written");
 }
-/// The case files of this seat, `outside/h465/cases`: each states what the ledger and the planted faults showed that no
-/// file of the two directories holds. All four pass on the scripted provider. A real build of this commit passes the two
-/// that it is served, and is not served the two that need a `write` or a `capture`. And a build whose Reads carry no
-/// label, which passes every file of version 2's directory, fails the first of them at its Read.
-#[test]
-fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_a_build_with_no_label() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h465/cases");
-    let cases = load_cases(&dir).expect("the cases load");
-    let names: Vec<&str> = cases.iter().map(|case| &case.name[..24]).collect();
-    let model = ScriptedProvider::optional_operations().with_write();
-    let (model, _) = shown(model, &cases);
-    assert_eq!(model.passed, [true; 4], "{names:?}");
-    let words = |shown: &Shown, word: [&str; 3]| {
-        let word = word.map(str::to_owned);
-        shown
-            .words
-            .iter()
-            .filter(|drawn| drawn.contains(&word))
-            .count()
-    };
-    assert_eq!(words(&model, ["capture", "outcome", "unavailable"]), 1);
-    assert_eq!(words(&model, ["write", "outcome", "unavailable"]), 1);
-
-    let build = Build::new();
-    let (real, mut provider) = shown(build.provider(), &cases);
-    provider.stop().expect("the daemon stops");
-    assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    // In the order of the files' names: the capture, the label, the Read behind the loss, the write.
-    assert_eq!(real.passed, [false, true, true, false], "{names:?}");
-    assert_eq!(real.not_served, [true, false, false, true], "{names:?}");
-    for at in [1, 2] {
-        assert_eq!(
-            parts(&model.answers[at], &real.answers[at]),
-            None,
-            "{}",
-            names[at]
-        );
-    }
-    assert_eq!(words(&real, ["read", "outcome", "unavailable"]), 1);
-
-    let build = Build::new();
-    let fault = Fault::ReadLabelDropped;
-    let mut planted = Planted {
-        inner: build.provider(),
-        fault,
-        changed: Vec::new(),
-    };
-    let report = run(&mut planted, &cases, "outside-h465");
-    planted.inner.stop().expect("the daemon stops");
-    assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    let failed = &report.cases[1].result;
-    assert!(
-        matches!(failed, CaseResult::Fail { step: Some(4), .. }),
-        "{failed:?}"
-    );
-    assert!(!report.passed);
-}
 /// Runs the standing run of version 2's directory on a real build with the planted fault, which passes or panics, and then
 /// holds a second such build to the scripted provider answer by answer. Returns the count of the run's cases with a
 /// changed answer, whether an answer changed in one of the three files of the directory that the standing comparison of
@@ -1512,5 +1455,70 @@ fn outside_h465_a_real_build_whose_reads_of_an_alias_carry_no_label_passes_every
     assert_eq!(
         standing_and_compared(Fault::ReadOfAnAliasLabelDropped),
         (13, false, 13)
+    );
+}
+/// The case files of this seat, `outside/h465/cases`: each states what the ledger and the planted faults showed that no
+/// file of the two directories holds. All five pass on the scripted provider. A real build of this commit passes the
+/// three that it is served, answer by answer as the scripted provider does, and is not served the two that need a `write`
+/// or a `capture`. A build whose Reads carry no label fails the two files of a label, each at its Read, and one whose
+/// Reads through an alias carry none fails the file of the alias alone; each of the two passes every file of version 2's
+/// directory.
+#[test]
+fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_with_no_label() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h465/cases");
+    let cases = load_cases(&dir).expect("the cases load");
+    let names: Vec<&str> = cases.iter().map(|case| &case.name[..24]).collect();
+    let model = ScriptedProvider::optional_operations().with_write();
+    let (model, _) = shown(model, &cases);
+    assert_eq!(model.passed, [true; 5], "{names:?}");
+    let words = |shown: &Shown, word: [&str; 3]| {
+        let word = word.map(str::to_owned);
+        let drew = shown.words.iter().filter(|drawn| drawn.contains(&word));
+        drew.count()
+    };
+    assert_eq!(words(&model, ["capture", "outcome", "unavailable"]), 1);
+    assert_eq!(words(&model, ["write", "outcome", "unavailable"]), 1);
+
+    let build = Build::new();
+    let (real, mut provider) = shown(build.provider(), &cases);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    // In the order of the files' names: the capture, the alias's label, the label, the Read behind the loss, the write.
+    assert_eq!(real.passed, [false, true, true, true, false], "{names:?}");
+    assert_eq!(
+        real.not_served,
+        [true, false, false, false, true],
+        "{names:?}"
+    );
+    for at in [1, 2, 3] {
+        let parted = parts(&model.answers[at], &real.answers[at]);
+        assert_eq!(parted, None, "{}", names[at]);
+    }
+    assert_eq!(words(&real, ["read", "outcome", "unavailable"]), 1);
+
+    let failed_at = |fault: Fault| {
+        let build = Build::new();
+        let mut planted = Planted {
+            inner: build.provider(),
+            fault,
+            changed: Vec::new(),
+        };
+        let report = run(&mut planted, &cases, "outside-h465");
+        planted.inner.stop().expect("the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        assert!(!report.passed);
+        let step = |case: &portable_conformance::CaseReport| match case.result {
+            CaseResult::Fail { step, .. } => step,
+            _ => None,
+        };
+        report.cases.iter().map(step).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        failed_at(Fault::ReadLabelDropped),
+        [None, Some(6), Some(4), Some(3), None]
+    );
+    assert_eq!(
+        failed_at(Fault::ReadOfAnAliasLabelDropped),
+        [None, Some(6), None, None, None]
     );
 }
