@@ -26,6 +26,7 @@ try {
         const answer = (await host.find("harbor", 2, { expected_state: state })).answer;
         const unchanged = answer.sources.every((report: any) => report.outcome === "unchanged");
         const equal = unchanged || same(pairsOf({ answer } as any), held);
+        if (unchanged) state = answer.state;
         if (!unchanged) {
             held = pairsOf({ answer } as any);
             state = answer.state;

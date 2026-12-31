@@ -163,6 +163,10 @@ pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 pub(crate) struct Page {
     state: State,
     known_as_of: u64,
+    /// The store's newest commit as the page's read found it. A page that says nothing of it reads as one at its
+    /// `known_as_of`. The prototype of outside seat h478 names it as the state to expect from then on.
+    #[serde(default)]
+    tip: Option<u64>,
     pub(crate) rows: Vec<Row>,
     pub(crate) truncated: bool,
     /// The position a truncated page of a scan answers to read on from.
@@ -778,7 +782,7 @@ pub(crate) struct Searched {
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
     /// The state of the store that the sources of memory were searched at, 0 where none answered one: a prototype of
-    /// outside seat h478, which [`changed_since`] asks of again for a Find that names the state it expects.
+    /// outside seat h478, which [`unchanged_since`] asks of again for a Find that names the state it expects.
     pub(crate) snapshot: u64,
     /// The earliest instant at which one of `results` expires, where one does: until then the passing of time alone
     /// changes no result of the same Find over the same state.
@@ -953,11 +957,11 @@ pub(crate) async fn search<D: Daemon>(
     }
 }
 
-/// Whether the reader of `source`'s route may be served another answer than at the state `since`, as one read of no
-/// object beside that state tells it ([`Rows::Since`]), on a budget of its own from `received`; `None` where that read
-/// gives no page. A route whose memory is off reads 0, which is no state an answer names. A prototype of outside seat
-/// h478.
-pub(crate) async fn changed_since<D: Daemon>(
+/// The state to expect from now on where the reader of `source`'s route may be served no other answer than at the state
+/// `since`: the store's newest commit, as one read of no object beside that state tells it ([`Rows::Since`]), on a
+/// budget of its own from `received`. `None` where the reader may be served another, or where that read gives no page. A
+/// route whose memory is off reads 0, which is no state an answer names. A prototype of outside seat h478.
+pub(crate) async fn unchanged_since<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     clock: &Clock,
@@ -965,12 +969,12 @@ pub(crate) async fn changed_since<D: Daemon>(
     received: Instant,
     deadline_ms: u32,
     since: u64,
-) -> Option<bool> {
+) -> Option<u64> {
     let budget = Budget::starting(received, deadline_ms, clock, met)?;
     let page = page(daemon, source, &budget, Rows::Since(since))
         .await
         .ok()??;
-    Some(page.known_as_of != since)
+    (page.known_as_of == since).then(|| page.tip.map_or(since, |tip| tip.max(since)))
 }
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many

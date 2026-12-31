@@ -435,7 +435,8 @@ struct Reached<R> {
 /// What a Find that names the state it expects is answered ([`Gateway::find_expecting`]): a prototype of outside seat
 /// h478.
 pub(crate) enum Expecting {
-    /// Nothing was committed to the store behind the state the Find named, whose word this is. No record was read.
+    /// No reader of the Find's sources may be served another answer than at the state the Find named. No record was
+    /// read. The word is of the state to expect from now on: the store's newest commit, with the same instant of expiry.
     Unchanged(String),
     /// The Find's answer, beside the word of the state it searched where its sources of memory answered one.
     Found(FindAnswer, Option<String>),
@@ -1172,7 +1173,7 @@ impl<D: Daemon> Gateway<D> {
     /// word of a host that holds none yet: a prototype of outside seat h478. On a version 2 binding whose every requested
     /// source is a source of memory that it serves Find on, a word of this binding whose state no source's reader may be
     /// served another answer behind, as one read of no object on each source's route tells it
-    /// ([`find::changed_since`]), is answered [`Expecting::Unchanged`] with no scan, unless the
+    /// ([`find::unchanged_since`]), is answered [`Expecting::Unchanged`] with no scan, unless the
     /// word names an instant of expiry that has come. Every other
     /// Find is answered as [`Gateway::find`] answers it, beside the word of the state it searched where there is one.
     pub(crate) async fn find_expecting(
@@ -1195,11 +1196,12 @@ impl<D: Daemon> Gateway<D> {
         // answer expires. Each source is asked on its own route whether its reader may be served another answer now.
         let named = binding.state_of(expected);
         let named = named.filter(|(_, until)| until.is_none_or(|until| received.unix_ms < until));
-        if let (Some((state, _)), false) = (named, memories.is_empty()) {
+        if let (Some((state, until)), false) = (named, memories.is_empty()) {
             let (clock, met, deadline_ms) = (&self.clock, &self.met, request.deadline_ms);
-            let mut is_unchanged = true;
+            // The state to expect from now on: the oldest of the tips that the sources' routes read.
+            let mut now = Some(u64::MAX);
             for memory in &memories {
-                let changed = find::changed_since(
+                let unchanged = find::unchanged_since(
                     &self.daemon,
                     memory,
                     clock,
@@ -1208,13 +1210,13 @@ impl<D: Daemon> Gateway<D> {
                     deadline_ms,
                     state,
                 );
-                is_unchanged = changed.await == Some(false);
-                if !is_unchanged {
+                now = now.zip(unchanged.await).map(|(now, tip)| now.min(tip));
+                if now.is_none() {
                     break;
                 }
             }
-            if is_unchanged {
-                return Expecting::Unchanged(expected.to_owned());
+            if let Some(now) = now {
+                return Expecting::Unchanged(binding.state_word(now, until));
             }
         }
         let (answer, snapshot, until) = self.find_at(request, received).await;
