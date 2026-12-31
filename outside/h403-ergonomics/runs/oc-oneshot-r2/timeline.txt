@@ -1,0 +1,12 @@
+06:21:43.842 cell oc-oneshot-r2 up; 6 runs of opencode run; a turn is answered after 0 ms, an extraction after 4000 ms
+06:21:48.175 run 1: exit 0 after 4322 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+06:21:50.615 run 2: exit 0 after 1927 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+06:21:53.069 run 3: exit 0 after 1941 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+06:21:55.566 run 4: exit 0 after 1983 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+06:21:58.059 run 5: exit 0 after 1979 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+06:22:00.571 run 6: exit 0 after 2000 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+06:22:01.920 behind the 6 runs: the daemon's capture status: null; OpenCode's books: [["Seat h244 scripted session",6]]
+06:22:02.866 a server started and a session made in it (ses_d353cc195ffeI9eA83nZS1zict), left for 40 s
+06:22:42.901 /eidnara-status in that session: HTTP 400; **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.| ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:21 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 3,086 tokens read, 67 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+06:22:42.992 extraction requests at the supplier in all:       1 "answered" ; distinct request bodies among them: 1; stated input tokens of all: 3086; OpenCode's books at the end: [["New session - 2026-12-31T06:22:02.858Z",1],["Seat h244 scripted session",6]]
+down oc-oneshot-r2

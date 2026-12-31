@@ -6,7 +6,8 @@
 #   S=<scratch> RUNS=<dir> [ROUNDS=3] [HOLD=10000] [KEEP=1] outside/h403-ergonomics/oc-abortown3.sh <base-port> [name-suffix]
 # With NOWATCH=1 and LIMIT=<ms> no cancel is sent: the person's own limit on a request (OpenCode's
 # `provider.<id>.options.timeout`) ends each held extraction, and the rest of the cell is the same. ROUNDWAIT is the
-# wait in seconds behind each of the first turns (20).
+# wait in seconds behind each of the first turns (20). With WATCHDELETE=1 the watcher sends `DELETE /session/<id>`
+# in place of the abort.
 set -u
 port=$1
 C=oc-abortown3${2:-}
@@ -62,6 +63,10 @@ if [ -n "${STALL:-}" ]; then ctl ".stallMidStream={capture_extraction:{ms:${HOLD
             grep -q "$id" "$out/aborted.txt" 2> /dev/null && continue
             echo "$id" >> "$out/aborted.txt"
             sleep 1
+            if [ -n "${WATCHDELETE:-}" ]; then
+                note "DELETE /session/$id: $(curl -s --max-time 10 -w ' HTTP %{http_code}' -X DELETE "$O/session/$id?directory=$dir")"
+                continue
+            fi
             note "POST /session/$id/abort: $(curl -s --max-time 10 -w ' HTTP %{http_code}' -X POST "$O/session/$id/abort?directory=$dir")"
         done
         sleep 0.25

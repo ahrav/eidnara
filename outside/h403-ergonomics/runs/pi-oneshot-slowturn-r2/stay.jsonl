@@ -1,0 +1,15 @@
+{"n":0,"at":"2026-12-31T06:22:29.136Z","dir":"start","rec":{"pid":107072,"args":["--mode","rpc"]}}
+{"n":1,"at":"2026-12-31T06:22:29.890Z","dir":"out","rec":{"type":"extension_ui_request","id":"d5047743-bab3-4512-bcbb-c7ccb5890b7b","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%)"}}
+{"n":2,"at":"2026-12-31T06:22:29.890Z","dir":"out","rec":{"type":"extension_ui_request","id":"1dc2ed12-cd2f-4c4d-a4b8-bfbd2a552f3e","method":"setStatus","statusKey":"eidnara-memory"}}
+{"n":3,"at":"2026-12-31T06:22:34.276Z","dir":"out","rec":{"type":"extension_ui_request","id":"53f86ccc-31c0-4c37-a4e3-328d920136bb","method":"setStatus","statusKey":"eidnara-capture"}}
+{"n":4,"at":"2026-12-31T06:22:34.278Z","dir":"out","rec":{"type":"extension_ui_request","id":"36013cbd-bfbd-4d32-a1e9-7b62b66f4df7","method":"setStatus","statusKey":"eidnara-capture"}}
+{"n":5,"at":"2026-12-31T06:23:09.905Z","dir":"in","rec":{"type":"prompt","message":"/eidnara-status"}}
+{"n":6,"at":"2026-12-31T06:23:09.938Z","dir":"out","rec":{"type":"extension_ui_request","id":"3619c843-6682-47c7-b276-0bfcd8b5efa3","method":"notify","message":"## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/pi-e2e-1798698102751-n0ixbz/work\n- Memories: 6 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:21 AM\n- Sorting of memories, for the whole project: 1 call, 561 tokens read, 17 output tokens, with the model's reasoning.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 6 calls, 17,940 tokens read, 468 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.","notifyType":"info"}}
+{"n":7,"at":"2026-12-31T06:23:09.938Z","dir":"out","rec":{"type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}}
+{"n":8,"at":"2026-12-31T06:23:10.013Z","dir":"in-eof"}
+{"n":9,"at":"2026-12-31T06:23:10.015Z","dir":"out","rec":{"type":"extension_ui_request","id":"b6b69618-64f6-458b-9e7f-7dd72f7bcc4b","method":"setWidget","widgetKey":"eidnara-todos"}}
+{"n":10,"at":"2026-12-31T06:23:10.019Z","dir":"out","rec":{"type":"extension_ui_request","id":"a11d44cc-ffe1-47d6-ad03-0b2d4fca22ef","method":"setStatus","statusKey":"eidnara"}}
+{"n":11,"at":"2026-12-31T06:23:10.019Z","dir":"out","rec":{"type":"extension_ui_request","id":"52bfaa91-1d4b-4e2f-a644-48d80dafd6f4","method":"setStatus","statusKey":"eidnara-memory"}}
+{"n":12,"at":"2026-12-31T06:23:10.033Z","dir":"err-closed"}
+{"n":13,"at":"2026-12-31T06:23:10.033Z","dir":"out-closed"}
+{"n":14,"at":"2026-12-31T06:23:10.033Z","dir":"exit","rec":{"code":0,"signal":null}}
