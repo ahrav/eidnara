@@ -22,7 +22,12 @@ const RATIONALE: &str = "the shelves warp beyond it";
 const CHANGED: &str = "the record changed; reading its current revision";
 
 /// States the project `name` below `root`, with a repository entry or with none, and returns its directory.
-fn project(provider: &mut BuildProvider, root: &str, name: &str, has_repository: bool) -> PathBuf {
+pub(super) fn project(
+    provider: &mut BuildProvider,
+    root: &str,
+    name: &str,
+    has_repository: bool,
+) -> PathBuf {
     let directory = format!("{root}/{name}");
     let stated = Statement::Workspace {
         workspace: name.to_owned(),

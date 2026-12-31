@@ -40,6 +40,8 @@ mod shared_cases;
 mod six_scopes;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
+#[path = "portable_build/writer.rs"]
+mod writer;
 
 use std::collections::HashSet;
 use std::io::Write as _;
