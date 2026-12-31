@@ -16,6 +16,7 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
 import { getHarness } from "./harness";
@@ -350,10 +351,7 @@ function waitingIn(
         in_other_sessions: others,
     } = record(record(status)?.[member]) ?? {};
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
-    const since = new Date(oldest).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
+    const since = shownMoment(oldest);
     const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
     return { count, since, others, text };
 }
@@ -418,10 +416,11 @@ export function captureNoStands(
 }
 
 /**
- * What a status says of memory, then what waits under no name, and last what capture gave up on. Where messages wait:
- * how many and since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and
- * then `notice` or, where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined`
- * where none of these is.
+ * What a status says of memory, then what waits under no name, then by `queue` how many messages of every project rest
+ * behind failed tries, unless capture is off here, and last what capture gave up on. Where messages wait: how many and
+ * since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or,
+ * where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these
+ * is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
  * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
@@ -439,6 +438,7 @@ export function memoryStatusText(
     projectOff?: string,
     offers?: boolean,
     isUnsummarized?: boolean,
+    queue?: CaptureQueue,
 ): string | undefined {
     const capture = record(status)?.capture;
     const isSummarized = !isUnsummarized && isStillSummarized(status);
@@ -450,6 +450,7 @@ export function memoryStatusText(
     const texts = [
         waitingStatusText(status, noticeBeside(status, notice), projectOff, isSummarized),
         waitingUnderNoNameText(status),
+        saysCaptureOff(status) ? undefined : triedMessagesText(queue)?.status,
         loss,
     ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
