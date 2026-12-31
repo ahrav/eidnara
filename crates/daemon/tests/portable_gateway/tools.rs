@@ -633,7 +633,10 @@ async fn a_failed_read_or_write_ends_the_serving_with_its_error() {
 /// two lines stand ahead of `initialize`: a client that asks `server/discover` first falls back at the error, which it
 /// has while it sends nothing more, and a `ping` is answered at once. A notification gets no reply whatever its method,
 /// and a call sent as one is not worked, as the log shows. The log has no line of its own for any other arm, and names
-/// the revision offered, where it has a revision's form, beside the one served. An id goes back as the client wrote it,
+/// the revision offered, where it has a revision's form, beside the one served: the offered one where that is
+/// `2025-06-18` or `2025-03-26`, which a client that knows no later revision would else end the session over, and the
+/// mode's own for every other offer, an earlier one and a later one among them. A mode that answers every offer in its
+/// own revision fails, and so does one that repeats whatever is offered. An id goes back as the client wrote it,
 /// also a number that no 64 bits hold, and a line outside UTF-8 costs the session nothing.
 #[tokio::test]
 async fn each_message_gets_the_reply_of_its_arm() {
@@ -650,6 +653,12 @@ async fn each_message_gets_the_reply_of_its_arm() {
         |id: Value, result: Value| Some(json!({"jsonrpc": "2.0", "id": id, "result": result}));
     let initialized = json!({"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
         "serverInfo": {"name": "eidnara", "version": daemon::release_contract::RELEASE_VERSION}});
+    // The answer to a client that offers one of the two earlier revisions that the mode answers in.
+    let in_revision = |revision: &str| {
+        let mut answer = initialized.clone();
+        answer["protocolVersion"] = json!(revision);
+        answer
+    };
     let offer = |id: u64, revision: &str| {
         let client = json!({"name": "c", "version": "1"});
         let offer = json!({"protocolVersion": revision, "capabilities": {}, "clientInfo": client});
@@ -678,6 +687,9 @@ async fn each_message_gets_the_reply_of_its_arm() {
         (request("p-1", "ping", json!({})).to_string(), served(json!("p-1"), json!({}))),
         (offer(2, "2025-11-25"), served(json!(2), initialized.clone())),
         (offer(3, "2026-07-28"), served(json!(3), initialized.clone())),
+        (offer(22, "2025-06-18"), served(json!(22), in_revision("2025-06-18"))),
+        (offer(23, "2025-03-26"), served(json!(23), in_revision("2025-03-26"))),
+        (offer(24, "2024-11-05"), served(json!(24), initialized.clone())),
         (offer(4, "ws-arms"), served(json!(4), initialized.clone())),
         (r#"{"jsonrpc":"2.0","id":21,"method":"initialize","params":["2025-11-25"]}"#.to_owned(), served(json!(21), initialized.clone())),
         (offer(19, "2026-7-28"), served(json!(19), initialized.clone())),
@@ -752,10 +764,25 @@ async fn each_message_gets_the_reply_of_its_arm() {
         .into_iter()
         .filter(|note| note["event"] == "initialize")
         .collect();
-    let named =
-        |offered: Value| json!({"event": "initialize", "offered": offered, "served": "2025-11-25"});
+    // An offer of `2025-06-18` or `2025-03-26` is served as offered, and every other one in the mode's own revision.
+    let named = |offered: Value| {
+        let earlier = ["2025-06-18", "2025-03-26"].map(Value::from);
+        let served = if earlier.contains(&offered) {
+            offered.clone()
+        } else {
+            json!("2025-11-25")
+        };
+        json!({"event": "initialize", "offered": offered, "served": served})
+    };
     let none = Value::Null;
-    let dates = [json!("2025-11-25"), json!("2026-07-28")];
+    let dates = [
+        "2025-11-25",
+        "2026-07-28",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05",
+    ]
+    .map(Value::from);
     let offered = [dates.to_vec(), vec![none; 4]].concat();
     let lines = revisions.len() + 3;
     assert_eq!(

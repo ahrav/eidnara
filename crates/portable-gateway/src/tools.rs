@@ -1,5 +1,6 @@
 //! The gateway's tool mode, for a harness that can only call tools: [`serve_tools`] binds once, from the process's
-//! launch, and serves Find and Read as two tools of the Model Context Protocol, in the revision [`REVISION`] alone.
+//! launch, and serves Find and Read as two tools of the Model Context Protocol, in the revision [`REVISION`], or in one of
+//! [`EARLIER`] for a client that offers it.
 //! Each line of the input is one JSON-RPC message, and each reply is one line.
 //!
 //! The mode writes a request line of the contract for the launch and for each call, and the contract's decoder is the
@@ -25,8 +26,13 @@ use crate::seed::present;
 use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
 use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 
-/// The one revision of the protocol the mode serves, whatever revision a client offers.
+/// The revision of the protocol the mode is written to, which it answers to every offer but one of [`EARLIER`].
 const REVISION: &str = "2025-11-25";
+
+/// The earlier revisions that the mode answers in where a client offers one: the messages of its handshake, of its
+/// listing and of a call are those of [`REVISION`], which a client of either reads, since a result may hold members
+/// that its revision does not name. A client that knows no later revision ends the session at any other answer.
+const EARLIER: [&str; 2] = ["2025-06-18", "2025-03-26"];
 
 /// What a launch of the tool mode states. It has no `Debug`, since the Bind names the workspace and the principal.
 #[derive(PartialEq, Eq)]
@@ -67,7 +73,7 @@ impl ToolLaunch {
 ///   the message's id;
 /// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
 /// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
-///   the one `served`.
+///   the one `served`, which is the offered one where that is of [`EARLIER`].
 ///
 /// A message that reaches neither tool has no other line. The errors are [`serve`](crate::serve)'s.
 ///
@@ -109,10 +115,14 @@ pub async fn serve_tools<D: Daemon>(
                 let outcome = match method.as_str() {
                     "initialize" => {
                         let offered = offered(params);
+                        let served = EARLIER
+                            .into_iter()
+                            .find(|earlier| offered.as_deref() == Some(earlier))
+                            .unwrap_or(REVISION);
                         let revisions =
-                            json!({"event": "initialize", "offered": offered, "served": REVISION});
+                            json!({"event": "initialize", "offered": offered, "served": served});
                         note(&mut log, &revisions);
-                        Ok(initialized())
+                        Ok(initialized(served))
                     }
                     "ping" => Ok(json!({})),
                     "tools/list" => Ok(json!({"tools": tools()})),
@@ -323,9 +333,9 @@ fn is_object(json: &str) -> bool {
     json.trim_start().starts_with('{')
 }
 
-fn initialized() -> Value {
+fn initialized(served: &str) -> Value {
     json!({
-        "protocolVersion": REVISION,
+        "protocolVersion": served,
         "capabilities": {"tools": {}},
         "serverInfo": {"name": "eidnara", "version": env!("CARGO_PKG_VERSION")},
     })
