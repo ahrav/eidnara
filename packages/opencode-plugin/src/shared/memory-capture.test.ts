@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
+import { CAPTURE_QUEUE, severalRest } from "../testing/capture-queue-block";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -780,6 +781,78 @@ describe("what a status says of memory", () => {
         for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
             expect(memoryStatusText(other, "A notice")).toBe("A notice");
         expect(memoryStatusText({}, undefined)).toBeUndefined();
+    });
+
+    it("says what rests behind failed tries, behind a notice, also where nothing of this session waits, and not while capture is off", () => {
+        const resting = { ...CAPTURE_QUEUE, paused: 2 };
+        const rests = severalRest(2);
+        const none = [undefined, undefined, undefined] as const;
+        const waits = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 23) } };
+        const today = memoryStatusText(waits, undefined);
+        expect(memoryStatusText(waits, "A notice.", ...none, resting)).toBe(
+            `${memoryStatusText(waits, "A notice.")} ${rests}`,
+        );
+        expect(memoryStatusText({}, undefined, ...none, resting)).toBe(rests);
+        for (const status of [{ capture: "off" }, { ...waits, capture: "off" }])
+            expect(memoryStatusText(status, "A notice.", ...none, resting)).toBe(
+                memoryStatusText(status, "A notice.") as string,
+            );
+        for (const capture of ["on", "refused", "unanswered"]) {
+            const status = { ...waits, capture };
+            expect(
+                memoryStatusText(status, "A notice.", undefined, false, undefined, resting),
+            ).toBe(memoryStatusText(status, "A notice.", undefined, false) as string);
+        }
+        const retried = { ...CAPTURE_QUEUE, retrying: 2 };
+        expect(memoryStatusText(waits, undefined, ...none, retried)).toBe(today as string);
+    });
+
+    it("tells a session with a name what waits under none, behind its own queue and ahead of a loss", () => {
+        const oldest = Date.UTC(2026, 11, 23, 12, 5);
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const under = (count: unknown, oldest_at_ms: unknown = oldest) => ({
+            waiting_under_no_name: { count, oldest_at_ms },
+        });
+        const several = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) still wait to be read for memory, the oldest since ${since}. A long one counts as several. A session with a name does not read them. To have them read, take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        expect(memoryStatusText(under(2), undefined)).toBe(several);
+        expect(memoryStatusText(under(1), undefined)).toBe(
+            `1 message from a session here with no name set ("principal" in your eidnara.jsonc) still waits to be read for memory, since ${since}. It can be a part of a longer one. A session with a name does not read it. To have it read, take the name out, restart and open a session here; what comes of it is kept for the project.`,
+        );
+        const own = { waiting_messages: { count: 3, oldest_at_ms: oldest - 60_000 } };
+        const loss = { given_up: 2 };
+        const off = { capture: "off" };
+        const stored = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) are still stored for memory, the oldest since ${since}. A long one counts as several. No session reads them while capture is off. To have them read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        for (const [status, projectOff] of [[off], [{ ...off, ...own }], [off, "Off."]] as const)
+            expect(memoryStatusText({ ...status, ...under(2) }, undefined, projectOff)).toBe(
+                `${memoryStatusText(status, undefined, projectOff)} ${stored}`,
+            );
+        expect(memoryStatusText({ ...off, ...under(1) }, undefined)).toEndWith(
+            ` 1 message from a session here with no name set ("principal" in your eidnara.jsonc) is still stored for memory, since ${since}. It can be a part of a longer one. No session reads it while capture is off. To have it read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of it is kept for the project.`,
+        );
+        for (const capture of ["on", "unanswered"])
+            expect(memoryStatusText({ ...under(2), capture }, undefined)).toBe(several);
+        for (const [notice, offers] of [[undefined], ["A notice."], [undefined, false]] as const) {
+            const text = (status: object) =>
+                memoryStatusText({ ...status, capture: "on" }, notice, undefined, offers);
+            expect(text({ ...own, ...loss, ...under(2) })).toBe(
+                `${text(own)} ${several} ${memoryStatusText(loss, undefined)}`,
+            );
+        }
+        for (const none of [under(0), under("2"), under(2, null), { waiting_under_no_name: 2 }])
+            expect(memoryStatusText({ ...own, ...none }, undefined)).toBe(
+                memoryStatusText(own, undefined),
+            );
+        // Two more rest behind failed tries: each sentence once, what rests behind what waits under no name.
+        const resting = { ...CAPTURE_QUEUE, paused: 2 };
+        const rests = (status: object) =>
+            memoryStatusText(status, undefined, undefined, undefined, undefined, resting);
+        expect(rests(under(2))).toBe(`${several} ${severalRest(2)}`);
+        expect(rests({ ...own, ...loss, ...under(2) })).toBe(
+            `${memoryStatusText(own, undefined)} ${several} ${severalRest(2)} ${memoryStatusText(loss, undefined)}`,
+        );
     });
 
     it("names the way to drop what waits while capture is off, and no missing model", () => {
