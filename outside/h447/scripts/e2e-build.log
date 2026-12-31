@@ -1,0 +1,7 @@
+exit=0 seconds=0 :: bun install --frozen-lockfile
+exit=0 seconds=77 :: cargo build -p daemon --bin eidnara-host --locked
+exit=0 seconds=0 :: cargo build --locked -p portable-conformance --example resumed_task
+exit=0 seconds=9 :: bun run --cwd packages/shm-native build
+exit=0 seconds=5 :: bun run --cwd packages/opencode-plugin build
+exit=0 seconds=1 :: bun run --cwd packages/e2e-tests ensure:pi-dist
+done

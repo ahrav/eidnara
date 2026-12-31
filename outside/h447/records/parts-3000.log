@@ -1,0 +1,58 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.87s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 1 test
+test clean_run::the_parts_of_a_find_of_a_mark_by_project_size has been running for over 60 seconds
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7587,"wait_us":938,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpbqSmQc/data"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":5003,"wait_us":52}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2392,"wait_us":13}
+{"event":"answered","request_id":"c4","outcome":"complete","duration_us":4215,"wait_us":20}
+{"event":"answered","request_id":"c5","outcome":"complete","duration_us":49520,"wait_us":17}
+{"event":"answered","request_id":"c6","outcome":"content","duration_us":1734,"wait_us":16}
+{"event":"answered","request_id":"c7","outcome":"content","duration_us":1659,"wait_us":11}
+{"event":"answered","request_id":"c8","outcome":"complete","duration_us":3940,"wait_us":10}
+{"event":"answered","request_id":"c9","outcome":"complete","duration_us":23769,"wait_us":11}
+{"event":"answered","request_id":"c10","outcome":"content","duration_us":1683,"wait_us":14}
+{"event":"answered","request_id":"c11","outcome":"content","duration_us":1638,"wait_us":11}
+{"event":"answered","request_id":"c12","outcome":"complete","duration_us":3177,"wait_us":18}
+{"event":"answered","request_id":"c13","outcome":"complete","duration_us":22335,"wait_us":15}
+{"event":"answered","request_id":"c14","outcome":"content","duration_us":1774,"wait_us":17}
+{"event":"answered","request_id":"c15","outcome":"content","duration_us":1648,"wait_us":16}
+{"event":"answered","request_id":"c16","outcome":"complete","duration_us":3128,"wait_us":11}
+{"event":"answered","request_id":"c17","outcome":"complete","duration_us":22309,"wait_us":16}
+{"event":"answered","request_id":"c18","outcome":"content","duration_us":1676,"wait_us":19}
+{"event":"answered","request_id":"c19","outcome":"content","duration_us":1645,"wait_us":15}
+{"event":"answered","request_id":"c20","outcome":"complete","duration_us":3089,"wait_us":10}
+{"event":"answered","request_id":"c21","outcome":"complete","duration_us":22114,"wait_us":15}
+{"event":"answered","request_id":"c22","outcome":"content","duration_us":1699,"wait_us":18}
+{"event":"answered","request_id":"c23","outcome":"content","duration_us":1629,"wait_us":16}
+{"event":"answered","request_id":"c24","outcome":"complete","duration_us":3008,"wait_us":15}
+{"event":"answered","request_id":"c25","outcome":"complete","duration_us":22312,"wait_us":15}
+{"event":"answered","request_id":"c26","outcome":"content","duration_us":1695,"wait_us":18}
+{"event":"answered","request_id":"c27","outcome":"content","duration_us":1679,"wait_us":16}
+{"event":"answered","request_id":"c28","outcome":"complete","duration_us":2954,"wait_us":15}
+{"event":"answered","request_id":"c29","outcome":"complete","duration_us":22346,"wait_us":10}
+{"event":"answered","request_id":"c30","outcome":"content","duration_us":1707,"wait_us":19}
+{"event":"answered","request_id":"c31","outcome":"content","duration_us":1650,"wait_us":16}
+{"event":"answered","request_id":"c32","outcome":"complete","duration_us":2947,"wait_us":15}
+{"event":"answered","request_id":"c33","outcome":"complete","duration_us":22063,"wait_us":10}
+{"event":"answered","request_id":"c34","outcome":"content","duration_us":1685,"wait_us":18}
+{"event":"answered","request_id":"c35","outcome":"content","duration_us":1662,"wait_us":16}
+{"event":"answered","request_id":"c36","outcome":"complete","duration_us":2988,"wait_us":15}
+{"event":"answered","request_id":"c37","outcome":"complete","duration_us":22245,"wait_us":14}
+{"event":"answered","request_id":"c38","outcome":"content","duration_us":1732,"wait_us":17}
+{"event":"answered","request_id":"c39","outcome":"content","duration_us":1689,"wait_us":15}
+{"event":"answered","request_id":"c40","outcome":"complete","duration_us":3049,"wait_us":15}
+{"event":"answered","request_id":"c41","outcome":"complete","duration_us":22052,"wait_us":10}
+{"event":"input_ended"}
+H447 {"find_mark_us":[4312,4007,3261,3201,3161,3085,3028,3022,3062,3128],"find_words_us":[49647,23871,22435,22408,22217,22416,22435,22164,22343,22143],"parts":"of a Find of a mark","read_newest_us":[2481,1717,1703,1715,1707,1698,1750,1722,1732,1765],"read_oldest_us":[5187,1847,1786,1875,1771,1809,1801,1806,1797,1839],"records":3001,"turns":10}
+test clean_run::the_parts_of_a_find_of_a_mark_by_project_size ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 68 filtered out; finished in 69.16s
+
+
+real	1m12.106s
+user	0m21.658s
+sys	0m10.161s
+exit=0

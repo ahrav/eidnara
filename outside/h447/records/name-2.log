@@ -1,0 +1,17 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 1 test
+H447 {"clean":{"code":0,"shows":"fire each kiln glaze at the cobalt mark"},"listed":{"alike":[77],"code":0,"shows":"fire each kiln glaze at the amber mark","since":["fire each kiln glaze at the cobalt mark"],"since_ahead":["fire each kiln glaze at the cobalt mark"],"told":"content"},"marked":{"alike":[77],"code":0,"cut":false,"made":["fire each kiln glaze at the cobalt mark"],"shows":"fire each kiln glaze at the amber mark","told":"content"},"place":"checkout","resumed":{"code":0,"shows":"fire each kiln glaze at the amber mark","told":"content"},"road":"the correction is kept under a name beside the project's decision","task_under":"alice"}
+H447 {"clean":{"code":0,"shows":"fire each kiln glaze at the amber mark"},"listed":{"alike":[],"code":0,"shows":"fire each kiln glaze at the amber mark","since":[],"since_ahead":[],"told":"content"},"marked":{"alike":[],"code":0,"cut":false,"made":[],"shows":"fire each kiln glaze at the amber mark","told":"content"},"place":"checkout","resumed":{"code":0,"shows":"fire each kiln glaze at the amber mark","told":"content"},"road":"the correction is kept under a name beside the project's decision","task_under":"no name"}
+H447 {"clean":{"code":0,"shows":"fire each kiln glaze at the cobalt mark"},"listed":{"alike":[77],"code":0,"shows":"fire each kiln glaze at the amber mark","since":["fire each kiln glaze at the cobalt mark"],"since_ahead":["fire each kiln glaze at the cobalt mark"],"told":"content"},"marked":{"alike":[77],"code":0,"cut":false,"made":["fire each kiln glaze at the cobalt mark"],"shows":"fire each kiln glaze at the amber mark","told":"content"},"place":"folder","resumed":{"code":0,"shows":"fire each kiln glaze at the amber mark","told":"content"},"road":"the correction is kept under a name beside the project's decision","task_under":"alice"}
+H447 {"clean":{"code":0,"shows":"fire each kiln glaze at the amber mark"},"listed":{"alike":[],"code":0,"shows":"fire each kiln glaze at the amber mark","since":[],"since_ahead":[],"told":"content"},"marked":{"alike":[],"code":0,"cut":false,"made":[],"shows":"fire each kiln glaze at the amber mark","told":"content"},"place":"folder","resumed":{"code":0,"shows":"fire each kiln glaze at the amber mark","told":"content"},"road":"the correction is kept under a name beside the project's decision","task_under":"no name"}
+test clean_run::a_correction_kept_under_a_name_beside_the_project_s_decision ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 69 filtered out; finished in 2.52s
+
+
+real	0m2.790s
+user	0m1.308s
+sys	0m0.767s
+exit=0

@@ -1,0 +1,30 @@
+12fe0296a58c574144edf2d38295e38addd8e598
+exit=0 seconds=20 :: cargo fmt --check
+exit=0 seconds=0 :: scripts/forbid-comment-markers.sh
+exit=0 seconds=1 :: cargo clippy -p portable-gateway -p portable-conformance -p daemon --all-targets --all-features --locked -- -D warnings
+exit=0 seconds=3 :: cargo test -p portable-gateway --locked
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit=0 seconds=113 :: cargo test -p portable-conformance --locked
+test an_answer_that_shows_version_2_keeps_a_refused_bind_of_another_case_failed ... ok
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.50s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit=0 seconds=69 :: cargo test -p daemon --test portable_gateway --locked
+test scripted::host_records_scripted::a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leaves_them ... ok
+test tools::a_failed_read_or_write_ends_the_serving_with_its_error ... ok
+test scripted::a_failed_first_page_is_unavailable ... ok
+test result: ok. 377 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 43.25s
+exit=0 seconds=62 :: cargo test -p daemon --test portable_build --locked
+test a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone ... ok
+test a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once ... ok
+test result: ok. 63 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 61.56s
+exit=0 seconds=171 :: cargo test -p daemon --lib --locked kernel_routes::read
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 5128 filtered out; finished in 11.35s
+exit=0 seconds=61 :: cargo test -p daemon --lib --locked kernel_routes::chain
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 5142 filtered out; finished in 60.60s
+exit=2 seconds=0 :: bun scripts/check-doc-anchors.ts
+usage: bun scripts/check-doc-anchors.ts <base-ref>
+done
