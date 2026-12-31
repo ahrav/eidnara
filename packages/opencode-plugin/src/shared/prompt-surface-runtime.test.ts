@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -287,8 +287,51 @@ describe("prompt-surface runtime", () => {
         expect(registration.descriptionFor("eidnara_reduce", "Full reduce")).toBe("Full reduce");
         expect(warnings).toHaveLength(1);
         expect(warnings[0]).toBe(
-            "prompt_surface.tool_descriptions.unknown_tool is not a known eidnara_* tool ID; the override was ignored.",
+            "prompt_surface.tool_descriptions.<key> is not a known eidnara_* tool ID; the override was ignored.",
         );
+    });
+
+    // Rejects a cure of one warning that leaves another with the key, the path or the message of an error, which holds the path.
+    it("prints no byte of a tool-description key or of the guidance override's path", () => {
+        const value = ["quokka", "zephyr", "obelisk"].join("-");
+        const directory = tempDir();
+        const inDirectory = (name: string) => join(directory, `${value}-${name}`);
+        mkdirSync(inDirectory("directory"));
+        writeFileSync(inDirectory("empty"), " \n");
+        writeFileSync(inDirectory("unmarked"), "no marker");
+        writeFileSync(inDirectory("large"), "x".repeat(MAX_GUIDANCE_OVERRIDE_BYTES + 1));
+        const saved = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, HOME: process.env.HOME };
+        const warnings: string[] = [];
+        const warn = (warning: string) => warnings.push(warning);
+        const runtime = createPromptSurfaceRuntime({ userConfigDirectory: directory, warn });
+        const paths = ["directory", "empty", "unmarked", "large", "missing"].map(inDirectory);
+        for (const path of paths)
+            runtime.resolveGuidance({ default: "full", guidance_override_path: path }, "a/b");
+        try {
+            for (const key of Object.keys(saved)) delete process.env[key];
+            createPromptSurfaceRuntime({ warn }).resolveGuidance(
+                { default: "full", guidance_override_path: value },
+                "a/b",
+            );
+        } finally {
+            for (const [key, was] of Object.entries(saved))
+                if (was !== undefined) process.env[key] = was;
+        }
+        runtime.resolveRegistration({ default: "full", tool_descriptions: { [value]: "text" } });
+
+        const named = (at: number) =>
+            `prompt_surface.guidance_override_path (string, ${paths[at]?.length} chars)`;
+        expect(warnings).toEqual([
+            expect.stringContaining(`${named(0)} is not a file`),
+            expect.stringContaining(`${named(1)} is empty`),
+            expect.stringContaining(`${named(2)} must contain exactly one`),
+            expect.stringContaining(`${named(3)} exceeds`),
+            expect.stringContaining(`${named(4)} could not be read (ENOENT)`),
+            expect.stringContaining(`path (string, ${value.length} chars) is relative`),
+            expect.stringContaining("prompt_surface.tool_descriptions.<key> is not a known"),
+        ]);
+        for (const part of [...value.split("-"), directory])
+            expect(warnings.join("\n")).not.toContain(part);
     });
 
     it("serves built-in light descriptions without a fallback notice and lets a user description override them", () => {

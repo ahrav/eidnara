@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { dirname } from "node:path";
+import { describeRejectedKeyPath } from "@eidnara/opencode/config/schema/issue-path";
 import {
     blankTrailingCommas,
     isCommentJsonObjectRoot,
@@ -31,6 +32,9 @@ export class ConfigParseError extends Error {
         this.path = path;
     }
 }
+
+/** What {@link parseJsoncObject} refuses in a text that parses. Its message quotes nothing of the text; a parser's can. */
+export class JsoncRefusal extends Error {}
 
 function parseErrorLocation(content: string, error: unknown): { line: number; column: number } {
     const lines = content.split("\n");
@@ -206,14 +210,14 @@ export function parseJsoncObject(content: string): {
     const root = parseJsoncTree(text);
     const rejectedKeyPaths: string[] = [];
     const plain = sanitizeParsedJson(tree, {
-        onRejectedKey: (keyPath) => rejectedKeyPaths.push(keyPath.join(".")),
+        onRejectedKey: (keyPath) => rejectedKeyPaths.push(describeRejectedKeyPath(keyPath)),
     });
     if (rejectedKeyPaths.length > 0) {
-        throw new Error(`unsafe prototype-pollution key at ${rejectedKeyPaths.join(", ")}`);
+        throw new JsoncRefusal(`unsafe prototype-pollution key ${rejectedKeyPaths.join(", ")}`);
     }
     // A scalar root parses to a boxed primitive, which is an object but not a plain one.
     if (!isCommentJsonObjectRoot(tree)) {
-        throw new Error("expected a JSON object at the document root");
+        throw new JsoncRefusal("expected a JSON object at the document root");
     }
     return { tree, plain: plain as Record<string, unknown>, root, text };
 }

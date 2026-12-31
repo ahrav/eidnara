@@ -198,12 +198,14 @@ test("a `..` that stands behind no link keeps the spelling of the home", () => {
     // in `crates/daemon/src/config.rs`), so a directory in it that is not there ends it.
     const warnings: string[] = [];
     const warn = (message: string) => void warnings.push(message);
-    // A path that ends in `/` names a directory, and each warning shows the path as it is configured.
+    // A path that ends in `/` names a directory.
     const refused = ["missing/../guide.md", "guide.md/"];
     for (const path of refused) expect(guidance(path, warn)).toBeUndefined();
     expect(warnings).toEqual(
         ["ENOENT", "ENOTDIR"].map((code, at) =>
-            expect.stringContaining(`/eidnara/${refused[at]}) could not be read (${code}`),
+            expect.stringContaining(
+                `(string, ${refused[at]?.length} chars) could not be read (${code})`,
+            ),
         ),
     );
 });

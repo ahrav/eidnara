@@ -2894,3 +2894,23 @@ describe("transient-tools fixture", () => {
         expect(both.withholdsResults).toBe(true);
     });
 });
+
+describe("loadPluginConfig — a boolean in a warning", () => {
+    // Rejects a warning that shows the value of a boolean, which a token outside quotes can resolve to.
+    it("says of a boolean that a token resolved to which type it is and not which value", () => {
+        const config = '{ "history_summarizer_timeout_ms": {env:EIDNARA_TEST_BOOLEAN_SECRET} }';
+        const shown = ["true", "false"].map((value) =>
+            (
+                loadWithUserConfig(config, { EIDNARA_TEST_BOOLEAN_SECRET: value }).configWarnings ??
+                []
+            ).filter((warning) => warning.includes("invalid value")),
+        );
+
+        for (const warnings of shown)
+            expect(warnings).toEqual([
+                expect.stringContaining(
+                    '"history_summarizer_timeout_ms": invalid value (boolean), using default',
+                ),
+            ]);
+    });
+});

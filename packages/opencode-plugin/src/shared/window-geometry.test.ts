@@ -283,6 +283,37 @@ describe("Fusiform overlay v1", () => {
     });
 });
 
+describe("the overlay's path in the log", () => {
+    // Rejects a cure of one line that leaves the path in another.
+    test("logs no byte of the overlay file's path", () => {
+        const value = ["quokka", "zephyr", "obelisk"].join("-");
+        const dir = mkdtempSync(join(tmpdir(), "window-overlay-test-"));
+        tempDirs.push(dir);
+        const path = join(dir, value);
+        const logs: string[] = [];
+        const read = (from: string) => readWindowOverlayFile(from, (line) => logs.push(line));
+        read(dir);
+        for (const text of [
+            "{",
+            JSON.stringify({ ...(fixture as object), schema: "v2" }),
+            JSON.stringify({ ...overlay("a", "b", {}), cells: [{}] }),
+        ]) {
+            writeFileSync(path, text);
+            read(path);
+        }
+
+        const file = (of: string) => `its file (string, ${of.length} chars)`;
+        expect(logs).toEqual([
+            `window-overlay: unable to read ${file(dir)}; overlay ignored`,
+            `window-overlay: invalid JSON in ${file(path)}; overlay ignored`,
+            expect.stringMatching(/^window-overlay: .+; entire overlay ignored$/),
+            `window-overlay: skipped 1 invalid cell(s) from ${file(path)}`,
+        ]);
+        expect(logs[2]).toContain(file(path));
+        for (const part of [...value.split("-"), dir]) expect(logs.join("\n")).not.toContain(part);
+    });
+});
+
 describe("window geometry", () => {
     test("filters placeholders independently in both directions", () => {
         expect(placeholderFilteredOutput(0, 1_000_000)).toBeUndefined();

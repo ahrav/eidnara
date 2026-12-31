@@ -9,6 +9,7 @@ import {
 import { dirname, isAbsolute, resolve } from "node:path";
 
 import { eidnaraUserConfigBasePath } from "../config/config-paths";
+import { redactConfigIssuePath, redactConfigValue } from "../config/schema/issue-path";
 import {
     EIDNARA_MEMORY_LIGHT_DESCRIPTION,
     EIDNARA_NOTE_LIGHT_DESCRIPTION,
@@ -148,13 +149,14 @@ export function createPromptSurfaceRuntime(
 
     const readGuidanceOverride = (configuredPath: string | undefined): string | undefined => {
         if (!configuredPath) return undefined;
+        const named = `prompt_surface.guidance_override_path (${redactConfigValue(configuredPath)})`;
         let path: string;
         if (isAbsolute(configuredPath)) {
             path = configuredPath;
         } else if (userConfigDirectory === undefined) {
             warnOnce(
                 `guidance-no-user-dir:${configuredPath}`,
-                `prompt_surface.guidance_override_path (${configuredPath}) is relative but no user configuration directory exists (HOME and XDG_CONFIG_HOME are unset or not absolute); using built-in guidance.`,
+                `${named} is relative but no user configuration directory exists (HOME and XDG_CONFIG_HOME are unset or not absolute); using built-in guidance.`,
             );
             return undefined;
         } else {
@@ -166,7 +168,7 @@ export function createPromptSurfaceRuntime(
         const warnOversized = (): undefined => {
             warnOnce(
                 `guidance-oversized:${path}`,
-                `prompt_surface.guidance_override_path (${path}) exceeds ${MAX_GUIDANCE_OVERRIDE_BYTES} bytes; using built-in guidance.`,
+                `${named} exceeds ${MAX_GUIDANCE_OVERRIDE_BYTES} bytes; using built-in guidance.`,
             );
             return undefined;
         };
@@ -175,7 +177,7 @@ export function createPromptSurfaceRuntime(
             if (!metadata.isFile()) {
                 warnOnce(
                     `guidance-not-file:${path}`,
-                    `prompt_surface.guidance_override_path (${path}) is not a file; using built-in guidance.`,
+                    `${named} is not a file; using built-in guidance.`,
                 );
                 return undefined;
             }
@@ -183,19 +185,17 @@ export function createPromptSurfaceRuntime(
             content = readBoundedUtf8(path, MAX_GUIDANCE_OVERRIDE_BYTES);
         } catch (error) {
             if (error instanceof GuidanceOversizedError) return warnOversized();
-            const reason = error instanceof Error ? error.message : String(error);
+            // The error's own message holds the path.
+            const reason = (error as NodeJS.ErrnoException).code ?? "no error code";
             warnOnce(
                 `guidance-unreadable:${path}:${reason}`,
-                `prompt_surface.guidance_override_path (${path}) could not be read (${reason}); using built-in guidance.`,
+                `${named} could not be read (${reason}); using built-in guidance.`,
             );
             return undefined;
         }
 
         if (content.trim().length === 0) {
-            warnOnce(
-                `guidance-empty:${path}`,
-                `prompt_surface.guidance_override_path (${path}) is empty; using built-in guidance.`,
-            );
+            warnOnce(`guidance-empty:${path}`, `${named} is empty; using built-in guidance.`);
             return undefined;
         }
 
@@ -203,7 +203,7 @@ export function createPromptSurfaceRuntime(
         if (markers !== 1) {
             warnOnce(
                 `guidance-marker-count:${path}:${markers}`,
-                `prompt_surface.guidance_override_path (${path}) must contain exactly one ${JSON.stringify(GUIDANCE_MARKER)} section marker; found ${markers}. Using built-in guidance.`,
+                `${named} must contain exactly one ${JSON.stringify(GUIDANCE_MARKER)} section marker; found ${markers}. Using built-in guidance.`,
             );
             return undefined;
         }
@@ -223,7 +223,7 @@ export function createPromptSurfaceRuntime(
                 if (!PROMPT_SURFACE_TOOL_ID_SET.has(toolId)) {
                     warnOnce(
                         `unknown-tool:${toolId}`,
-                        `prompt_surface.tool_descriptions.${toolId} is not a known eidnara_* tool ID; the override was ignored.`,
+                        `${redactConfigIssuePath(["prompt_surface", "tool_descriptions", toolId]).join(".")} is not a known eidnara_* tool ID; the override was ignored.`,
                     );
                 } else if (description.trim().length === 0) {
                     warnOnce(

@@ -85,7 +85,7 @@ export function describeRejectedKeyPath(path: readonly (string | number)[]): str
 
 /**
  * Warning rendering reports a value's shape, because `{env:...}` or `{file:...}` substitution can resolve a secret into it.
- * A boolean and `null` print as themselves.
+ * `null` prints as itself. A boolean prints as its type alone, since a token outside quotes can resolve to one.
  *
  * Object keys are withheld because substitution runs on the raw text, so a key can hold a resolved secret as readily as a value.
  * Numbers report only their length: an unquoted token resolves to a JSON number, so a numeric secret reaches the parsed value.
@@ -99,7 +99,6 @@ export function redactConfigValue(value: unknown): string {
         const rendered = String(value);
         return `number, ${rendered.length} char${rendered.length === 1 ? "" : "s"}`;
     }
-    if (typeof value === "boolean") return `boolean ${value}`;
     if (Array.isArray(value)) return `array, ${value.length} item${value.length === 1 ? "" : "s"}`;
     if (typeof value === "object") {
         const count = Object.keys(value as Record<string, unknown>).length;
