@@ -1,0 +1,95 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode 1.19.5 detected
+│
+▲  OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.
+│
+◆  Continue with setup anyway?
+│  ○ Yes / ● No
+└
+│  ● Yes / ○ No◇  Continue with setup anyway?
+│  Yes
+│
+◇  No models found
+│
+▲  You can configure models manually in eidnara.jsonc later
+│
+◇  HistorySummarizer ────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                    │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.  │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies    │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        │
+│  A new choice is written to history_summarizer.model.                                              │
+│                                                                                                    │
+├────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  History summarizer
+│  ● Keep the existing summarizer chain (amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) (recommended)
+│  ○ Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+◇  History summarizer
+│  Keep the existing summarizer chain (amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) (recommended)
+│
+│  Pasted blocks: memory.pasted_text.enabled is off in /data/tsw/tmp/h410.rwXr/h/oc195-off-w/.config/eidnara/eidnara.jsonc, and setup leaves it so. `eidnara doctor` says whether they can be kept.
+│
+◆  Enable context_researcher?
+│  ○ Yes / ● No
+└
+◇  Enable context_researcher?
+│  No
+│
+●  Fold authority: OpenCode's native compaction folds (compaction.enabled is false)
+│
+▲  Found configuration that leaves the session without a fold authority:
+│
+│    • no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+│
+◆  Apply automatic conflict fixes to your OpenCode and OMO config files?
+│  ● Yes / ○ No
+└
+◇  Apply automatic conflict fixes to your OpenCode and OMO config files?
+│  Yes
+│
+◆  OpenCode config is in place: /data/tsw/tmp/h410.rwXr/h/oc195-off-w/.config/opencode/opencode.jsonc
+│
+●  OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)
+│
+●  No additional conflict changes were needed
+│
+●  /data/tsw/tmp/h410.rwXr/h/oc195-off-w/.config/eidnara/eidnara.jsonc holds your answers already and stays as it is.
+│
+◆  TUI sidebar plugin added to tui.jsonc
+│
+│  Read back: /data/tsw/tmp/h410.rwXr/h/oc195-off-w/.config/eidnara/eidnara.jsonc → OpenCode's native compaction folds (compaction.enabled is false); /data/tsw/tmp/h410.rwXr/h/oc195-off-w/.config/opencode/opencode.jsonc → compaction.auto=true, compaction.prune=false
+│
+●  Written, restart required: OpenCode reads these files at startup.
+│
+◇  Configuration ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                              │
+│  Plugin: @eidnara/opencode                                                                                                                                   │
+│  Fold authority: OpenCode's native compaction folds (compaction.enabled is false)                                                                            │
+│  Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)  │
+│  HistorySummarizer: existing chain kept                                                                                                                      │
+│  ContextResearcher: disabled                                                                                                                                 │
+│                                                                                                                                                              │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Written; restart OpenCode to apply the changes.
+
+│
+◇  Next steps ────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                 │
+│  Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.  │
+│  Verify with: eidnara doctor                                                                    │
+│                                                                                                 │
+├─────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Done.
+
+
+--- exit 0

@@ -1,0 +1,19 @@
+05:42:27 lane L7 starts: oc195-stop
+439 |     }
+440 |     out.callsByCaller = counts;
+441 |     out.bytesByCaller = bytes;
+442 | }
+443 | out.turns = turn;
+444 | out.ended = new Date().toISOString();
+                          ^
+ENOENT: no such file or directory, open '/data/tsw/tmp/h410.rwXr/h/oc195-stop/.config/eidnara/eidnara.jsonc'
+    path: "/data/tsw/tmp/h410.rwXr/h/oc195-stop/.config/eidnara/eidnara.jsonc",
+ syscall: "open",
+   errno: -2,
+    code: "ENOENT"
+
+      at /data/tsw/tmp/h410.rwXr/rig/hour.ts:444:21
+
+Bun v1.3.14 (Linux x64)
+05:52:22 lane L7 ended: oc195-stop (exit 0)
+LANE-DONE 05:52:22

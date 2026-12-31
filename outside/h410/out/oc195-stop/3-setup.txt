@@ -1,0 +1,22 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode 1.19.5 detected
+│
+▲  OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.
+│
+◆  Continue with setup anyway?
+│  ○ Yes / ● No
+└
+◇  Continue with setup anyway?
+│  No
+│
+└  Setup cancelled: install opencode-ai@1.19.6 and try again.
+
+│
+└  Setup finished with warnings — see above.
+
+
+--- exit 1

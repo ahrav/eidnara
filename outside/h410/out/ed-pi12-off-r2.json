@@ -1,0 +1,511 @@
+{
+ "cell": "ed-pi12-off-r2",
+ "what": "Pi 1.12.0 (pinned), with compaction.enabled false and compaction.edits true in the person's file: the control of pi91-off",
+ "harness": "pi",
+ "build": "3e3647d13c31",
+ "lane": "L15",
+ "dataRoot": "/data/tsw/tmp/h410.rwXr/d/ed-pi12-off-r2",
+ "home": "/data/tsw/tmp/h410.rwXr/h/ed-pi12-off-r2",
+ "repo": "/data/tsw/tmp/h410.rwXr/w/ed-pi12-off-r2/repo",
+ "began": "2026-12-31T05:56:45.331Z",
+ "steps": [
+  {
+   "step": "README: pi install; eidnara doctor --harness pi --force",
+   "at": "05:56:47",
+   "piInstall": "Installing /data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi...\nInstalled /data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi",
+   "doctorWarnsAndFails": "▲  WARN No user eidnara.jsonc found at /data/tsw/tmp/h410.rwXr/h/ed-pi12-off-r2/.config/eidnara/eidnara.jsonc\n▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.\n│  Summary: PASS 7 / WARN 2 / FAIL 0\n▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.\n│  Summary: PASS 8 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN."
+  },
+  {
+   "turn": 1,
+   "session": "e1",
+   "step": "hello",
+   "at": "05:57:01",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "05:57:00",
+     "bytes": 18770,
+     "messages": 1,
+     "systemBytes": 3347,
+     "textBytes": 6,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "behind the first request: waited for the daemon",
+   "at": "05:57:04",
+   "waitedMs": 3011,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "opened",
+   "at": "05:57:04",
+   "toldAtOpen": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "turn": 2,
+   "session": "e1",
+   "step": "tool output TR1 (bash prints 400 lines, about 26 KB: saltmarsh)",
+   "at": "05:57:05",
+   "typed": "Print the cache table.\nCALL bash {\"command\":\"for i in $(seq 1 400); do echo \\\"@hsramtlas@ cache row $i of a table that is read once and is spent after that\\\"; done\"}",
+   "answered": "TOOL SAID:  saltmarsh cache row 1 of a table that is read once and is spent after that\nsaltmarsh cache row 2 of a table that is read once and is spent after that\nsaltmarsh cache row 3 of a table that is read once and is spent after that\nsaltmarsh cache row 4 of a table that is read once and is spent after that\nsaltmarsh cache row 5 of a table that is read once and is spent after that\nsaltmarsh cache row 6 of a table that is read once and is spent after that\nsaltmarsh cache row 7 of a table that is read once and is spent after that\nsaltmarsh cache row 8 of a table that is read once and is spent after t",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "05:57:04",
+     "bytes": 19205,
+     "messages": 5,
+     "systemBytes": 3347,
+     "textBytes": 273,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"for i in $(seq 1 400); do echo \\\"saltmarsh cache row $i of a table that is read once and is spent after that\\\"; done\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    },
+    {
+     "at": "05:57:04",
+     "bytes": 50672,
+     "messages": 7,
+     "systemBytes": 3347,
+     "textBytes": 288,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §5§ saltmarsh cache row 1 of a table that is read once and is spent after that\nsaltmarsh cache row 2 of a table that is read once and is spent after that\nsaltmarsh cache row 3 of a table th [cut at 200 of 611]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30698,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "05:57:04",
+     "caller": "memory_capture",
+     "bytes": 12276,
+     "requestHas": "saltmarsh",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 147,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 3,
+   "session": "e1",
+   "step": "the mark on the spent output (eidnara_reduce by the tag on TR1)",
+   "at": "05:57:05",
+   "typed": "That table is spent, mark it.\nREDUCE saltmarsh",
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "05:57:05",
+     "bytes": 51427,
+     "messages": 9,
+     "systemBytes": 3347,
+     "textBytes": 954,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_reduce {\"drop\":\"5\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30698,
+     "dropMarks": 0,
+     "toolResults": 1
+    },
+    {
+     "at": "05:57:05",
+     "bytes": 51724,
+     "messages": 11,
+     "systemBytes": 3347,
+     "textBytes": 954,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "05:57:05",
+     "caller": "memory_capture",
+     "bytes": 11507,
+     "requestHas": "saltmarsh",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 4,
+   "session": "e1",
+   "step": "at once, turn 1",
+   "at": "05:57:06",
+   "typed": "Tell me about the topic1 module.\nFILL 40 topic1",
+   "answered": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam [cut at 1200 of 41040]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "05:57:05",
+     "bytes": 51930,
+     "messages": 13,
+     "systemBytes": 3347,
+     "textBytes": 1078,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "05:57:05",
+     "caller": "memory_capture",
+     "bytes": 52602,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "session": "e1",
+   "step": "at once, turn 2",
+   "at": "05:57:07",
+   "typed": "Tell me about the topic2 module.\nFILL 40 topic2",
+   "answered": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam [cut at 1200 of 41040]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "05:57:06",
+     "bytes": 93113,
+     "messages": 15,
+     "systemBytes": 3347,
+     "textBytes": 42179,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "05:57:06",
+     "caller": "memory_capture",
+     "bytes": 52602,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "session": "e1",
+   "step": "at once, turn 3",
+   "at": "05:57:08",
+   "typed": "Tell me about the topic3 module.\nFILL 40 topic3",
+   "answered": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam [cut at 1200 of 41040]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "05:57:07",
+     "bytes": 134296,
+     "messages": 17,
+     "systemBytes": 3347,
+     "textBytes": 83280,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "05:57:07",
+     "caller": "memory_capture",
+     "bytes": 52602,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "session": "e1",
+   "step": "at once, turn 4",
+   "at": "05:57:09",
+   "typed": "Tell me about the topic4 module.\nFILL 40 topic4",
+   "answered": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam [cut at 1200 of 41040]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "05:57:08",
+     "bytes": 175479,
+     "messages": 19,
+     "systemBytes": 3347,
+     "textBytes": 124381,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "05:57:08",
+     "caller": "memory_capture",
+     "bytes": 52602,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "e1",
+   "step": "status before the wait",
+   "at": "05:57:13",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\nEidnara makes no summary here; the agent can drop tool output, and Pi compacts.\n\n### Module Cache\n- Usage: 33,574 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 33.6k / 150k usable (22.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 53 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/ed-pi12-off-r2/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:57 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 61,402 tokens read, 279 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "the person is away for 320 s",
+   "at": "05:57:13"
+  }
+ ],
+ "harnessVersion": "1.12.0",
+ "setup": {
+  "ms": 7112,
+  "exit": "--- exit 0",
+  "asksToFetch": false,
+  "lastLines": "◆  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\n│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0           │\n└  Start a Pi session\n└  Done."
+ },
+ "doctorAfterSetup": "◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 8 / WARN 0 / FAIL 0",
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "userFileBehindOwnChange": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"compaction\": {\n    \"enabled\": false,\n    \"edits\": true\n  }\n}\n",
+ "dataRootAfterSetup": ".",
+ "mark": {
+  "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+  "toolOffered": true,
+  "called": true
+ },
+ "requests": [
+  "at once, turn 1: 05:57:05 51930b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
+  "at once, turn 2: 05:57:06 93113b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
+  "at once, turn 3: 05:57:07 134296b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
+  "at once, turn 4: 05:57:08 175479b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0"
+ ]
+}
