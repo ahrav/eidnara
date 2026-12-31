@@ -938,6 +938,144 @@ describe("transform session client over plain data", () => {
         }
     });
 
+    // Of alice's route, what was served last goes out again behind each failure. Once the route goes by another name, or by
+    // none, it does not, and the harness keeps its own array. Rejects a client that asks for the person at one of the
+    // places alone, one that takes a missing name for any name, and one that keeps nobody's output from nobody.
+    it("serves what it served last to the person whose route gave it, and to no other", async () => {
+        const refusal: Reply = () => {
+            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+        };
+        const nowhere = { mid: "m0", sequence: 2 };
+        const busy: Reply = () => ({ status: "session_busy" });
+        const failures = {
+            "a refused discovery": [nowhere, [refusal], []],
+            "a lost discovery": [nowhere, [lost], []],
+            "a refused transform": [ENDS[1], [], [refusal]],
+            "a refused transform from the first message on": [null, [], [refusal]],
+            "a lost transform": [ENDS[1], [], [lost]],
+            "a busy daemon": [ENDS[1], [], [busy]],
+        } as const;
+        for (const [name, [boundary, discovery, transform]] of Object.entries(failures)) {
+            for (const [before, after] of [
+                ["alice", "alice"],
+                ["alice", "bob"],
+                ["alice", undefined],
+                [undefined, "alice"],
+                [undefined, undefined],
+            ]) {
+                const host = plainHost(6);
+                const transport = fakeTransport({
+                    "transform.boundary": [
+                        () => ({ anchors: boundary === ENDS[1] ? [ENDS[1]] : [] }),
+                        ...discovery,
+                    ],
+                    transform: [foldReply(boundary, "her summary"), ...transform],
+                });
+                let person = before;
+                const personOf = () => (person === undefined ? undefined : { name: person });
+                const client = createTransformSessionClient({
+                    moduleClient: { ...transport.client, personOf } as RustModeModuleClient,
+                });
+                const admission = new TransformCaptureAdmission();
+                expect((await pass(client, admission, host)).kind).toBe("applied");
+                host.values.push({ id: "m7", text: "message 7" });
+                person = after;
+                const outcome = await pass(client, admission, host);
+                const isServed = before === after;
+                // What this request carries beside its own messages: the summary that the first name's route gave, or nothing.
+                const carried = JSON.stringify(host.published.slice(1)).includes("her summary");
+                const said = [name, before, after, outcome.kind, carried];
+                expect(said).toEqual([name, before, after, "declined", isServed]);
+                expect(host.published).toHaveLength(isServed ? 2 : 1);
+                expect(outcome).toMatchObject({ servedLastApplied: isServed });
+                expect(admission.chargedBytes).toBe(0);
+            }
+        }
+    });
+
+    // Behind the daemon's refusal the pass looks at what was served last, and that look can fail or begin again. Rejects a
+    // client that tells of the look's failure alone, and one that asks for the anchors, or sends a pass, once more.
+    it("tells of the daemon's refusal where the look at what was served last fails or begins anew", async () => {
+        const refusal: Reply = () => {
+            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+        };
+        const isSmall = (value: unknown) => (value as { text: string }).text === "cut";
+        for (const edit of ["a duplicate id", "a window that ends elsewhere"]) {
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded, refusal],
+                transform: [foldReply({ mid: "m0", sequence: 2 })],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const run = () => {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const measure = () => (index: number) => ({
+                    blocks: isSmall(host.values[index]) ? 1 : CAP_BLOCKS / 4,
+                    bytes: 10,
+                });
+                return client.run("ses", admitted.lease, { ...source(host), measure });
+            };
+            expect((await run()).kind).toBe("applied");
+            const published = host.published.length;
+            host.values[1] =
+                edit === "a duplicate id"
+                    ? { id: "m1", text: "message 2" }
+                    : { id: "m2", text: "cut" };
+            expect([edit, await run()]).toEqual([
+                edit,
+                {
+                    kind: "declined",
+                    servedLastApplied: false,
+                    sessionUnresolved: "not open on this route",
+                },
+            ]);
+            expect(host.published).toHaveLength(published);
+            const called = transport.calls.map(({ method }) => method);
+            expect(called).toEqual(["transform.boundary", "transform", "transform.boundary"]);
+            expect(admission.chargedBytes).toBe(0);
+        }
+    });
+
+    // The route can be opened anew under another name while the pass waits for the daemon. What the first name's route gave
+    // goes out behind no failure then, and a request of the second name says nothing of it to the daemon, which could have
+    // the client take messages over from it. Rejects a client that asks for the person ahead of the pass alone.
+    it("takes nothing of what another name's route gave where the name changes during the pass", async () => {
+        const host = plainHost(6);
+        let person = "alice";
+        const renamed: Reply = () => {
+            person = "bob";
+            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [ENDS[1]] })],
+            transform: [
+                foldReply(ENDS[1], "her summary"),
+                foldReply(ENDS[1], "her summary"),
+                renamed,
+                foldReply(ENDS[1], "his own"),
+                foldReply(ENDS[1], "his own"),
+            ],
+        });
+        const personOf = () => ({ name: person });
+        const client = createTransformSessionClient({
+            moduleClient: { ...transport.client, personOf } as RustModeModuleClient,
+        });
+        const admission = new TransformCaptureAdmission();
+        const kinds: string[] = [];
+        for (let count = 0; count < 5; count += 1)
+            kinds.push((await pass(client, admission, host)).kind);
+        expect(kinds).toEqual(["applied", "applied", "declined", "applied", "applied"]);
+        const carried = host.published.map((sent) => JSON.stringify(sent).includes("her summary"));
+        expect(carried).toEqual([true, true, false, false]);
+        const named = transport.calls
+            .filter(({ method }) => method === "transform")
+            .map(({ body }) => Object.hasOwn(body, "previous_output_revision"));
+        expect(named).toEqual([false, true, true, false, true]);
+        expect(admission.chargedBytes).toBe(0);
+    });
+
     it("serves what it served last behind a fold while the daemon does not answer to a request from the first message on", async () => {
         const host = plainHost(6);
         const transport = fakeTransport({

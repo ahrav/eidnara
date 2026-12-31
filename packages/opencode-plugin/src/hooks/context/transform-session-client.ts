@@ -219,6 +219,8 @@ interface RetainedOutput {
     readonly disowned?: boolean;
     /** One charge for the whole record, the applied output's included. */
     readonly charge: number;
+    /** The name of the person whose route gave this output, and `undefined` for a route that named nobody. */
+    readonly person: string | undefined;
 }
 
 /** The fields `RetainedOutputs` alone may change, keeping `used` equal to the summed charges. */
@@ -2162,6 +2164,18 @@ export function createTransformSessionClient(
                   inputLengths?: readonly number[];
               }
             | undefined;
+        /** The root of this pass's route, as soon as it is known. */
+        let routeRoot = options.projectRoot;
+        const personNow = (): string | undefined =>
+            options.moduleClient.personOf?.(sessionId, routeRoot ?? "")?.name;
+        /**
+         * What this session was served last, for the person whom its route names by now. A route can be opened anew under
+         * another name while the plugin runs, and one person's summaries and memory go to no other.
+         */
+        const lastOutput = (): RetainedOutput | undefined => {
+            const last = retainedOutputs.peek(sessionId);
+            return last?.person === personNow() ? last : undefined;
+        };
         /**
          * Without native compaction a raw fail-open can overflow the provider window, so a failed
          * pass declared at the retained basis republishes the applied output followed by the window
@@ -2177,7 +2191,7 @@ export function createTransformSessionClient(
             // The harness keeps what comes of its summary call. Any other request gets it only while nothing better fits.
             if (applied.isWithoutHistory && (source.summarizes || !isStillTooLong())) return false;
             try {
-                if (retainedOutputs.peek(sessionId) !== failOpen.previous) return false;
+                if (lastOutput() !== failOpen.previous) return false;
                 const { members } = failOpen.captured;
                 const { prefix } = failOpen;
                 const from = failOpen.previous.rawCount - (applied.values.length - prefix);
@@ -2517,7 +2531,7 @@ export function createTransformSessionClient(
             | undefined => {
             // A harness that keeps its own array on a failed pass gets nothing from the search.
             if (source.failOpen === false) return undefined;
-            const last = retainedOutputs.peek(sessionId);
+            const last = lastOutput();
             if (!last?.applied || last.disowned) return undefined;
             const boundary = last.basis;
             if (boundary && host.holds?.(boundary.mid) === false) return undefined;
@@ -2526,6 +2540,8 @@ export function createTransformSessionClient(
         };
         /** The window begins at the first message, and the host is all that this pass has to go by. */
         let startsAtFirst = false;
+        /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
+        let ended = rerun?.ended;
         try {
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
@@ -2534,6 +2550,7 @@ export function createTransformSessionClient(
                 ? untilAborted(source.preflight(), signal)
                 : source.preflight());
             assertCurrentPass();
+            routeRoot ??= directory;
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
             const known = asksWhole(state.unanswered) ? null : state.boundary;
             let boundary = known ?? null;
@@ -2542,7 +2559,6 @@ export function createTransformSessionClient(
                 : host.holds?.(known.mid) === false
                   ? -1
                   : scan((id) => id === known.mid);
-            let ended = rerun?.ended;
             if (ended) {
                 const last = lastServedAt();
                 if (!last) throw ended.error;
@@ -2575,7 +2591,7 @@ export function createTransformSessionClient(
             // behind the window, and asks for the whole where it would have to.
             const flags = source.sessionFlags?.();
             const hostLength = host.length;
-            const previous = retainedOutputs.get(sessionId);
+            const previous = lastOutput() && retainedOutputs.get(sessionId);
             const isAtBasis = previous !== undefined && sameBoundary(previous.basis, boundary);
             const isWhole =
                 rerun?.toEnd || state.nativeAuthority === true || flags?.is_subagent === true;
@@ -2673,6 +2689,7 @@ export function createTransformSessionClient(
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
+                        ...(ended ? { ended } : {}),
                         deliveries,
                         timings,
                         startedAt: passStartedAt,
@@ -2915,6 +2932,7 @@ export function createTransformSessionClient(
             if (!boundary || !sameBoundary(state.boundary ?? null, boundary))
                 state.boundary = undefined;
             const response = await sendTransformSeriesWithSingleRestart(body, "");
+            const person = personNow();
             // A pass that a newer one took the place of says nothing over what that one has learned.
             const isLatest = !lease.signal.aborted;
             if (response.status === "boundary_unknown") {
@@ -3206,6 +3224,7 @@ export function createTransformSessionClient(
                 }
                 const record: RetainedOutput = {
                     basis: boundary,
+                    person,
                     ...(sentAs ? { sentAs } : {}),
                     rawCount: messages.length,
                     rawHistory: captured.history,
@@ -3356,6 +3375,10 @@ export function createTransformSessionClient(
                     ...(servedAs ? { window: servedAs } : {}),
                     ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
                 });
+            // The daemon's refusal is told also where the look at what was served last has failed since. A pass that was cut
+            // short ends as that alone.
+            const isCut = isOver || signal.aborted || reason === "cleared";
+            const refusal = ended && !isCut ? ended.error : error;
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
@@ -3370,11 +3393,11 @@ export function createTransformSessionClient(
                 deliveries.attempted.size === 0
                     ? { overLimit }
                     : {}),
-                ...(isHostCallError(error) && error.code === "session_state_unsupported"
+                ...(isHostCallError(refusal) && refusal.code === "session_state_unsupported"
                     ? { sessionStateUnsupported: true as const }
                     : {}),
-                ...(isHostCallError(error) && error.code === "session_unresolved"
-                    ? { sessionUnresolved: error.message }
+                ...(isHostCallError(refusal) && refusal.code === "session_unresolved"
+                    ? { sessionUnresolved: refusal.message }
                     : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a

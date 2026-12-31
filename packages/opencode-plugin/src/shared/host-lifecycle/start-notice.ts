@@ -196,7 +196,8 @@ export const SESSION_STATE_UNSUPPORTED_NOTICE =
     "passes. Run that build's daemon with its plugin, or begin a new session.";
 
 /**
- * Shown once, with the daemon's message behind it, in a session whose pass the daemon refused with `session_unresolved`.
+ * Shown once, with the daemon's message behind it, in a session whose pass, or the discovery ahead of it, the daemon
+ * refused with `session_unresolved`.
  * It says what becomes of the session, and the message says why and what to do. The refusal is of a session id that
  * another project root or another person holds, so these words name no other project, root, path or person.
  */
