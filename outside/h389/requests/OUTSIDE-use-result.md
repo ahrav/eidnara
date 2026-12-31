@@ -57,7 +57,7 @@ One host, one build of the default branch, release 1's pinned build for the earl
 
 ### The lead's answers
 
-Five had arrived when I wrote this (looked at 03:09 UTC): `OUTSIDE-use-bet.answer.md` (02:01 UTC), `OUTSIDE-use-sixteen-neighbours-and-no-line-of-a-workspace-runs.answer.md` (02:14), `OUTSIDE-use-a-refused-line-says-one-word-for-six-states.answer.md` and `OUTSIDE-use-ctrl-c-behind-enter-the-delete-is-applied-and-no-stream-says-so.answer.md` (02:28), and `OUTSIDE-use-prototype-the-line-names-the-state-in-the-way.answer.md` (03:07). Each reads "taken" as filed, with a ruling to follow in its file, and none asks anything of me. The six table parts had none yet.
+Seven had arrived when I wrote this last (03:10 UTC): `OUTSIDE-use-bet.answer.md` (02:01 UTC), `OUTSIDE-use-sixteen-neighbours-and-no-line-of-a-workspace-runs.answer.md` (02:14), `OUTSIDE-use-a-refused-line-says-one-word-for-six-states.answer.md` and `OUTSIDE-use-ctrl-c-behind-enter-the-delete-is-applied-and-no-stream-says-so.answer.md` (02:28), and of 03:07 `OUTSIDE-use-prototype-the-line-names-the-state-in-the-way.answer.md`, `OUTSIDE-use-states-table-1.answer.md` and `OUTSIDE-use-result.answer.md`. Each reads "taken" as filed, with a ruling to follow in its file, and none asks anything of me; the campaign's timer was still bringing those of the table's parts 2 to 6. Behind its own answer this note changed in three places: this paragraph, the count of requests changed behind an answer, and the two further test targets in the branch's checks. Its `RESULT:` line and its findings stand as they were filed.
 
 ### What stands on the host
 
