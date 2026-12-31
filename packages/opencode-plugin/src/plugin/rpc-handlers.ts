@@ -63,6 +63,7 @@ import {
     disabled,
     type KernelClient,
     type KernelMemorySnapshot,
+    leavesCanonicalRows,
     readSearchMemorySnapshot,
     stateKey,
 } from "../shared/kernel-client";
@@ -956,10 +957,13 @@ export function registerRpcHandlers(
             const asks = looks && performance.now() < latest;
             const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;
             // An event of the session during the queue's question has emptied the caches, and each of them drops an answer two
-            // seconds after it came. What is gone is read again, inside the two seconds that the first read had. Behind a read
-            // that is late or fails the first answer stands, older by the queue's question and by the wait for this read.
+            // seconds after it came. What is gone is read again, inside the two seconds that the first read had. The first
+            // answer stands for each part that this read does not bring whole: for both where it is late or rejects, and for
+            // the memories where their read, which rejects nothing, answers with a state and no rows.
             const again = () => withTimeout(load(), latest - performance.now(), "a late status");
-            const [moduleStatus, memory] = asks ? await again().catch(() => first) : first;
+            const [moduleStatus, second] = asks ? await again().catch(() => first) : first;
+            const isWhole = second.state.kind === "available" || leavesCanonicalRows(second.state);
+            const memory = isWhole ? second : first[1];
             // The sidebar shows no name.
             const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
             const memoryClient = looks ? kernelClient({ sessionId, projectRoot: dir }) : undefined;

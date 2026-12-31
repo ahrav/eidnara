@@ -708,6 +708,57 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    // A memory read that fails rejects nothing: it answers with its state and no rows.
+    test("status-detail keeps the memories it holds where the second read brings none, and takes the second status", async () => {
+        const SEARCH = "explicit_search";
+        const more = (kernel: FakeKernel) => {
+            const third = { decision_kind: "PROJECT_RULES", summary: "Use tabs." };
+            kernel.seedDecision({ object_id: `mem_${"c".repeat(32)}`, ...third });
+        };
+        const fails = (kernel: FakeKernel) =>
+            kernel.surfaceStates.set(SEARCH, unavailable("store_unavailable"));
+        const unjudged = (kernel: FakeKernel) => {
+            more(kernel);
+            kernel.gatedSurfaceStates.set(SEARCH, unavailable("no_required_consumer"));
+        };
+        for (const [sessionId, changes, shown] of [
+            ["ses-store-failed", fails, [2, "available"]],
+            // The second read is the one shown where it brings the memories, under this state too.
+            ["ses-more", more, [3, "available"]],
+            ["ses-unjudged", unjudged, [3, "unavailable:no_required_consumer"]],
+        ] as const) {
+            const kernel = new FakeKernel();
+            seedMemories(kernel);
+            const reads = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (request) => kernel.reply(request),
+            );
+            try {
+                const host = { connection_file: import.meta.path };
+                const { handlers, client, calls } = register({ host }, DAEMON_STATUS);
+                const { call } = client;
+                let segments = 4;
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        await call(...args);
+                        return { result: { ...DAEMON_STATUS, history_segment_count: segments } };
+                    },
+                    captureQueue: async () => {
+                        segments = 9;
+                        changes(kernel);
+                        clearSessionPollCaches(sessionId);
+                        return undefined;
+                    },
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                expect([detail?.memoryCount, detail?.memoryState]).toEqual([...shown]);
+                expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
+            } finally {
+                clearSessionPollCaches(sessionId);
+                reads.mockRestore();
+            }
+        }
+    });
+
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
         for (const auto_capture of [true, false]) {
             const config = {
