@@ -4765,7 +4765,9 @@ reader can tell that it did: a capture read too early looks like one that held
 nothing. The driver states the wait beside the record, in `work.json`: for each
 turn of an arm how long the driver waited behind it, how long behind the turn's
 end the last call of the product's own ended that the wait heard, and how many
-messages capture still held when the turn began. Where a run's `time` holds
+messages capture still held when the turn began; and for each arm the product's
+own calls of the arm's whole life with their tokens, those that stand in no row
+among them. Where a run's `time` holds
 `wait` as `paced`, the driver does not wait: the next turn starts the pace behind
 the last one's end, a task's stages and upkeep are read at once behind the task,
 and a call of the product that ends behind its turn stands in no row. The member

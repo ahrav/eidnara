@@ -50,6 +50,8 @@ about two minutes in OpenCode and one in Pi; `--out` is at most 56 bytes long.
   the turn began (`waiting`, from the read of `memory.capture.status` that the driver makes ahead of each turn
   anyway), and how long behind the turn's end the last call of the product's own ended that the driver heard by the end
   of its wait (`product_ms`, from the gateways' records, with no further ask of the daemon). No record's form changes.
+- `work.json` holds for each arm `product`: the product's own calls of the arm's whole life and their tokens, those
+  behind a turn of history and those that no wait heard among them.
 
 What the prototype does not do: a paced run reads a task's stages and upkeep at once behind the task, so `capture`
 and `retrieval` are what stood then; a call of the product that ends behind the turn that caused it stands in no row,
@@ -58,8 +60,8 @@ poll of 250 ms, which is three polls where the product needed 42 ms.
 
 ## The results
 
-`results/table.tsv` holds one line an arm of the seat's 90 runs (`table.sh`), `results/curve.tsv` one line a task of
-the 48 paced runs of the seat's workflow that have an Eidnara arm (`curve.sh`), `results/calls.tsv` and
+`results/table.tsv` holds one line an arm of the seat's 95 runs (`table.sh`), `results/curve.tsv` one line a task of
+the 48 paced runs of the seat's workflow that have an Eidnara arm and a model that does not search (`curve.sh`), `results/calls.tsv` and
 `results/reads.tsv` the extractor's calls by arm, and `results/runs.tar.xz` each run's records, scores, report,
 labels, workflow, `lag.json` and logs with the runner's print of each run. `requests/` holds the seat's requests to
 the campaign's lead as they stood at its end, which say what the lines mean and what they do not establish.

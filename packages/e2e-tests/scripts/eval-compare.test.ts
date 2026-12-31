@@ -481,6 +481,10 @@ describe("eval:compare", () => {
         workTurns: [],
         marks: [],
         waits: [],
+        product: {
+            productCalls: 0,
+            productTokens: { tokens_in: 0, tokens_out: 0, lower_bound: false },
+        },
         ...change,
     });
     const reason = "task-1: the invented stream ended without a stop reason";

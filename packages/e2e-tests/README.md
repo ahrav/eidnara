@@ -230,7 +230,7 @@ manifest and a record for each harness, age and means in the form of `docs/evalu
 the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
 each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
 Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
-product's calls behind it, with their tokens, and for each turn, a task's among them, how long its prompt took and how long the driver then waited (`waits`). It names each arm's directory under `arms/` as `place` too: a harness prints
+product's calls behind it, with their tokens, and for each turn, a task's among them, how long its prompt took and how long the driver then waited (`waits`), and the product's calls of the arm's whole life with their tokens (`product`). It names each arm's directory under `arms/` as `place` too: a harness prints
 its working directory into its requests, so that directory's name states neither the arm's age nor its means.
 An OpenCode arm runs with npm offline for its whole life: its first start fetches nothing from the registry and can install only what npm's cache already holds, and a task's own `npm` or `npx` command reads npm's cache alone, which a Pi arm's does not. The member is npm's own setting: a command's own word on it overrides it, and where the caller's npm user and global configuration name one file it does nothing.
 A task's turn is stopped at its deadline and recorded as censored. Of the

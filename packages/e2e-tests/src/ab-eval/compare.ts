@@ -410,9 +410,7 @@ async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: numb
         if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     }
     // A call's record states its start by the wall clock and how long it took.
-    const ends = calls
-        .filter(({ caller }) => PRODUCT_CALLERS.includes(caller))
-        .map(({ ts, ms }) => ts + ms);
+    const ends = calls.filter(isOfProduct).map(({ ts, ms }) => ts + ms);
     waits.push({
         turn: key,
         kind: turn.kind,
@@ -616,12 +614,16 @@ export async function memoryStages(
     };
 }
 
-function modelCall({ role, caller, status, ms, reported }: Heard): ModelCall {
-    const isProduct = role === "closure" || PRODUCT_CALLERS.includes(caller);
+/** Whether a call is the product's own: one at the daemon's gateway, or one that reads as a caller of the product's. */
+const isOfProduct = ({ role, caller }: Pick<Heard, "role" | "caller">) =>
+    role === "closure" || PRODUCT_CALLERS.includes(caller);
+
+function modelCall(call: Heard): ModelCall {
+    const { status, ms, reported } = call;
     // A finished call whose answer leaves out a cache figure read or wrote none.
     const cached = status === 200 && reported ? 0 : null;
     return {
-        owner: isProduct ? "product" : "harness",
+        owner: isOfProduct(call) ? "product" : "harness",
         tokens_in: reported?.inputTokens ?? null,
         cache_read: reported?.cacheReadInputTokens ?? cached,
         cache_write: reported?.cacheWriteInputTokens ?? cached,
@@ -765,18 +767,19 @@ export interface ArmReport {
     marks: TurnMark[];
     /** One for each turn, a task's among them, in the order in which they were lived. */
     waits: TurnWait[];
+    /**
+     * The product's own calls of the arm's whole life and their tokens, by the arm's gateways: those behind a turn of
+     * history and those that no wait of the driver heard among them, which stand in no row of the record.
+     */
+    product: Pick<WorkTurn, "productCalls" | "productTokens">;
 }
 
 const total = (figures: (number | null)[]) =>
     figures.reduce<number>((all, figure) => all + (figure ?? 0), 0);
 
-/** What the product's own calls behind the turn `id` were. */
-export function productBehind(
-    calls: readonly Heard[],
-    id: string,
-): Pick<WorkTurn, "productCalls" | "productTokens"> {
-    const own = calls.filter((call) => call.turn === id).map(modelCall);
-    const product = own.filter(({ owner }) => owner === "product");
+/** The count and the tokens of the product's own calls among `calls`. */
+function productOf(calls: readonly Heard[]): Pick<WorkTurn, "productCalls" | "productTokens"> {
+    const product = calls.map(modelCall).filter(({ owner }) => owner === "product");
     const read = product.flatMap((call) => [call.tokens_in, call.cache_read, call.cache_write]);
     const written = product.map(({ tokens_out }) => tokens_out);
     return {
@@ -787,6 +790,14 @@ export function productBehind(
             lower_bound: [...read, ...written].includes(null),
         },
     };
+}
+
+/** What the product's own calls behind the turn `id` were. */
+export function productBehind(
+    calls: readonly Heard[],
+    id: string,
+): Pick<WorkTurn, "productCalls" | "productTokens"> {
+    return productOf(calls.filter((call) => call.turn === id));
 }
 
 /** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
@@ -949,6 +960,7 @@ async function runArm(
     writeRepo(project, workdir);
     initRepo(workdir, project.commit_date);
     const calls: Heard[] = [];
+    const whole: Heard[] = [];
     const models = new Set<unknown>();
     const spec = armOf(harness, means, name);
     const context: ArmContext = {
@@ -963,7 +975,10 @@ async function runArm(
             outputTokens: inputs.model.output_tokens,
         },
         enforceWindow: true,
-        onCall: (call, reported) => calls.push({ ...call, reported }),
+        onCall: (call, reported) => {
+            calls.push({ ...call, reported });
+            whole.push({ ...call, reported });
+        },
         fixtureBin: comparison.fixtureBin,
         upstream: (command, sent) => {
             models.add(command.input.modelId);
@@ -1016,6 +1031,7 @@ async function runArm(
         stored: means === "eidnara" ? storedCount > 0 : null,
         ...told,
         waits,
+        product: productOf(whole),
     };
 }
 

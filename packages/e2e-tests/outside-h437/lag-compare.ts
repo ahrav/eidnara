@@ -479,7 +479,15 @@ try {
         main_delay_ms: MAIN_DELAY_MS,
         search: SEARCHES,
     };
-    const arms = reports.map(({ harness, age, means, waits, stored, unanswered }) => ({ harness, age, means, stored, unanswered, waits }));
+    const arms = reports.map(({ harness, age, means, waits, stored, unanswered, product }) => ({
+        harness,
+        age,
+        means,
+        stored,
+        unanswered,
+        product,
+        waits,
+    }));
     writeFileSync(join(OUT, "lag.json"), `${JSON.stringify({ given, began, ended: clock(), arms, steps, heard })}\n`);
     const share = ({ numerator, denominator }: { numerator: number; denominator: number }) => `${numerator}/${denominator}`;
     for (const of of JSON.parse(readFileSync(scores, "utf8")).scores) {
