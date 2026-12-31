@@ -66,6 +66,8 @@ export interface EidnaraMemoryArgs extends ImitatedReducedArgs {
     reason?: string;
     /** What showed a finding; stored as the rationale, ahead of `reason`. */
     evidence?: string;
+    /** Whether a `create`, or a change of a memory of the project, is for the whole project; read on a route that names a person. */
+    forProject?: boolean;
 }
 
 export type { KernelClientResolver };
@@ -76,4 +78,8 @@ export interface EidnaraMemoryToolDeps {
     /** Pins the same route root used by every daemon call for one session. */
     resolveSessionDirectory?: SessionDirectoryResolver;
     allowedActions?: EidnaraMemoryAction[];
+    /** Why capture is off by what the plugin knows, or `undefined` while it is on, for a session whose text goes to the daemon under the `route` of a directory. */
+    captureOff?: (sessionId: string, route: string) => string | undefined;
+    /** Whether the user's file names a person, for the description and the schema alone. */
+    namesPerson?: boolean;
 }

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
     isContextResearcherRunnable,
+    isReduceOffered,
 } from "../../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
@@ -48,7 +48,7 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
-    isMemoryOffUnread,
+    isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
@@ -64,7 +64,7 @@ import {
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
-    storedMemoryOffNotice,
+    sessionMemoryOff,
     tellingOfTheSwitch,
     unlistedCommandNotice,
 } from "../../shared/memory-capture";
@@ -420,6 +420,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
     const compactionOff = !isCompactionEnabled(deps.config);
+    const reduceOff = !isReduceOffered(deps.config);
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
         : undefined;
@@ -471,8 +472,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
         unlistedReader: undefined,
     };
-    const executeCapture: typeof readForMemory = async (work, signal) => {
-        const answer = await readForMemory(work, signal);
+    const executeCapture: typeof readForMemory = async (...asked) => {
+        const answer = await readForMemory(...asked);
         latest.unlistedReader = undefined;
         return answer;
     };
@@ -562,6 +563,38 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
+    /** Shows `message` in a terminal of its session while `isHeld`. Where none answers, every terminal of the server is
+     * shown `elsewhere`, which quotes nothing and names no memory. */
+    const tellSession = (
+        [command, sessionId]: [string, string],
+        message: string,
+        elsewhere: string,
+        isHeld: () => boolean,
+        duration?: number,
+    ): void => {
+        let isShown = false;
+        const turn: Turn = { isAhead: false, holds: () => !isShown && isHeld() };
+        const copy = { title: "Eidnara memory", message: elsewhere, variant: "warning" } as const;
+        const toast = duration === undefined ? copy : { ...copy, duration };
+        void inTurn(deps.client, turn, () => {
+            // Until a terminal has said that it shows it, it has the screen for that answer alone.
+            holdScreen(ANSWER_WAIT_MS);
+            answerSession({
+                command,
+                sessionId,
+                type: "toast",
+                payload: { message, variant: "warning", duration: REPEATS_TOAST_MS },
+                onShown: () => {
+                    isShown = true;
+                    holdScreen(REPEATS_TOAST_MS);
+                },
+                // This one reaches every terminal of the server, so it quotes nothing. A loss can have come meanwhile, so
+                // it waits for a turn too.
+                onUnshown: () => void showHostToast(deps.client, toast, turn),
+            });
+            return true;
+        });
+    };
     // Model batches run detached from the checkpoint or the opening that schedules them, so the event
     // returns before any extraction work. The drain of a completed turn sees the user's message and the
     // answer together. That of an opening can meet the session's first prompt by itself, ahead of its answer.
@@ -587,38 +620,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
             const list = `/${MEMORY_MARK_COMMAND}`;
-            let isShown = false;
-            const holds = () => !isShown && rejectedRepeats.has(sessionId);
-            const turn: Turn = { isAhead: false, holds };
-            void inTurn(deps.client, turn, () => {
-                // Until a terminal has said that it shows it, it has the screen for that answer alone.
-                holdScreen(ANSWER_WAIT_MS);
-                answerSession({
-                    command: "rejected-rule",
-                    sessionId,
-                    type: "toast",
-                    payload: {
-                        message: `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
-                        variant: "warning",
-                        duration: REPEATS_TOAST_MS,
-                    },
-                    onShown: () => {
-                        isShown = true;
-                        holdScreen(REPEATS_TOAST_MS);
-                    },
-                    // This one reaches every terminal of the server, so it quotes nothing. A loss can have come meanwhile, so
-                    // it waits for a turn too.
-                    onUnshown: () => {
-                        const toast: TuiToast = {
-                            title: "Eidnara memory",
-                            message: `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
-                            variant: "warning",
-                        };
-                        void showHostToast(deps.client, toast, turn);
-                    },
-                });
-                return true;
-            });
+            tellSession(
+                ["rejected-rule", sessionId],
+                `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
+                `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
+                () => rejectedRepeats.has(sessionId),
+            );
+        },
+        onCorrection: ({ sessionId }, { notice, elsewhere }, isAskedUnattended) => {
+            sessionLog(sessionId, notice);
+            const isHeld = () => !deletedSessions.has(sessionId);
+            // A later notice of the session takes an unseen one's place, so none of its own says that a rule stands
+            // behind the word that it went.
+            if (!isAskedUnattended)
+                tellSession(["correction", sessionId], notice, elsewhere, isHeld, 20_000);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
@@ -1455,7 +1470,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
-        compactionOff,
+        compactionOff: reduceOff,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1709,6 +1724,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             },
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
+            reduceOff,
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1878,6 +1894,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     });
 
+    const isOfThisProject = (sessionId: string) =>
+        isOfLoadedProject(namedDirectoryBySession.get(sessionId), deps.directory);
+
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
@@ -1889,16 +1908,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
             return waits ?? deps.liveSessionState?.unlistedReader;
         },
-        // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
-        // failed names none.
-        projectCaptureOff: (sessionId) => {
-            const named = namedDirectoryBySession.get(sessionId);
-            const isOwn = named && sessionConfigRoot(named) === sessionConfigRoot(deps.directory);
-            return isOwn ? projectCaptureOffText(deps.config, true) : undefined;
-        },
-        memoryOffUnread: isMemoryOffUnread(deps.config)
-            ? storedMemoryOffNotice(deps.config)
-            : undefined,
+        projectCaptureOff: (sessionId) =>
+            isOfThisProject(sessionId) ? projectCaptureOffText(deps.config, true) : undefined,
+        memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: (sessionId) => !captureDisabled(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),

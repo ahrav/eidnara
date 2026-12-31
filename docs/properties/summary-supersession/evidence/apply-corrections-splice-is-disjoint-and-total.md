@@ -20,7 +20,10 @@ or empty anchor as a miss. It computes each hit's overlap degree over the
 other hits and splices hit `i` only when every hit it overlaps has a strictly
 greater degree. Two spliced hits cannot overlap: each would need the greater
 degree. The kept hits sort by `Reverse(hit.start)` and splice with
-`replace_range` on a copy of the body, so earlier offsets stay valid. The
+`replace_range` on a copy of the body, so earlier offsets stay valid. The copy
+is `crates/daemon/src/decay_render.rs#without_marks` of the body: `(` for the `[`
+of a marker form that the body itself holds, one byte for one, so each offset
+found in the body holds in the copy. The
 footer collects every non-spliced correction in slice order through
 `correction_marker(MarkerForm::Entry, ..)` and `corrections_line`, and
 appends it after a newline only when the output is non-empty.
@@ -48,13 +51,19 @@ Tests:
   marker or a footer entry, that footer indices increase, that a found anchor
   overlapping no other found anchor splices, and that replacing each marker
   with its anchor reproduces the body.
+- `crates/daemon/src/decay_render.rs#a_true_correction_stands_at_its_place_beside_and_inside_a_false_mark`
+  renders a splice behind a false marker, one inside a false marker's words, one
+  whose anchor is a whole marker form, and one whose anchor stands behind the same
+  words with `(`, with literal expected bytes.
 - `crates/daemon/src/decay_render.rs::tests::a_title_only_row_renders_its_heading_and_footer`
   renders an empty `p4` at tier 4 as `## 1-2 · t\n[corrections: k.a = v @3]`.
 
 ## Failure scenario
 
 Splicing low offset first shifts later hit ranges and writes a marker into
-the middle of another span. Splicing both hits of an overlapping pair
+the middle of another span. Changing a false marker's sign ahead of the search
+loses an anchor that holds it, and changing it behind the splices rewrites the
+true markers. Splicing both hits of an overlapping pair
 destroys the bytes they share. Dropping a correction whose anchor misses
 leaves the stale value unmarked.
 
@@ -68,8 +77,10 @@ expected and footers.
 
 An absent anchor, a `None` anchor, an overlapping pair, identical anchors,
 nested anchors, an anchor occurring twice, a three-way chain, footer entries
-whose key and ordinal order differ from `idx` order, and an empty body; plus a
-generated check with an independent restoration oracle.
+whose key and ordinal order differ from `idx` order, and an empty body; a marker
+form of the body's own ahead of an anchor, around one, and equal to one; plus a
+generated check with an independent restoration oracle, whose bodies hold no
+marker form.
 
 ## Investigation log
 
@@ -86,7 +97,8 @@ generated check with an independent restoration oracle.
 ### Q: Is the restoration oracle independent of the degree rule?
 
 - Sources examined: the property test body.
-- Findings: it locates markers by their literal text, restores anchors with
+- Findings: its bodies hold no marker form, so the restoration is of the whole
+  body. It locates markers by their literal text, restores anchors with
   `replacen`, and checks isolation by recomputing hits with `body.find`. It
   does not call the degree computation. It does not check which member of an
   overlapping cluster splices beyond totality and isolation.

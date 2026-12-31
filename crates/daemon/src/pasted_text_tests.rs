@@ -425,44 +425,48 @@ async fn a_pasted_block_is_stored_as_the_redacted_text_or_not_at_all() {
     // The second line of this block is longer than a memory, so the
     // stored text would end at the first line, an assignment with
     // nothing after it on its line. The store's scan of a frozen plan
-    // reads such an assignment as a credential, and the plan freezes
-    // without the block. The fence names no output, so the extractor's
-    // memory gains no failure line of the block and the pasted block is
-    // the plan's only refused text.
+    // reads the mark of the lines left out as its value, and the plan
+    // freezes without the block. The fence names no output, so the
+    // extractor's memory gains no failure line of the block and the
+    // pasted block is the plan's only refused text.
     let framing = "The release job for PR 812 fails:";
-    let cut = format!(
-        "{framing}\n```dotenv\nERROR: required secret is empty: NPM_TOKEN=\n{}\n```",
-        "retrying the upload step ".repeat(100)
-    );
+    let empty = "ERROR: required secret is empty: NPM_TOKEN=";
+    let long = "retrying the upload step ".repeat(100);
+    let cut = format!("{framing}\n```dotenv\n{empty}\n{long}\n```");
     // Under a bare fence the extractor's memory also gains the failure
-    // line of the block, which the scan refuses as well: the plan drops the
-    // pasted block first and the failure line second, and freezes with the
-    // quotation alone.
+    // lines of the block, which the scan refuses as well: the source holds a
+    // line between the assignment and the value, and the plan holds none.
+    // The plan drops the pasted block first and the failure lines second,
+    // and freezes with the quotation alone.
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let ending = format!("\n> npm publish\n{value} ERROR");
+    let chained = |line: &str, ending: &str| format!("{line}\n```\n{empty}\n> {long}{ending}\n```");
     let publishing = "The publish job for PR 813 fails:";
-    let chained = format!(
-        "{publishing}\n```\nERROR: required secret is empty: NPM_TOKEN=\n{}\n```",
-        "retrying the upload step ".repeat(100)
-    );
-    // Here the failure line lies past the head the pasted block keeps, so
-    // the store refuses the plan for the line the extractor's memory
+    // Here the failure lines lie past the head the pasted block keeps, so
+    // the store refuses the plan for the lines the extractor's memory
     // gained and for nothing of the pasted block: the plan drops the
-    // failure line and freezes with the quotation and the pasted block.
+    // failure lines and freezes with the quotation and the pasted block.
+    let filler = "retrying the upload step\n".repeat(60);
+    let distant = |line: &str, ending: &str| format!("{line}\n```\n{filler}{empty}{ending}\n```");
     let deploying = "The deploy job for PR 814 fails:";
-    let distant = format!(
-        "{deploying}\n```\n{}ERROR: required secret is empty: NPM_TOKEN=\n```",
-        "retrying the upload step\n".repeat(60)
-    );
+    // An appended line that ends in the assignment holds no value, so the
+    // plan keeps it, without the pasted block of the first message and with
+    // that of the second.
+    let tagging = "The tag job for PR 815 fails:";
+    let signing = "The sign job for PR 816 fails:";
     capture_round(
         &handler,
         json!([
             {"id":"native-user-1","role":"user","text":environment},
             {"id":"native-user-2","role":"user","text":cut},
-            {"id":"native-user-3","role":"user","text":chained},
-            {"id":"native-user-4","role":"user","text":distant},
+            {"id":"native-user-3","role":"user","text":chained(publishing, &ending)},
+            {"id":"native-user-4","role":"user","text":distant(deploying, &ending)},
+            {"id":"native-user-5","role":"user","text":chained(tagging, "")},
+            {"id":"native-user-6","role":"user","text":distant(signing, "")},
         ]),
         |message| {
             let text = message["text"].as_str().unwrap();
-            match [framing, publishing, deploying].into_iter().find(|line| text.starts_with(line)) {
+            match [framing, publishing, deploying, tagging, signing].into_iter().find(|line| text.starts_with(line)) {
                 Some(line) => json!([{"category":"CONSTRAINTS","content":"A job of the pull request fails.","quote":line,"speaker":"user"}]),
                 None => json!([]),
             }
@@ -470,9 +474,18 @@ async fn a_pasted_block_is_stored_as_the_redacted_text_or_not_at_all() {
     )
     .await;
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
-    assert_eq!((status.completed, status.failed), (4, 0));
+    assert_eq!((status.completed, status.failed), (6, 0));
+    let head = |line: &str| {
+        let kept = ["retrying the upload step"; 38].join("\n");
+        pasted_row(&format!("{line}\n```\n{kept}\n…\n```"))
+    };
+    let stored = searchable_memories(&handler, &project);
+    assert!(
+        stored.iter().all(|(_, _, text)| !text.contains(&value)),
+        "a stored memory holds the value"
+    );
     assert_eq!(
-        searchable_memories(&handler, &project),
+        stored,
         [
             pasted_row(
                 "The deploy script printed its environment before it failed:\n```\nDB_PASSWORD='<REDACTED:db_password>'\nexit status 3\n```"
@@ -480,10 +493,10 @@ async fn a_pasted_block_is_stored_as_the_redacted_text_or_not_at_all() {
             labeled_row(framing),
             labeled_row(publishing),
             labeled_row(deploying),
-            pasted_row(&format!(
-                "{deploying}\n```\n{}\n…\n```",
-                ["retrying the upload step"; 38].join("\n")
-            )),
+            head(deploying),
+            labeled_row(&format!("{tagging}\n{empty}")),
+            labeled_row(&format!("{signing}\n{empty}")),
+            head(signing),
         ]
     );
 }

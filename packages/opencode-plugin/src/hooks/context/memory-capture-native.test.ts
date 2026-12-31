@@ -595,6 +595,37 @@ describe("OpenCode native memory capture executor", () => {
         });
     });
 
+    // The private session is deleted behind the answer, so the executor is the last to see what the call took. Rejects a
+    // report without the reasoning or with a cache count in the input, one where OpenCode names no whole counts or
+    // reasoning alone, one of another model's answer, and none for an answer that was cut.
+    it("reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none", async () => {
+        const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
+        for (const [info, end, isReported] of [
+            [{ tokens }, undefined, true],
+            [{ tokens, finish: "length" }, "output_limit", true],
+            [{ tokens, finish: "content-filter" }, "model_failed", true],
+            [{ tokens, finish: "length", modelID: "other" }, "model_failed", false],
+            [{}, undefined, false],
+            [{ tokens: { ...tokens, cache: {} } }, undefined, false],
+            [{ tokens: { ...tokens, input: 30.5 } }, undefined, false],
+            [{ tokens: { ...tokens, reasoning: 4.5 } }, undefined, false],
+            [{ tokens: { ...tokens, reasoning: -4 } }, undefined, false],
+            [{ tokens: { ...tokens, output: 0 } }, undefined, false],
+        ] as const) {
+            const reported: unknown[] = [];
+            const h = harness({ answered: answerOf(info) });
+            lastClient = h.client;
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+            const ended = await executor(work, new AbortController().signal, (usage) =>
+                reported.push(usage),
+            ).catch((error) => error.code);
+            expect(ended).toEqual(end ?? { model: "custom/m", text: '{"ok":true}' });
+            expect(reported).toEqual(
+                isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
+            );
+        }
+    });
+
     it("evicts a project beyond the bound once its captures finish, not only when the next capture starts", async () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });

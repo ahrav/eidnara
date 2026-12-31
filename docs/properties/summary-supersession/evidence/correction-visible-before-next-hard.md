@@ -35,10 +35,11 @@ asserts after the first correcting fold that both SOFT passes carry
 `[corrections: db.port = 7000 @3; db.port = 7000 @3]`, one entry per claim on
 the new rows, both naming the live value.
 The test writes rows through `MemoryStore::replace_history_segments`, not
-the History Summarizer publish path. It calls `MemoryStore::arm_soft_refresh`
-before each SOFT pass. That call sets `soft_refresh_pending`, which
-overrides a scheduler `Defer` in `crates/daemon/src/transform.rs`. Its only
-production caller is the operator `session.flush` request
+the History Summarizer publish path. It calls `MemoryStore::arm_soft_refresh`,
+the tests' form of `arm_soft_refresh_by_route`, before each SOFT pass. That
+call sets `soft_refresh_pending`, which overrides a scheduler `Defer` in
+`crates/daemon/src/transform.rs`. The only production caller of
+`arm_soft_refresh_by_route` is the operator `session.flush` request
 (`handle_session_flush_value` in `crates/daemon/src/lib.rs`); no publish or
 correction path calls it. The test therefore does not construct the
 digest-driven recompose or the scheduler's `PassPlan::Defer`, and the
