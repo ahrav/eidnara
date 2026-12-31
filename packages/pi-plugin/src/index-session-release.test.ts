@@ -10,6 +10,7 @@ import {
     spyOn,
 } from "bun:test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
     appendFileSync,
     copyFileSync,
@@ -47,10 +48,11 @@ import {
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
+    piTypedWords,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
-import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
+import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
@@ -239,6 +241,17 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             expect(text.includes("no session is given it now")).toBe(!given);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    // Rejects a start that leaves the tool without the name of the user's file.
+    it("shows forProject in the description and the schema where the user's file names a person", async () => {
+        for (const config of [{ principal: "alice" }, {}]) {
+            const { registrations } = await registeredHandlers(config);
+            const tool = registrations.toolDefinitions.get("eidnara_memory");
+            const surface = [String(tool?.description), JSON.stringify(tool?.parameters)];
+            const isNamed = "principal" in config;
+            expect(surface.map((text) => text.includes("forProject"))).toEqual([isNamed, isNamed]);
         }
     });
 
@@ -597,12 +610,20 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(texts).toHaveLength(1);
             // The session stores this answer, so the file has no directory in it.
             expect(texts[0]).toContain(
-                `**Memory:** ${saidOf("eidnara.jsonc")} Memory is off for this project (eidnara.jsonc). What you say here can still be read`,
+                "**Memory:** Memory is off for this project (eidnara.jsonc). What you say here can still be read",
             );
+            // Rejects a status that says the same no twice, in sentences that part on what comes later.
+            expect(texts[0]).not.toContain("nothing you say in this session is stored as a memory");
+            // The daemon gave no answer, so only the plugin's own load tells that memory is off.
+            call.mockImplementationOnce(async () => {
+                throw new Error("the daemon is gone");
+            });
+            await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            expect(texts.pop()).toContain(`**Memory:** ${saidOf("eidnara.jsonc")}`);
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
-            await mark?.("mark_stale mem_a", ctx);
+            await mark?.(`mark_disputed mem_a --path src/a.ts@${"b".repeat(40)}`, ctx);
             expect(texts[1]).toContain(cause);
             for (const [name, params] of [
                 ["eidnara_memory", { action: "get", objectIds: ["mem_a"] }],
@@ -661,12 +682,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             const status = registrations.commandHandlers.get("eidnara-status");
             await status?.("", { ...ctx, hasUI: false });
             await status?.("", { ...ctx, hasUI: true });
-            // The session stores the text, so the file has no directory in it. The line on memory that a file turned off stays ahead.
+            // The session stores the text, so the file has no directory in it.
             expect(texts).toHaveLength(1);
-            expect(texts[0]?.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toEndWith(
-                ` ${files.said("eidnara.jsonc")}`,
+            const name = "eidnara.jsonc";
+            const stored = saidWhileOff(files, files.said(name), { user: name, project: name });
+            expect(texts[0]?.match(/^\*\*Memory:\*\* (.*)$/m)?.[1]).toBe(stored);
+            const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", name);
+            const shown = saidWhileOff(files, files.said(file), { user, project: file });
+            expect(drawn).toContain(` ${shown} `);
+            expect(drawn.includes("nothing you say in this session is stored")).toBe(
+                shown.includes("nothing you say in this session is stored"),
             );
-            expect(drawn).toContain(` ${files.said(file)} `);
             // In the home directory, which is no project here, nothing is ever taken.
             const home = projectDirectory();
             writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), readFileSync(file));
@@ -744,6 +770,42 @@ describe("Pi daemon transport across runtime teardown", () => {
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    it("the status says who compacts where the agent has its drops alone, and the flush stays off", async () => {
+        const said =
+            "Eidnara makes no summary here; the agent can drop tool output, and Pi compacts.";
+        const off = `**Compaction:** disabled (${NO_SUMMARIZER_CAUSE}).`;
+        const edits = { compaction: { edits: true } };
+        const named = { ...edits, history_summarizer: { model: "test/model" } };
+        for (const [applied, since, compaction] of [
+            ["eidnara", edits, said],
+            ["native", edits, off],
+            // The daemon folds by what the file names since Pi's start, and keeps to the key behind a refused one.
+            ["eidnara", named, off],
+            ["eidnara", { ...edits, mistyped: 1 }, said],
+        ] as const) {
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async () => ({ summary: `fold authority ${applied}; user config none; session s` }),
+            );
+            try {
+                const { registrations, shutdown } = await registeredHandlers(edits);
+                const file = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+                writeFileSync(file, JSON.stringify(since));
+                const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+                (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+                const ctx = captureContext({});
+                for (const command of ["eidnara-status", "eidnara-flush"])
+                    await registrations.commandHandlers.get(command)?.("", ctx);
+                expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
+                    expect.stringContaining(`## Eidnara Status\n\n${compaction}`),
+                    `Unavailable: Eidnara compaction is disabled (${NO_SUMMARIZER_CAUSE}).`,
+                ]);
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
         }
     });
 
@@ -1545,6 +1607,72 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Rejects a notice in the session that the screen went on to, and one behind an answer that names no correction.
+    it("tells what became of a correction in the session where it was said, and in no other", async () => {
+        const [replaced, stands] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answer = { state: "ready", replaced: [replaced], not_replaced: [stands] };
+        const notice = [
+            "Memory replaced this rule with what you said:",
+            replaced,
+            "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+            stands,
+        ].join("\n");
+        const next = Promise.withResolvers<unknown>();
+        const replies: unknown[] = [next.promise];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method !== "memory.capture.next") return { state: "accepted" };
+                return replies.shift() ?? { state: "ready" };
+            },
+        );
+        const logged = everyLogCall(spyOn);
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            const turn = async (context: typeof ctx) => {
+                await agentEnd({}, context);
+                await __test.settleMemoryCapture();
+            };
+            await sessionStart({ reason: "startup" }, ctx);
+            await agentEnd({}, ctx);
+            const { getSessionId } = ctx.sessionManager;
+            ctx.sessionManager.getSessionId = () => "another-session";
+            next.resolve(answer);
+            await __test.settleMemoryCapture();
+            ctx.sessionManager.getSessionId = getSessionId;
+            await turn(ctx);
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+
+            replies.push(answer);
+            await turn(ctx);
+            const shown = [[notice, "warning"]];
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // Print mode has no UI: the log alone has it.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            replies.push(answer);
+            await turn(headless);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // An answer to a run without a UI is for the next terminal, and for none that came on meanwhile.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+            const line = [`[eidnara][pi] ${notice}`];
+            const lines = logged.calls.filter(([said]) => said === line[0]);
+            expect(lines).toEqual([line, line, line, line]);
+        } finally {
+            logged.restore();
+            call.mockRestore();
+        }
+    });
+
     it("tells a session of its own rejected rule alone where another one's work ends after its start", async () => {
         const left = `mem_${"a".repeat(32)}`;
         const own = `mem_${"b".repeat(32)}`;
@@ -1755,6 +1883,57 @@ describe("Pi daemon transport across runtime teardown", () => {
             ]);
         } finally {
             delete shown[UNREAD_NOTICE_SHOWN];
+            call.mockRestore();
+        }
+    });
+
+    // Rejects an extension that wraps the executor and keeps what it reports, which still compiles.
+    it("hands the daemon what Pi says an extraction took", async () => {
+        const submitted: unknown[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, body }) => {
+                if (method === "memory.capture") return { state: "accepted" };
+                if (method === "memory.capture.submit") {
+                    submitted.push(body);
+                    return { state: "processed" };
+                }
+                if (submitted.length > 0) return { state: "ready" };
+                return {
+                    state: "work",
+                    lease: "a".repeat(32),
+                    model: "openai/gpt-6",
+                    system: "Extract facts.",
+                    prompt: "A fact.",
+                    max_output_tokens: 8192,
+                    max_output_bytes: 131072,
+                    max_duration_ms: 90000,
+                };
+            },
+        );
+        const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+        const modelRegistry = {
+            find: () => model,
+            getApiKeyAndHeaders: async () => ({ ok: true }),
+            streamSimple: () => ({
+                async *[Symbol.asyncIterator]() {
+                    yield { type: "text_delta", delta: "{}" };
+                },
+                result: async () => ({
+                    provider: "openai",
+                    model: "gpt-6",
+                    stopReason: "stop",
+                    usage: { input: 31, output: 17, cacheRead: 5, cacheWrite: 2 },
+                }),
+            }),
+        };
+        try {
+            const { agentEnd } = await agentEndHandler();
+            await agentEnd({}, { ...captureContext({}), modelRegistry });
+            await __test.settleMemoryCapture();
+            expect(submitted).toMatchObject([
+                { output: "{}", usage: { input: 31, output: 17, cache_read: 5, cache_write: 2 } },
+            ]);
+        } finally {
             call.mockRestore();
         }
     });
@@ -2186,6 +2365,297 @@ describe("Pi daemon transport across runtime teardown", () => {
         );
         return { offered, call };
     }
+
+    /** What Pi 1.10.0 lists, with a command of an extension, which no `input` event ever names. */
+    const LISTED = [
+        { name: "plan", source: "extension" },
+        { name: "release", source: "prompt" },
+        { name: "git/release", source: "prompt" },
+        { name: "cut release", source: "prompt" },
+        { name: "skill:review", source: "skill" },
+        { name: "ship now", source: "prompt" },
+        { name: "ship", source: "prompt" },
+        { name: "tag", source: "prompt" },
+        { name: "tag all", source: "prompt" },
+    ];
+    const SENTENCE = "Always tag from main.";
+    it.each([
+        ["a prompt template", `/release ${SENTENCE}`, SENTENCE],
+        [
+            "white space of any kind",
+            `/release\n\n ${SENTENCE}\n/keep this. `,
+            `${SENTENCE}\n/keep this. `,
+        ],
+        ["a name with a slash", `/git/release ${SENTENCE}`, SENTENCE],
+        ["a template's name with a space", `/cut release ${SENTENCE}`, `/cut release ${SENTENCE}`],
+        [
+            "a line feed behind a skill's name",
+            `/skill:review\n${SENTENCE}`,
+            `/skill:review\n${SENTENCE}`,
+        ],
+        ["a tab behind a skill's name", `/skill:review\t${SENTENCE}`, `/skill:review\t${SENTENCE}`],
+        ["a skill, with the blanks at its ends off", `/skill:review  ${SENTENCE} \n`, SENTENCE],
+        ["a bare template", "/release", null],
+        ["a bare skill and a blank", "/skill:review ", null],
+        ["a command that is neither", `/plan ${SENTENCE}`, `/plan ${SENTENCE}`],
+        ["a longer name than a listed one", `/releases ${SENTENCE}`, `/releases ${SENTENCE}`],
+        ["a skill's name without its kind", `/review ${SENTENCE}`, `/review ${SENTENCE}`],
+        [
+            "a listed name of two words, behind the shorter one",
+            `/ship now ${SENTENCE}`,
+            `now ${SENTENCE}`,
+        ],
+        [
+            "a listed name of two words, ahead of the shorter one",
+            `/tag all ${SENTENCE}`,
+            `all ${SENTENCE}`,
+        ],
+        ["no slash at the start", `See /release ${SENTENCE}`, `See /release ${SENTENCE}`],
+    ])("offers the words behind a name that Pi lists, and the line where it gives no list: %s", async (_, line, words) => {
+        for (const [getCommands, offer] of [
+            [() => LISTED, words],
+            [undefined, line],
+        ] as const) {
+            const { offered, call } = captureCalls();
+            try {
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                Object.assign(registrations.pi, { getCommands });
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                const event = { type: "input", text: line, source: "interactive" };
+                await handlerOf(registrations, "input")(event, ctx);
+                branch.push(userEntry("expanded", "What the name stands for."));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                const expected =
+                    offer === null ? [] : [{ id: "expanded", role: "user", text: offer }];
+                expect(offered).toEqual(expected);
+                // A later process reads the same from the record.
+                const later = [...piCaptureMessages(branch)];
+                expect(later.map(({ id, role, text }) => ({ id, role, text }))).toEqual(expected);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
+    it.each([
+        ...["run --password", "run --token", "run --api-key", "<add key=", "<ADD KEY="],
+        ...["use <add key=", "use <ADD KEY=", "--password", "key=", "token:", "set-password"],
+    ])("offers the line whole where the end of the name %j labels a value", (name) => {
+        const commands = [{ name, source: "prompt" }];
+        const words = "made-up-value is for staging.";
+        const offer = name === "set-password" ? words : `/${name} ${words}`;
+        expect(piTypedWords(`/${name} ${words}`, commands)).toBe(offer);
+    });
+
+    it.each([
+        ["curl", "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x"],
+        ["bin/mysql", "-u root -ps3cr3t99 app"],
+        ["password", ": s3cr3t99"],
+        ["vault", `login s.${"Zr8wq3LmT5xK"}${"9pQ2vB7nC4dF"}`],
+    ])("offers the line whole where the words behind the name %j can need it", (name, words) => {
+        for (const listed of [name, `skill:${name}`]) {
+            const source = listed === name ? "prompt" : "skill";
+            const line = `/${listed} ${words}`;
+            expect(piTypedWords(line, [{ name: listed, source }])).toBe(line);
+        }
+    });
+
+    it.each([
+        [`note, ${"🎨".repeat(4)}`, true],
+        [`note, ${"🎨".repeat(3)}x`, false],
+        [`as ${"a".repeat(24)}`, true],
+        [`as ${"a".repeat(23)}`, false],
+    ])("offers the line whole from eight units behind a mark or 24 letters in a row, and the words below: %j, %p", (words, isWhole) => {
+        for (const [name, source] of [
+            ["paint", "prompt"],
+            ["skill:paint", "skill"],
+        ] as const) {
+            const line = `/${name} ${words}`;
+            expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : words);
+        }
+    });
+
+    it.each([
+        ["git/--mode", "prompt", true],
+        ["skill:--mode", "skill", true],
+        ["rotate--mode", "prompt", true],
+        ["git/set-mode", "prompt", false],
+        ["-mode", "prompt", true],
+        ["v7-mode", "prompt", false],
+        ["v\u0667-mode", "prompt", true],
+        ["skill:set-mode", "skill", false],
+    ])("offers the line whole where the last word of the name %j is an option: %s, %p", (name, source, isWhole) => {
+        const line = `/${name} green today`;
+        expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : "green today");
+    });
+
+    // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the colon.
+    // Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name of the
+    // others or in the words alone. The row of `green today` holds the name's end with no value. The scan reads a long s
+    // (U+017F) as the `s` of `Basic`.
+    it.each([
+        ["Authorization:Bearer", "prompt", "qZrkLmTx", true],
+        ["authorization:basic", "prompt", "Ym9iOnB3MTIz", true],
+        ["skill:Authorization:Bearer", "skill", "qZrkLmTx", true],
+        ["auth:Bearer", "prompt", "qZrkLmTx", false],
+        ["skill:bearer", "skill", "qZrkLmTx", false],
+        ["skill:basic", "skill", "Ym9iOnB3MTIz", false],
+        ["Authorization:Basics", "prompt", "green today", false],
+        ["Authorization:Ba\u017fic", "prompt", btoa("bob:pw123"), true],
+    ])("offers the line whole where the name %j ends in a credential's label: %s, %j, %p", (name, source, words, isWhole) => {
+        const line = `/${name} ${words}`;
+        expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : words);
+        expect(piTypedWords(`/${name}`, [{ name, source }])).toBeNull();
+    });
+
+    it("offers the exact line of a skill whose name labels a value, and nothing where it is bare", () => {
+        const commands = [{ name: "skill:paint=", source: "skill" }];
+        const line = "/skill:paint=  the gate is green. ";
+        expect(piTypedWords(line, commands)).toBe(line);
+        expect(piTypedWords("/skill:paint=   ", commands)).toBeNull();
+    });
+
+    it.each([
+        16_385, 65_537, 70_000,
+    ])("cuts %d bytes of words behind a listed name by their own offsets", async (length) => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const words = "Always tag. "
+                .repeat(6_000)
+                .slice(0, length - 1)
+                .concat("!");
+            const event = { type: "input", text: `/release ${words}`, source: "interactive" };
+            await handlerOf(registrations, "input")(event, ctx);
+            branch.push(userEntry("expanded", "What the name stands for."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const source = createHash("sha256").update("expanded").digest("hex");
+            const starts = Array.from(
+                { length: Math.ceil(length / 16_384) },
+                (_, at) => at * 16_384,
+            );
+            expect(offered).toEqual(
+                starts.map((start) => ({
+                    id: `${source}:${start}`,
+                    role: "user",
+                    text: words.slice(start, start + 16_384),
+                })),
+            );
+            expect(JSON.stringify(captured(call))).not.toContain("/release");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["interactive", [{ id: "expanded", role: "user", text: `/release ${SENTENCE}` }]],
+        ["extension", []],
+    ])("keeps an input of the source %s where Pi fails to list its commands", async (source, expected) => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const getCommands = () => {
+                throw new Error("the commands are being read");
+            };
+            Object.assign(registrations.pi, { getCommands });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const event = { type: "input", text: `/release ${SENTENCE}`, source };
+            await handlerOf(registrations, "input")(event, ctx);
+            branch.push(userEntry("expanded", "What the name stands for."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("pairs an entry by the line as Pi gave it, and says on its row which words of a body the user typed", async () => {
+        const { offered, call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const type = (text: string) =>
+                handlerOf(registrations, "input")(
+                    { type: "input", text, source: "interactive" },
+                    ctx,
+                );
+            // Pi runs neither, so it stores the line, which is the person's own.
+            const asTyped = [`/skill:review\n${SENTENCE}`, `/cut release ${SENTENCE}`];
+            for (const [index, line] of asTyped.entries()) {
+                await type(line);
+                branch.push(userEntry(`typed-${index}`, line));
+            }
+            // The body of this template opens with its arguments.
+            await type(`/release ${SENTENCE}`);
+            branch.push(userEntry("opens", `${SENTENCE}\n\nThen list what is open.`));
+            await handlerOf(registrations, "context")(
+                {
+                    type: "context",
+                    messages: branch.flatMap((entry) => {
+                        const { message } = entry as { message?: unknown };
+                        return message ? [structuredClone(message)] : [];
+                    }),
+                },
+                ctx,
+            );
+            // Pi stores the line itself where it cannot read the skill's file, and two inputs wait here.
+            const line = `/skill:review ${SENTENCE}`;
+            await type(line);
+            await type("Another prompt.");
+            branch.push(userEntry("unread", line));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const lines = asTyped.map((text, index) => ({ id: `typed-${index}`, text }));
+            expect(
+                rows.map(({ id, userTyped, typedLine }) => ({ id, userTyped, typedLine })),
+            ).toEqual([
+                ...lines.map(({ id }) => ({ id, userTyped: undefined, typedLine: undefined })),
+                { id: "opens", userTyped: false, typedLine: SENTENCE },
+            ]);
+            expect(offered).toEqual([
+                ...lines.map((line) => ({ ...line, role: "user" })),
+                { id: "opens", role: "user", text: SENTENCE },
+                { id: "unread", role: "user", text: SENTENCE },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers the prompt given to /eidnara-aug whole, also where it opens with a listed name", async () => {
+        const { offered, call } = captureCalls();
+        const result = { ok: true, assistantText: "Memory context.", durationMs: 1 } as const;
+        const { registrations, branch, ctx, runner, aug } = await augExtension(result, true);
+        try {
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
+            // Pi expands nothing that an extension sends.
+            branch.push(userEntry("sent", await aug(`/release ${SENTENCE}`)));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual([{ id: "sent", role: "user", text: `/release ${SENTENCE}` }]);
+        } finally {
+            call.mockRestore();
+            runner.mockRestore();
+        }
+    });
 
     const PAIRING_EVENTS = [
         { text: "/review crates/upload", source: "interactive" },
