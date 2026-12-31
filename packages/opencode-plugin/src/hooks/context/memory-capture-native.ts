@@ -27,7 +27,7 @@ import { isRecord } from "../../shared/record-type-guard";
 import { readRegularFileSync } from "../../shared/regular-file";
 import { CHOOSE_MODEL_ANSWER } from "../../shared/setup-answers";
 import { withTimeout } from "../../shared/with-timeout";
-import { createChildSession, deleteChildSession } from "./child-session-spawn";
+import { createChildSession, deleteChildSession, isRecordedAbort } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
 
 /** The name of the agent of an extraction, and the title of its session. */
@@ -771,7 +771,7 @@ export function openCodeMemoryCaptureExecutor(
                 response,
                 null as {
                     info?: {
-                        error?: { name?: unknown };
+                        error?: unknown;
                         modelID?: string;
                         providerID?: string;
                         finish?: string;
@@ -789,8 +789,7 @@ export function openCodeMemoryCaptureExecutor(
             const error = result?.info?.error;
             // OpenCode ended the call: a client of its server aborted the session, or the private project's instance was
             // disposed of. Neither says anything of the model, whatever stands on the answer.
-            if (!isOther && error?.name === "MessageAbortedError")
-                throw new NativeCaptureError("cancelled");
+            if (!isOther && isRecordedAbort(error)) throw new NativeCaptureError("cancelled");
             if (!isOther && isProviderUnavailable(error, result?.parts))
                 throw new NativeCaptureError(
                     "provider_unavailable",

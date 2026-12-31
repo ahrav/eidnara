@@ -109,6 +109,14 @@ interface ChildSessionMessagesClient {
 }
 
 /**
+ * Whether `error`, as OpenCode recorded it on a message of a child session, says that the session's run was aborted: by a
+ * client of the server, by us, or by the end of the instance.
+ */
+export function isRecordedAbort(error: unknown): boolean {
+    return (error as { name?: unknown } | null | undefined)?.name === "MessageAbortedError";
+}
+
+/**
  * Builds the `fetchOutput` closure a child-session prompt run hands to
  * `promptSyncWithValidatedOutputRetry`: read the child session's transcript and
  * normalize the SDK envelope, preferring response data over a bare wrapper.

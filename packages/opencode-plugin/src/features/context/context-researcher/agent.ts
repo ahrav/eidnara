@@ -5,6 +5,7 @@ import {
     childSessionMessagesFetcher,
     createChildSession,
     deleteChildSession,
+    isRecordedAbort,
 } from "../../../hooks/context/child-session-spawn";
 import type { PluginContext } from "../../../plugin/types";
 import * as shared from "../../../shared";
@@ -24,6 +25,14 @@ export { CONTEXT_RESEARCHER_SYSTEM_PROMPT };
 export type ResearcherAnswer =
     | { readonly kind: "found"; readonly text: string }
     | { readonly kind: "nothing" | "failed" };
+
+/** The error that OpenCode recorded on the last answer of the child session. */
+function lastAnswerError(messages: unknown): unknown {
+    // A transcript that OpenCode refuses comes as the SDK's own object.
+    if (!Array.isArray(messages)) return undefined;
+    const answers = messages.filter((message) => message?.info?.role === "assistant");
+    return answers.at(-1)?.info?.error;
+}
 
 export async function runContextResearcher(deps: {
     client: PluginContext["client"];
@@ -65,11 +74,14 @@ export async function runContextResearcher(deps: {
             deps.language,
         );
 
+        // Aborted where OpenCode ended the child's run: the list of models then ends as by a cancel of our own.
+        const ended = new AbortController();
         const context_researcherRun = await shared.promptSyncWithValidatedOutputRetry(
             deps.client,
             {
                 path: { id: childSessionId },
                 query: { directory: deps.sessionDirectory ?? deps.projectPath },
+                signal: ended.signal,
                 body: {
                     agent: CONTEXT_RESEARCHER_AGENT,
                     system: systemPrompt,
@@ -90,11 +102,10 @@ export async function runContextResearcher(deps: {
                 ),
                 validateOutput: (messages) => {
                     const taskResult = extractLatestAssistantText(messages);
-                    if (!taskResult) {
-                        throw new Error("ContextResearcher returned no assistant output.");
-                    }
-                    const finalText = stripThinkingBlocks(taskResult);
+                    const finalText = taskResult ? stripThinkingBlocks(taskResult) : "";
                     if (finalText.length === 0) {
+                        // An abort is no model's fault, so it ends the list.
+                        if (isRecordedAbort(lastAnswerError(messages))) ended.abort();
                         throw new Error("ContextResearcher returned no assistant output.");
                     }
                     return finalText;
