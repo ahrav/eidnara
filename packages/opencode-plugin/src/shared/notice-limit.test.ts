@@ -227,7 +227,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             "no history elsewhere": NO_HISTORY_ELSEWHERE_NOTICE,
         };
         for (const { refusedFor, servedLastApplied } of casesOf({
-            refusedFor: ["half", "form", "large", "changed", "failed"],
+            refusedFor: ["half", "form", "large", "changed", "failed", "unwritten"],
             servedLastApplied: [false, true],
         }))
             texts[`refused for ${refusedFor}, ${servedLastApplied}`] = passes.refusedNotice(

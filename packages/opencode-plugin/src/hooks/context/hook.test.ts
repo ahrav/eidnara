@@ -12318,6 +12318,87 @@ describe("eidnara hook", () => {
         expect(causes).toStrictEqual([undefined, said("form"), undefined, undefined]);
     });
 
+    it("says behind a failed pass that the store could not be written by the engine's words alone, and sends no rule of before", async () => {
+        useTempDataHome("hook-unwritten-");
+        const UNWRITTEN =
+            "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
+        const failed = (sent: string) =>
+            `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
+        const KEPT =
+            "with the summary and the memory that it had, also what you marked or erased since, and nothing new";
+        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>`;
+        const engine = "store: store: storage backend:";
+        for (const [failure, notice, form] of [
+            [`${engine} database or disk is full`, UNWRITTEN, HISTORY],
+            [`${engine} disk I/O error`, UNWRITTEN, HISTORY],
+            [`${engine} attempt to write a readonly database`, UNWRITTEN, HISTORY],
+            ["store: cas conflict: expected Some(3), found 4", failed(KEPT), whole],
+            // A damaged file has every word that stands ahead of the engine's.
+            [
+                `${engine} database disk image is malformed`,
+                failed("without its new summaries and memory"),
+                HISTORY,
+            ],
+        ] as const) {
+            const sessionID = `ses-${failure}`;
+            const client = createClientMock();
+            client.tui.showToast = mock(async () => ({ data: true })) as never;
+            const liveSessionState = createLiveSessionState();
+            let isFailing = false;
+            const ahead = (text: string) => ({
+                info: { role: "user", sessionID },
+                parts: [{ type: "text", text, synthetic: true }],
+            });
+            const fake = createFakeModuleClient(({ body }) => {
+                if (isFailing) throw new HostCallError("terminal", failure, "transform_failed");
+                const { native_messages } = body as { native_messages: unknown[] };
+                return recipeResponse(body, [ahead(whole), ...native_messages]);
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                ),
+            );
+            const messages = installOneRawMessage(sessionID);
+            const say = async () => {
+                const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
+                messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+                const output = { messages: [...messages] as unknown[] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                await Bun.sleep(0);
+                const toasts = client.tui.showToast.mock.calls as unknown as [
+                    { body: { message: string } },
+                ][];
+                return {
+                    sent: output.messages,
+                    told: toasts.map(([{ body }]) => body.message),
+                    stands: liveSessionState.standingNotices.get(sessionID),
+                };
+            };
+            expect(await say()).toEqual({
+                sent: [ahead(whole), ...messages],
+                told: [],
+                stands: undefined,
+            });
+            isFailing = true;
+            for (const told of [[], [], [notice], [notice]])
+                expect(await say()).toEqual({
+                    sent: [ahead(form), ...messages],
+                    told,
+                    stands: told[0],
+                });
+            // A failed pass is sent once.
+            expect(fake.calls.filter(({ method }) => method === "transform")).toHaveLength(5);
+            isFailing = false;
+            expect(await say()).toEqual({
+                sent: [ahead(whole), ...messages],
+                told: [notice],
+                stands: undefined,
+            });
+        }
+    });
+
     describe("a session whose summaries keep failing", () => {
         const SESSION = "ses-failing";
         /** A hook whose `pass` sends a request of `sessionID` that the daemon answers with `says`. */

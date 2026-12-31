@@ -912,6 +912,8 @@ export class PassDeclined extends Error {
     later: Later | "unasked" | undefined;
     /** Whether the daemon had the call that failed. */
     wasSent = false;
+    /** Whether the daemon's look for the boundary failed by a {@link STORE_FAULT}. */
+    isStoreFault = false;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1174,10 +1176,10 @@ const REFUSED_CAUSES = {
     large: "it holds more than Eidnara takes in at once, as where many pictures stand in it",
     changed: "another extension of Pi changes what this session sends",
 } as const;
-type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
+type RefusalCause = keyof typeof REFUSED_CAUSES | "failed" | "unwritten";
 
 /** How many requests in a row are refused for a cause before the user is told of it. */
-const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
+const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3, unwritten: 3 } as const;
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
@@ -1205,10 +1207,13 @@ export function refusedNotice(
 ): string | undefined {
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
+    if (refusedFor === "unwritten")
+        return "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
     if (refusedFor === "failed") {
-        const sent = servedLastApplied
-            ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
-            : "without its new summaries and memory";
+        const sent =
+            servedLastApplied && !outcome.isWithoutMemory
+                ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
+                : "without its new summaries and memory";
         return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
     }
     const left = servedLastApplied
@@ -1217,6 +1222,19 @@ export function refusedNotice(
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
+
+/**
+ * SQLite's own sentences where the daemon's store could not be written. The words that the daemon puts ahead of one stand
+ * ahead of other failures as well.
+ */
+const STORE_UNWRITTEN =
+    /database or disk is full|disk I\/O error|attempt to write a readonly database/;
+/** Those, and SQLite's sentence for a damaged file. */
+const STORE_FAULT = new RegExp(`${STORE_UNWRITTEN.source}|database disk image is malformed`);
+
+/** Whether the daemon answered `code` for a {@link STORE_FAULT}. */
+const isStoreFault = (error: unknown, code: string): boolean =>
+    isHostCallError(error) && error.code === code && STORE_FAULT.test(error.message);
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1232,8 +1250,9 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
         case "bad_request":
             return "form";
         // The store or the daemon can fail for another cause as well, and pass by.
-        case "invalid_params":
         case "transform_failed":
+            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : "failed";
+        case "invalid_params":
         case "internal_error":
             return "failed";
         default:
@@ -1299,6 +1318,8 @@ export type TransformPassOutcome =
           readonly servedLastApplied: boolean;
           /** What was served so has a placeholder in the place of the history. */
           readonly isWithoutHistory?: true;
+          /** What was served so lacks the project's memory that it had. */
+          readonly isWithoutMemory?: true;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
@@ -2447,6 +2468,7 @@ export function createTransformSessionClient(
                     );
                     failed.later = answersLater(error);
                     failed.wasSent = wasSent(error);
+                    failed.isStoreFault = isStoreFault(error, "store_load_failed");
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3314,7 +3336,11 @@ export function createTransformSessionClient(
             const isUnreadable = reason === "history_unreadable";
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
             // Until somebody acts no pass can say which memories still hold.
-            const isWithoutMemory = later === "failed";
+            const isWithoutMemory =
+                later === "failed" ||
+                (error instanceof PassDeclined
+                    ? error.isStoreFault
+                    : isStoreFault(error, "transform_failed"));
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
@@ -3358,6 +3384,9 @@ export function createTransformSessionClient(
                 ...(servedFrom === "last_applied" &&
                 failOpenSource?.previous.applied?.isWithoutHistory
                     ? { isWithoutHistory: true as const }
+                    : {}),
+                ...(servedFrom === "last_applied" && isWithoutMemory
+                    ? { isWithoutMemory: true as const }
                     : {}),
                 // The last candidate's verdict: a retained output can be the one that is too large.
                 ...(servedFrom === "raw" &&

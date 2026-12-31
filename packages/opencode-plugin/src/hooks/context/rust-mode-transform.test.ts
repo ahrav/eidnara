@@ -5273,6 +5273,53 @@ describe("fail-open after an applied pass", () => {
         }
     });
 
+    // Rejects a sign that is read of a failed pass alone, and a form without the block behind each refused look.
+    it.each([
+        ["database or disk is full", false],
+        ["disk I/O error", false],
+        ["attempt to write a readonly database", false],
+        ["database disk image is malformed", false],
+        ["no such table: history_segments", true],
+    ])("serves the last form where the look for the boundary fails with %s, with the memory block: %p", async (words, hasMemory) => {
+        const sessionId = `rust-fail-open-look-${words}-${Date.now()}`;
+        const rows = rawRows(6);
+        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>`;
+        const ahead = (text: string) => ({
+            info: { role: "user" },
+            parts: [{ type: "text", text }],
+        });
+        const { client, discoveries } = recordingClient(
+            (request, index) => {
+                // Behind a request that does not fit, the next one looks for a boundary.
+                if (index > 0) throw new HostCallError("not_sent", "large", "frame_body_too_large");
+                return recipeResponse(request, [ahead(whole)]);
+            },
+            undefined,
+            (_, look) => {
+                if (look === 0) return { anchors: [] };
+                throw new HostCallError(
+                    "terminal",
+                    `store: storage backend: ${words}`,
+                    "store_load_failed",
+                );
+            },
+        );
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (count: number) => {
+            const own = rowMessages(sessionId, rows.slice(0, count));
+            const output = { messages: [...own] as unknown[] };
+            await transform.run(sessionId, output);
+            return [output.messages, own.slice(3)] as const;
+        };
+        await send(3);
+        const [before, since] = await send(5);
+        expect(before).toEqual([ahead(whole), ...since]);
+        const [sent, appended] = await send(6);
+        expect(sent).toEqual([ahead(hasMemory ? whole : HISTORY), ...appended]);
+        expect(discoveries).toHaveLength(2);
+    });
+
     it("reads nothing of a history message that has changed since behind a refusal that stays", async () => {
         const sessionId = `rust-fail-open-changed-${Date.now()}`;
         const rows = rawRows(5);
