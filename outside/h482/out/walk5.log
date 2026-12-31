@@ -1,0 +1,128 @@
+### R001 22:54:26 [root n] B: a workspace of 300 memories: show
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/n
+exit: 0
+
+### R002 22:54:26 [root n] B: archive
+$ eidnara-host workspace archive --workspace big --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:54:26Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/n
+exit: 0
+
+### R003 22:54:26 [root n] B: export
+$ eidnara-host workspace export --workspace big --operator op-h482 --to $S/carry5/big.mem
+stdout: {"records":300,"revisions":300,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/n
+exit: 0
+
+### R004 22:54:27 [root o] B: import of 300 on o
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry5/big.mem
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+
+### R005 22:54:27 [root o] show
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/o
+exit: 0
+
+### R900 22:54:47 [root m] B: import of 300 ended by SIGINT 0.4 s behind its start (typed outside t.sh) [no evidence of a Ctrl-C: a background child of a non-interactive shell ignores SIGINT; R910 is the valid record]
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/m
+exit: 0
+
+### R007 22:54:47 [root m] show behind the interrupt
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/m
+exit: 0
+
+### R008 22:54:47 [root m] the same command again
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry5/big.mem
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/m
+exit: 0
+
+### R009 22:54:47 [root m] show
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/m
+exit: 0
+
+### R901 22:54:48 [root i] B: two imports of one file at once, the first (typed outside t.sh)
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/i
+exit: 0
+
+### R902 22:54:48 [root i] B: two imports of one file at once, the second
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/i
+exit: 0
+
+### R012 22:54:48 [root i] show behind the two
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/i
+exit: 0
+
+### R013 22:54:48 [root i] the same command once more
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry5/big.mem
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/i
+exit: 0
+
+### R014 22:54:48 [root i] show
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/i
+exit: 0
+
+### R910 22:55:15 [root b] B: import of 300 ended by a real SIGINT 300 ms behind its start (rig/intr.ts)
+stdout: (empty)
+stderr: (empty)
+exit: SIGINT at 300 ms; ended after 303 ms; exit: signal SIGINT
+
+### R016 22:55:15 [root b] show behind the interrupt
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":84,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0
+
+### R017 22:55:15 [root b] the same command again
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry-b/big.mem
+stdout: {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/b
+exit: 0
+
+### R018 22:55:16 [root b] show
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":300,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0
+
+### R019 22:55:30 [root c] D: a file that the user may not read (mode 000)
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry-c/noread.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import refused with file_not_read; nothing was written; data root: $S/c
+exit: 1
+
+### R020 22:55:30 [root c] E: a directory in the file's place
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry-c
+stdout: (empty)
+stderr: eidnara-host workspace: import refused with file_not_read; nothing was written; data root: $S/c
+exit: 1
+
+### R021 22:55:30 [root c] E: an empty file
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry-c/empty.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import refused: the file is not whole; nothing was written; data root: $S/c
+exit: 1
+
+### R022 22:55:30 [root c] show: nothing arrived
+$ eidnara-host workspace show --workspace big
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/c
+exit: 0
+

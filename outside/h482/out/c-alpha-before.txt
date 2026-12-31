@@ -1,0 +1,11 @@
+bind: version 2, scope {"workspace":"alpha","principal":"ana"}
+find "zqNc": 9 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_0df6ea463a300fbe25c0745d4631d911 r1: content FACT | zqNc01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_1c4d4ecb87332709682d2dfb55f88f39 r1: content FACT | zqNc02 deploys go out on Tuesdays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_6e1f1e7615e2d057a0adbcf0bd923dfc r1: content FACT | zqNc06 the cache lives under var/cache | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_6e9009d2ab877fe6f3e1495cfe42fd1c r1: content FACT | zqNc07 use tabs in the Makefile | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_86a0d4bf24b25afcfe60dc92d36ea437 r1: content FACT | zqNc04 tests run with the flag --locked | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_8fc4b37b4c2ee69cd7f3fa396d001df9 r1: content FACT | zqNc05 the release notes are written by Ines | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b60b9a58cb79f4b20b1092cc332469d0 r1: content FACT | zqNc03 the staging database is named heron | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b661aa4aaf54a4e21d20201875e60f90 r1: content FACT | zqNc08 the API answers in UTC | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_d1d624f6515d0fbe1597ca61e56a6a34 r1: content FACT | zqNc11 backups are kept ninety days | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"ana","applies_to":"ana"}

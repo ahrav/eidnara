@@ -1,0 +1,324 @@
+### R001 22:22:18 [root f] world 2: show
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":13,"kept_for_one_person":3,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/f
+exit: 0
+
+### R002 22:22:18 [root f] archive
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:22:18Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/f
+exit: 0
+
+### R003 22:22:18 [root f] export
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry2/alpha.mem
+stdout: {"records":14,"revisions":15,"retired":1,"kept_for_one_person":3,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/f
+exit: 0
+
+### R004 22:22:18 [root e] far side e: the id alpha is another organization's (3 memories); a free id
+$ eidnara-host workspace show --workspace alpha-from-a
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/e
+exit: 0
+
+### R005 22:22:18 [root e] import under the free id
+$ eidnara-host workspace import --workspace alpha-from-a --operator op-h482 --from $S/carry2-e/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 6: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 4 lines are stored; data root: $S/e
+exit: 1
+
+### R006 22:22:18 [root e] show the half
+$ eidnara-host workspace show --workspace alpha-from-a
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/e
+exit: 0
+
+### R007 22:22:18 [root e] the same command again
+$ eidnara-host workspace import --workspace alpha-from-a --operator op-h482 --from $S/carry2-e/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 6: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 4 lines are stored; data root: $S/e
+exit: 1
+
+### R008 22:23:55 [root h] J2: h, first file, the people named at the first import
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry2-h/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: {"records":14,"revisions":15,"carried_for_one_person":3,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/h
+exit: 0
+
+### R009 22:23:55 [root h] show
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":13,"kept_for_one_person":3,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R010 22:24:11 [root f] J2: the giving root goes on for a week: restore
+$ eidnara-host workspace restore --workspace alpha --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/f
+exit: 0
+
+### R011 22:24:11 [root f] show f
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":4,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/f
+exit: 0
+
+### R012 22:24:11 [root f] archive f again
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:24:11Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/f
+exit: 0
+
+### R013 22:24:11 [root f] export the second file
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry2/alpha-2.mem
+stdout: {"records":16,"revisions":18,"retired":2,"kept_for_one_person":4,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/f
+exit: 0
+
+### R014 22:24:11 [root h] J2: the second file on h
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry2-h/alpha-2.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: {"records":16,"revisions":18,"carried_for_one_person":4,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/h
+exit: 0
+
+### R015 22:24:11 [root h] show h
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":4,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R016 22:24:35 [root f] 
+$ eidnara-host workspace restore --workspace alpha --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/f
+exit: 0
+
+### R017 22:24:35 [root f] 
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:24:35Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/f
+exit: 0
+
+### R018 22:24:35 [root f] export the third file
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry2/alpha-3.mem
+stdout: {"records":17,"revisions":20,"retired":2,"kept_for_one_person":4,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/f
+exit: 0
+
+### R019 22:24:35 [root h] J2: the third file on h, where h corrected m03 and m04 itself and f corrected m04 too
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry2-h/alpha-3.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import refused: the workspace holds a memory of the file with another text; nothing was written; data root: $S/h
+exit: 1
+
+### R020 22:24:35 [root h] show h
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":4,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R021 22:25:38 [root f] J3 the project: show with --directory
+$ eidnara-host workspace show --workspace any --directory $S/p-w2/proj
+stdout: {"memories":7,"kept_for_one_person":1,"state":"open","root":"$S/p-w2/proj"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/f
+exit: 0
+
+### R022 22:25:38 [root f] archive the project
+$ eidnara-host workspace archive --workspace any --directory $S/p-w2/proj --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:25:38Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/f
+exit: 0
+
+### R023 22:25:38 [root f] export the project
+$ eidnara-host workspace export --workspace any --directory $S/p-w2/proj --operator op-h482 --to $S/carry2/proj.mem
+stdout: {"records":7,"revisions":7,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/f
+exit: 0
+
+### R024 22:25:38 [root h] far side: the project stands at another path on h; show
+$ eidnara-host workspace show --workspace any --directory $S/q-w2h/proj
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/q-w2h/proj"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R025 22:25:38 [root h] import the project at its new path
+$ eidnara-host workspace import --workspace any --directory $S/q-w2h/proj --operator op-h482 --from $S/carry2-h/proj.mem --principal 'ana=anna'
+stdout: {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/h
+exit: 0
+
+### R026 22:25:38 [root h] show
+$ eidnara-host workspace show --workspace any --directory $S/q-w2h/proj
+stdout: {"memories":7,"kept_for_one_person":1,"state":"open","root":"$S/q-w2h/proj"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R027 22:25:54 [root f] J4: a second workspace of f (Alpha, 3 memories): archive
+$ eidnara-host workspace archive --workspace Alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:25:54Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/f
+exit: 0
+
+### R028 22:25:54 [root f] export Alpha
+$ eidnara-host workspace export --workspace Alpha --operator op-h482 --to $S/carry2/Alpha.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/f
+exit: 0
+
+### R029 22:25:54 [root h] J4: the import under an id of h that another workspace has (gamma, 4 memories of its own)
+$ eidnara-host workspace import --workspace gamma --operator op-h482 --from $S/carry2-h/Alpha.mem
+stdout: {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/h
+exit: 0
+
+### R030 22:25:54 [root h] show gamma
+$ eidnara-host workspace show --workspace gamma
+stdout: {"memories":7,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R031 22:26:16 [root h] J4: the way apart: erase each record of the file by its key under gamma
+$ eidnara-host workspace erase-record --workspace gamma --key mem_94646ea8ca278f37ea82cdf9c208c3c1 --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/h
+exit: 0
+
+### R032 22:26:21 [root h] J4: the way apart: erase each record of the file by its key under gamma
+$ eidnara-host workspace erase-record --workspace gamma --key mem_fa07c8b4639c838ddc6abc4c5038ec95 --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/h
+exit: 0
+
+### R033 22:26:26 [root h] J4: the way apart: erase each record of the file by its key under gamma
+$ eidnara-host workspace erase-record --workspace gamma --key mem_e39349f674abf5ef6a2d1d02b9989817 --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/h
+exit: 0
+
+### R034 22:26:26 [root h] show gamma
+$ eidnara-host workspace show --workspace gamma
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R035 22:26:26 [root h] J4: the file now under the id that was meant
+$ eidnara-host workspace import --workspace Alpha --operator op-h482 --from $S/carry2-h/Alpha.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/h
+exit: 1
+
+### R036 22:26:26 [root h] show Alpha on h
+$ eidnara-host workspace show --workspace Alpha
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+
+### R037 22:27:26 [root f] J5: a hand-over inside one data root: the project's folder was moved; the file that f wrote for P/proj, read in on f at the new path
+$ eidnara-host workspace import --workspace any --directory $S/p-w2/proj-moved --operator op-h482 --from $S/carry2/proj.mem --principal 'ana=ana'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/f
+exit: 1
+
+### R038 22:27:26 [root f] J5: a host's workspace under a new id on the same data root (the file of f's alpha, third export)
+$ eidnara-host workspace import --workspace alpha-renamed --operator op-h482 --from $S/carry2/alpha-3.mem --principal 'ana=ana' --principal 'ben=ben'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/f
+exit: 1
+
+### R039 22:27:26 [root f] show
+$ eidnara-host workspace show --workspace any --directory $S/p-w2/proj-moved
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/p-w2/proj-moved"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/f
+exit: 0
+
+### R040 22:31:23 [root e] road 3: take the half back to try anew: delete-memory of the half-received workspace on e
+$ eidnara-host workspace delete-memory --workspace alpha-from-a --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/e
+exit: 0
+
+### R041 22:31:23 [root e] delete-memory again
+$ eidnara-host workspace delete-memory --workspace alpha-from-a --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/e
+exit: 0
+
+### R042 22:31:23 [root e] show
+$ eidnara-host workspace show --workspace alpha-from-a
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/e
+exit: 0
+
+### R043 22:31:23 [root e] road 3: the import again under the same free id
+$ eidnara-host workspace import --workspace alpha-from-a --operator op-h482 --from $S/carry2-e/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/e
+exit: 1
+
+### R044 22:31:23 [root e] road 3: under a second free id
+$ eidnara-host workspace import --workspace alpha-from-a-2 --operator op-h482 --from $S/carry2-e/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/e
+exit: 1
+
+### R045 22:35:54 [root h] E: to find the memory that the refusal does not name: archive the receiving workspace
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:35:54Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/h
+exit: 0
+
+### R046 22:35:54 [root h] E: export it
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry2-h/h-alpha.mem
+stdout: {"records":16,"revisions":20,"retired":2,"kept_for_one_person":4,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/h
+exit: 0
+
+### R047 22:35:54 [root h] E: restore it
+$ eidnara-host workspace restore --workspace alpha --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/h
+exit: 0
+
+### R048 22:35:54 [root f] E: f restore
+$ eidnara-host workspace restore --workspace alpha --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/f
+exit: 0
+
+### R049 22:35:55 [root f] E: f erases the memory that both roots corrected
+$ eidnara-host workspace erase-record --workspace alpha --key mem_86a0d4bf24b25afcfe60dc92d36ea437 --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/f
+exit: 0
+
+### R050 22:35:55 [root f] E: erase again where pending
+$ eidnara-host workspace erase-record --workspace alpha --key mem_86a0d4bf24b25afcfe60dc92d36ea437 --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/f
+exit: 0
+
+### R051 22:35:55 [root f] E: f archive
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:35:55Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/f
+exit: 0
+
+### R052 22:35:55 [root f] E: f export the fourth file
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry2/alpha-4.mem
+stdout: {"records":16,"revisions":18,"retired":2,"kept_for_one_person":4,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/f
+exit: 0
+
+### R053 22:35:56 [root h] E: the fourth file on h
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry2-h/alpha-4.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: {"records":16,"revisions":18,"carried_for_one_person":4,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/h
+exit: 0
+
+### R054 22:35:56 [root h] show h
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":15,"kept_for_one_person":4,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/h
+exit: 0
+

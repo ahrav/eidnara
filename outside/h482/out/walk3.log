@@ -1,0 +1,75 @@
+### R001 22:22:53 [root g] root g, empty: the section's line as given
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-g/alpha.mem
+stdout: {"records":11,"revisions":12,"carried_for_one_person":0,"left_behind":3,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/g
+eidnara-host workspace: left behind are records kept for a person whom no --principal named; data root: $S/g
+exit: 0
+
+### R002 22:22:53 [root g] show
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":10,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/g
+exit: 0
+
+### R003 22:22:58 [root g] to do the import over: take the received memory away first
+$ eidnara-host workspace delete-memory --workspace alpha --operator op-h482
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/g
+exit: 1
+
+### R004 22:22:58 [root g] show
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/g
+exit: 0
+
+### R005 22:22:58 [root g] the import again, with the people named
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/g
+exit: 1
+
+### R006 22:22:58 [root g] under a free id
+$ eidnara-host workspace import --workspace alpha-2nd --operator op-h482 --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/g
+exit: 1
+
+### R007 22:22:58 [root g] show alpha
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/g
+exit: 0
+
+### R008 22:22:58 [root g] show alpha-2nd
+$ eidnara-host workspace show --workspace alpha-2nd
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/g
+exit: 0
+
+### R009 22:35:30 [root g] (c) import u1 on g
+$ eidnara-host workspace import --workspace u1 --operator op-h482 --from $S/carry4-g/u1.mem
+stdout: {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/g
+exit: 0
+
+### R010 22:36:49 [root m] root m, empty: the first import names ana alone
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-m/alpha.mem --principal 'ana=anna'
+stdout: {"records":13,"revisions":14,"carried_for_one_person":2,"left_behind":1,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/m
+eidnara-host workspace: left behind are records kept for a person whom no --principal named; data root: $S/m
+exit: 0
+
+### R011 22:36:49 [root m] the second import names ben alone
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-m/alpha.mem --principal 'ben=benny'
+stdout: {"records":12,"revisions":13,"carried_for_one_person":1,"left_behind":2,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/m
+eidnara-host workspace: left behind are records kept for a person whom no --principal named; data root: $S/m
+exit: 0
+
+### R012 22:36:49 [root m] show behind it
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":13,"kept_for_one_person":3,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/m
+exit: 0
+

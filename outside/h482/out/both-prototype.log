@@ -1,0 +1,49 @@
+### R001 22:51:42 [root p] archive
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:51:42Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/p
+exit: 0
+
+### R002 22:51:42 [root p] export the first file
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry-both-p/one.mem
+stdout: {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/p
+exit: 0
+
+### R003 22:51:42 [root q] import the first file
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-both-p/one.mem
+stdout: {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/q
+exit: 0
+
+### R004 22:51:42 [root p] restore the giving root
+$ eidnara-host workspace restore --workspace alpha --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/p
+exit: 0
+
+### R005 22:51:42 [root p] archive again
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T22:51:42Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/p
+exit: 0
+
+### R006 22:51:42 [root p] export the second file
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry-both-p/two.mem
+stdout: {"records":5,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/p
+exit: 0
+
+### R007 22:51:42 [root q] the second file, where both roots corrected the fourth memory
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-both-p/two.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import refused at line 6: the workspace holds a memory of the file with another text; nothing was written; data root: $S/q
+exit: 1
+
+### R008 22:51:42 [root q] show the receiving root
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/q
+exit: 0
+
+the correction that both roots hold is mem_4a2eefcd74a3624e59fa628919d9e43c; in the second file it stands at line 6 of 8

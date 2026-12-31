@@ -1,0 +1,6 @@
+bind: version 2, scope {"workspace":"gamma","principal":"h482-nobody"}
+find "zq": 4 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_3164ccebacbd3fedde864bf23c724e88 r1: content FACT | zqGb02 deploys go out on Tuesdays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_849074d3d68b930760c191857b2433f7 r1: content FACT | zqGb04 tests run with the flag --locked | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_8a711978c88742a626ef514f1ed404c6 r1: content FACT | zqGb01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_f945b54ec991c662f030b428eea60e9a r1: content FACT | zqGb03 the staging database is named heron | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
