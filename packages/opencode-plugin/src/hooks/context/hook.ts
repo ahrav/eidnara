@@ -2006,7 +2006,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);
-            return last?.refusedFor !== undefined && last.servedLastApplied;
+            return (
+                last?.refusedFor !== undefined && last.servedLastApplied && !last.isWithoutMemory
+            );
         },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,

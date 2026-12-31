@@ -12329,11 +12329,13 @@ describe("eidnara hook", () => {
         const HISTORY = "<session-history>\nTags ship.\n</session-history>";
         const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>`;
         const engine = "store: store: storage backend:";
-        for (const [failure, notice, form] of [
+        for (const [failure, notice, form, code = "transform_failed"] of [
             [`${engine} database or disk is full`, UNWRITTEN, HISTORY],
             [`${engine} disk I/O error`, UNWRITTEN, HISTORY],
             [`${engine} attempt to write a readonly database`, UNWRITTEN, HISTORY],
             ["store: cas conflict: expected Some(3), found 4", failed(KEPT), whole],
+            // Another refusal can quote the engine.
+            [`${engine} disk I/O error`, failed(KEPT), whole, "internal_error"],
             // A damaged file has every word that stands ahead of the engine's.
             [
                 `${engine} database disk image is malformed`,
@@ -12351,7 +12353,7 @@ describe("eidnara hook", () => {
                 parts: [{ type: "text", text, synthetic: true }],
             });
             const fake = createFakeModuleClient(({ body }) => {
-                if (isFailing) throw new HostCallError("terminal", failure, "transform_failed");
+                if (isFailing) throw new HostCallError("terminal", failure, code);
                 const { native_messages } = body as { native_messages: unknown[] };
                 return recipeResponse(body, [ahead(whole), ...native_messages]);
             });
@@ -13030,12 +13032,14 @@ describe("eidnara hook", () => {
             async (request) => kernel.reply(request),
         );
         let isAnswered = false;
+        let refusal = new HostCallError("terminal", "refused", "unrecognized_request_shape");
+        const m0 =
+            "<session-history>\nTags ship.\n</session-history>\n\n<project-memory>\nmem_rule: Always run clippy.\n</project-memory>";
+        const ahead = { info: { role: "user" }, parts: [{ type: "text", text: m0 }] };
         const fake = createFakeModuleClient(({ body }) => {
-            if (!isAnswered)
-                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            if (!isAnswered) throw refusal;
             const { native_messages: window } = body as { native_messages: unknown[] };
-            const operations = [{ op: "keep", source: "input", start: 0, count: window.length }];
-            return { ...recipeResponse(body, []), operations };
+            return recipeResponse(body, [ahead, ...window]);
         });
         const hook = requireHook(
             createEidnaraHook(
@@ -13074,6 +13078,11 @@ describe("eidnara hook", () => {
             expect(await mark(`mark_stale ${object_id} --yes`)).not.toContain(BLOCK_STAYS);
             for (const _ of [1, 2]) await ask(false);
             expect(await mark(`mark_stale ${object_id}`)).toEndWith(`\n\n${BLOCK_STAYS}`);
+            // What was served last goes out without the block here.
+            const failure = "store: store: storage backend: disk I/O error";
+            refusal = new HostCallError("terminal", failure, "transform_failed");
+            for (const _ of [1, 2, 3]) await ask(false);
+            expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
             await ask(true);
             expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
         } finally {

@@ -3338,9 +3338,9 @@ export function createTransformSessionClient(
             // Until somebody acts no pass can say which memories still hold.
             const isWithoutMemory =
                 later === "failed" ||
-                (error instanceof PassDeclined
-                    ? error.isStoreFault
-                    : isStoreFault(error, "transform_failed"));
+                (caught instanceof PassDeclined
+                    ? caught.isStoreFault
+                    : isStoreFault(caught, "transform_failed"));
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
