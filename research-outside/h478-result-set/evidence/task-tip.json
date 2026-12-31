@@ -1,0 +1,65 @@
+{
+ "query": "harbor opens",
+ "first_put": {
+  "request_id": "w2",
+  "outcome": "written",
+  "key": "mem_a0504712a2d956fc92c6086d3dbf9c36",
+  "revision": 1
+ },
+ "first_half": {
+  "status": 0,
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":3505,\"wait_us\":389,\"data_root\":\"/data/tsw/tmp/h478.FF87Xn/c-task\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":2371,\"wait_us\":17}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":502,\"wait_us\":9}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h478.FF87Xn/task-state.json`\n"
+ },
+ "state_file": "{\"key\":\"mem_a0504712a2d956fc92c6086d3dbf9c36\",\"query\":\"harbor opens\",\"revision\":1,\"source\":\"memory\"}",
+ "second_put": {
+  "request_id": "w3",
+  "outcome": "written",
+  "key": "mem_cc3d99c1c8ad9e2b674e42539b346863",
+  "revision": 1
+ },
+ "second_half": {
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"FACT\",\"rationale\":\"\",\"summary\":\"the harbor opens at six\"},\"key\":\"mem_a0504712a2d956fc92c6086d3dbf9c36\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":3403,\"wait_us\":350,\"data_root\":\"/data/tsw/tmp/h478.FF87Xn/c-task\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":807,\"wait_us\":25}\n{\"event\":\"input_ended\"}\n"
+ },
+ "new_find": {
+  "request_id": "f4",
+  "results": [
+   {
+    "source": "memory",
+    "key": "mem_cc3d99c1c8ad9e2b674e42539b346863",
+    "revision": 1,
+    "label": "inferred",
+    "provenance": {
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ],
+  "sources": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ]
+ },
+ "new_find_first_read": {
+  "request_id": "r5",
+  "outcome": "content",
+  "revision": 1,
+  "content": {
+   "category": "FACT",
+   "summary": "the harbor opens at nine from January; the opening at six has ended",
+   "rationale": ""
+  },
+  "provenance": {
+   "source_kind": "assistant",
+   "lineage": "eidnara_memory",
+   "label": "inferred",
+   "scope": "workspace",
+   "author": "p-1"
+  }
+ }
+}
