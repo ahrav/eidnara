@@ -1,0 +1,108 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.67s
+────────────
+ Nextest run ID e811a6f6-5854-4963-999d-3ae68f92935a with nextest profile: ci
+    Starting 4 tests across 1 binary (34 tests skipped)
+        PASS [   0.839s] (1/4) daemon::portable_isolation outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons
+        PASS [   0.865s] (2/4) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+        PASS [   1.291s] (3/4) daemon::portable_isolation outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart
+        PASS [   1.615s] (4/4) daemon::portable_isolation outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart
+────────────
+     Summary [   1.616s] 4 tests run: 4 passed, 34 skipped
+        PASS [   0.839s] (1/4) daemon::portable_isolation outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons
+  stdout ───
+
+    running 1 test
+    h404-runsalice's subscription["\"run_started\" null null", "\"assistant_message\" \"fixture-success\" null", "\"run_finished\" null null"]
+    h404-runsbob's subscription under alice's session name, with no send of his["\"run_started\" null null", "\"assistant_message\" \"fixture-success\" null", "\"run_finished\" null null"]
+    h404-runscontrol: bob's subscription under a session name of his own["host.run_missing"]
+    h404-runsbob's run.status of alice's run id{"run_id":"model_execution-7a02d4dc8c070542-1","state":"completed"}
+    h404-runscontrol: the same from a session name of his own{"run_id":"model_execution-7a02d4dc8c070542-1","state":"missing"}
+    h404-runsbob's send of a prompt of his own under alice's session namehost.idempotency_conflict
+    h404-runsbob's send of alice's prompt{"run_id":"model_execution-7a02d4dc8c070542-1"}
+    h404-runsbob's session.delete{"ok":true}
+    h404-runsalice's subscription behind bob's delete["host.session_deleted"]
+    test outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 0.83s
+
+
+        PASS [   0.865s] (2/4) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+  stdout ───
+
+    running 1 test
+    h404-surfaceanother project, no personguidance text holds ["saffron"]tool manifest holds ["saffron"]
+    h404-surfaceanother project, no personthe second's bytes: "## Eidnara\n\nalice wants saffron answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceanother project, no personthe second's eidnara_note: ["\"Notes. alice wants saffron answers.\""]
+    h404-surfaceone project, another personguidance text holds ["saffron"]tool manifest holds ["saffron"]
+    h404-surfaceone project, another personthe second's bytes: "## Eidnara\n\nalice wants saffron answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceone project, another personthe second's eidnara_note: ["\"Notes. alice wants saffron answers.\""]
+    h404-surfaceanother project and personguidance text holds ["saffron"]tool manifest holds ["saffron"]
+    h404-surfaceanother project and personthe second's bytes: "## Eidnara\n\nalice wants saffron answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceanother project and personthe second's eidnara_note: ["\"Notes. alice wants saffron answers.\""]
+    h404-surfacecontrol: a session id of its ownholds ["walnut"]
+    h404-surfacecontrol: behind the first's passhost.session_unresolved
+    h404-surfacethe first's route closed ahead of the second's openholds ["walnut"]
+    test outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 0.86s
+
+
+        PASS [   1.291s] (3/4) daemon::portable_isolation outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart
+  stdout ───
+
+    running 1 test
+    h404-sessionsanother person at her projectwarm: host.session_unresolvedflushed: host.session_unresolved
+    h404-sessionsanother person at her projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
+    h404-sessionsnobody at her projectwarm: served, action "HARD", committed true, alice's mark falseflushed: served, action "HARD", committed true, alice's mark false
+    h404-sessionsnobody at her projectalice's own pass behind it: served, action "HARD", committed true, alice's mark true
+    h404-sessionsher name at a second projectwarm: host.session_unresolvedflushed: host.session_unresolved
+    h404-sessionsher name at a second projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
+    h404-sessionsnobody at a second projectwarm: host.session_unresolvedflushed: host.session_unresolved
+    h404-sessionsnobody at a second projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
+    test outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 1.28s
+
+
+        PASS [   1.615s] (4/4) daemon::portable_isolation outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart
+  stdout ───
+
+    running 1 test
+    h404-chainsbobfind coffee{"results":[{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsbobfind hazel{"results":[{"key":"mem_34dfcfd2deea2624f3d4d29f7956bfb6","label":"inferred","provenance":{"applies_to":"bob","author":"bob","scope":"principal"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsbobfind juniper{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsbobfind saffron{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsbobfind shelf{"results":[{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":2,"source":"memory"},{"key":"mem_34dfcfd2deea2624f3d4d29f7956bfb6","label":"inferred","provenance":{"applies_to":"bob","author":"bob","scope":"principal"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsbobread a-head{"outcome":"missing"}
+    h404-chainsbobread a1{"outcome":"missing"}
+    h404-chainsbobread a2{"outcome":"missing"}
+    h404-chainsbobread a3{"outcome":"missing"}
+    h404-chainsbobread b-head{"content":{"category":"DECISION","rationale":"","summary":"bob keeps hazel oil on the top shelf"},"outcome":"content","provenance":{"applies_to":"bob","author":"bob","label":"inferred","lineage":"eidnara_memory","scope":"principal","source_kind":"assistant"},"revision":2}
+    h404-chainsbobread b1{"key":"mem_34dfcfd2deea2624f3d4d29f7956bfb6","outcome":"changed","revision":2}
+    h404-chainsbobread b2{"key":"mem_34dfcfd2deea2624f3d4d29f7956bfb6","outcome":"changed","revision":2}
+    h404-chainsbobread w-head{"content":{"category":"DECISION","rationale":"","summary":"the top shelf holds the crew's coffee"},"outcome":"content","provenance":{"author":"alice","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"revision":2}
+    h404-chainsbobread w1{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","outcome":"changed","revision":2}
+    h404-chainsbobread w2{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","outcome":"changed","revision":2}
+    h404-chainsbob15 answers equal in 4 states
+    h404-chainsalicefind coffee{"results":[{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsalicefind hazel{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsalicefind juniper{"results":[{"key":"mem_8472c53f440a2e2723b19ab1e7ec2e51","label":"inferred","provenance":{"applies_to":"alice","author":"alice","scope":"principal"},"revision":3,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsalicefind saffron{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsalicefind shelf{"results":[{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":2,"source":"memory"},{"key":"mem_8472c53f440a2e2723b19ab1e7ec2e51","label":"inferred","provenance":{"applies_to":"alice","author":"alice","scope":"principal"},"revision":3,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+    h404-chainsaliceread a-head{"content":{"category":"DECISION","rationale":"","summary":"alice keeps juniper on the top shelf"},"outcome":"content","provenance":{"applies_to":"alice","author":"alice","label":"inferred","lineage":"eidnara_memory","scope":"principal","source_kind":"assistant"},"revision":3}
+    h404-chainsaliceread a1{"key":"mem_8472c53f440a2e2723b19ab1e7ec2e51","outcome":"changed","revision":3}
+    h404-chainsaliceread a2{"key":"mem_8472c53f440a2e2723b19ab1e7ec2e51","outcome":"changed","revision":3}
+    h404-chainsaliceread a3{"key":"mem_8472c53f440a2e2723b19ab1e7ec2e51","outcome":"changed","revision":3}
+    h404-chainsaliceread b-head{"outcome":"missing"}
+    h404-chainsaliceread b1{"outcome":"missing"}
+    h404-chainsaliceread b2{"outcome":"missing"}
+    h404-chainsaliceread w-head{"content":{"category":"DECISION","rationale":"","summary":"the top shelf holds the crew's coffee"},"outcome":"content","provenance":{"author":"alice","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"revision":2}
+    h404-chainsaliceread w1{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","outcome":"changed","revision":2}
+    h404-chainsaliceread w2{"key":"mem_b8ca83812f3a82e057f5c4a08ab7ca03","outcome":"changed","revision":2}
+    h404-chainsalice15 answers equal in 4 states
+    test outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 1.61s
+
+

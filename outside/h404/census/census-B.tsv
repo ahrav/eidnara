@@ -1,0 +1,137 @@
+path:line	field	lifetime	key	holds	project_in_tag	principal_in_tag	guard	verdict	note
+crates/daemon/src/block_order.rs:293	marks	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter of order()
+crates/daemon/src/block_order/judging.rs:100	asked	process	mark id: bom_ + first 32 hex of sha256(project digest, memory object id) (block_order.rs:136-145, judging.rs:533-537)	flag: the memory row was put in a judging batch; a later batch skips it (judging.rs:556-559)	yes	n-a	not needed: the id names one stored memory row of one project; the rows a run reads come from Run.project (judging.rs:553-560)	TAGGED	HandlerCore.block_order; set is cleared whole at MAX_ASKED (judging.rs:173-179)
+crates/daemon/src/block_order/judging.rs:101	running	process	project digest alone: run.project.digest() (judging.rs:231)	flag: one judging run holds the project's slot	yes	no	none found; value is a slot flag, no record text	TAGGED	a run started from one principal's route makes admit() return None for a run of another principal of the same project until it ends (judging.rs:126-135): a delay only
+crates/daemon/src/block_order/judging.rs:207	credential_fingerprints	request	n-a	n-a	n-a	n-a	n-a	n-a	field of Run, the input of one background judging run
+crates/daemon/src/canonical_memory.rs:172	shown	request	n-a	n-a	n-a	n-a	n-a	n-a	field of the value CanonicalMemorySnapshot, built per read (canonical_memory.rs:2056-2058); whoever keeps a read across requests is declared in lib.rs (other slice)
+crates/daemon/src/canonical_memory.rs:1562	times	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/canonical_memory.rs:1874	marks	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/canonical_memory.rs:1925	marks	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/classify.rs:190	expected	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/codec/opencode.rs:625	emitted_calls	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter of one decode
+crates/daemon/src/codec/sidecar.rs:55	messages	request	n-a	n-a	n-a	n-a	n-a	n-a	DecodeSidecar: metadata of one decoded request, by message id
+crates/daemon/src/compression_fidelity_corpus.rs:715	sources	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/edit_receipts.rs:182	receipts	process	preparation_id: incarnation + sha256(fingerprint, sequence), minted at prepare (edit_receipts.rs:601-622); for a key of another incarnation the caller's own string (confirm, edit_receipts.rs:733-738)	receipt state: action, edit byte count, context digest, forwarded identity, outcome code; no text	yes (outer map)	no	apply compares the caller's context digest with the prepared one (edit_receipts.rs:679-681); the id is a digest of non-secret inputs	SUSPECT	low severity, state and capacity only. See row 230 for the path
+crates/daemon/src/edit_receipts.rs:230	projects	process	scope.project.scope_id() = scope id of the project digest alone (edit_receipts.rs:959; kernel_routes/project.rs:107-109), although scope.project is binding.reader() (kernel_routes/mod.rs:721)	the project's receipts and its max_keys budget	yes	no	none found	SUSPECT	with_receipts (edit_receipts.rs:942-968) drops the principal. Principal B's retrieval.prepare on project P runs make_room (edit_receipts.rs:188-221, called at 600) over principal A's receipts: A's in-flight or unknown receipts can make B's answer receipt_capacity, and B's prepare removes A's oldest settled receipts. B's retrieval.apply or confirm with A's preparation_id reads A's state (in_flight, complete + outcome, StalePreparation versus ReceiptUnavailable; edit_receipts.rs:642-715). project.rs:118-125 says reader_key keeps one reader's receipts apart; this store uses scope_id. Not verified: whether a deployed route that names a principal calls retrieval.*
+crates/daemon/src/edit_recipe.rs:598	run_of_key	request	n-a	n-a	n-a	n-a	n-a	n-a	KeyIndex borrows the keys of one build_operations call
+crates/daemon/src/embedding_supervisor.rs:155	admitted	process	host job identifier minted for a submission (embedding_supervisor.rs:424)	durable job id and a claim flag (Unknown, Expected, Released) for shutdown bookkeeping	no	n-a	not needed: no tenant content	NO-TENANT-DATA	EmbeddingSupervisor is one per daemon; entries removed at publish or shutdown (455, 569-571)
+crates/daemon/src/git_reconcile.rs:149	reachable	request	n-a	n-a	n-a	n-a	n-a	n-a	Traversal: commit ids of one reconcile walk
+crates/daemon/src/harness_sources.rs:2232	calls	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/history_open_items.rs:183	answered	request	n-a	n-a	n-a	n-a	n-a	n-a	Retired: built per render of one row
+crates/daemon/src/history_open_items.rs:186	lifted	request	n-a	n-a	n-a	n-a	n-a	n-a	Retired: built per render of one row
+crates/daemon/src/history_summarizer.rs:131	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/history_summarizer.rs:926	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/history_summarizer.rs:1896	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/history_summarizer.rs:1923	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/history_summarizer.rs:3214	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/history_summarizer.rs:3397	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/history_summarizer_chunk.rs:150	by_mid	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/history_summarizer_chunk.rs:801	boundary_dates	request	n-a	n-a	n-a	n-a	n-a	n-a	owned field of the input of one summarizer run
+crates/daemon/src/history_summarizer_chunk.rs:1050	block_identities_by_mid	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/history_summarizer_producer.rs:254	credential_fingerprints	request	n-a	n-a	n-a	n-a	n-a	n-a	HistorySummarizerProducerConfig: built per producer run from one binding
+crates/daemon/src/history_summarizer_producer.rs:657	routes	request	RouteHandle	the fenced ClientRoute of one run's part in the daemon's own connection	n-a	n-a	n-a	n-a	ManagedConnection is one run's part (take_part, history_summarizer_producer.rs:697-714); RouteHandle is not host-chosen
+crates/daemon/src/history_summarizer_validate.rs:163	fields	request	n-a	n-a	n-a	n-a	n-a	n-a	ParsedEvent of one model reply
+crates/daemon/src/named_files.rs:126	sessions	process	Owner = (kernel_project digest, session id) (named_files.rs:119, 721-723)	set of 64-bit digests of the paths the session recorded; decides whether a named-file use record is written or observed again	yes	no	record identity is sha256(project digest, session, path) under the workspace scope project.scope_id() (named_files.rs:665-695), so equal keys name the same kernel row; lineage rule session_lineage refuses a person without a mark where another holds one (lib.rs:6089-6120)	TAGGED	principal absent from the key and from the record it gates: the record is a workspace row written by kernel_project (named_files.rs:877). delete_session removes by session id (named_files.rs:163-167)
+crates/daemon/src/named_files.rs:128	order	process	same Owner values as sessions	eviction order of the 256 held sessions	yes	no	as row 126	TAGGED	LRU list of row 126
+crates/daemon/src/named_files.rs:1227	recorded_ms	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/named_files/changes.rs:201	files	process	path string, inside Kept of one root (row 213)	blob id and Found: committer time of the commit that gave the path this blob, or Unread, or NotHeld	yes (outer map)	n-a	revalidated: holds_every and at() keep an answer only for the same directory (device, inode), HEAD commit and blob (changes.rs:222-266)	REVALIDATED	facts of the repository's git history, equal for every reader of the root
+crates/daemon/src/named_files/changes.rs:213	roots	process	canonical project root PathBuf of the job (changes.rs:240-262, 310-312)	Kept: directory identity, HEAD commit, per-path answers	yes	n-a	revalidated on use against directory identity and HEAD (changes.rs:256-262, 478-486)	TAGGED	owned by the one reader thread (read_jobs, changes.rs:381-392); 64 roots
+crates/daemon/src/named_files/changes.rs:215	order	process	root PathBuf	eviction order of row 213	yes	n-a	as row 213	TAGGED	LRU list of row 213
+crates/daemon/src/named_files/changes.rs:294	files	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter of keep()
+crates/daemon/src/named_files/changes.rs:414	roots	process	root PathBuf of the job whose worker overran (changes.rs:470)	channel of a parked worker; its answer is dropped unread (reap, changes.rs:418-424)	yes	n-a	not needed: nothing is read from the value	NO-TENANT-DATA	a parked worker of one root, or 4 parked workers of any roots, leaves later jobs unread (refuses, changes.rs:428-430): a delay only
+crates/daemon/src/projection_admission.rs:83	capabilities	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	CampaignRecord deserialized from the installed campaign file
+crates/daemon/src/projection_admission.rs:84	harness_runs	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	CampaignRecord deserialized from the installed campaign file
+crates/daemon/src/projection_gates.rs:302	limits	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	RuntimeManifest
+crates/daemon/src/projection_gates.rs:303	enabled	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	RuntimeManifest
+crates/daemon/src/projection_gates.rs:543	stages	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	FullPathTrace of campaign evidence
+crates/daemon/src/projection_gates.rs:554	harnesses	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	CompressionBinding of campaign evidence
+crates/daemon/src/projection_gates.rs:564	limits	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	CompressionEvidence
+crates/daemon/src/projection_gates.rs:565	criteria	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	CompressionEvidence
+crates/daemon/src/projection_gates.rs:566	traces	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	CompressionEvidence
+crates/daemon/src/projection_gates.rs:605	capabilities	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	Evidence the gates read
+crates/daemon/src/projection_gates.rs:606	harness_runs	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	Evidence the gates read
+crates/daemon/src/projection_gates.rs:1147	ledger	test	n-a	n-a	n-a	n-a	n-a	n-a	field under cfg(feature = "test-support") (projection_gates.rs:1146)
+crates/daemon/src/prompt_surface.rs:188	tool_descriptions	process	tool id; the value PromptSurfaceSelection is held in HandlerCore.prompt_surface_epochs keyed by session id alone (lib.rs:3259, 10384-10402)	tool description text and guidance override that the host sent, put back into the pass's request (lib.rs:11163-11168)	no	no	revalidated on use: the frozen value is returned only where model_key and selection_freeze_identity equal the request's (lib.rs:10393-10399); that identity is the host's config_identity string where it sends one, else a sha256 of the content (prompt_surface.rs:336-350). The lineage rule is asked first: ask_lineage_of_pass (lib.rs:11105, 11125) and ask_lineage (lib.rs:10514, 10573)	REVALIDATED	the holder table is declared in lib.rs (other slice). With a host-sent config_identity the check compares the host's name of the content and not the content; the value is the host's own configuration text, no stored memory
+crates/daemon/src/query_route.rs:1602	terms	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/query_route.rs:1667	terms	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/query_route.rs:1703	terms	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/query_route.rs:1758	lexical	request	n-a	n-a	n-a	n-a	n-a	n-a	Scanned: lanes of one query
+crates/daemon/src/query_route.rs:1771	terms	request	n-a	n-a	n-a	n-a	n-a	n-a	Admitted<'a>: one query, borrows its projection and kernel
+crates/daemon/src/query_route.rs:2056	terms	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/query_route.rs:2219	references	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/scheduler.rs:117	values	config/static-data	n-a	n-a	n-a	n-a	n-a	n-a	ExecuteThresholdTokensConfig: model name to threshold
+crates/daemon/src/scheduler.rs:780	values	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/search_seed.rs:697	protected	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:148	agent_drop_command_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	selection input of one pass
+crates/daemon/src/selection.rs:151	first_applied_agent_drop_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	selection input of one pass
+crates/daemon/src/selection.rs:159	tag_window_protected_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	selection input of one pass
+crates/daemon/src/selection.rs:161	exempt_message_protected_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	selection input of one pass
+crates/daemon/src/selection.rs:291	tool_arc_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	ReasoningMessageShape: scratch of one pass
+crates/daemon/src/selection.rs:462	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:463	protected	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:610	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:748	live_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:749	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:936	frozen_keys	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/selection.rs:948	frozen_keys	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/summarizer_failures.rs:22	last	process	harness name: pi or opencode (summarizer_failures.rs:182-189)	run number and the failure report: model chain digest, position and cause code of each failed model; no name, no text	no	no	none; the doc states it is for the whole daemon and that the user's own file alone sets the chain (summarizer_failures.rs:1, 14)	NO-TENANT-DATA	host.status reports it daemon-wide: a failed run of one project's session shows as its harness's last failure to every reader
+crates/daemon/src/summarizer_failures.rs:24	unsettled	process	session id alone (summarizer_failures.rs:146-151; admit at lib.rs:7537, 7736; resume at lib.rs:6682)	run number of a started model run	no	n-a	none found; the value is a number that orders the report of row 22	NO-TENANT-DATA	two sessions of one id share the number; the effect is which run's outcome row 22 keeps
+crates/daemon/src/summarizer_failures.rs:26	gave_way	process	session id alone (summarizer_failures.rs:126-136)	run number and count of runs in a row that gave way; decides goes_on (summarizer_failures.rs:119-123) and the gave_way flag of a status answer (lib.rs:9324)	no	n-a	lineage rule ask_lineage_of_pass before a pass admits a run (lib.rs:8341, 11105); none in this module	GUARDED-ELSEWHERE	a flag and a count; forget_gave_way on session.delete (lib.rs:8903)
+crates/daemon/src/tail_hygiene.rs:124	entries	process	part key of a block or arc (tail_hygiene.rs:907, 964); the memo sits in the static HygieneMemos table under (store tag_cache_namespace u64, session id) (tail_hygiene.rs:263-268, 324-355; transform.rs:6787-6789)	MeasuredPart: content hash, part kind, token count	no	n-a	revalidated on every get: projection_hash == block.content_hash, terse fingerprint, excluded, text_role (tail_hygiene.rs:171-183); lineage rule ask_lineage_of_pass ahead of the pass (lib.rs:8341)	REVALIDATED	token counts only; remove_session on purge (lib.rs:5435, 5794)
+crates/daemon/src/tail_hygiene.rs:645	bounds_by_message	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/tail_hygiene.rs:786	by_block	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/tail_hygiene.rs:787	by_arc	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/tail_hygiene.rs:800	protected_numbers	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/tail_hygiene.rs:801	protected_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/tail_hygiene.rs:802	protected_arc_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/tail_hygiene.rs:824	protected_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/token_cache.rs:105	current	process	sha256(tokenizer revision key, content digest) or sha256(revision key, NUL, content) (token_cache.rs:64-82)	token count u32	n-a	n-a	not needed: equal keys mean equal content under one tokenizer revision	CONTENT-ADDRESSED	static CACHE (token_cache.rs:109)
+crates/daemon/src/token_cache.rs:106	previous	process	as row 105	token count u32	n-a	n-a	as row 105	CONTENT-ADDRESSED	older generation of row 105
+crates/daemon/src/tool_outcome.rs:270	calls_by_result	request	n-a	n-a	n-a	n-a	n-a	n-a	ToolPairs<'a> borrows one window
+crates/daemon/src/tool_outcome.rs:272	answered_in_message	request	n-a	n-a	n-a	n-a	n-a	n-a	ToolPairs<'a> borrows one window
+crates/daemon/src/transform.rs:479	sessions	process	session id alone: parsed.session_id (lib.rs:12503-12507, 18768-18775)	the previous CK output served for the session: revision and the served messages (text), used as the keep base of the next edit recipe	no	no	revalidated on use: take_previous_output keeps the entry only for the same revert epoch (transform.rs:508-516) and the caller must name the entry's revision in previous_output_revision (lib.rs:12507); a revision is process-unique (edit_recipe.rs:102-112). A kept message is one whose canonical bytes equal this pass's own output (lib.rs:18750-18756). Lineage rule ask_lineage_of_pass ahead of the pass (lib.rs:8341, 11105, 11125)	REVALIDATED	HandlerCore.serialized_outputs (lib.rs:3250). The revision is pid, start time and a counter: a name, no secret. A caller that named another session's revision would learn which of its own output messages equal that output; it gets no bytes of it
+crates/daemon/src/transform.rs:480	lru	process	session id alone	eviction order of row 479	no	no	as row 479	REVALIDATED	LRU list of row 479
+crates/daemon/src/transform.rs:662	edited_before	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field of ProducerContext
+crates/daemon/src/transform.rs:1088	prompt_surface_tool_descriptions	request	n-a	n-a	n-a	n-a	n-a	n-a	TransformRequest
+crates/daemon/src/transform.rs:1288	prompt_surface_tool_descriptions	request	n-a	n-a	n-a	n-a	n-a	n-a	TransformRequestWire
+crates/daemon/src/transform.rs:2092	tag_numbers	request	n-a	n-a	n-a	n-a	n-a	n-a	TransformWithProjection: result of one pass
+crates/daemon/src/transform.rs:2102	droppable_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	TransformWithProjection: result of one pass
+crates/daemon/src/transform.rs:2114	edited_mids	request	n-a	n-a	n-a	n-a	n-a	n-a	TransformWithProjection: result of one pass
+crates/daemon/src/transform.rs:2168	tag_by_block_id	request	n-a	n-a	n-a	n-a	n-a	n-a	TagOverlayState built per pass (transform.rs:6726, 10038)
+crates/daemon/src/transform.rs:2169	temporal_by_block_id	request	n-a	n-a	n-a	n-a	n-a	n-a	TagOverlayState built per pass
+crates/daemon/src/transform.rs:2170	user_hint_by_block_id	request	n-a	n-a	n-a	n-a	n-a	n-a	TagOverlayState built per pass
+crates/daemon/src/transform.rs:2171	channel1_by_block_id	request	n-a	n-a	n-a	n-a	n-a	n-a	TagOverlayState built per pass
+crates/daemon/src/transform.rs:7298	outdated_units	request	n-a	n-a	n-a	n-a	n-a	n-a	IdentityEnforcement built per pass (transform.rs:7525, 7647)
+crates/daemon/src/transform.rs:7394	stored	request	n-a	n-a	n-a	n-a	n-a	n-a	WindowIdentities built per pass from the pass's snapshot (transform.rs:4702)
+crates/daemon/src/transform.rs:7772	held_edits	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9105	effective	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9188	tag_tokens_by_block	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9253	tag_tokens_by_block	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9377	tag_numbers	request	n-a	n-a	n-a	n-a	n-a	n-a	PendingPassthroughArgs of one pass
+crates/daemon/src/transform.rs:9639	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9640	existing_tag_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9668	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9669	existing_tag_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9693	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9694	existing_tag_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9712	frozen	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9713	existing_tag_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9714	newly_minted	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9739	existing_tag_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9756	existing_tag_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:9810	sessions	process	session id alone: req.session_id (transform.rs:10545-10561); static cache, no store namespace (transform.rs:9877-9884)	TagMintFrontierMemo: sha256(block id, content hash) of each projected block, digests of the frozen and tagged id sets, a frontier index and a candidate count; no text	no	n-a	revalidated on use: tag_mint_frontier_start returns None unless the frozen digest, the tagged digest and every block key before the frontier equal the pass's own (transform.rs:9666-9689); the frontier is a function of exactly those inputs (transform.rs:9709-9731)	REVALIDATED	a mismatch recounts from block 0; equal keys give the same frontier for any tenant
+crates/daemon/src/transform.rs:9811	lru	process	session id alone	eviction order of row 9810	no	n-a	as row 9810	REVALIDATED	LRU list of row 9810
+crates/daemon/src/transform.rs:10014	protected_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform.rs:10037	pending_user_hint_block_ids	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/transform_unit/tests.rs:68	before_unit	test	n-a	n-a	n-a	n-a	n-a	n-a	test module
+crates/daemon/src/transient.rs:52	told	route	static name of a write path, e.g. memory_write, note_write (transient.rs:38-39, 116)	flag: this path has told the log that it left a transient result out	n-a	n-a	not needed: gates one log line	NO-TENANT-DATA	TransientTools is part of a binding's config (binding.config.transient_tools); the Arc is shared by clones of that config
+crates/daemon/src/transient.rs:194	blocks	request	n-a	n-a	n-a	n-a	n-a	n-a	TransientAnswers: computed from one window (transient.rs:204-211)
+crates/daemon/src/transient.rs:196	not_ended	request	n-a	n-a	n-a	n-a	n-a	n-a	TransientAnswers: computed from one window
+crates/daemon/src/vector_admission.rs:124	held	request	n-a	n-a	n-a	n-a	n-a	n-a	Census: a snapshot value of reserved bytes by resource class
+crates/daemon/src/vector_generation.rs:652	protected	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed field
+crates/daemon/src/wire.rs:238	call_arcs	request	n-a	n-a	n-a	n-a	n-a	n-a	ProjectionState of one projection
+crates/daemon/src/wire.rs:247	identity_by_mid	request	n-a	n-a	n-a	n-a	n-a	n-a	FlatProjection of one window
+crates/daemon/src/wire.rs:292	synthetic_mids	request	n-a	n-a	n-a	n-a	n-a	n-a	MessageProjection<'a> borrows one window
+crates/daemon/src/wire.rs:345	identity_by_mid	request	n-a	n-a	n-a	n-a	n-a	n-a	FlatProjectionBuilder of one projection
+crates/daemon/src/wire.rs:683	call_arcs	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter
+crates/daemon/src/wire.rs:712	call_arcs	request	n-a	n-a	n-a	n-a	n-a	n-a	borrowed parameter

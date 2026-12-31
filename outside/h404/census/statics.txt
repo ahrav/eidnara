@@ -1,0 +1,109 @@
+crates/context-core/src/redaction.rs:469:static REDACTOR: LazyLock<Result<Redactor, RedactionError>> = LazyLock::new(Redactor::new);
+crates/context-core/src/redaction.rs:487:static TRANSACTION_REDACTOR: LazyLock<Result<Redactor, RedactionError>> =
+crates/daemon/src/bin/eidnara_host/spawn.rs:538:static ANSWERED_FOR: AtomicBool = AtomicBool::new(false);
+crates/daemon/src/canonical_memory.rs:703:thread_local! {
+crates/daemon/src/canonical_memory.rs:718:static UNTIMED_LOOKS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+crates/daemon/src/canonical_memory.rs:742:static READ_CAPS: std::sync::Mutex<Vec<SetCaps>> = std::sync::Mutex::new(Vec::new());
+crates/daemon/src/codec/sidecar.rs:717:thread_local! {
+crates/daemon/src/codec/sidecar.rs:736:thread_local! {
+crates/daemon/src/confined_path.rs:65:thread_local! {
+crates/daemon/src/contradiction_candidates/scorer.rs:698:static MATCHER_DIGEST: LazyLock<String> =
+crates/daemon/src/decay_render.rs:83:thread_local! {
+crates/daemon/src/dispatch.rs:559:    thread_local! {
+crates/daemon/src/harness_sources.rs:915:static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<
+crates/daemon/src/history_summarizer.rs:767:thread_local! {
+crates/daemon/src/history_summarizer_chunk.rs:1565:thread_local! {
+crates/daemon/src/history_summarizer_producer.rs:51:static DEPRECATED_HEURISTIC_USES: AtomicU64 = AtomicU64::new(0);
+crates/daemon/src/history_summarizer_prompt.rs:28:static REFERENCE_SEEDS: OnceLock<Vec<ReferenceSeed>> = OnceLock::new();
+crates/daemon/src/kernel_routes/mod.rs:820:pub(crate) static STORE_JOBS: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
+crates/daemon/src/kernel_routes/read.rs:351:static SCANNED: LazyLock<(RandomState, Mutex<ScannedTexts>)> = LazyLock::new(Default::default);
+crates/daemon/src/lib.rs:21740:static SERVED_OUTPUTS_FOR_TEST: std::sync::LazyLock<
+crates/daemon/src/memory_capture.rs:5399:thread_local! {
+crates/daemon/src/memory_capture.rs:7615:thread_local! {
+crates/daemon/src/memory_capture/failures.rs:1136:static WORD: LazyLock<Regex> =
+crates/daemon/src/memory_capture/failures.rs:1141:static NAME: LazyLock<Regex> = LazyLock::new(|| {
+crates/daemon/src/memory_capture/head.rs:30:static LAST_HEAD_INDEX: Mutex<Option<PathBuf>> = Mutex::new(None);
+crates/daemon/src/memory_capture/stepped_clock.rs:13:thread_local! {
+crates/daemon/src/memory_reviewer/broker.rs:762:static NEXT_BROKER: AtomicU64 = AtomicU64::new(1);
+crates/daemon/src/metered_decode.rs:140:static SHORTFALLS: AtomicUsize = AtomicUsize::new(0);
+crates/daemon/src/named_files/changes.rs:398:static WORKERS_NOT_STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+crates/daemon/src/process_memory.rs:16:static ARENA_LIMIT_SET: AtomicBool = AtomicBool::new(false);
+crates/daemon/src/process_memory.rs:17:static RELEASING: AtomicBool = AtomicBool::new(false);
+crates/daemon/src/served_json.rs:1309:thread_local! {
+crates/daemon/src/served_text.rs:38:static CLEAN_TEXTS: LazyLock<(RandomState, Mutex<HashSet<u64>>)> = LazyLock::new(Default::default);
+crates/daemon/src/tail_hygiene.rs:133:thread_local! {
+crates/daemon/src/token_cache.rs:109:static CACHE: Mutex<Option<Generations>> = Mutex::new(None);
+crates/daemon/src/token_cache.rs:126:thread_local! {
+crates/daemon/src/transform.rs:217:static M1_PENDING_LOG_BUCKETS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
+crates/daemon/src/transform.rs:218:static EMERGENCY_REASONING_EXCLUSIONS: AtomicU64 = AtomicU64::new(0);
+crates/daemon/src/transform.rs:582:thread_local! {
+crates/daemon/src/transform.rs:3394:static TRANSFORM_ATTEMPT_HOOKS: OnceLock<Mutex<HashMap<String, TransformAttemptHook>>> =
+crates/daemon/src/transform/window_admission.rs:15:thread_local! {
+crates/host-runtime/src/client.rs:107:static DISCOVERY_SLOTS: LazyLock<Arc<tokio::sync::Semaphore>> =
+crates/host-runtime/src/client.rs:353:static CLIENT_GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+crates/host-runtime/src/connection.rs:987:static HOLD_HOST_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+crates/host-runtime/src/connection.rs:998:static REFUSED_HOST_STATUS: Mutex<Vec<[u8; 16]>> = Mutex::new(Vec::new());
+crates/host-runtime/src/inbound_copy_gate.rs:17:static STATE: Mutex<State> = Mutex::new(State {
+crates/host-runtime/src/local_embeddings/inference.rs:55:static ORT_COMMITTED: Mutex<Option<OrtIdentity>> = Mutex::new(None);
+crates/host-runtime/src/local_embeddings/inference.rs:235:pub static CAPTURED_INTRA_THREADS: std::sync::atomic::AtomicUsize =
+crates/host-runtime/src/model_execution/subprocess.rs:1298:static DEFERRED_REMOVALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+crates/host-runtime/src/panic_boundary.rs:11:thread_local! {
+crates/host-runtime/src/store_fs.rs:397:thread_local! {
+crates/host-runtime/src/wire_digest.rs:8:static OWN: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/admission.rs:3321:thread_local! {
+crates/kernel/src/claim_facts.rs:381:static OWN_SQL: LazyLock<String> = LazyLock::new(|| admission_sql(AdmissionScope::Own));
+crates/kernel/src/claim_facts.rs:382:static LINEAGE_SQL: LazyLock<String> = LazyLock::new(|| admission_sql(AdmissionScope::Lineage));
+crates/kernel/src/commit_refusal.rs:81:thread_local! {
+crates/kernel/src/durable_fs.rs:11:static UNIQUE_ID: AtomicU64 = AtomicU64::new(0);
+crates/kernel/src/durable_fs.rs:430:thread_local! {
+crates/kernel/src/envelope.rs:2781:thread_local! {
+crates/kernel/src/lib.rs:322:    thread_local! {
+crates/kernel/src/open.rs:1477:static EXPECTED_IDENTITY: LazyLock<Option<ExpectedIdentity>> = LazyLock::new(|| {
+crates/kernel/src/open.rs:1547:thread_local! {
+crates/kernel/src/pooled.rs:32:thread_local! {
+crates/kernel/src/source_descriptor.rs:927:static LINEAGE_ROWS_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+crates/kernel/src/source_export.rs:34:thread_local! {
+crates/kernel/src/use_outcome.rs:35:static MARK_DELETED_SQL: LazyLock<String> =
+crates/kernel/src/use_outcome.rs:38:static STALE_TRANSFORM_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:45:static ADVANCE_TRANSFORM_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:189:static SERVED_SET_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:198:static SERVED_SESSIONS_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:220:static SERVED_COUNTS_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:240:static EXPIRED_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:249:static RETIRE_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/use_outcome.rs:256:static RECHECK_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/kernel/src/write_observer.rs:16:static COUNTS: Mutex<BTreeMap<(Boundary, String), u64>> = Mutex::new(BTreeMap::new());
+crates/memory-store/src/lib.rs:65:static NEXT_TAG_CACHE_NAMESPACE: AtomicU64 = AtomicU64::new(1);
+crates/memory-store/src/lib.rs:135:thread_local! {
+crates/memory-store/src/lib.rs:7006:thread_local! {
+crates/retrieval/src/dense/export.rs:61:static LIVE_ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/dense/layered.rs:65:pub(super) static LIVE_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/dense/layered.rs:78:static NON_DENSE_CLASSES: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/dense/layered.rs:90:pub(super) static LIVE_ROWID_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/dense/oracle.rs:365:pub(super) static DENSE_CLASSES: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/dense/oracle.rs:377:static PAGE_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/dense/oracle.rs:398:static PENDING_SQL: LazyLock<String> = LazyLock::new(|| {
+crates/retrieval/src/exact/selector.rs:340:thread_local! {
+crates/retrieval/src/lexical/identity.rs:13:static CURRENT: LazyLock<AnalysisIdentity> = LazyLock::new(|| {
+crates/secret-scanner/src/evaluator.rs:1111:static KEYED_KEYWORD_AUTOMATON: LazyLock<AhoCorasick> = LazyLock::new(|| {
+crates/secret-scanner/src/evaluator.rs:1450:static KEY_QUALIFIER_AUTOMATON: LazyLock<AhoCorasick> = LazyLock::new(|| {
+crates/secret-scanner/src/evaluator.rs:2452:static RUNS: LazyLock<Regex> = LazyLock::new(|| {
+crates/secret-scanner/src/evaluator.rs:2457:static PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\+u002[Bb]").unwrap());
+crates/secret-scanner/src/evaluator/credential_forms.rs:418:static EMBEDDED: LazyLock<RuleSet> = LazyLock::new(|| RuleSet::from_embedded().unwrap());
+crates/secret-scanner/src/evaluator/credential_forms.rs:460:static WORD_PATTERNS: LazyLock<(regex::Regex, regex::Regex, regex::Regex)> = LazyLock::new(|| {
+crates/secret-scanner/src/evaluator/credential_forms.rs:1018:static FIELD_PATTERNS: LazyLock<[regex::Regex; 5]> = LazyLock::new(|| {
+crates/secret-scanner/src/evaluator/line_gate.rs:14:static EMBEDDED: LazyLock<RuleSet> = LazyLock::new(|| RuleSet::from_embedded().unwrap());
+crates/secret-scanner/src/evaluator/line_gate.rs:18:static WHOLE_INPUT: LazyLock<RuleSet> = LazyLock::new(|| {
+crates/secret-scanner/src/lib.rs:26:static EMBEDDED_RULES: LazyLock<Result<Arc<RuleSet>, ConstructionError>> =
+crates/secret-scanner/src/lib.rs:29:static CONSERVATIVE_DIGEST: LazyLock<Result<[u8; 32], ConstructionError>> =
+crates/secret-scanner/src/lib.rs:31:static COMPREHENSIVE_DIGEST: LazyLock<Result<[u8; 32], ConstructionError>> =
+crates/secret-scanner/src/rules/monotonicity.rs:54:static BASE: LazyLock<RuleSet> = LazyLock::new(|| {
+crates/secret-scanner/src/rules/monotonicity.rs:64:static EMBEDDED: LazyLock<RuleSet> =
+crates/secret-scanner/src/rules/monotonicity.rs:166:static EARLIER: LazyLock<RuleSet> = LazyLock::new(|| {
+crates/storage/src/lib.rs:159:    thread_local! {
+crates/storage/src/lib.rs:184:    thread_local! {
+crates/storage/src/lib.rs:190:    thread_local! {
+crates/storage/src/lib.rs:750:    thread_local! {
+crates/storage/src/log_sync_fault.rs:48:static LAYER: OnceLock<Layer> = OnceLock::new();
+crates/storage/src/log_sync_fault.rs:69:static ARMED: Mutex<Vec<Armed>> = Mutex::new(Vec::new());
+crates/storage/src/log_sync_fault.rs:70:static NEXT_ID: AtomicU64 = AtomicU64::new(0);

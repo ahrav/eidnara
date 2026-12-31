@@ -1,0 +1,21 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.90s
+────────────
+ Nextest run ID 66e1fc2c-c536-4d71-9237-9adf464dab0f with nextest profile: ci
+    Starting 1 test across 1 binary (38 tests skipped)
+        PASS [   0.519s] (1/1) daemon::portable_isolation outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id
+────────────
+     Summary [   0.519s] 1 test run: 1 passed, 38 skipped
+        PASS [   0.519s] (1/1) daemon::portable_isolation outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id
+  stdout ───
+
+    running 1 test
+    h404-showncontrol: no pass has shown the id{"jobs":[],"state":"accepted"}queued: []
+    h404-shownbehind another project's pass under the session id{"jobs":["37154b4aeb7fdd8ea85aadfe094be869feb312e47872209cecb939de4da8fb42"],"state":"accepted"}queued: [("m-1", "the vault answered walnut-9")]
+    h404-shownthe second project's own pass under that session idhost.session_unresolved
+    h404-shownbehind another person's pass under the session id{"jobs":["ef4f30c12fc841752e7ffdd43b7cd31003d4943bf735fdde204683654011d9e1"],"state":"accepted"}queued: [("m-1", "the vault answered walnut-9")]
+    test outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 0.51s
+
+
