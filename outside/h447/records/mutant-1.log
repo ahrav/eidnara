@@ -1,0 +1,49 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.34s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 3 tests
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7388,"wait_us":994,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp1gZiK5/data"}
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":6611,"wait_us":36}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c2","outcome":"bound","duration_us":7245,"wait_us":966,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpsrkkun/data"}
+{"event":"answered","request_id":"c4","outcome":"unavailable","duration_us":1258,"wait_us":37}
+{"event":"answered","request_id":"c5","outcome":"complete","duration_us":9667,"wait_us":12}
+{"event":"answered","request_id":"c6","outcome":"complete","duration_us":5011,"wait_us":13}
+{"event":"answered","request_id":"c7","outcome":"complete","duration_us":5165,"wait_us":11}
+{"event":"answered","request_id":"c9","outcome":"complete","duration_us":4806,"wait_us":11}
+{"event":"answered","request_id":"c8","outcome":"bound","duration_us":7736,"wait_us":902,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpE3cyk7/data"}
+{"event":"answered","request_id":"c10","outcome":"complete","duration_us":3908,"wait_us":54}
+{"event":"answered","request_id":"c11","outcome":"unavailable","duration_us":910,"wait_us":21}
+{"event":"answered","request_id":"c12","outcome":"unavailable","duration_us":749,"wait_us":19}
+{"event":"answered","request_id":"c13","outcome":"complete","duration_us":4694,"wait_us":15}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c14","outcome":"bound","duration_us":7825,"wait_us":971,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpE3cyk7/data"}
+{"event":"answered","request_id":"c15","outcome":"unavailable","duration_us":1144,"wait_us":51}
+{"event":"answered","request_id":"c16","outcome":"complete","duration_us":5233,"wait_us":10}
+{"event":"input_ended"}
+test clean_run::a_mark_names_what_a_model_of_its_history_names ... FAILED
+test clean_run::a_task_with_a_mark_names_what_was_made_behind_it_whatever_its_words ... ok
+{"event":"answered","request_id":"c17","outcome":"bound","duration_us":8378,"wait_us":1062,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpTPfC0G/data"}
+{"event":"answered","request_id":"c18","outcome":"complete","duration_us":6729,"wait_us":60}
+{"event":"input_ended"}
+test clean_run::twin_stores_that_differ_in_hidden_records_answer_a_mark_alike ... ok
+
+failures:
+
+---- clean_run::a_mark_names_what_a_model_of_its_history_names stdout ----
+
+thread 'clean_run::a_mark_names_what_a_model_of_its_history_names' (1389892) panicked at crates/daemon/tests/portable_build/clean_run.rs:1634:17:
+assertion `left == right` failed: history 0, a mark at revision 2
+  left: ([("mem_d6bc046ba152ad9e10ac27c50626d025", 1), ("mem_015afca69125f33edfddf7fa20f8aa9a", 1), ("mem_9965f2bf173db6c5e69cbae12177f697", 2), ("mem_d82a6bb138fbf7ec80d7617e73e54951", 1)], Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")})
+ right: ([("mem_d6bc046ba152ad9e10ac27c50626d025", 1), ("mem_015afca69125f33edfddf7fa20f8aa9a", 1)], Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    clean_run::a_mark_names_what_a_model_of_its_history_names
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 68 filtered out; finished in 15.75s
+
+error: test failed, to rerun pass `-p daemon --test portable_build`
+exit=101
