@@ -1900,10 +1900,11 @@ holds for all of them: in a session that names a person, the list says of each m
 mark on one of the project's says before you confirm that it holds for all of them. Where it cannot be read whose a
 memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
 state it in a new session with the name taken out, and keep that session open until `/eidnara-memory-mark list` shows
-the rule: every line that you type there is the project's, and no name is kept with it. Or have the agent write it with
-`eidnara_memory` for the project, which keeps your name with it and keeps it for search alone; a correction of another
-person's rule, of what you said before you set the name, or of a note that the agent wrote for the project, is kept for
-you alone and leaves the old memory as it is:
+the rule: every line that you type there is the project's, and no name is kept with it. Your own copy stands beside it
+until you take it out with `/eidnara-memory-mark mark_stale <object_id>`. Or have the agent write it with
+`eidnara_memory` for the project, which keeps your name with it and keeps it for search alone; a note that it had kept
+for you stays beside it until the agent archives it; a correction of another person's rule, of what you said before you
+set the name, or of a note that the agent wrote for the project, is kept for you alone and leaves the old memory as it is:
 `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out of everybody's block. `explicit_reject`
 hides a note of the agent's from everybody's list and search. A receipt number and `knownAsOf` count the commits of the
 whole store, everybody's among them.
@@ -1912,7 +1913,8 @@ OpenCode reads the name each time its server starts Eidnara for a directory, and
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the
 name when it starts, and again whenever it opens another session (`/new`, `/resume`) and at `/reload`: until then an
 open session keeps the name it has, for what it is given and for what it captures. Where you change the name while a
-harness runs, the open session goes on under the name it was opened with, and `/eidnara-status` and one notice say so.
+harness runs, the open session goes on under the name it was opened with, and `/eidnara-status` and one notice say so
+where the settings file itself names it.
 Statements captured before keep the name, or none, that they were captured under. A name that cannot be read turns
 Eidnara off in that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session
 that was captured under one name, or
