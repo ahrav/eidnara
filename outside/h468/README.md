@@ -36,6 +36,7 @@ its fixture daemon and scripted model. No provider and no key.
 - `runs/run9a`, `run9b`, `run9c`, `run10a`: `:stale`, `:reject`, `:erase`, `:delete` in the later form, the way `back`,
   and the daemon's log of each sequence (`<sequence>.host.log`).
 - `runs/run11a`: one sequence `:resumed` with the daemon's log.
+- `runs/run12a`, `run12b`: the order `l`, twelve runs at one root.
 
 In each directory `stdout.log` has one line a run, `<sequence>.json` every reading, and `requests/<sequence>-run<n>-
 <before|after|cured>.txt` the system text and the messages of the second harness's first request, of the first

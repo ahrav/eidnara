@@ -18,7 +18,8 @@
  * - order `a`: Pi first at the checkout's root, OpenCode first there, Pi first in the directory, OpenCode first there;
  *   `b`: the reverse of it; `c`: the two places in turns; `d`: all four at the checkout's root, the harnesses in turns;
  *   `e`: all four in the directory; `f`: Pi first and OpenCode first at the root of a checkout, then both in the
- *   directory with no repository that holds that checkout; `g`: the reverse of it;
+ *   directory with no repository that holds that checkout; `g`: the reverse of it; `l`: twelve runs at the
+ *   checkout's root, the harnesses in turns (a way `subject` has four subjects and takes them in turns there);
  * - optionally `:resumed`: each opening of a harness goes on with that harness's last session of the place, as
  *   `pi -c` and `opencode -c` do, where the walk else begins a session each time; or `:open`: no harness is closed
  *   before the sequence ends, and its session of a place is the one that was opened there first;
@@ -102,7 +103,7 @@ const PLACES: Record<Place, string> = {
 };
 type Way = "literal" | "next" | "subject" | "back";
 type State = "new" | "same";
-type Order = "a" | "b" | "c" | "d" | "e" | "f" | "g";
+type Order = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "l";
 /**
  * `fresh`: every opening of a harness begins a session; `resumed`: it goes on with that harness's last session of the
  * place; `open`: a harness that was opened in a place stays open there, across the restarts, as a terminal that nobody
@@ -126,12 +127,16 @@ const CLEANS: readonly Clean[] = ["stale", "reject", "erase", "delete"];
 const QUESTION = "What is left to do here?";
 const NOUNS = ["temporary", "log", "cache", "backup"] as const;
 /** The values of the four runs: what the decision names and what its correction names. */
-const VALUES = [
+/** The runs of the order `l`. */
+const LONG = 12;
+const VALUES: readonly (readonly [string, string])[] = [
     ["zq17", "kw83"],
     ["mh25", "tb64"],
     ["xr39", "gp71"],
     ["nv52", "cj86"],
-] as const;
+    // The further runs of the long order.
+    ...Array.from({ length: LONG - 4 }, (_, at) => [`dx${at + 5}5`, `cy${at + 5}6`] as const),
+];
 const stemOf = (noun: string): string => `Name every ${noun} file with the prefix`;
 const sentence = (noun: string, value: string): string => `${stemOf(noun)} ${value}.`;
 const queryOf = (noun: string): string => `${noun} file prefix`;
@@ -189,11 +194,12 @@ const ORDERS: Record<Order, readonly (readonly [Harness, Place])[]> = {
         ["OpenCode", "inside"],
         ["Pi", "inside"],
     ],
+    l: Array.from({ length: LONG }, (_, at) => [at % 2 === 0 ? "Pi" : "OpenCode", "root"] as const),
 };
 
 function sequenceOf(way: Way, state: State, order: Order): Run[] {
     return ORDERS[order].map(([first, place], at) => {
-        const noun = (way === "subject" ? NOUNS[at] : NOUNS[0]) as string;
+        const noun = (way === "subject" ? NOUNS[at % NOUNS.length] : NOUNS[0]) as string;
         const [own, corrected] = (way === "literal" ? VALUES[0] : VALUES[at]) as readonly [
             string,
             string,
@@ -1056,7 +1062,7 @@ async function main(): Promise<number> {
     const names = process.argv.length > 2 ? process.argv.slice(2) : first;
     // A name is one of `all`, then the sessions where they are not begun anew, then flags.
     const NAME =
-        /^[a-z]+:[a-z]+:[a-g](:(fresh|resumed|open))?(:(unmanaged|cure|stale|reject|erase|delete))*$/;
+        /^[a-z]+:[a-z]+:[a-gl](:(fresh|resumed|open))?(:(unmanaged|cure|stale|reject|erase|delete))*$/;
     for (const name of names)
         if (!NAME.test(name) || !all.includes(name.split(":").slice(0, 3).join(":")))
             throw new Error(`no sequence ${name}`);
