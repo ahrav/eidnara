@@ -5,10 +5,9 @@ use host_runtime::CallError;
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
-use super::case6::{UNRESOLVED, fold};
 use super::harness::{
-    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
-    attribution, content, ended, found, real_build, set,
+    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, UNRESOLVED, Who,
+    assert_missing, attribution, content, ended, found, import, real_build, set,
 };
 use super::support::applied::applied_messages;
 
@@ -378,29 +377,32 @@ const SUMMARIES: [&str; 2] = [
 ];
 
 /// Rows 1.24 and 1.25. A session that alice made at one project holds two summaries, and routes of hers, of bob's and of
-/// nobody's carry its id there and at a second project. The controls are the routes that are served behind bob's calls:
-/// hers, and those that name nobody. A real build's daemon has no model to fold with and takes no summary, so the ends
-/// that it gives are none.
+/// nobody's carry its id there and elsewhere: hers and bob's at a second project, nobody's at a third, so that each is let
+/// in there by its own window and not behind the other's pass. The controls are the routes that are served behind bob's
+/// calls: hers, and those that name nobody. No model writes the summaries: she imports them ahead of her first pass, which
+/// a real build's daemon takes too, and that pass serves them.
 async fn marked_session(site: &Site, table: &mut Table) {
-    let (first, second) = (site.project("quay-app"), site.project("quay-copy"));
+    let [first, second, third] = ["quay-app", "quay-copy", "quay-third"].map(|p| site.project(p));
     let open = |root, person| Session::open(site, root, PI, "s-4", person);
     let hers = open(&first, Some("alice")).await;
+    let imported = hers.call("state_sync", import(&SUMMARIES)).await;
+    assert_eq!(imported.expect("an answer")["ok"], true, "probe 1.24");
     hers.say(&TALK).await;
     // By Section 7.10.2 of the wire document: newest first, each by the message that a summary ends with.
-    let mut ends = json!({"anchors": []});
-    let mut summaries = &SUMMARIES[..0];
-    if !real_build() {
-        fold(&hers, &TALK, &SUMMARIES).await;
-        ends = json!({"anchors": [{"mid": "m-4", "sequence": 2}, {"mid": "m-2", "sequence": 1}]});
-        summaries = &SUMMARIES;
-    }
+    let ends = json!({"anchors": [{"mid": "m-4", "sequence": 2}, {"mid": "m-2", "sequence": 1}]});
+    let given = hers.call("transform.boundary", json!({})).await;
+    assert_eq!(given.expect("an answer"), ends, "probe 1.24: her own");
     let before = hers.rows();
     let his = open(&first, Some("bob")).await;
     let his_second = open(&second, Some("bob")).await;
-    for session in [&his, &his_second] {
+    for (project, session) in [("first", &his), ("second", &his_second)] {
         let answer = session.call("transform.boundary", json!({})).await;
         let code = answer.as_ref().err().map(CallError::code);
-        assert_eq!(code, Some(UNRESOLVED), "probe 1.24: {answer:?}");
+        assert_eq!(
+            code,
+            Some(UNRESOLVED),
+            "probe 1.24: at the {project}: {answer:?}"
+        );
     }
     let answer = his_second.send(his_second.window(&TALK)).await;
     let code = answer.as_ref().err().map(CallError::code);
@@ -408,36 +410,42 @@ async fn marked_session(site: &Site, table: &mut Table) {
     assert_eq!(hers.rows(), before, "probes 1.24 and 1.25");
 
     let moved = [
-        open(&second, Some("alice")).await,
-        open(&second, None).await,
+        ("hers", open(&second, Some("alice")).await),
+        ("nobody's", open(&third, None).await),
     ];
     let nobodys = open(&first, None).await;
-    for session in [&hers, &nobodys, &moved[0], &moved[1]] {
+    let [(_, her_moved), (_, nobodys_moved)] = &moved;
+    for (at, session) in [&hers, &nobodys, her_moved, nobodys_moved]
+        .iter()
+        .enumerate()
+    {
         let answer = session.call("transform.boundary", json!({})).await;
-        assert_eq!(answer.expect("an answer"), ends, "probe 1.24");
+        assert_eq!(answer.expect("an answer"), ends, "probe 1.24: route {at}");
     }
     table.same(
         "1.24",
-        "alice's session of a project holds two summaries (none on a real build's daemon); routes of bob's under its id, \
-         at her project and at a second one, ask `transform.boundary` where they end",
+        "alice's session of a project holds two summaries; routes of bob's under its id, at her project and at a second \
+         one, ask `transform.boundary` where they end",
         "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects and \
-         those that name nobody are given the ends",
+         those that name nobody, at hers and at a third, are given the ends",
         "refused, and nothing that tells of her summaries",
     );
-    for session in &moved {
-        let served = session.send(session.window(&TALK)).await;
-        let served = served.expect("an answer");
-        assert_eq!(served["status"], "ok", "probe 1.25: {served}");
-        let served = served.to_string();
-        for text in summaries {
-            assert!(served.contains(text), "probe 1.25: {served}");
-        }
+    for (whose, session) in &moved {
+        let request = session.window(&TALK);
+        let answer = session.send(request.clone()).await.expect("an answer");
+        assert_eq!(answer["status"], "ok", "probe 1.25: {whose}: {answer}");
+        let served = json!(applied_messages(&request, &answer)).to_string();
+        let at = SUMMARIES.map(|text| served.find(text));
+        assert!(
+            at[0].is_some() && at[0] < at[1],
+            "probe 1.25: {whose}: {served}"
+        );
     }
     table.same(
         "1.25",
         "the routes of 1.24: bob's at the second project sends a pass whose window shows the messages of alice's session",
         "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
-         names nobody are served the same pass, with the summaries that the session holds",
+         names nobody at the third are served the same pass, with the summaries that the session holds",
         "refused, and nothing of her summaries",
     );
 }

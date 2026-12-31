@@ -101,6 +101,13 @@ pub fn marked_person(marked: &Path) -> Option<&str> {
     std::str::from_utf8(marked.nth(1)?).ok()
 }
 
+/// Whether `marked` is a [`marked_root`] for the person of `term` on the bound `root`, under whatever name leads there. The
+/// mark's root is resolved, which can wait on its file system.
+pub fn is_mark_on(marked: &Path, root: &Path, term: &str) -> bool {
+    let mark = marked.to_str().and_then(|marked| marked.split_once(MARK));
+    mark.is_some_and(|(at, who)| who == term && canonical_root(at) == root)
+}
+
 /// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
 /// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
 /// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
@@ -9186,13 +9193,14 @@ impl MemoryStore {
     /// The names are those that the root's bind resolved. Where one of them resolves to neither by now, a link has taken its
     /// place, and the answer is `Some(false)` as well: what the link names has been compared, and not the bound root.
     /// Beside it stand all marks that the session holds, each a [`marked_root`] of whatever root as it is stored, also where no
-    /// row of a root is left. A mark is no root, and its own root is not resolved. The connection is released ahead of the
+    /// row of a root is left, and none where the session has no cache row: an empty list does not say that no mark is stored.
+    /// A mark is no root, and its own root is not resolved. The connection is released ahead of the
     /// first resolution, which can wait on a root's file system, and each root is resolved once. Behind the root's row no
-    /// further root is resolved.
-    pub fn session_lineage(
+    /// further root is resolved. Asked by no name, for the marks alone, it resolves no root and says `None` of one.
+    pub fn session_lineage<const N: usize>(
         &self,
         session_id: &str,
-        roots: [&Path; 2],
+        roots: [&Path; N],
     ) -> Result<(Option<bool>, Vec<PathBuf>), MemoryStoreError> {
         let rows: Vec<String> = self.inner.with_conn(|conn| {
             conn.prepare_cached(
@@ -9213,7 +9221,7 @@ impl MemoryStore {
         for row in &rows {
             if row.contains(MARK) {
                 marks.push(row.into());
-            } else if proven != Some(true) {
+            } else if N > 0 && proven != Some(true) {
                 proven = Some(roots.contains(&resolve(Path::new(row))));
             }
         }
@@ -25431,8 +25439,9 @@ mod tests {
         std::os::unix::fs::symlink(&new, &old).unwrap();
         const HIS: &str = "principal:his";
         pass_at(&store, "ses", second.to_str().unwrap(), Some(HIS), 6).unwrap();
-        let stored = [(&old, HERS), (&second, HIS)]
+        let mut stored = [(&old, HERS), (&second, HIS)]
             .map(|(root, person)| PathBuf::from(format!("{}\0{person}", root.display())));
+        stored.sort();
         for (roots, own) in [
             ([&new, &new], Some(true)),
             ([&old, &new], Some(true)),
@@ -25468,7 +25477,8 @@ mod tests {
         Some(true)
     }
 
-    /// The one statement says of a session at rest what the single reads say of the root, and gives every stored mark: with no
+    /// The one statement says of a session at rest what the single reads say of the root, and gives every stored mark of one
+    /// with a cache row: with no
     /// cache row, with no row of a root, with a mark whose root's row is gone, with the root under either of its names, and
     /// with another root alone. It rejects a statement that gives rows of a session with no cache row, a mark that proves its
     /// root or counts as another, and one that leaves out a mark on a root that is not asked about.
@@ -25500,6 +25510,7 @@ mod tests {
                     marks.push(PathBuf::from(root));
                 }
             }
+            marks.sort();
             for roots in pairs {
                 let mut said = store.session_lineage("ses", roots).unwrap();
                 said.1.sort();
@@ -26276,7 +26287,7 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// The read resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first read is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the first stored root, and resolves none behind it.
+    /// The read resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first read is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the first stored root, and resolves none behind it. A third, asked about no root, gives the marks and resolves none.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
@@ -26296,10 +26307,12 @@ mod tests {
         })));
         let ask = |root: &str| store.session_lineage("ses", [Path::new(root); 2]);
         let (beneath, own) = (ask(&beneath_a), ask(&a));
+        let of_none = store.session_lineage("ses", []);
         let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
         BEFORE_ROOT_RESOLUTION.set(None);
         assert_eq!(beneath.unwrap(), (Some(false), marks.clone()));
-        assert_eq!(own.unwrap(), (Some(true), marks));
+        assert_eq!(own.unwrap(), (Some(true), marks.clone()));
+        assert_eq!(of_none.unwrap(), (None, marks));
         assert!(held.is_ok());
         let released = [&beneath_a, &a, &b, &a].map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();

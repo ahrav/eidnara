@@ -71,8 +71,7 @@
 //! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
 //! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered
-//! today` says there that the wrap-up and the drop do not act. In 1.24 and 1.25 alice's session holds no summary there, for
-//! want of a model, so they show the refusals and no end or text that a served call would give. Outside case 1, ten probes
+//! today` says there that the wrap-up and the drop do not act. Outside case 1, ten probes
 //! differ. With no model a real
 //! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
 //! second's pass leaves out the last message, as in its control 6.14, and in the control 6.20 the

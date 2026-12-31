@@ -379,6 +379,92 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
     assert_eq!((answer.as_str(), store.first_marks()), (ANCHORS, marks + 1));
 }
 
+/// Alice's first mark lands on the session at its first root behind the page of bob's discovery, which he asks for at that
+/// root and at a second one that has no lineage: he is refused and given no page. Her mark comes by her pass, which this
+/// process holds too, and to the store alone, as another process leaves it. It rejects a discovery that asks again where
+/// the root is proven alone, and one whose second question goes by what the process holds.
+#[tokio::test(flavor = "current_thread")]
+async fn a_discovery_is_refused_where_her_first_mark_lands_behind_its_page() {
+    for (route, by_her_pass) in [
+        (HIS, true),
+        (HIS, false),
+        (HIS_ELSEWHERE, true),
+        (HIS_ELSEWHERE, false),
+    ] {
+        let case = format!("route {route}, by her pass: {by_her_pass}");
+        let (handler, store, dir, root) = session_of_nobody().await;
+        bind_elsewhere(&handler, dir.path(), &default_test_config());
+        passes_settled(&handler).await;
+        let marks = store.first_marks();
+        let (pass, marked) = (her_first_pass(&handler), Arc::clone(&store));
+        let at = canonical_root(&root).to_str().unwrap().to_owned();
+        let looked = Arc::clone(&handler);
+        leave_at(&handler, BOUNDARY_READ, move || {
+            if by_her_pass {
+                return pass();
+            }
+            let marked = marked.mark_transform_session_root("ses", &at, ALICES_TERM, 1);
+            assert!(marked.unwrap() && looked.process_marks("ses").is_empty());
+        });
+        let answer = answer_on(&handler, route, boundary_of_ses()).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
+        assert_eq!(store.first_marks(), marks + 1, "{case}: the hook ran");
+    }
+}
+
+/// Alice's first pass makes the session hers behind the question of bob's discovery, and her delete takes it behind the
+/// page that was read of it. Nothing refuses bob by then, and he is given the page of what stands: none. It rejects a
+/// discovery that asks again and answers what it had read ahead of that.
+#[tokio::test(flavor = "current_thread")]
+async fn a_discovery_gives_no_page_of_a_session_that_was_hers_and_is_deleted() {
+    let (handler, store, _dir, _root) = session_of_nobody().await;
+    passes_settled(&handler).await;
+    leave_at(&handler, ASKED, her_first_pass(&handler));
+    let core = Arc::clone(&handler.core);
+    leave_at(&handler, BOUNDARY_READ, move || {
+        let deleted = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let delete = delete_ses();
+            runtime.block_on(core.handle_session_delete_value(test_route(HERS), &delete))
+        });
+        assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
+    });
+    let answer = answer_on(&handler, HIS, boundary_of_ses()).await;
+    assert_eq!(answer, r#"{"anchors":[]}"#);
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+}
+
+/// Bob's pass at a second root, whose window shows the messages of a session that nobody marked, waits for its turn in the
+/// session's lane, and alice's first pass marks the session at the first root meanwhile: his is refused and leaves her rows
+/// as they are. Her pass runs in a second handler over the same store, whose lanes are its own. It rejects a second
+/// question in the lane that asks for the root and the window alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_waited_behind_her_first_pass_elsewhere_is_refused_in_its_lane() {
+    let (hers, store, dir, root) = session_of_nobody().await;
+    let his = restarted_with_persons(&store, &root);
+    bind_elsewhere(&his, dir.path(), &default_test_config());
+    let active = his.transform_session_lanes.join("ses").unwrap();
+    let mut waiting = Box::pin(answer_on(&his, HIS_ELSEWHERE, stored_window()));
+    let waits = || his.transform_session_lanes.0.lock().unwrap()["ses"].is_some();
+    while !waits() {
+        tokio::select! {
+            biased;
+            answer = &mut waiting => panic!("answered ahead of the lane: {answer}"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+    accepted_pass(&hers, HERS, stored_window()).await;
+    let rows = rows_of(&store, "ses");
+    drop(active);
+    assert_eq!(waiting.await, ANOTHER_ROOTS_SESSION);
+    passes_settled(&his).await;
+    assert_eq!(rows_of(&store, "ses"), rows);
+    assert_eq!(rows.2, root_values(&root, &[ALICES_TERM]));
+}
+
 fn descent_from_ses() -> Value {
     fork_of("ses", json!([["ses", "fork", 3]]))
 }
@@ -611,18 +697,21 @@ async fn a_facade_call_acts_on_no_store_that_opened_behind_its_question() {
 
 /// The root's row stands under a name that is a link by now. Where the link has changed ahead of bob's question, the route
 /// at the directory that it left is given no proof, her own there too, and the one at the directory that it names serves
-/// her. Alice's mark refuses bob at both. It rejects a read that goes by the link's spelling.
+/// her. Alice's mark refuses bob at both, also the discovery, which no root refuses. It rejects a read that goes by the
+/// link's spelling, and one that gives the marks of the route's root alone.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
-async fn a_link_changed_ahead_of_the_question_takes_the_mark_with_the_root() {
+async fn a_link_changed_ahead_of_the_question_takes_the_proof_and_leaves_the_mark() {
     let (_, store, dir, old) = session_made_by(HERS, default_test_config()).await;
     let [left, named] = ["left", "named"].map(|name| dir.path().join(name));
     std::fs::rename(&old, &left).unwrap();
     std::fs::create_dir(&named).unwrap();
     std::os::unix::fs::symlink(&named, &old).unwrap();
     for root in [&left, &named] {
-        let handler = restarted_with_persons(&store, root);
-        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+        for request in [boundary_of_ses(), status_with_segments()] {
+            let handler = restarted_with_persons(&store, root);
+            assert_refused_to(&handler, &store, HIS, request).await;
+        }
     }
     let at_the_left = restarted_with_persons(&store, &left);
     assert_refused_to(&at_the_left, &store, HERS, status_with_segments()).await;

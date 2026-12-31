@@ -871,17 +871,27 @@ fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<
     roots.collect()
 }
 
-/// The persons' marks that the store holds of `session_id`, on whatever root, each as the key of the queue of its person's
-/// routes on that root.
-fn lineage_marks(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+/// Whether persons' marks stand on `session_id`, on whatever root, and none is of the person whose term is `who`. The rows
+/// are read one by one up to that person's, and each term is compared whole, by its stored bytes.
+fn is_marked_by_others(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    who: &str,
+) -> rusqlite::Result<bool> {
     let mut statement = tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)>0")?;
     let marks = statement.query_map(params![session_id, super::MARK.to_string()], |row| {
         let value = row.get_ref(0)?.as_bytes()?;
         let mut parts = value.splitn(2, |byte| *byte == super::MARK as u8);
-        let [root, who] = [parts.next(), parts.next()].map(Option::unwrap_or_default);
-        Ok(format!("{:x}:{}", Sha256::digest(root), who.escape_ascii()))
+        Ok(parts.nth(1) == Some(who.as_bytes()))
     })?;
-    marks.collect()
+    let mut is_marked = false;
+    for is_theirs in marks {
+        if is_theirs? {
+            return Ok(false);
+        }
+        is_marked = true;
+    }
+    Ok(is_marked)
 }
 
 /// What the host's lineage rule said of a session on the route that deletes it, for as long as no other deletion of the
@@ -890,7 +900,7 @@ fn lineage_marks(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec
 pub struct AskedLineage {
     /// The session is proven on the root of the route's project.
     pub is_proven: bool,
-    /// The person that the route names has a mark on that root.
+    /// The person that the route names has a mark on that root, under whatever spelling of it.
     pub is_marked: bool,
 }
 
@@ -899,7 +909,8 @@ pub struct AskedLineage {
 /// and the session holds another person's mark and none of theirs, on whatever root. The stored values are compared as they
 /// stand, and no file system is asked. Without a proof each row was written behind the rule's answer, with its root as that
 /// pass's commit resolved it: under a link that has moved since the bind this is another root, and the deletion is refused.
-/// A mark counts without its root's own row too, as it does for the rule.
+/// A mark counts without its root's own row too, as it does for the rule. Here the rows count also of a session with no
+/// cache row, of which the rule reads none: the deletion is refused then, and nothing is taken for the rows' silence.
 pub(crate) fn refuses_deletion(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -912,13 +923,12 @@ pub(crate) fn refuses_deletion(
     if roots.is_empty() && has_a_root && !asked.is_proven {
         return Ok(true);
     }
-    // The queues of one route are of one person. The key of a route that names nobody ends with its project.
-    let who = own.first().map_or("", |k| &k[queue_project(k).len()..]);
-    if asked.is_marked || who.is_empty() {
-        return Ok(false);
+    // The queues of one route are of one person. The key of a route that names nobody is its project alone.
+    let who = own.first().and_then(|key| key.split_once(':'));
+    match who {
+        Some((_, who)) if !asked.is_marked => is_marked_by_others(tx, session_id, who),
+        _ => Ok(false),
     }
-    let marks = lineage_marks(tx, session_id)?;
-    Ok(!marks.is_empty() && !marks.iter().any(|mark| mark.ends_with(who)))
 }
 
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
@@ -7733,7 +7743,8 @@ mod tests {
     /// changes nothing. Fails for a rule that takes a mark for a root, one that counts a mark beside its root's row or on
     /// the route's root alone, one that holds a mark against a route that names nobody, one that passes over what was asked,
     /// one that looks for the person's mark under the route's first queue alone, and a deletion that reads the lineage
-    /// outside the transaction that it writes in.
+    /// outside the transaction that it writes in. And for one that passes over the marks where another root has a row and the
+    /// proven one has none, and one that takes a longer term for the person's by its end.
     #[test]
     fn a_deletion_is_refused_by_another_root_or_another_persons_mark_alone() {
         let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
@@ -7769,6 +7780,15 @@ mod tests {
                 false,
             ),
             (&[globex], &[(globex, "alice")], &alice, unasked, true),
+            (&[globex], &[(globex, "bob")], &alice, proven, true),
+            (&[globex], &[(globex, "alice")], &alice, proven, false),
+            (
+                &[acme],
+                &[(acme, "bob:principal:alice")],
+                &alice,
+                proven,
+                true,
+            ),
             (
                 &[acme, globex],
                 &[(acme, "bob"), (globex, "alice")],

@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
-    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, Who, content, ended, found, real_build,
-    replies, set,
+    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, UNRESOLVED, Who, content, ended, found,
+    import, real_build, replies, set,
 };
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
@@ -304,10 +304,6 @@ async fn ids_that_read_alike(site: &Site, table: &mut Table) {
     }
 }
 
-/// The refusal of a route by the lineage rule: the session has none on the route's project root while it has some on
-/// another, or it is another person's.
-pub const UNRESOLVED: &str = "host.session_unresolved";
-
 /// The two harness names under the profile `owned-llmrunner`, and under the profiles that the plugins send.
 const OWNED: [(&str, &str); 2] = [("opencode", "owned-llmrunner"), ("pi", "owned-llmrunner")];
 const PLUGINS: [(&str, &str); 2] = [("pi", "pi"), ("opencode", "opencode-aisdk")];
@@ -446,7 +442,7 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
 /// Gives a session that said `said`, under the ids `m-1`, `m-2` and on, the `segments`, each of which its next pass
 /// serves in place of two messages. No model writes them: `state_sync` imports them. The first import leaves the boundary
 /// as the session's pass made it, and gives `session.recomp` segments to reset; the second then sets the boundary.
-pub async fn fold(session: &Session<'_>, said: &[(&str, &str)], segments: &[&str]) {
+async fn fold(session: &Session<'_>, said: &[(&str, &str)], segments: &[&str]) {
     for (method, body) in [
         ("state_sync", import(segments)),
         ("session.recomp", json!({"command_id": "c-0"})),
@@ -459,29 +455,6 @@ pub async fn fold(session: &Session<'_>, said: &[(&str, &str)], segments: &[&str
     for text in segments {
         assert!(served.contains(text), "{served}");
     }
-}
-
-/// The body of a `state_sync` that imports `segments`, each over the next two of the messages `m-1`, `m-2` and on, and sets
-/// the boundary behind the last.
-fn import(segments: &[&str]) -> Value {
-    let written = segments.iter().enumerate().map(|(index, text)| {
-        let end = 2 * (index + 1);
-        json!({
-            "sequence": index + 1,
-            "start_message": end - 1,
-            "end_message": end,
-            "start_message_id": format!("m-{}#0", end - 1),
-            "end_message_id": format!("m-{end}#0"),
-            "content": text,
-            "p1": text,
-        })
-    });
-    json!({
-        "shadow_generation": 0,
-        "expected_shadow_seq": 0,
-        "seed_boundary_id": format!("m-{}#0", 2 * segments.len()),
-        "history_segments": written.collect::<Vec<_>>(),
-    })
 }
 
 /// Rows 6.15 to 6.21. The second project's route at `site` sends a call that acts on a session, with no pass of its
