@@ -45,3 +45,18 @@ The one-line trial patch of `crates/daemon/tests/portable_build.rs` (not committ
 - `proto-wide-daemon-targets-head.log`, `proto-wide-crates-head.log`: the daemon crate's targets that drive the
   gateway and the three portable crates, at the prototype's head.
 - `logs/`: every other log of the seat, by the name of its step.
+
+## generated-800/
+
+The generated lives once more at 40 seeds of 20 steps (a trial of the test's two constants, not committed): the patch
+and the two logs, on the fixture daemon and on a real build's daemon; 800 of 800 answers equal.
+
+## cost/neighbor-during.sh and neighbor-during.tsv
+
+An organization's Find every 50 ms while a neighbour writes 10,000 notes, on its daemon (`same`) and on a daemon of
+the neighbour's own (`own`): each answer's source report, and the gateway's `duration_us` at the middle, at 95 and 99
+of a hundred and at the most.
+
+## requests/
+
+The seat's requests and the lead's answers as they stood when the branch was last pushed.

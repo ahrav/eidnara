@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID cacc07a1-888e-4d01-822f-810e213b38ba with nextest profile: ci
+    Starting 1 test across 1 binary (38 tests skipped)
+        SLOW [> 60.000s] (───) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+        PASS [  88.700s] (1/1) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+────────────
+     Summary [  88.700s] 1 test run: 1 passed (1 slow), 38 skipped
+exit=0

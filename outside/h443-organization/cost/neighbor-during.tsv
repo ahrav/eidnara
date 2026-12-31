@@ -1,0 +1,6 @@
+during	same	1	finds=1432	seconds=73	p50_us=1494	p95_us=2469	p99_us=2870	max_us=3583	reports=   1432 complete/current/results=1;	failed_seeds=0
+during	own	1	finds=1347	seconds=69	p50_us=999	p95_us=1182	p99_us=1331	max_us=3285	reports=   1347 complete/current/results=1;	failed_seeds=0
+during	own	2	finds=1433	seconds=73	p50_us=1004	p95_us=1253	p99_us=1406	max_us=3296	reports=   1433 complete/current/results=1;	failed_seeds=0
+during	same	2	finds=1385	seconds=71	p50_us=1522	p95_us=2481	p99_us=2899	max_us=3483	reports=   1385 complete/current/results=1;	failed_seeds=0
+during	own	3	finds=1348	seconds=70	p50_us=986	p95_us=1200	p99_us=1334	max_us=3066	reports=   1348 complete/current/results=1;	failed_seeds=0
+during	same	3	finds=1390	seconds=72	p50_us=1513	p95_us=2420	p99_us=2908	max_us=3350	reports=   1390 complete/current/results=1;	failed_seeds=0

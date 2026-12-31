@@ -118,6 +118,22 @@ the Find that matches nothing 131, 143, 143, then 153, 160, 160, then 153, 162, 
 So it goes with the size or the state of the one store behind the neighbour's writes, whatever they hold. Where in
 the store it arises was not looked for.
 
+And while the neighbour writes. `neighbor-during.sh`: A sends one matching Find every 50 ms through one bound gateway
+from the start to the end of the neighbour's 10,000 writes (eight writers, about 70 s), once with the neighbour as an
+organization on A's daemon (`same`) and once with the neighbour on a data root and a daemon of its own on the same
+host (`own`); three repetitions each, the gateway's `duration_us` in microseconds:
+
+| the neighbour writes on | A's Finds | middle | 95 of 100 | 99 of 100 | most | A's answers |
+| --- | --- | --- | --- | --- | --- | --- |
+| A's daemon | 1,432, 1,385, 1,390 | 1,494, 1,522, 1,513 | 2,469, 2,481, 2,420 | 2,870, 2,899, 2,908 | 3,583, 3,483, 3,350 | 4,207 of 4,207 `complete`, `current`, A's one note |
+| a daemon of its own | 1,347, 1,433, 1,348 | 999, 1,004, 986 | 1,182, 1,253, 1,200 | 1,331, 1,406, 1,334 | 3,285, 3,296, 3,066 | 4,128 of 4,128 the same |
+
+No answer of A's changes in either. On one daemon A's Find takes half as long again at the middle (1.5 ms against
+1.0 ms) and twice as long at 95 and 99 of a hundred while the neighbour writes; the 1.0 ms of the second row, against
+0.5 ms on a quiet host, is the load of the writers' processes on the same machine, which both rows carry. So one
+daemon for two organizations gives the same answers and not the same times, in a burst more than at rest. Rows:
+`cost/neighbor-during.tsv`.
+
 ### What I would change
 
 Nothing in the tree by this finding alone. It gives the ticket of `OUTSIDE-explore-organization-namespace` its

@@ -1,0 +1,24 @@
+diff --git a/crates/daemon/tests/portable_isolation/organization.rs b/crates/daemon/tests/portable_isolation/organization.rs
+index 04e982cc0d..ba4ceac6b5 100644
+--- a/crates/daemon/tests/portable_isolation/organization.rs
++++ b/crates/daemon/tests/portable_isolation/organization.rs
+@@ -398,8 +398,8 @@ impl Side {
+ /// fails at the first write that follows the twin's.
+ #[tokio::test]
+ async fn generated_lives_are_answered_beside_a_twin_as_alone() {
+-    const LIVES: u64 = 8;
+-    const STEPS: usize = 10;
++    const LIVES: u64 = 40;
++    const STEPS: usize = 20;
+     let shared = Site::start().await;
+     let (mut compared, mut found_some) = (0, 0);
+     for seed in 1..=LIVES {
+@@ -418,7 +418,7 @@ async fn generated_lives_are_answered_beside_a_twin_as_alone() {
+             found_some += usize::from(results > 0);
+         }
+     }
+-    assert_eq!(compared, 80);
++    assert_eq!(compared, 800);
+     // The lives are no empty ones: some Find of theirs names a result.
+     assert!(found_some > 0, "no Find of the lives named a result");
+ }
