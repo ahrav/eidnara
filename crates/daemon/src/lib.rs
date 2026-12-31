@@ -277,7 +277,7 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
-    /// The principal that the route names, where it names one: a claim that grants nothing, selects which records `reader` names and keeps two persons' sessions of one id apart (`HandlerCore::session_lineage`). Of background work, the judging of the block order alone takes it.
+    /// The principal that the route names, where it names one: a claim that grants nothing, selects which records `reader` names and keeps two persons' sessions of one id apart (`HandlerCore::session_lineage`).
     pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,

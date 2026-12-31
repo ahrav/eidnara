@@ -4,8 +4,9 @@
 //! the same turn then reads the file or names it in a command it runs. A
 //! later session is delivered the file's path, in the `NAMED_FILES` element
 //! of its `<project-memory>` block, when the file exists as the block is
-//! composed. A record of a session whose route names a person is that
-//! person's: her sessions alone are delivered it. A record holds the path,
+//! composed. A session whose route names a person writes its records for
+//! that person, whose sessions alone are delivered them; those that an
+//! earlier build wrote for it are the project's. A record holds the path,
 //! the session, and the time of the pass that showed the use, and holds none
 //! of the file's content. A delivered line also gives the time the file last
 //! changed ([`changes`]), and the `User stated` lines of a read that finds a
@@ -791,10 +792,10 @@ impl NamedFiles {
     /// [`MAX_PASS_FILES`] observed paths, within the places the session has
     /// left, that name regular files of the project now and that the Kernel
     /// stores as written. `None` when it holds no path, when the Kernel
-    /// would rewrite the record's rationale, when the project root does not
-    /// open, when every write slot is taken, and when a session was deleted
-    /// since the pass was observed. The caller runs on the blocking pool:
-    /// the files are looked for.
+    /// would rewrite the record's rationale or refuse the person's name,
+    /// when the project root does not open, when every write slot is taken,
+    /// and when a session was deleted since the pass was observed. The
+    /// caller runs on the blocking pool: the files are looked for.
     pub(crate) fn keep(
         &self,
         project: &ProjectBinding,
@@ -802,7 +803,9 @@ impl NamedFiles {
         observed: &Observed,
         used_ms: i64,
     ) -> Option<NamedFileRecord> {
-        if !is_stored_as_written(&rationale(session, used_ms)) {
+        if !is_stored_as_written(&rationale(session, used_ms))
+            || (project.principal()).is_some_and(|name| !is_stored_as_written(name))
+        {
             return None;
         }
         let owner = Self::owner(project, session);
@@ -2050,21 +2053,20 @@ mod bounds_tests {
         assert!(dir.path().join(&secret).is_file());
         let files = NamedFiles::default();
         assert!(!is_stored_as_written(&secret));
+        let flagged = project.clone().read_by(Some(&secret));
+        let shown = Observed {
+            paths: names.clone(),
+            said_at_ms: None,
+            made_at_ms: None,
+            deletes: 0,
+        };
         assert!(
-            files
-                .keep(
-                    &project,
-                    &secret,
-                    &Observed {
-                        paths: names.clone(),
-                        said_at_ms: None,
-                        made_at_ms: None,
-                        deletes: 0,
-                    },
-                    7
-                )
-                .is_none(),
+            files.keep(&project, &secret, &shown, 7).is_none(),
             "a session id the Kernel would rewrite records nothing"
+        );
+        assert!(
+            files.keep(&flagged, "s", &shown, 7).is_none(),
+            "a person's name the Kernel would refuse records nothing"
         );
         let mut paths = vec!["docs/absent.md".to_owned(), secret];
         paths.extend(names.iter().cloned());
