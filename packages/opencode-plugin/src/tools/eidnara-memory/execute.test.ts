@@ -2130,15 +2130,28 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a guard for every row but her own, and a successor of such a row that the route keeps for its person: the request is the starting head's, whatever the call says.
+    // Rejects a guard for every row but her own, also where a merge names its ids in the other order or the call holds no `forProject` key.
+    test.each(
+        CHANGES,
+    )("a %s of a memory whose scope tells no reader goes to the daemon", async (action, args) => {
+        for (const scope of [null, "workspace:acme"]) {
+            const { answer, kernel, transport } = route({});
+            for (const id of ["mem_a", "mem_b"]) kernel.scopeIds.set(id, scope);
+            expect((await answer(action, args)).outcome).toBe("applied");
+            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        }
+    });
+
+    // Rejects a successor of such a row that the route keeps for its person: the request is the starting head's, whatever the call says and where it says nothing.
     test.each(
         CHANGED,
-    )("a %s of a memory whose scope tells no reader goes to the daemon", async (action, args, sent) => {
+    )("a %s of a memory whose scope tells no reader sends the bytes that it sent before", async (action, args, sent) => {
+        const words = [{}, { forProject: undefined }, { forProject: true }, { forProject: false }];
         for (const scope of [null, "workspace:acme"]) {
-            for (const forProject of [undefined, true, false]) {
+            for (const said of words) {
                 const { answer, kernel, transport } = route({});
                 for (const id of ["mem_a", "mem_b"]) kernel.scopeIds.set(id, scope);
-                expect((await answer(action, { ...args, forProject })).outcome).toBe("applied");
+                expect((await answer(action, { ...args, ...said })).outcome).toBe("applied");
                 expect(sentBytes(transport)).toBe(sent);
             }
         }
