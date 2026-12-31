@@ -13,8 +13,10 @@ block lists every claim on the new rows whether or not it supersedes one.
 
 ## Evidence trail
 
-`crates/daemon/src/decay_render.rs::apply_corrections` returns
-`Cow::Borrowed(body)` as its first statement when `corrections` is empty.
+`crates/daemon/src/decay_render.rs#apply_corrections` returns
+`without_marks(body)` as its first statement when `corrections` is empty:
+`body` borrowed, unless it holds one of the three marker forms, whose `[` is
+then shown as `(` (`marker-cannot-forge-markup-or-heading`).
 
 `crates/daemon/src/decay_render.rs::corrections_for` emits a correction only
 for a claim that is not its key's live claim, so claims that nothing
@@ -22,8 +24,14 @@ supersedes produce empty vectors, and `render_rows` stores them.
 
 `crates/daemon/src/decay_render.rs::render_one_history_segment` on the tiered
 branch passes the tier text through `apply_corrections`; a borrowed return
-leaves the text unchanged, and escaping and the heading guard run as before.
-The legacy branch does not call `apply_corrections`.
+leaves the text unchanged. The heading guard adds a blank ahead of a `## `
+behind each of seven line ends, where it knew the line feed alone when
+corrections were added. The legacy branch calls `without_marks` and not
+`apply_corrections`. So a text with no marker form of its own, and with no
+`## ` behind one of the six other line ends, renders its earlier bytes at the
+same tier. The history's budget counts the shown text of all rows and demotes the
+oldest first, so an indent or a changed sign in one row can move another row to a
+sparser tier.
 
 `crates/daemon/src/m1_compose.rs::render_memory_updates` returns an empty
 string when the rows carry no claims, and `compose_m1` passes that to the
@@ -77,7 +85,8 @@ claims, which is `live-claim-is-max-seq-per-key-in-rendered-set`.
 
 The pre-change render goldens run unchanged; one store without claims and
 one with claims on distinct keys, composed through `compose_m0`; an m1
-compose over claim-free rows; the empty-corrections call checked by pointer;
+compose over claim-free rows; the empty-corrections call over a body with no
+marker form checked by pointer;
 rows whose status lines all stay, projected borrowed and owned.
 
 ## Investigation log
@@ -93,7 +102,9 @@ rows whose status lines all stay, projected borrowed and owned.
 - Missing evidence: none for the narrowed clause.
 - Conclusion: resolved with answer; m1 is identical only when the new rows
   carry no claims, per A7. m0 is identical whenever no loaded claim is
-  superseded and no loaded row retires an open-item line.
+  superseded and no loaded row retires an open-item line. Since issue #2472 both
+  hold for rows with no marker form of their own and no `## ` behind one of the
+  six line ends other than the line feed.
 
 ### Q: Is the m1 comparison against literal pre-change bytes?
 

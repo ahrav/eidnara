@@ -998,10 +998,11 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranke
 /// every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
 /// are of one state of the store. A source that answered ahead of it stood at 0, as one whose memory is off does and as
 /// every source of a store with no commit does. Where the gateway has read this store above 0 ahead of the Find, that
-/// source's memory is off. Else one read of no object at the snapshot tells the two apart: it stands at 0 again where the
-/// memory is off, and where it has the state, the store had no commit when the Find began: that is the state searched,
-/// and no source has a result. Where that read fails, or the deadline ends it, no source has a row in the ranking: the
-/// ones that had answer `partial`, and so does the source itself where the read failed with time left, since it read a
+/// source's memory is off. Else one read of no object at the snapshot tells whether it still is: it stands at 0 again
+/// where the memory is off. Where it has the state, the store's first commit or a restore came behind the source's first
+/// page, and nothing tells which, so no one state was searched. There, and where that read fails or the deadline ends it,
+/// no source has a row in the ranking: the
+/// ones that had answer `partial`, and so does the source itself where time is left, since it read a
 /// page.
 ///
 /// A query with no term reads no row: each source answers `complete` while the budget lasts and `unavailable` once it is
@@ -1026,7 +1027,8 @@ async fn memories<D: Daemon>(
     }
     let had_commit = budget.met.has_commit.load(Ordering::Relaxed);
     let mut snapshot = None;
-    // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit can explain it.
+    // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit or a restore can
+    // explain it.
     let mut at_zero = Vec::new();
     let mut memories = Vec::new();
     let mut reports = Vec::with_capacity(sources.len());
@@ -1060,17 +1062,6 @@ async fn memories<D: Daemon>(
         let nothing = Rows::Objects { ids, as_of };
         reports[position] = match page(daemon, &sources[position], budget, nothing).await {
             Ok(Some(page)) if page.is_empty_at(0) => continue,
-            Ok(Some(page)) if page.is_empty_at(read_at) => {
-                memories.clear();
-                let failed = [Coverage::Unavailable, interrupted].map(Report::Decided);
-                for report in &mut reports {
-                    if !failed.contains(report) {
-                        *report = Report::Decided(COMPLETE);
-                    }
-                }
-                is_explained = true;
-                break;
-            }
             Ok(_) if budget.left().is_zero() => reports[position],
             Ok(_) => Report::Decided(interrupted),
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),

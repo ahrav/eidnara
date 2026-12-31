@@ -18,6 +18,21 @@ const areUnread = (summaries: string): boolean =>
 /** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
 export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
 
+/** Whether an m0 text without that block is whole up to its end, where its history stands, also an empty one. */
+export const endsInHistory = (m0: string): boolean => m0.endsWith("</session-history>");
+
+/**
+ * An m0 text without the `<project-memory>` block that ends it, or `undefined` where the block does
+ * not begin. The daemon escapes its rows, so the last opening tag is the block's own. A mask that begins
+ * ahead of the block can take that tag along and leave rows behind it.
+ */
+export function withoutMemoryBlock(m0: string): string | undefined {
+    if (!endsInMemory(m0)) return m0;
+    const opening = m0.lastIndexOf("\n\n<project-memory>\n");
+    if (opening >= 0) return m0.slice(0, opening);
+    return m0.startsWith("<project-memory>\n") ? "" : undefined;
+}
+
 /**
  * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
  * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where
@@ -54,11 +69,11 @@ export function lacksHistory(m0: string): boolean {
 /**
  * The summaries of an m1 text, the message behind m0: those that came since m0 was rendered, which the boundary covers as
  * well, and ahead of them what they correct in m0. A changed user profile and the notes, which can follow, are no summary
- * of this session and stay out. The wire document gives each block its place, and one is read at its own alone: a note can
- * hold any text, these tags among it, while the daemon escapes what stands in the two blocks. `undefined` says that
- * summaries can be there that this text does not tell: m1 is a placeholder, no summary in it could be read, or a mask has
- * taken the end of one of the two along. A closing tag in a note is told from the block's own by what follows it, so a note
- * that quotes that as well still passes for the end of a block that has lost its own.
+ * of this session and stay out. Each block is read only in the place the wire document gives it, since an m1 from an
+ * earlier build can hold a note that quotes its tags. `undefined` says that summaries can be there that this text does not
+ * tell: m1 is a placeholder, no summary in it could be read, or a mask has taken the end of one of the two along. A closing
+ * tag in such a note is told from the block's own by what follows it, so one that quotes that as well still passes for the
+ * end of a block that has lost its own.
  */
 export function summariesSince(m1: string): string | undefined {
     if (isPlaceholder(m1)) return undefined;

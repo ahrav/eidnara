@@ -873,12 +873,12 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     assert_eq!(read, 2, "each Read answered its content");
     let answered = ["bound", "complete", "content", "malformed_request"];
     assert_eq!(outcomes(&log), [answered, answered].concat());
-    // I3: a line of the log holds the members that it held ahead of the sentences, a refused call's its fault among
-    // them, and a session holds no further line.
+    // I3: a line of the log holds the members that it held ahead of the sentences, the launch's the
+    // data root as well and a refused call's its fault, and a session holds no further line.
     let of_a_call = ["duration_us", "event", "outcome", "request_id", "wait_us"];
     #[rustfmt::skip]
     let of_a_session = [
-        vec!["capabilities", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
+        vec!["capabilities", "data_root", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
         vec!["event", "offered", "served"],
         of_a_call.to_vec(),
         of_a_call.to_vec(),
@@ -897,6 +897,15 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         [of_a_session.clone(), of_a_session].concat(),
         "the members of the log's lines"
     );
+    // The launch's line names the data root, whose path is the test's own and can hold a short name of the list, so that
+    // member alone is read here and stays out of the scan.
+    let mut lines = notes(&log);
+    let root = std::fs::canonicalize(daemon.fixture.root()).expect("the root's real path");
+    for launched in lines.iter_mut().step_by(6) {
+        let named = launched.as_object_mut().unwrap().remove("data_root");
+        assert_eq!(named, Some(json!(root)));
+    }
+    let log: String = lines.iter().map(|line| format!("{line}\n")).collect();
     let keys = key_forms(&daemon);
     let secrets = keys.iter().map(String::as_str);
     let secrets = secrets.chain([

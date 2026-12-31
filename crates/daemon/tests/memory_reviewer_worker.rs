@@ -2121,6 +2121,64 @@ async fn a_route_that_opens_under_a_pass_ends_the_calls_at_the_next_request() {
     }
 }
 
+/// A checkout and its worktree are two roots of one project, each with an open route. An archive of the checkout under a
+/// run of its job ends that run's calls at the next request, and its other job stays unclaimed, while the worktree's job
+/// behind them settles. An archive of the worktree leaves its job unclaimed and holds no call of the checkout. Rejects a
+/// worker that goes by what stands open in the project and not by the job's own root.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_archive_of_one_root_holds_its_own_jobs_and_no_job_of_another_root() {
+    let worktree_digest = "b".repeat(64);
+    // The archived root, the runs that settle, the requests, the checkout's jobs that are not claimed, and whether the
+    // worktree's is.
+    for (archived, settled, sent, unclaimed, takes_worktree) in [
+        (PROJECT_DIGEST, 1, 1, 1, true),
+        (worktree_digest.as_str(), 2, 3, 0, false),
+    ] {
+        let mut rig = Rig::open().await;
+        rig.peer.idle = std::time::Duration::from_secs(30);
+        let now = now_ms();
+        let of_checkout = [
+            rig.ready_memory_job(now, "bun builds the workspace"),
+            rig.ready_memory_job(now, "cargo builds the daemon crate"),
+        ];
+        let of_worktree = rig.ready_history_summarizer_job_under(now + 1, &worktree_digest);
+        rig.write_activation();
+        // A job of a stored memory is read under the newest root, which is the first.
+        let roots = vec![
+            rig.root("project", PROJECT_DIGEST),
+            rig.root("worktree", &worktree_digest),
+        ];
+        let worker = rig.worker_with_roots(roots);
+        // As the daemon logs an operator's archive. It comes under the pass, with its first request.
+        let (kernel, digest) = (Arc::clone(&rig.kernel), archived.to_owned());
+        let archive = move |_| {
+            let intent = kernel::CommitIntent {
+                producer: "eidnara-daemon/kernel-archive".to_owned(),
+                operation_key: format!("{digest}:archive_state:archived:0"),
+                request_digest: "0".repeat(64),
+                actor: "operator-1".to_owned(),
+                cause: "test".to_owned(),
+            };
+            kernel.commit(intent, |_| Ok(String::new())).unwrap();
+            Box::pin(async {}) as _
+        };
+        let answers = vec![
+            stepping_as("claude-test", "{}"),
+            abstaining_as("claude-test"),
+            abstaining_as("claude-test"),
+        ];
+        let server = rig.peer.serve_script_with(answers, archive);
+        assert_eq!(worker.pass(&CancellationToken::new()).await, settled);
+        assert_eq!(server.await.unwrap().len(), sent, "{archived}: requests");
+        let waits = |job: &String| rig.is_unclaimed(PROJECT, job);
+        let waiting = of_checkout.iter().filter(|job| waits(job)).count();
+        assert_eq!(waiting, unclaimed, "{archived}: the checkout's jobs");
+        assert_eq!(!waits(&of_worktree), takes_worktree, "{archived}");
+        assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
+    }
+    end_a_childs_log();
+}
+
 /// A stop that comes while the open routes are read ahead of a job ends the pass there: nothing is claimed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stop_under_the_reading_of_the_routes_claims_nothing() {
@@ -2211,4 +2269,137 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
     assert_eq!(server.await.unwrap().len(), 0, "no request was sent");
     host_runtime::stderr_line(END.to_string());
     let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
+}
+
+/// Stands in the environment of a child of [`log_of_a_child`].
+const LOG_CHILD: &str = "EIDNARA_TEST_LOG_CHILD";
+/// The line that ends such a child's log.
+const LOG_END: &str = "the end of a child's log";
+
+/// What the test `test` of this file writes into the log, run alone in a process of its own, up to the line that
+/// [`end_a_childs_log`] writes in it. A line reaches the log through a queue, and a process that ends drops what the
+/// queue still holds, so the child stays until this has read its last line.
+fn log_of_a_child(test: &str) -> String {
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env(LOG_CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.contains(LOG_END) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait` closes the child's standard input, which it waits for.
+    assert!(child.wait().unwrap().success(), "{logged}");
+    assert!(logged.contains(LOG_END), "the log has no end: {logged}");
+    logged
+}
+
+/// In a child of [`log_of_a_child`]: ends the log, and waits until the parent has read it. Elsewhere it does nothing.
+fn end_a_childs_log() {
+    if std::env::var_os(LOG_CHILD).is_some() {
+        host_runtime::stderr_line(LOG_END.to_string());
+        let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
+    }
+}
+
+/// The log names the archive for each job that its own root's archive holds: one that it ends between two requests and
+/// one that it holds at the claim. It says nothing of the open routes, which state the provider's own address throughout.
+/// The child is the case of the checkout and its worktree: the checkout's archive holds its two jobs, and the worktree's
+/// archive the worktree's one. Rejects a worker that says of a run which the archive ended that the recorded review waits
+/// for the open routes, and one that leaves a job at the claim with no line.
+#[test]
+fn the_log_names_the_archive_that_holds_a_job_and_no_open_route() {
+    let child = stringify!(an_archive_of_one_root_holds_its_own_jobs_and_no_job_of_another_root);
+    let logged = log_of_a_child(child);
+    let is_held = |line: &&str| {
+        line.contains("daemon: memory_reviewer job git:proj/")
+            && line.ends_with(" waits: its root is archived")
+    };
+    assert_eq!(logged.lines().filter(is_held).count(), 3, "{logged}");
+    assert!(!logged.contains("the recorded review waits"), "{logged}");
+    assert!(!logged.contains("archive not read"), "{logged}");
+}
+
+/// Where the question about the archive of a job's root fails, the log has the store's failure for that job, and no line
+/// about an archive or about the open routes. The column that the question reads goes away under the run's first request,
+/// so the question ahead of the second one fails: that request is not sent, and the run gives its claim back. Rejects a
+/// worker that takes a question which failed for an archive, or for a say of the open routes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_log_has_the_stores_failure_where_the_archive_is_not_read() {
+    if std::env::var_os(LOG_CHILD).is_none() {
+        let this = stringify!(the_log_has_the_stores_failure_where_the_archive_is_not_read);
+        let logged = log_of_a_child(this);
+        let of_a_job = |line: &&str| line.contains("daemon: memory_reviewer job git:proj/");
+        let lines: Vec<&str> = logged.lines().filter(of_a_job).collect();
+        let failure = format!(" waits: archive not read: {}", kernel::KernelError::Io);
+        assert!(lines.len() == 1 && lines[0].ends_with(&failure), "{logged}");
+        assert!(!logged.contains("the recorded review waits"), "{logged}");
+        return;
+    }
+    let mut rig = Rig::open().await;
+    rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    rig.write_activation();
+    let worker = rig.worker();
+    let kernel = rig._dirs[1].path().join("kernel.sqlite");
+    let unreadable = move |_| {
+        let log = rusqlite::Connection::open(&kernel).unwrap();
+        log.execute_batch("ALTER TABLE commit_log RENAME COLUMN producer TO maker")
+            .unwrap();
+        Box::pin(async {}) as _
+    };
+    let answers = vec![
+        stepping_as("claude-test", "{}"),
+        abstaining_as("claude-test"),
+    ];
+    let server = rig.peer.serve_script_with(answers, unreadable);
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 0);
+    assert_eq!(server.await.unwrap().len(), 1, "no second request");
+    assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
+    end_a_childs_log();
+}
+
+#[path = "../../kernel/tests/support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
+
+/// Where the question about the archive of a job's root meets a busy store, the log has the store's failure for that
+/// job and says nothing of an archive: the project has none. A second connection takes the locks of a recovery of the
+/// Kernel's log as the open routes are read ahead of the job, and holds them through the pass, past the wait of the
+/// reader that asks at the claim. The job stays unclaimed. Rejects a worker that takes a store which is busy at the
+/// question for an archive.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_log_has_the_busy_store_and_no_archive_where_the_question_meets_a_lock() {
+    if std::env::var_os(LOG_CHILD).is_none() {
+        let this =
+            stringify!(the_log_has_the_busy_store_and_no_archive_where_the_question_meets_a_lock);
+        let logged = log_of_a_child(this);
+        let of_a_job = |line: &&str| line.contains("daemon: memory_reviewer job git:proj/");
+        let lines: Vec<&str> = logged.lines().filter(of_a_job).collect();
+        let failure = format!(" waits: archive not read: {}", kernel::KernelError::Busy);
+        assert!(lines.len() == 1 && lines[0].ends_with(&failure), "{logged}");
+        assert!(!logged.contains("archived"), "{logged}");
+        return;
+    }
+    let mut rig = Rig::open().await;
+    let job = rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    rig.write_activation();
+    let kernel_root = rig._dirs[1].path().to_path_buf();
+    let lock = Arc::new(std::sync::Mutex::new(None));
+    let laid = Arc::clone(&lock);
+    let worker = rig.worker_stating(rig.identified_host(), vec![rig.project()], move |_| {
+        let mut laid = laid.lock().unwrap();
+        laid.get_or_insert_with(|| wal_recovery_lock::WalRecoveryLock::hold(&kernel_root));
+        Some(vec![unmoved()])
+    });
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 0);
+    lock.lock().unwrap().take().unwrap().release();
+    assert!(rig.is_unclaimed(PROJECT, &job));
+    assert_eq!(rig.peer.connection_count(), 0);
+    end_a_childs_log();
 }

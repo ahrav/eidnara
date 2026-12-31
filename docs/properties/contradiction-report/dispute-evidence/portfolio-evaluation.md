@@ -27,12 +27,11 @@ or a bias (a framing decision for a human).
 ## Citation sample
 
 About 45 `file:line` citations were checked. Most are exact, or are off
-by a doc-comment line. Examples: `commit.rs:12-63`, `:208-236`,
-`:726-728`, `:732-733`, `:749-764`, `:1066-1081`, `:1137-1151`,
+by a doc-comment line. Examples: `commit.rs:208-236`,
+`:726-728`, `:732-733`, `:749-764`, `:1137-1151`,
 `:1185-1193`; `dispute.rs:49-79`, `:103-143`, `:149-157`, `:216-220`;
-`envelope.rs:548-615` (the read, renamed `evidence_cited_in` since);
 `scope.rs:710-716`;
-`lib.rs:14529`; `admission.rs:4703-4710`, `:5067-5067`; all eight route test
+`lib.rs:14529`; all eight route test
 lines from `kernel_routes.rs:5725` to `:6201`; and all seven TypeScript
 test lines.
 
@@ -117,11 +116,11 @@ consistently.
 
 - **Self-citation.** `insert_decision` and `insert_observation` accept a
   caller `evidence_id` (`commit.rs:276`, `:316`). The Kernel checks only
-  that the row is live (`require_parents`, `slice/write.rs:1114-1126`).
+  that the row is live (`require_parents`, `crates/kernel/src/slice/write.rs#require_parents`).
   The tests' `project_evidence` helper uses exactly this path to make
   evidence citable (`kernel_routes.rs:5686-5700`).
   - `apply` runs operations in order inside one transaction
-    (`commit.rs:917-1060`). I infer, without having tested it, that a
+    (`crates/daemon/src/kernel_routes/commit.rs#apply`). I infer, without having tested it, that a
     single envelope holding `insert_decision` citing E, then a dispute
     citing E, passes `require_visible_evidence`.
   - The insert also distinguishes a live id (`available`) from an unknown
@@ -136,7 +135,7 @@ consistently.
   `mark_disputed` against a `contradicted` prior lands `disputed`. That
   breaks the standing check
   `restrictiveness(r) >= restrictiveness(p)`. The grid test fixes
-  `approval_valid: false` (`admission.rs:5115`), and no route test sends
+  `approval_valid: false`, and no route test sends
   an approval with a dispute (R1).
 - **Whitespace in paths.** The command splits arguments on `/\s+/`
   (`memory-mark-command.ts:158-161`). A path containing a space cannot be
@@ -150,7 +149,7 @@ consistently.
 
 | Id | Class | Finding and action | Disposition |
 |---|---|---|---|
-| G1 | gap | Visibility check is satisfiable by self-citation through route inserts; insert answers leak evidence existence. Add one record or an open question on visibility (needs human input) | Queued as an open question (needs human input) on `cited-evidence-visible-to-bound-project`. The test `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` (`kernel_routes.rs:6524`) shows a dispute citing uncited live evidence alone answers `not_found`, and the same dispute after an `insert_decision` citing that evidence in one envelope lands with the id on the row. Under the resolved OQ4-3 definition, evidence is citable once this project cites it, in the same envelope included. The insert path's live-versus-unknown answer is pre-existing behavior outside #1160 |
+| G1 | gap | Visibility check is satisfiable by self-citation through route inserts; insert answers leak evidence existence. Add one record or an open question on visibility (needs human input) | Queued as an open question (needs human input) on `cited-evidence-visible-to-bound-project`. The test `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` shows a dispute citing uncited live evidence alone answers `not_found`, and the same dispute after an `insert_decision` citing that evidence in one envelope lands with the id on the row. Under the resolved OQ4-3 definition, evidence is citable once this project cites it, in the same envelope included. An insert answers an id of another project's evidence as one never written; see the disposition under "Gaps queued" |
 | G2 | gap | No test sends `approval_object_id` on a dispute; add the route case alongside R1 | Closed by `a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval` (`kernel_routes.rs:6467`): without the approval the dispute is `denied: true` and the decision stays `contradicted`; with a valid approval it answers `denied: false`, lands `disputed`, and the row reads `outcome = deny` with the evidence id |
 | R1 | refinement | Standing: condition the restrictiveness clause on `approval_object_id IS NULL`, or state the approved-relaxation clause; fix the Guarantee | Applied: the standing Guarantee and Check hold the restrictiveness clause unless the row names a valid approval, matching AC8 "no relaxation without a valid approval" |
 | R2 | refinement | Form: add an open question on whitespace paths in the command, next to the `%XX` one | Applied: open question on the form record; at `511cd6d73` the usage names the limit (`memory-mark-command.ts:70`) |
@@ -163,18 +162,19 @@ consistently.
 
 ## Gaps queued
 
-- **G1.** Read `commit.rs:926-1069` and `slice/write.rs:1114-1126`.
+- **G1.** Read `crates/daemon/src/kernel_routes/commit.rs#apply` and `crates/kernel/src/slice/write.rs#require_parents`.
   Write one route test: in one envelope, `insert_decision` citing
   evidence that only project B cites, then a dispute citing it. Record
   the result. An owner then decides whether visibility means "already
   cited by this project" or "citable by this project", and whether
   inserts should get the same check.
   - Disposition: the route test landed as
-    `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
-    (`kernel_routes.rs:6524`). It uses uncited live evidence rather than
-    evidence only project B cites; the insert path accepts any live
-    evidence id (`require_parents` checks liveness only), so the result
-    covers both. The owner question stays open on
+    `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`.
+    It uses uncited live evidence whose row names no holder. Evidence that
+    project B holds, or alone cites, is refused at the insert, which
+    `a_record_cites_a_reference_of_its_own_holder_alone` and
+    `a_dispute_judges_every_citer_and_both_evidence_fields_together` hold.
+    The owner question stays open on
     `cited-evidence-visible-to-bound-project` (needs human input).
 - **G2.** One route case: a dispute with a valid approval against a
   `contradicted` prior. Assert the landed disposition and `denied: false`.

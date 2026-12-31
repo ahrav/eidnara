@@ -7,6 +7,7 @@ import {
     type Binaries,
     buildBinaries,
     COVERED,
+    compactionEnd,
     openPiSession,
     pluginModules,
     segmentRanges,
@@ -43,6 +44,8 @@ interface Harness {
     session: {
         prompt(text: string): Promise<void>;
         navigateTree(id: string): Promise<unknown>;
+        isCompacting: boolean;
+        subscribe(listener: (event: { type: string }) => void): () => void;
     };
     sessionManager: { getEntries(): Entry[]; getBranch(): Entry[] };
     requests: { messages: unknown[] }[];
@@ -61,6 +64,11 @@ async function eventually(check: () => boolean, budgetMs = 10_000): Promise<void
         if (Date.now() > deadline) throw new Error(`condition did not hold within ${budgetMs} ms`);
         await Bun.sleep(10);
     }
+}
+
+async function evictedOnce(harness: Harness): Promise<void> {
+    await eventually(() => compactions(harness).length === 1);
+    await compactionEnd(harness.session);
 }
 
 async function recordTransforms() {
@@ -141,7 +149,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         try {
             await harness.session.prompt("first");
             const folded = (harness.requests.at(-1)?.messages ?? []).map(textOf);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             const [compaction] = compactions(harness);
             expect(compaction?.firstKeptEntryId).toBe(`m${COVERED}`);
             expect(compaction?.summary).toBe(folded[0] as string);
@@ -184,7 +192,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             const folded = (harness.requests.at(-1)?.messages ?? []).map(textOf);
             expect(segmentRanges(folded[0] as string)).toEqual(allRanges);
             expect(unpairedToolResults(harness.requests.at(-1)?.messages ?? [])).toEqual([]);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             // Pi keeps the assistant message that carries the boundary result's call.
             expect(compactions(harness)[0]?.firstKeptEntryId).toBe(`m${COVERED - 1}`);
 
@@ -224,8 +232,12 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             );
             const harness = run.harness as unknown as Harness;
             try {
+                // A refused compaction ends too, with no row.
+                const ended = new Promise<void>((resolve) => {
+                    harness.session.subscribe(({ type }) => type === "compaction_end" && resolve());
+                });
                 await harness.session.prompt("first");
-                await Bun.sleep(50);
+                await ended;
                 await harness.session.prompt("second");
                 served.push(textOf(harness.requests.at(-1)?.messages[0]));
                 expect(compactions(harness)).toHaveLength(settings === EVICTING ? 1 : 0);
@@ -247,7 +259,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         try {
             await harness.session.prompt("first");
             const m0 = textOf(harness.requests.at(-1)?.messages[0]);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             await harness.session.prompt("second");
 
             const sessionManager = (run.harness as unknown as { sessionManager: unknown })
@@ -299,7 +311,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         try {
             await harness.session.prompt("first");
             const folded = textOf(harness.requests.at(-1)?.messages[0]);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
 
             await f.stack.stop();
             const fresh = await startFixture([], f.root);
@@ -349,7 +361,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         const recorded = await recordTransforms();
         try {
             await harness.session.prompt("first");
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             await harness.session.navigateTree("m30");
             const branch = harness.sessionManager.getBranch();
             expect(branch.some((entry) => entry.type === "compaction")).toBe(false);

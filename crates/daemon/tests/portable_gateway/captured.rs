@@ -41,13 +41,13 @@ async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
 const SESSION: &str = "violetquay-7";
 const MODEL: &str = "glasshouse/teallantern";
 const LISTED: &str = "Please fix the retry test. House rules:\n- never push straight to main";
-const STATED: &str = "Rotate the signing key every ninety days.";
+pub(super) const STATED: &str = "Rotate the signing key every ninety days.";
 const REPORTED: &str = "The gateway listens on port 4321.";
 const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a ledger twice";
 
 /// Has the daemon capture `messages` of `session` at `ws-alpha`'s root, as Pi's plugin offers them, with `answer` in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
-async fn capture(
+async fn capture_said(
     daemon: &Daemon,
     session: &str,
     messages: Value,
@@ -84,6 +84,17 @@ async fn capture(
         assert_eq!(submitted["state"], "processed", "{submitted}");
     }
     panic!("the capture's queue did not drain");
+}
+
+/// Has the daemon capture the four messages, with [`extracted`] in the model's place.
+pub(super) async fn capture(daemon: &Daemon) {
+    let messages = json!([
+        {"id": "amberfinch-1", "role": "user", "text": STATED},
+        {"id": "amberfinch-2", "role": "user", "text": LISTED},
+        {"id": "cobaltreed-3", "role": "assistant", "text": REPORTED},
+        {"id": "amberfinch-4", "role": "user", "text": LEDGER},
+    ]);
+    capture_said(daemon, SESSION, messages, extracted).await;
 }
 
 /// The scripted model's answer to `prompt`: a reading of one message's statements, or an extraction from several.
@@ -141,13 +152,7 @@ fn extracted(prompt: &Value) -> Value {
 #[tokio::test]
 async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_finds_it() {
     let daemon = Daemon::start().await;
-    let messages = json!([
-        {"id": "amberfinch-1", "role": "user", "text": STATED},
-        {"id": "amberfinch-2", "role": "user", "text": LISTED},
-        {"id": "cobaltreed-3", "role": "assistant", "text": REPORTED},
-        {"id": "amberfinch-4", "role": "user", "text": LEDGER},
-    ]);
-    capture(&daemon, SESSION, messages, extracted).await;
+    capture(&daemon).await;
     let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
     let rows: Vec<&Value> = stored["rows"]
         .as_array()
@@ -291,7 +296,7 @@ async fn an_ended_plan_is_found_and_read_outdated() {
         let [one, two] = texts;
         json!([{"id": "m-1", "role": "user", "text": one}, {"id": "m-2", "role": "user", "text": two}])
     };
-    capture(&daemon, "planning", messages(PLANS), planned).await;
+    capture_said(&daemon, "planning", messages(PLANS), planned).await;
     let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
     let rows = stored["rows"].as_array().expect("rows");
     let live: BTreeMap<&str, &str> = rows
@@ -305,7 +310,7 @@ async fn an_ended_plan_is_found_and_read_outdated() {
         })
         .collect();
     assert_eq!(live.len(), 2, "{stored}");
-    capture(&daemon, "reporting", messages(ENDINGS), planned).await;
+    capture_said(&daemon, "reporting", messages(ENDINGS), planned).await;
 
     let stated = |text: &str| format!("User stated: {text}");
     let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
@@ -375,7 +380,7 @@ async fn an_ended_plan_is_found_and_read_outdated() {
 async fn an_ended_plan_keeps_its_key_and_gives_way_to_a_further_statement() {
     let daemon = Daemon::start().await;
     let message = |text: &str| json!([{"id": "m-1", "role": "user", "text": text}]);
-    capture(&daemon, "planning", message(PLANS[0]), planned).await;
+    capture_said(&daemon, "planning", message(PLANS[0]), planned).await;
     let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
     let keys = found(&gateway, &handle, "parcel").await;
     let [key] = &keys[..] else {
@@ -386,13 +391,13 @@ async fn an_ended_plan_keeps_its_key_and_gives_way_to_a_further_statement() {
     let changed = |revision: u64| json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": revision});
     assert_eq!(read_at(1).await["content"]["rationale"], PLANS[0]);
 
-    capture(&daemon, "reporting", message(ENDINGS[0]), planned).await;
+    capture_said(&daemon, "reporting", message(ENDINGS[0]), planned).await;
     assert_eq!(read_at(1).await, changed(2));
     let ended = read_at(2).await;
     assert_eq!(ended["content"]["rationale"], PLANS[0]);
     assert_eq!(ended["provenance"]["label"], "outdated");
 
-    capture(&daemon, "correcting", message(FURTHER), planned).await;
+    capture_said(&daemon, "correcting", message(FURTHER), planned).await;
     assert_eq!(read_at(2).await, changed(3));
     let further = read_at(3).await;
     assert_eq!(further["content"]["rationale"], FURTHER);
@@ -408,7 +413,7 @@ async fn a_plan_without_approval_is_replaced_by_its_remark_and_not_outdated() {
     let daemon = Daemon::start().await;
     let root = Path::new(ALPHA_ROOT);
     let messages = |role: &str, texts: [&str; 2]| json!([{"id": "m-1", "role": "user", "text": texts[0]}, {"id": "m-2", "role": role, "text": texts[1]}]);
-    capture(&daemon, "planning", messages("assistant", PLANS), planned).await;
+    capture_said(&daemon, "planning", messages("assistant", PLANS), planned).await;
     let stored = daemon.read(root, None).await;
     let keys = PLANS.map(|plan| {
         let is_plan = |row: &&Value| {
@@ -434,7 +439,7 @@ async fn a_plan_without_approval_is_replaced_by_its_remark_and_not_outdated() {
         marked["dispositions"][0]["disposition"], "stale",
         "{marked}"
     );
-    capture(&daemon, "reporting", messages("user", ENDINGS), planned).await;
+    capture_said(&daemon, "reporting", messages("user", ENDINGS), planned).await;
 
     let answer = decoded(&find(&gateway, &find_request(&handle, "parcel", 8)).await);
     let results = answer["results"].as_array().expect("a Find's results");
@@ -494,11 +499,11 @@ async fn stored_row(daemon: &Daemon, summary: &str) -> Value {
 async fn a_correction_that_keeps_the_record_of_the_end_is_outdated() {
     let daemon = Daemon::start().await;
     let message = |text: &str| json!([{"id": "m-1", "role": "user", "text": text}]);
-    capture(&daemon, "planning", message(PLANS[0]), planned).await;
+    capture_said(&daemon, "planning", message(PLANS[0]), planned).await;
     let plan = format!("User stated: {}", PLANS[0]);
     let live = stored_row(&daemon, &plan).await;
     let key = live["object"]["object_id"].as_str().expect("a key");
-    capture(&daemon, "reporting", message(ENDINGS[0]), planned).await;
+    capture_said(&daemon, "reporting", message(ENDINGS[0]), planned).await;
     let ended = stored_row(&daemon, &plan).await;
     let record = ended["decision"]["payload"]["rationale"].as_str().unwrap();
     assert!(record.contains("ended_by"), "{record}");
@@ -541,14 +546,14 @@ async fn a_merge_that_keeps_the_record_of_the_end_is_outdated() {
             said.map(|(at, text)| json!({"id": format!("m-{at}"), "role": "user", "text": text}));
         Value::from_iter(said)
     };
-    capture(&daemon, "planning", messages(&PLANS), planned).await;
+    capture_said(&daemon, "planning", messages(&PLANS), planned).await;
     let stated = PLANS.map(|plan| format!("User stated: {plan}"));
     let mut keys = Vec::new();
     for summary in &stated {
         let row = stored_row(&daemon, summary).await;
         keys.push(row["object"]["object_id"].as_str().unwrap().to_owned());
     }
-    capture(&daemon, "reporting", messages(&ENDINGS), planned).await;
+    capture_said(&daemon, "reporting", messages(&ENDINGS), planned).await;
     let ended = stored_row(&daemon, &stated[0]).await;
     let other = stored_row(&daemon, &format!("User stated: {}", ENDINGS[1])).await;
     let record = ended["decision"]["payload"]["rationale"].as_str().unwrap();
