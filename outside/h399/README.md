@@ -48,6 +48,7 @@ line a history behind `H399 ` and, with `H399_RECORDS` set, writes the lines to 
   to `-7.log` and `-final.log`: the seat's cells, at the commits that the requests name.
 - `records/*.jq`: what makes the tables of the records. `summary3.jq` and `table1.jq` make Table A,
   `summary-generated.jq` Table B, `rules.jq` Table C (`--arg group kind` for Table A's histories, `--arg group class`
-  for Table B's), and `switch.jq` the fourth rule of the result, by arithmetic over the same records.
+  for Table B's), and `switch.jq` the fourth rule of the result, by arithmetic over the same records, which table 5
+  corrects. `records/scripts/` holds the shell scripts that started the runs, with the seat's scratch directory in them.
 
 Every figure is from this host (x86_64, 96 cores), on the debug profile.
