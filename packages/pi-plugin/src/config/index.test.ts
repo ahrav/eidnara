@@ -2413,6 +2413,7 @@ describe("what a file turns off stays off in both loaders", () => {
             tier === "user"
                 ? writeUserConfig(home, noCapture, "json")
                 : writeProjectConfig(cwd, noCapture, "json");
+        writeConfig(join(json, "..", "kept"), noCapture);
         make(`${json}c`, home);
         const { config, warnings } = load(cwd);
         const line = `[${tier} config] ${json}c: the eidnara.json beside it is not read. Move what it sets into this file.`;
@@ -2456,16 +2457,18 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
-    // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, a look that follows a link,
-    // and a line on an `eidnara.json` that the `eidnara.jsonc` is a link to, whose settings are in force.
+    // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, a look that finds nothing at a
+    // link that leads nowhere, and a line on an `eidnara.json` that leads to the file that was read, whose settings are in force.
     it("an_unread_json_beside_a_jsonc_is_named_where_the_jsonc_gives_an_object_that_is_not_refused_whole", () => {
         const text = (written: string | Buffer) => (path: string) => writeFileSync(path, written);
         const link = (target: string) => (path: string) => symlinkSync(target, path);
-        const besideLink = (target: string) => (path: string) => {
-            writeFileSync(path, "{}");
-            rmSync(path.slice(0, -1));
-            symlinkSync(target, path.slice(0, -1));
-        };
+        const besideLink =
+            (target: string, make = text("{}")) =>
+            (path: string) => {
+                rmSync(path.slice(0, -1));
+                symlinkSync(target, path.slice(0, -1));
+                make(path);
+            };
         const rows: [string, (jsonc: string) => void, user: string, project: string][] = [
             [
                 "a refused setting",
@@ -2473,15 +2476,8 @@ describe("what a file turns off stays off in both loaders", () => {
                 "both",
                 "both",
             ],
-            [
-                "a link to a third file",
-                (path) => {
-                    writeFileSync(join(path, "..", "kept"), "{}");
-                    symlinkSync("kept", path);
-                },
-                "line",
-                "refusal",
-            ],
+            ["a link to a third file", link("kept"), "line", "refusal"],
+            ["beside a link to a third file", besideLink("kept"), "line", "line"],
             ["beside a link to nothing", besideLink("gone"), "line", "line"],
             ["beside a link to itself", besideLink("eidnara.json"), "line", "line"],
             ["empty", text(""), "refusal", "refusal"],
@@ -2498,6 +2494,8 @@ describe("what a file turns off stays off in both loaders", () => {
             ["a directory", (path) => mkdirSync(path), "refusal", "refusal"],
             ["a link to nothing", link("gone"), "refusal", "refusal"],
             ["one file", (path) => linkSync(path.slice(0, -1), path), "nothing", "nothing"],
+            ["beside a link to it", besideLink("eidnara.jsonc"), "nothing", "nothing"],
+            ["a link to a link", besideLink("kept", link("eidnara.json")), "nothing", "refusal"],
             ["absent", (path) => writeFileSync(path.slice(0, -2), ""), "nothing", "nothing"],
         ];
         process.env.EIDNARA_TEST_PI_SWITCH = "true";

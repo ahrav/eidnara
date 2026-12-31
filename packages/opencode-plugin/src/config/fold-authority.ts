@@ -234,16 +234,22 @@ export function readTierFile(
 }
 
 /**
- * No line where the `eidnara.json` is itself the file that was read: its settings are in force. The look takes it as the entry that
- * it is, since a link's target can be on a disk that does not answer. A look that fails refuses nothing.
+ * The line where anything stands at the `eidnara.json`, a link that leads nowhere too, unless that name leads to the file that was
+ * read: its settings are in force then. No look opens a file, and one that fails refuses nothing. The look at where a link leads
+ * waits for a disk that does not answer, as the read of a linked `eidnara.jsonc` does.
  */
 function unreadBesideLine(path: string): string | undefined {
-    if (!path.endsWith(".jsonc")) return undefined;
+    const beside = path.slice(0, -1);
+    if (!path.endsWith(".jsonc") || identityBy(lstatSync, beside) === undefined) return undefined;
+    if (identityBy(statSync, beside) === identityBy(statSync, path)) return undefined;
+    return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+}
+
+/** The file at `path`, as whole numbers: an inode can be past those that a plain number holds. */
+function identityBy(look: typeof statSync, path: string): string | undefined {
     try {
-        const beside = lstatSync(path.slice(0, -1), { bigint: true });
-        const read = statSync(path, { bigint: true });
-        if (beside.dev === read.dev && beside.ino === read.ino) return undefined;
-        return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const { dev, ino } = look(path, { bigint: true });
+        return `${dev}:${ino}`;
     } catch {
         return undefined;
     }
