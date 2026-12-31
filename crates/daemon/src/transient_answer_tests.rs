@@ -748,8 +748,12 @@ async fn offer(handler: &Handler, messages: Value) -> usize {
 }
 
 async fn offer_on(handler: &Handler, route: u16, messages: Value) -> usize {
+    offer_in(handler, route, SESSION, messages).await
+}
+
+async fn offer_in(handler: &Handler, route: u16, session: &str, messages: Value) -> usize {
     let request =
-        json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages });
+        json!({ "method": "memory.capture", "session_id": session, "messages": messages });
     let answer = tool_body(
         handler
             .handle_memory_capture(test_route(route), &request)
@@ -1801,22 +1805,33 @@ async fn a_fragment_is_on_its_way_until_its_write() {
         handler.unbind_route(test_route(7));
         bind(&handler, 7, &project, "opencode", &[VAULT]);
     }
-    let window = shown_as("opencode", &shown);
+    let mut window = shown_as("opencode", &shown);
     assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
     let repeated = pass(&handler, window.clone()).await;
     assert_eq!(repeated["committed"], false, "{repeated}");
     assert_eq!(held(&handler, 7), ["m0"]);
 
-    let (handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    // The hook stands under the session's name for the whole process, so a session of its own keeps it for this test's pass.
+    let session = "shown-behind-a-failed-read";
+    window["session_id"] = json!(session);
+    for row in window["native_messages"].as_array_mut().unwrap() {
+        row["info"]["sessionID"] = json!(session);
+    }
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    let mut own = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+    own.config = keeping(listed(&[VAULT]));
+    handler.bind_route(test_route(7), own);
     let path = store_file(&dir.path().join("data"));
-    transform::install_transform_attempt_hook(&format!("rendered_boundary:{SESSION}"), move || {
+    transform::install_transform_attempt_hook(&format!("rendered_boundary:{session}"), move || {
         let moved = "ALTER TABLE history_segments RENAME TO moved";
         rusqlite::Connection::open(&path)
             .unwrap()
             .execute(moved, [])
             .unwrap();
     });
-    assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
+    let said = json!([assistant("m0", "say")]);
+    assert_eq!(offer_in(&handler, 7, session, said).await, 0);
     let failed = handler
         .handle_transform_for_test(test_route(7), window)
         .await;
@@ -1825,7 +1840,7 @@ async fn a_fragment_is_on_its_way_until_its_write() {
         "{failed:?}"
     );
     settled(&handler).await;
-    assert!(store.load(SESSION).unwrap().row_version.is_some());
+    assert!(store.load(session).unwrap().row_version.is_some());
     assert_eq!(queued(&dir), ["m0"]);
 }
 
@@ -2122,16 +2137,7 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds() {
-    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
-    std::fs::remove_dir_all(&project).unwrap();
-    let spelled = dir.path().join("home").join(project.file_name().unwrap());
-    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
-    assert_ne!(capture_key(&spelled), capture_key(&project));
-    assert_eq!(
-        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
-        0
-    );
+    let (handler, dir) = a_links_route_holds_a_fragment().await;
 
     // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
     let hold = handler.route_hold(test_route(8)).unwrap();
@@ -2149,6 +2155,72 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
     pass(&handler, shown).await;
     assert_eq!(queued(&dir), [""; 0]);
     assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// Route 7 on a directory's own name, and route 8 bound through a link behind that directory's removal, which holds a
+/// fragment of the same session under the link's spelling.
+#[cfg(unix)]
+async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+    let spelled = dir.path().join("home").join(project.file_name().unwrap());
+    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
+    assert_ne!(capture_key(&spelled), capture_key(&project));
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
+        0
+    );
+    assert_eq!(held(&handler, 8), ["m0"]);
+    (handler, dir)
+}
+
+/// The delete's own end of the holds reaches the link's route as well: behind a deletion sent on the directory's own
+/// name that route holds nothing of the session. Fails for an end of the holds that asks for the queue of the link's
+/// spelling alone, which leaves the fragment held.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() {
+    let (handler, _dir) = a_links_route_holds_a_fragment().await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// A deletion that one project's route sent for a session with no lineage takes what that project's routes hold of it and
+/// no more: a fragment that a route of another project held under the same id ahead of it still waits, and the pass that
+/// shows its message durable queues it, with no hold left on the checkpoints' memo. Fails for a deletion that empties each
+/// hold of the id, and for a road into the queue that pins another entry of the memo than it lets go of.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_one_project_leaves_what_another_ones_route_holds() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    for route in [7, 8] {
+        offer_on(&handler, route, json!([assistant("m0", "say")])).await;
+        assert_eq!(held(&handler, route), ["m0"]);
+    }
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(held(&handler, 7), [""; 0]);
+    assert_eq!(held(&handler, 8), ["m0"]);
+
+    handler.unbind_route(test_route(7));
+    let shown = shown_as(
+        "opencode",
+        &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
+    );
+    source_capture_tests::pass_on(&handler, test_route(8), shown).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["m0"]);
+    let pins = handler.capture_memo.lock().unwrap().pins_for_test();
+    assert!(
+        !pins.is_empty() && pins.iter().all(|pins| *pins == 0),
+        "{pins:?}"
+    );
 }
 
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is

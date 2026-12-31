@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import chainReply from "../../../../../crates/daemon/tests/fixtures/kernel-routes/chain-available-three-states.json";
 import {
     isMemoryDecisionRow,
+    parseChainEnds,
     parseChainHeads,
     parseCommitResponse,
     parseContestMarks,
@@ -669,5 +670,41 @@ describe("parseChainHeads", () => {
             state: starting,
             payload: null,
         });
+    });
+});
+
+describe("parseChainEnds", () => {
+    const state = { kind: "available" };
+
+    test("gives each resolved id its head and whether it lives, and no other entry", () => {
+        const resolved = { state: "resolved", head_id: "newest", head_live: true };
+        const chains = [
+            { state: "absent" },
+            resolved,
+            { state: "unresolved" },
+            { ...resolved, head_id: "retired", head_live: false },
+            { ...resolved, head_live: false },
+            { ...resolved, head_live: "false" },
+            { ...resolved, head_live: undefined },
+            { ...resolved, head_id: 7 },
+            { ...resolved, state: "moved" },
+        ];
+        const ids = [
+            "gone",
+            "first",
+            "bound",
+            "retired",
+            "older",
+            "text",
+            "none",
+            "number",
+            "word",
+        ];
+        const { payload } = parseChainEnds({ state, chains }, ids);
+        expect([...(payload?.ends ?? [])]).toEqual([
+            ["first", { head: "newest", live: true }],
+            ["retired", { head: "retired", live: false }],
+            ["older", { head: "newest", live: false }],
+        ]);
     });
 });

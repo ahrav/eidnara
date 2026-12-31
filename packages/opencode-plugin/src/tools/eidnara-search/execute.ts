@@ -186,7 +186,7 @@ export async function executeEidnaraSearch(
     }
 
     const directory = deps.resolveSessionDirectory
-        ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory)
+        ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory, true)
         : toolContext.directory;
     const projectPath = deps.resolveProjectPath(directory);
     if (!projectPath) {
