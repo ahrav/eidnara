@@ -54,3 +54,13 @@ describe.skipIf(prereqs.ok)("rust-mode lane skip visibility", () => {
         expect(prereqs.skipReason && prereqs.skipReason.length > 0).toBe(true);
     });
 });
+
+/** Under `EIDNARA_E2E_REQUIRE_PI=1`, unmet prerequisites fail the run instead of skipping it. */
+describe.skipIf(prereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(
+    "rust-mode lane smoke prerequisites",
+    () => {
+        it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+            expect(prereqs.skipReason ?? "present").toBe("present");
+        });
+    },
+);

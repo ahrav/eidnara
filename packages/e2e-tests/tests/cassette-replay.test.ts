@@ -268,3 +268,13 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
         expect(readFileSync(cassettePath, "utf8")).not.toContain(CANARY);
     });
 });
+
+/** Under `EIDNARA_E2E_REQUIRE_PI=1`, unmet prerequisites fail the run instead of skipping it. */
+describe.skipIf(rustPrereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(
+    "agent-loop cassette prerequisites",
+    () => {
+        it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+            expect(rustPrereqs.skipReason ?? "present").toBe("present");
+        });
+    },
+);
