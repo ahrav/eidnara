@@ -371,8 +371,9 @@ async fn an_import_sent_again_stores_nothing_twice() {
 /// Rejects a digest that is not looked at, a line that is taken with a member or a word that the form does not know, an
 /// import that finds an unlike memory at its own line, behind the ones that it stored, and one that says a memory came
 /// along for a person whom it does not stand for. Of the file, it rejects a reader that takes what the decoder takes, so
-/// that a `null` in the place of a person makes the memory everyone's; and of the comparison, one that counts a memory of
-/// the file's key and text as stored that follows another one here than there, or none.
+/// that a `null` in the place of a person makes the memory everyone's, and a person's term in capitals, which no pair
+/// names, leaves the memory behind; and of the comparison, one that counts a memory of the file's key and text as stored
+/// that follows another one here than there, or none.
 #[tokio::test]
 async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let roots = roots();
@@ -544,6 +545,15 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
                 6,
                 "\"live\"",
                 &format!("\"live\",\"author\":\"{}\"", &ALICE[..73]),
+            ),
+            form,
+        ),
+        (
+            "a person by a term in capitals",
+            relined(
+                7,
+                &format!("\"own\":\"{ALICE}\""),
+                &format!("\"own\":\"principal:{}\"", ALICE[10..].to_uppercase()),
             ),
             form,
         ),
@@ -736,10 +746,13 @@ fn held(number: usize, stored: usize) -> Ended {
 /// the id of the scene's one live correction, the import stops there with the 15 lines ahead of it stored, and a second
 /// run says the same and changes no row. A memory that was erased since stays erased, and the lines that stand are
 /// counted, those behind it among them. An id that the daemon keeps for its own rows ends the import by the daemon's word,
-/// at the line's place in the whole file and with neither a retirement nor a line that is left behind counted.
+/// at the line's place in the whole file and with neither a retirement nor a line that is left behind counted. A file that
+/// one workspace of the root took gives a further one nothing.
 ///
 /// Rejects an import that goes on behind a line that it could not store, one that says that nothing was written there,
-/// one that takes the other workspace's record for the file's, and one that brings an erased text back.
+/// one that takes the other workspace's record for the file's, one that brings an erased text back, and a build that
+/// answers a line's commit from the receipt that the line left in another workspace, so that the import says that it is
+/// done there with nothing stored.
 #[tokio::test]
 async fn an_import_stops_at_an_id_that_it_cannot_store() {
     let roots = roots();
@@ -795,6 +808,25 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     assert_eq!(import_of(&roots.to, &third, &roots.file, &[]), held(3, 2));
     assert_eq!(stored(&roots.to), before);
     assert_eq!(payload(&roots.to, "two"), marker());
+
+    // A file that one workspace of the root took gives a further one nothing, with its person named and with nobody
+    // named: each line's commit has the key that it had there, and the daemon answers neither from that receipt.
+    let twice = roots.state.path().join("twice");
+    let lines = [
+        line("six", 1, "", "live", ALICE),
+        line("seven", 1, "", "live", ""),
+    ];
+    std::fs::write(&twice, whole(&lines)).unwrap();
+    let named = ["alice=ada"];
+    assert_eq!(
+        import_of(&roots.to, &third, &twice, &named),
+        done([2, 2, 1], 0)
+    );
+    let before = stored(&roots.to);
+    let fourth = ["--workspace", "workspace-d"];
+    assert_eq!(import_of(&roots.to, &fourth, &twice, &named), held(2, 0));
+    assert_eq!(import_of(&roots.to, &fourth, &twice, &[]), held(3, 0));
+    assert_eq!(stored(&roots.to), before);
 
     let kept = [
         line("four", 1, "", "retired", ""),
@@ -1193,10 +1225,12 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
 /// refused whole, though the line stands behind one that fits. The store of an earlier build can hold such a memory. In a
 /// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already. The longest
 /// file of an export, whose rows fill the daemon's page, is read, and one of as many revisions as a page holds. One that
-/// is longer than any is not, also where what a reader took of it is whole, and neither is one of a revision more.
+/// is longer than any is not, also where what a reader took of it is whole, and neither is one of a revision more. A file
+/// of the longest length to the byte is read, and the same bytes with a line behind them are not.
 ///
 /// Rejects an import that stops at such a line with the ones ahead of it stored, a bound that leaves out what fits, a
-/// read of a file whatever its size, and one that takes the first bytes of a longer file for all of it.
+/// read of a file whatever its size, one that takes the first bytes of a longer file for all of it, and a bound of the
+/// file's length that is one byte off on either side.
 #[tokio::test]
 async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     let roots = roots();
@@ -1247,6 +1281,11 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     let before = stored(&roots.to);
     std::fs::write(&roots.file, whole_ahead + "zebrine\n").unwrap();
     assert_eq!(import(), cut);
+    // A whole file of the longest length with a further line behind it: its first bytes are a file.
+    let longest_whole = padded(longest - padded(0).len());
+    assert_eq!(longest_whole.len(), longest);
+    std::fs::write(&roots.file, longest_whole.clone() + "zebrine\n").unwrap();
+    assert_eq!(import(), cut);
     let many = |count: usize| {
         let left = (0..count).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
         std::fs::write(&roots.file, whole(&left.collect::<Vec<_>>())).unwrap();
@@ -1256,6 +1295,8 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     many(8_192);
     assert_eq!(import(), done([0, 0, 0], 8_192));
     assert_eq!(stored(&roots.to), before);
+    std::fs::write(&roots.file, longest_whole).unwrap();
+    assert_eq!(import(), done([1, 1, 0], 1));
 
     daemon.shutdown();
     let store = kernel::KernelStore::open(roots.to.join("eidnara/context/kernel")).unwrap();
@@ -1496,17 +1537,19 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
 /// The write has one operation and no token; its key and its digest are worked by `sha256sum`. A line whose id the data
 /// root holds is sent once more, where an earlier import that did not name its author has its receipt, and one whose key the
 /// daemon knows for another request, as behind an erase, is not. An error ahead of the first write is a refusal, and so are
-/// a person's route that does not open and one that the daemon pinned to another project than the one that was read.
+/// a person's route that does not open and one that the daemon pinned to another project than the one that was read. A
+/// page whose rows this build does not know is refused too, with no write.
 ///
 /// Rejects an import that counts such a line as stored or goes on behind it, one that sends it again in nobody's name, one
-/// that says that nothing was written, one that opens or checks a person's route behind its first write, and a key that
-/// changes from build to build, behind which a line that a mark hides would be sent as a new one.
+/// that says that nothing was written, one that opens or checks a person's route behind its first write, one that reads a
+/// page that it cannot decode as a workspace that holds nothing, and a key that changes from build to build, behind which
+/// a line that a mark hides would be sent as a new one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let roots = roots();
     let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
     let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}});
-    let host = Scripted::answering(nothing);
+    let host = Scripted::answering(nothing.clone());
     let shown = json!({"state": {"kind": "available"}, "memories": 0, "kept_for_one_principal": 0, "archive": {"state": "open"}});
     let answer = |method, answer| host.answers.lock().unwrap().insert(method, answer);
     answer("kernel.project.show", shown);
@@ -1550,6 +1593,14 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let sent = &requests[2];
     assert_eq!((&sent["intent"], &sent["tokens"]), (&intent, &json!([])));
     assert_eq!(methods(requests), [read, show, write]);
+    // As a daemon of a later build could answer, with a member of a row that this one does not know.
+    let mut later = nothing.clone();
+    later["rows"] = json!([{"object_id": "one", "zebrine": 1}]);
+    answer(read, later);
+    let undecoded = refused("import refused with unrecognized_answer");
+    assert_eq!(import(), undecoded);
+    assert_eq!(methods(taken()), [read]);
+    answer(read, nothing);
     let invalid = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
     answer(write, invalid("already_exists"));
     assert_eq!(import(), held(2, 0));
