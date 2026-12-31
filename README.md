@@ -1357,14 +1357,15 @@ commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases)
 start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
 `build`. Take the case files from a checkout of the release's tag. The second line that
 `package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
-result where that program is the launcher. The suite's own test runs version 2's cases on its scripted provider that lists
-every operation they need, in
+result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
+`BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
+scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, but lists no source
 `host_references`, so its report names each case that needs that source as not served, and which leaves the cases that
 need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of
-release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: on the crates of the default branch the run
-against the pinned build leaves 12 cases not served, and the block fails at its last line. Such a run compares
+release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
+hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
 `report.not_served` with the manifest's `not_served` of the same checkout, as
 `crates/portable-conformance/tests/release.rs` does.
 
