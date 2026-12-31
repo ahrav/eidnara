@@ -1,0 +1,41 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 55.90s
+PROBE listed FOUND a request to the summarizer: control.answer.call.output
+PROBE listed FOUND a request to the summarizer: control.calling.step.text
+PROBE listed FOUND a request to the summarizer: control.later.step.text
+PROBE listed FOUND data/eidnara/context/store.db-wal: control.answer.call.output
+PROBE listed FOUND data/eidnara/context/store.db-wal: control.calling.step.text
+PROBE listed FOUND data/eidnara/context/store.db-wal: control.later.step.text
+PROBE listed FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.answer.call.output
+PROBE listed FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.calling.step.text
+PROBE listed FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.later.step.text
+PROBE listed FOUND data/eidnara/context/store.db:tags.source_bytes: control.answer.call.output
+PROBE listed FOUND data/eidnara/context/store.db:tags.source_bytes: control.calling.step.text
+PROBE listed FOUND data/eidnara/context/store.db:tags.source_bytes: control.later.step.text
+PROBE listed FOUND kernel/artifacts/objects/4f/e360b8f1b217abb31a1bc14a5c14c97a81b74b4c8224847678b5e5be803a67: control.answer.call.output
+PROBE listed: 13 places
+PROBE unlisted FOUND a request to the summarizer: control.answer.call.output
+PROBE unlisted FOUND a request to the summarizer: control.calling.step.text
+PROBE unlisted FOUND a request to the summarizer: control.later.step.text
+PROBE unlisted FOUND a request to the summarizer: steps.answer.call.input
+PROBE unlisted FOUND a request to the summarizer: steps.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: control.answer.call.output
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: control.calling.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: control.later.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: steps.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.answer.call.output
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.calling.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.later.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: steps.answer.call.input
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: steps.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: control.answer.call.output
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: control.calling.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: control.later.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: steps.answer.text
+PROBE unlisted FOUND kernel/artifacts/objects/21/ec2b3b2657a9759af11d68fef541d19af5f38d465726f81dfd24f9e68c1d16: steps.answer.text
+PROBE unlisted FOUND kernel/artifacts/objects/49/57e0e575922cf43d3cca251b02b7d2d2dcd318931ca4c9deb261263c7fa78a: control.later.step.text
+PROBE unlisted FOUND kernel/artifacts/objects/4f/e360b8f1b217abb31a1bc14a5c14c97a81b74b4c8224847678b5e5be803a67: control.answer.call.output
+PROBE unlisted FOUND kernel/artifacts/objects/dd/122f744c91a6b4a9dd6de02963bd9a804f7fdb8123cbd0bc6efb63f453a389: control.calling.step.text
+PROBE unlisted: 22 places
+        PASS [   1.553s] (1/1) daemon tests::outside_h382_tests::probe_a_step_behind_the_answer
+     Summary [   1.569s] 1 test run: 1 passed, 4890 skipped
+exit=0

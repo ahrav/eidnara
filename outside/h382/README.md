@@ -89,3 +89,5 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 
 `probes/probes.rs.txt` holds the source of each probe that a request cites and that the tests do not hold, with how
 to run one.
+
+`runs/nextest-probe-later-step.log`: a row of three steps (the call of a listed tool, its answer, a step behind it), listed and unlisted.

@@ -165,3 +165,42 @@ async fn probe_pis_call_without_an_id() {
     }
     eprintln!("PROBE pi: {} places", found.len());
 }
+/// Probe, not kept: a row of three steps, the call of a listed tool, its answer, and a step behind the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn probe_a_step_behind_the_answer() {
+    let step = |kind: &str| json!({ "type": kind });
+    for (name, tools) in [("listed", listed(&[VAULT])), ("unlisted", listed(&[]))] {
+        let shell = json!({ "type": "tool", "callID": "c2", "tool": "shell", "state": {
+            "status": "completed", "title": "", "metadata": {}, "output": "@@control.answer.call.output",
+            "input": { "command": "@@steps.answer.call.input" }, "time": { "start": AT_MS + 12, "end": AT_MS + 13 },
+        } });
+        let mut rows = vec![
+            asks(),
+            opencode_row(
+                "a1",
+                "assistant",
+                AT_MS + 1,
+                json!([
+                    step("step-start"),
+                    { "type": "text", "text": "I look. @@control.calling.step.text" },
+                    vault_call(),
+                    step("step-finish"),
+                    step("step-start"),
+                    { "type": "text", "text": "@@steps.answer.text" },
+                    shell,
+                    step("step-finish"),
+                    step("step-start"),
+                    { "type": "reasoning", "text": "@@control.later.step.reasoning" },
+                    { "type": "text", "text": "@@control.later.step.text" },
+                    step("step-finish"),
+                ]),
+            ),
+        ];
+        let markers = planted(&mut rows);
+        let (found, _) = played_with("opencode", tools, &rows, move |_| markers.clone()).await;
+        for place in &found {
+            eprintln!("PROBE {name} FOUND {place}");
+        }
+        eprintln!("PROBE {name}: {} places", found.len());
+    }
+}
