@@ -1,0 +1,5 @@
+[2026-12-31T19:20:35.576Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T19:20:35.578Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T19:20:35.581Z] [eidnara] disabled due to conflicts: opencode-dcp plugin is installed — it conflicts with Eidnara's context management
+[2026-12-31T19:20:35.583Z] [eidnara] conflict-warning: Desktop state file not found at /data/tsw/tmp/h462.zUcEEk/r/t/opencode-e2e-myby89a593xc/config/ai.opencode.desktop/opencode.global.dat
+[2026-12-31T19:20:35.583Z] [eidnara] conflict-warning: could not find active session for Desktop warning

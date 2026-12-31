@@ -1,0 +1,3 @@
+plugin typecheck exit=0
+plugin lint exit=0
+cli typecheck exit=0

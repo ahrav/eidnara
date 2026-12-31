@@ -15,7 +15,7 @@ Seat h462 (use, ergonomics; O5.3). Build `origin/main` at `77cc66a2066f25e6b247a
 | b01, b02, b03 (controls) | `"@tarquinen/opencode-dcp"`, `...@latest`, `["@tarquinen/opencode-dcp", {}]` | FAIL Conflict: opencode-dcp plugin is installed | disabled due to conflicts | both loaded; behind `--force` Eidnara alone |
 | b04 | `"file://<dir>/node_modules/@tarquinen/opencode-dcp"` (the real package, by its path) | PASS No conflicts detected (compaction, DCP, OMO hooks) | no conflicts detected, plugin enabled | both loaded |
 | b05 | nothing; a pruning plugin stands as `~/.config/opencode/plugins/dcp.ts` | PASS No conflicts detected | no conflicts detected, plugin enabled | both loaded (`file://<W>/h/.config/opencode/plugins/dcp.ts`) |
-| c04 | `"file://<dir>/oh-my-opencode"` | PASS No conflicts detected | not run | not run |
+| c04 | `"file://<dir>/oh-my-opencode"` (a directory of that name with nothing in it; the matcher returns before it looks at a path) | PASS No conflicts detected | not run | not run |
 
 `~/research/outside/h462/m-run.sh b04` and the like; records `~/research/outside/h462/m/<state>/`. This is by design in the code (`matchesPackageName` in `packages/opencode-plugin/src/shared/conflict-detector.ts`: "The canonical matcher skips URL and path entries because only npm-style entries have canonical package names"), and no document says it: the README and `packages/cli/README.md` speak of "a `@tarquinen/opencode-dcp` plugin entry" and of "DCP" without a word that only the registry's spelling counts. A path is how a person runs a clone, a fork or a pinned copy, and `file://` is the very form in which Eidnara's own entry stands.
 
