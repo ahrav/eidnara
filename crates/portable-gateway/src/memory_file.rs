@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::export::{EXPORT_BOUNDS, MOST_BYTES};
+
 /// The first line: the word by which a reader knows the file, and a version, of which a reader refuses any other.
 const HEAD: &str = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n";
 
@@ -77,7 +79,8 @@ fn last_line(lines: usize, ahead: &str) -> String {
 }
 
 /// Why a file gives no revisions, in the operator's words: bytes of it are gone, further or changed since an export wrote
-/// it; or its first line names another form or version, or a line behind that one is none that an export writes.
+/// it, or it is longer than any that an export writes; or its first line names another form or version, or a line behind
+/// that one is none that an export writes.
 const NOT_WHOLE: &str = "the file is not whole";
 const ANOTHER_FORM: &str = "the file is of another form";
 
@@ -88,25 +91,34 @@ pub(crate) fn read(file: &[u8]) -> Result<Vec<Revision>, &'static str> {
         return Err(if is_cut { NOT_WHOLE } else { ANOTHER_FORM });
     }
     let whole = || {
-        let file = std::str::from_utf8(file).ok()?;
+        let is_short = file.len() as u64 <= MOST_BYTES;
+        let file = std::str::from_utf8(file).ok().filter(|_| is_short)?;
         let last = file.strip_suffix('\n')?.rfind('\n')? + 1;
         let (ahead, last) = file.split_at(last);
-        let lines: Vec<&str> = ahead[HEAD.len()..].split_terminator('\n').collect();
-        (last == last_line(lines.len(), ahead)).then_some(lines)
+        let lines = ahead[HEAD.len()..].split_terminator('\n');
+        let count = lines.clone().take(EXPORT_BOUNDS[0] + 1).count();
+        (count <= EXPORT_BOUNDS[0] && last == last_line(count, ahead)).then_some(lines)
     };
     let lines = whole().ok_or(NOT_WHOLE)?;
-    let revisions: Result<Vec<Revision>, _> = lines.into_iter().map(serde_json::from_str).collect();
+    let revisions: Result<Vec<Revision>, _> = lines.map(serde_json::from_str).collect();
     match revisions {
-        Ok(revisions) if are_records(&revisions) => Ok(revisions),
+        // The decoder takes a member that is `null`, members in another order and an array in an object's place too.
+        Ok(revisions) if are_records(&revisions) && written(&revisions).as_bytes() == file => {
+            Ok(revisions)
+        }
         _ => Err(ANOTHER_FORM),
     }
 }
 
-/// Whether each of `revisions` holds the words that [`Revision`] gives its members and ids that no other holds, and each
-/// corrected one alone is replaced, once, by a later line of the same record.
+/// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are
+/// not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line of the same
+/// record.
 fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
+    let is_hex = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    let is_digest = |word: &str| word.len() == 64 && word.bytes().all(is_hex);
+    let is_term = |term: &String| term.strip_prefix("principal:").is_some_and(is_digest);
     let fits = revisions.iter().all(|row| {
         let follows = row.replaces.as_deref().is_none_or(|before| {
             corrected.remove(before).is_some_and(|before| {
@@ -118,10 +130,14 @@ fn are_records(revisions: &[Revision]) -> bool {
         if row.state == RevisionState::Corrected {
             corrected.insert(&row.object_id, row);
         }
+        let ids = [&row.object_id, &row.decision_id];
+        let words = [&row.lineage, &row.category];
         follows
             && row.revision >= 0
             && SOURCE_KINDS.contains(&row.source_kind.as_str())
             && ["normal", "sensitive"].contains(&row.sensitivity.as_str())
+            && ids.iter().chain(&words).all(|word| !word.trim().is_empty())
+            && row.own.iter().chain(&row.author).all(is_term)
             && keys.insert(&row.object_id)
             && second_ids.insert(&row.decision_id)
     });

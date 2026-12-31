@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
@@ -1656,11 +1656,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let refused = "eidnara-host workspace: no data directory; nothing was written\n";
     assert_eq!((status, stderr.as_str()), (1, refused));
 
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     let config = HostConfig {

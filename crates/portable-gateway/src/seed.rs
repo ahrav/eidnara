@@ -271,7 +271,14 @@ async fn seed_on(
         actor: writer_of(statement),
         cause: CAUSE,
     };
-    let answer = commit_within(&route, &intent, write.source_kind, write.operation, None).await;
+    let answer = commit_within(
+        &route,
+        &intent,
+        write.source_kind,
+        vec![write.operation],
+        None,
+    )
+    .await;
     route.close().await;
     outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
@@ -421,16 +428,16 @@ pub(crate) struct Intent<'a> {
     pub cause: &'a str,
 }
 
-/// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
+/// Sends `operations`, in one commit and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
 /// given; the daemon's own stands otherwise.
 pub(crate) async fn commit_within(
     route: &Route,
     intent: &Intent<'_>,
     source_kind: &str,
-    operation: Value,
+    operations: Vec<Value>,
     deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
-    let operations = Value::Array(vec![operation]);
+    let operations = Value::Array(operations);
     let mut body = route.body("kernel.commit");
     body["intent"] = json!({
         "producer": intent.producer,

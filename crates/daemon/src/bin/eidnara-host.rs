@@ -709,15 +709,11 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
         args.chunks(2).partition(|pair| pair[0] == "--principal");
     let mut principals: Vec<(String, String)> = Vec::new();
     let (least, most) = portable_contract::NAME_BYTES;
+    let fits = |name: &str| (least..=most).contains(&name.len());
     for pair in persons {
         let named = pair.get(1).and_then(|names| names.split_once('='));
-        let (old, new) = named
-            .filter(|(old, new)| {
-                [old, new]
-                    .iter()
-                    .all(|name| (least..=most).contains(&name.len()))
-            })
-            .ok_or("--principal requires <old>=<new>, each of 1 to 256 bytes")?;
+        let named = named.filter(|(old, new)| fits(old) && fits(new));
+        let (old, new) = named.ok_or("--principal requires <old>=<new>, each of 1 to 256 bytes")?;
         if principals.iter().any(|(named, _)| named == old) {
             return Err("duplicate <old> of --principal".to_owned());
         }
@@ -728,10 +724,8 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
     let required = |value: Option<String>, argument| {
         value.ok_or_else(|| format!("workspace import requires {argument}"))
     };
-    let (workspace, operator) = (
-        required(workspace, "--workspace")?,
-        required(operator, "--operator")?,
-    );
+    let workspace = required(workspace, "--workspace")?;
+    let operator = required(operator, "--operator")?;
     check_workspace(&workspace, directory.as_deref())?;
     check_operator(&operator)?;
     Ok(portable_gateway::WorkspaceImport {
@@ -1148,8 +1142,8 @@ fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
     writeln!(stdout, "{line}").and_then(|()| stdout.flush())
 }
 
-/// Ends a `workspace` command with its one line on standard error: `said`, and the data root that the command used, where
-/// one resolves. The refusal of the root itself has named it already, ahead of the cause.
+/// Prints one line of a `workspace` command on standard error: `said`, and the data root that the command used, where one
+/// resolves. The refusal of the root itself has named it already, ahead of the cause.
 fn workspace_line(said: &str) {
     let root = host_runtime::data_dir_path(None).ok().filter(|root| {
         // `InstanceError` writes the path that it refuses by its components, ahead of the line's first colon. A directory

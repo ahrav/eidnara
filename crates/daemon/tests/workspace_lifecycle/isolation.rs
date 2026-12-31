@@ -17,12 +17,14 @@ use serde_json::{Value, json};
 
 use super::archive::{archive, restore};
 use super::command::printed;
+use super::export::export_of;
 use super::files::{send, start};
+use super::import::import_of;
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, private_dir,
-    read, show_command, text, workspace_command,
+    read, show_command, text,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -201,9 +203,7 @@ fn export(scene: &Scene, workspace: &str) -> [Value; 2] {
     let root = scene.daemons[OURS.root].root();
     archive(root, workspace);
     let to = scene.project.join(workspace);
-    let args = ["--workspace", workspace, "--operator", OPERATOR, "--to"];
-    let args = [&args[..], &[to.to_str().unwrap()]].concat();
-    let (status, stdout, stderr) = ended(workspace_command(root, "export", &args));
+    let (status, stdout, stderr) = export_of(root, &["--workspace", workspace], &to);
     assert_eq!(status, 0, "{stderr}");
     restore(root, workspace);
     let told = printed(&stdout);
@@ -212,14 +212,10 @@ fn export(scene: &Scene, workspace: &str) -> [Value; 2] {
 
 /// Imports the file of the first root's workspace `file` into [`RECEIVER`], with each of its persons named.
 fn import(scene: &Scene, file: &str) -> (i32, String, String) {
-    let from = scene.project.join(file);
-    let mut args = vec!["--workspace", RECEIVER.workspace, "--operator", OPERATOR];
-    args.extend(["--from", from.to_str().unwrap()]);
-    for names in ["alice=alice", "bob=bob", "frank=frank"] {
-        args.extend(["--principal", names]);
-    }
     let root = scene.daemons[RECEIVER.root].root();
-    ended(workspace_command(root, "import", &args))
+    let named = ["--workspace", RECEIVER.workspace];
+    let persons = ["alice=alice", "bob=bob"];
+    import_of(root, &named, &scene.project.join(file), &persons)
 }
 
 impl Scene {
@@ -596,14 +592,16 @@ const ACTS: [Act; 9] = [
                 stderr.contains(stopped) && stderr.contains("; 0 lines are stored"),
                 "{stderr}"
             );
-            assert_eq!(export(scene, THIRD.workspace), [4, 4]);
-            let (status, stdout, stderr) = import(scene, THIRD.workspace);
+            // Alice keeps memories in this file, and a reader of the namesake is an alice: it rejects a build that serves
+            // an imported memory by its person's name alone, whatever the workspace.
+            assert_eq!(export(scene, SECOND.workspace), [5, 5]);
+            let (status, stdout, stderr) = import(scene, SECOND.workspace);
             let told = printed(&stdout);
-            assert_eq!((status, &told["records"]), (0, &json!(4)), "{stderr}");
-            let mut reader = scene.bound((RECEIVER, "frank"));
+            assert_eq!((status, &told["records"]), (0, &json!(5)), "{stderr}");
+            let mut reader = scene.bound((RECEIVER, ALICE));
             let look = reader.look(&scene.keys());
             let served = reader.served(&scene.keys(), &look);
-            assert_eq!(served, scene.expected((THIRD, "frank")));
+            assert_eq!(served, scene.expected((SECOND, ALICE)));
             Some(reader)
         },
         subject: Behind::TheFirstLook,

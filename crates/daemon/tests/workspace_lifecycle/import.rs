@@ -2,9 +2,12 @@
 //! it, for whom, and what is refused. The scene's 15 memories are those of `export`.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 
-use daemon::kernel_route_fixtures::{read_request, route_identity, sha256_hex};
+use daemon::kernel_route_fixtures::{
+    admission, intent, memory_decision_spec, read_request, route_identity, route_request,
+    sha256_hex,
+};
 use host_runtime::{RouteTarget, TargetKind};
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
@@ -20,7 +23,7 @@ use super::support::gateway_process::{
     GatewayProcess, bind, ended, find, gateway_command, handle_of, private_dir, read, show_command,
     text, workspace_command,
 };
-use super::workspaces::{parsed, rows};
+use super::workspaces::{missing, parsed, rows};
 
 const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
@@ -68,7 +71,7 @@ async fn opened(daemon: FixtureProcess) -> FixtureProcess {
 
 /// Runs the command for the memory that `named` names: its status, its standard output, and its lines on standard error,
 /// each less its end, which has to name `root`.
-fn import_of(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> Ended {
+pub fn import_of(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> Ended {
     let from = from.to_str().unwrap();
     let mut args = [named, &["--operator", OPERATOR, "--from", from]].concat();
     args.extend(persons.iter().flat_map(|names| ["--principal", names]));
@@ -163,18 +166,24 @@ fn keys() -> Vec<(String, u64)> {
     keys.map(|key| (key.clone(), revision(&key))).collect()
 }
 
-/// The places in `answers` of those that hold a memory.
+/// The places in `answers` of those that hold a memory. Each other one is `missing` and tells no more.
 fn served(answers: &[String]) -> Vec<usize> {
     let answers = parsed(answers);
     let held = answers.iter().enumerate();
-    held.filter(|(_, answer)| answer["outcome"] == "content")
-        .map(|(at, _)| at)
-        .collect()
+    held.filter(|(_, answer)| {
+        let is_content = answer["outcome"] == "content";
+        assert!(is_content || missing(answer), "{answer}");
+        is_content
+    })
+    .map(|(at, _)| at)
+    .collect()
 }
 
 /// The scene's memories go to another data root with both persons named. Each reader there is answered the bytes that the
 /// same reader was answered under the first root, for each of the 15 keys at its revision, and an export of the second
 /// root's workspace writes the file that came from the first, with the earlier texts and the retired record.
+///
+/// The second daemon writes no form of its own key to its log.
 ///
 /// Rejects a copy that gives each memory a new key at revision 1, one that leaves out what no read serves, one that
 /// stores a line at the end of the wrong record, and one that sends the persons' lines on the workspace's route.
@@ -203,14 +212,25 @@ async fn an_import_keeps_keys_and_revisions() {
     assert_eq!(told, (&json!(2), &json!(prose("corrected", 12))));
     let again = roots.state.path().join("again");
     assert_eq!(exported(&roots.to, &NAMED, &again), file);
+    let published = std::fs::read(roots.to.join("eidnara/run/connection.json")).unwrap();
+    let published: Value = serde_json::from_slice(&published).unwrap();
+    let key: Vec<u8> = serde_json::from_value(published["key"].clone()).unwrap();
+    let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
     for daemon in daemons {
         daemon.shutdown();
+    }
+    let logged = std::fs::read_to_string(roots.to.join("daemon.log")).unwrap();
+    assert!(!logged.is_empty());
+    for form in [hex, published["key"].to_string()] {
+        assert!(!logged.to_lowercase().contains(&form), "{logged}");
     }
 }
 
 /// One of the two persons has another name under the second root, and the other is not named. Her four memories are
 /// served to her new name and to neither old one, and the shared ones to each of the three. The other's four stay in the
 /// file and are counted. A later import that names him brings his alone.
+///
+/// Two persons whom the operator gives one name become one: she reads what was kept for either.
 ///
 /// Rejects a memory that is carried under the name that it had with no word of the operator's, one that becomes the
 /// workspace's, and a count of revisions in the place of records.
@@ -236,13 +256,37 @@ async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
         (read("b=b"), read("ada"), read("bob")),
         (his, hers, shared.to_vec())
     );
+    let two = [("hers9", ALICE), ("his9", BOB)].map(|(id, person)| line(id, 1, "", "live", person));
+    std::fs::write(&roots.file, whole(&two)).unwrap();
+    let merged = || import_in(&roots.to, &roots.file, &["alice=carol", "bob=carol"]);
+    assert_eq!(merged(), done([2, 2, 2], 0));
+    let own = ["hers9", "his9"].map(|id| (id.to_owned(), 1));
+    let read = |person| served(&read_as(&roots.to, &json!({}), person, &own));
+    let read = ["carol", "alice", "bob"].map(read);
+    assert_eq!(read, [vec![0, 1], vec![], vec![]]);
+    let behind = stored(&roots.to);
+    assert_eq!(merged(), done([2, 2, 2], 0));
+    assert_eq!(stored(&roots.to), behind);
     for daemon in daemons {
         daemon.shutdown();
     }
 }
 
-/// A second run with the same words changes no row of either store and prints the same, also where the reader of a memory
-/// marked it as stale since, so that the read ahead does not show it, and where an agent corrected one. A run without one
+/// Holds the read ahead of an import into the subject to showing none of `ids` and to leaving out `stale` records for a
+/// mark.
+async fn assert_unshown(daemon: &FixtureProcess, stale: u64, ids: &[&str]) {
+    let project = unmapped_root(SUBJECT);
+    let ask = route_request("kernel.project.export", "operator", &project);
+    let page = send(daemon, &project, ask).await;
+    assert_eq!(page["left_out"]["stale"], stale, "{page}");
+    let rows = page["rows"].as_array().expect("the page of an export");
+    let is_shown = |id: &&str| rows.iter().any(|row| row["object_id"] == **id);
+    assert!(!ids.iter().any(is_shown), "{page}");
+}
+
+/// A second run with the same words changes no row of either store and prints the same. Where an agent corrected a memory
+/// since, and the reader of others marked them as stale, so that the read ahead does not show them, it prints the same and
+/// changes no row but the Kernel's own position, which a receipt's replay can move. A run without one
 /// of the persons counts that person's memories as left behind, though they stand.
 ///
 /// A `put` of the seeding mode that the first root took is no write of the second: sent again there it is refused, and it
@@ -289,16 +333,6 @@ async fn an_import_sent_again_stores_nothing_twice() {
     assert_eq!(seed(&roots.to), (1, String::new(), refused.to_owned()));
     assert_eq!(stored(&roots.to), behind);
 
-    put(
-        &daemons[1],
-        &project,
-        "stale",
-        vec![
-            mark("shared2", "mark_stale"),
-            mark("corrected", "mark_stale"),
-        ],
-    )
-    .await;
     let mut own = supersede("hers0", "hers0-again", 2, "as revised here");
     own["spec"]["principal_only"] = json!(true);
     let answer = send_as(
@@ -309,13 +343,22 @@ async fn an_import_sent_again_stores_nothing_twice() {
     )
     .await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
-    let behind = stored(&roots.to);
+    let marks = ["shared2", "corrected"].map(|id| mark(id, "mark_stale"));
+    put(&daemons[1], &project, "stale", marks.to_vec()).await;
+    assert_unshown(&daemons[1], 2, &["shared2", "shared0", "corrected"]).await;
+    let memories = || {
+        let ([mut kernel, memory], names) = stored(&roots.to);
+        let position = kernel.remove("alignment_projection_state");
+        assert!(position.is_some());
+        (kernel, memory, names)
+    };
+    let behind = memories();
     assert_eq!(import_in(&roots.to, &roots.file, &BOTH), once);
     assert_eq!(
         import_in(&roots.to, &roots.file, &BOTH[..1]),
         done([12, 14, 4], 4)
     );
-    assert_eq!(stored(&roots.to), behind);
+    assert_eq!(memories(), behind);
     for daemon in daemons {
         daemon.shutdown();
     }
@@ -327,7 +370,9 @@ async fn an_import_sent_again_stores_nothing_twice() {
 ///
 /// Rejects a digest that is not looked at, a line that is taken with a member or a word that the form does not know, an
 /// import that finds an unlike memory at its own line, behind the ones that it stored, and one that says a memory came
-/// along for a person whom it does not stand for.
+/// along for a person whom it does not stand for. Of the file, it rejects a reader that takes what the decoder takes, so
+/// that a `null` in the place of a person makes the memory everyone's; and of the comparison, one that counts a memory of
+/// the file's key and text as stored that follows another one here than there, or none.
 #[tokio::test]
 async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let roots = roots();
@@ -350,6 +395,10 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         vec![supersede("shared3", "revised-here", 2, "as revised here")],
     )
     .await;
+    let mut alone = insert("alone", "alone");
+    alone["spec"]["source_revision"] = json!(2);
+    alone["spec"]["payload"]["rationale"] = json!("");
+    put(&daemons[1], &project, "alone", vec![alone]).await;
     let changed = |from: &str, to: &str| {
         assert!(file.contains(from), "{from}");
         file.replacen(from, to, 1)
@@ -364,6 +413,8 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     assert_eq!(whole(lines), file);
     let (cut, form) = ("the file is not whole", "the file is of another form");
     let another = "the workspace holds a memory of the file with another text";
+    let history = "the workspace holds a memory of the file with another history";
+    let before = stored(&roots.to);
     for (named, bytes, reason) in [
         ("nothing", String::new(), cut),
         ("a part of the head", file[..9].to_owned(), cut),
@@ -455,6 +506,108 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             relined(2, "dec-shared2", "dec-shared5"),
             form,
         ),
+        ("a blank key", relined(6, "\"shared6\"", "\" \""), form),
+        (
+            "a blank second id",
+            relined(6, "\"dec-shared6\"", "\"\""),
+            form,
+        ),
+        (
+            "a blank lineage",
+            relined(6, "\"eidnara_memory\"", "\"\\t\""),
+            form,
+        ),
+        ("a blank category", relined(6, "\"DECISION\"", "\"\""), form),
+        (
+            "a null in the place of a person",
+            relined(7, &format!("\"own\":\"{ALICE}\""), "\"own\":null"),
+            form,
+        ),
+        (
+            "a null in the place of an author",
+            relined(6, "\"live\"", "\"live\",\"author\":null"),
+            form,
+        ),
+        (
+            "a null in the place of a predecessor",
+            relined(6, "\"revision\"", "\"replaces\":null,\"revision\""),
+            form,
+        ),
+        (
+            "a person by name",
+            relined(7, &format!("\"own\":\"{ALICE}\""), "\"own\":\"alice\""),
+            form,
+        ),
+        (
+            "an author by a term that is cut",
+            relined(
+                6,
+                "\"live\"",
+                &format!("\"live\",\"author\":\"{}\"", &ALICE[..73]),
+            ),
+            form,
+        ),
+        (
+            "members in another order",
+            {
+                let mut lines = lines.to_vec();
+                let row: Value = serde_json::from_str(&lines[6]).unwrap();
+                lines[6] = row.to_string();
+                whole(&lines)
+            },
+            form,
+        ),
+        (
+            "an array in the place of an object",
+            {
+                let mut lines = lines.to_vec();
+                let row: Value = serde_json::from_str(&lines[6]).unwrap();
+                let members = [
+                    "object_id",
+                    "decision_id",
+                    "replaces",
+                    "revision",
+                    "lineage",
+                    "source_kind",
+                    "category",
+                    "sensitivity",
+                    "summary",
+                    "rationale",
+                    "state",
+                    "own",
+                    "author",
+                ];
+                lines[6] = json!(members.map(|member| &row[member])).to_string();
+                whole(&lines)
+            },
+            form,
+        ),
+        (
+            "another second id",
+            relined(2, "dec-shared2", "dec-new"),
+            history,
+        ),
+        (
+            "another lineage",
+            relined(2, "\"eidnara_memory\"", "\"memory_capture\""),
+            history,
+        ),
+        (
+            "another writer",
+            relined(2, "\"assistant\"", "\"user\""),
+            history,
+        ),
+        (
+            "a correction that stands alone here",
+            {
+                let of_another = [
+                    line("first", 1, "", "corrected", ""),
+                    line("alone", 2, "first", "live", ""),
+                ];
+                whole(&[lines, &of_another].concat())
+            },
+            history,
+        ),
         (
             "a correction on another lineage",
             relined(15, "\"eidnara_memory\"", "\"memory_capture\""),
@@ -513,7 +666,6 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         ),
     ] {
         std::fs::write(&roots.file, bytes).unwrap();
-        let before = stored(&roots.to);
         assert_eq!(
             import_in(&roots.to, &roots.file, &BOTH),
             because(reason),
@@ -522,7 +674,6 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         assert_eq!(stored(&roots.to), before, "{named}");
     }
     std::fs::write(&roots.file, &file).unwrap();
-    let before = stored(&roots.to);
     let to_another = import_in(&roots.to, &roots.file, &["alice=eve", "bob=bob"]);
     let kept = "the workspace keeps a memory of the file for another person";
     assert_eq!(to_another, because(kept));
@@ -531,22 +682,28 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let to_all = import_in(&roots.to, &roots.file, &BOTH);
     assert_eq!(to_all, because(kept));
     std::fs::write(&roots.file, &file).unwrap();
-    let unnameable = portable_gateway::WorkspaceImport {
-        workspace: SUBJECT.to_owned(),
-        directory: None,
-        from: roots.state.path().join("first"),
-        principals: vec![("alice".to_owned(), "a\0b".to_owned())],
-    };
+    let from = roots.state.path().join("first");
     let lines = [
         line("new", 1, "", "live", ""),
         line("hers9", 1, "", "live", ALICE),
     ];
-    std::fs::write(&unnameable.from, whole(&lines)).unwrap();
+    std::fs::write(&from, whole(&lines)).unwrap();
     let config = portable_gateway::GatewayConfig::new(roots.to.join("eidnara/run/connection.json"));
-    let malformed = unnameable.send(&config).await.err();
-    let malformed = malformed.expect("a name that no route takes");
-    let said = "import refused with malformed_request; nothing was written";
-    assert_eq!(malformed, said);
+    // A name that no route takes, and, as the command's own reader of arguments refuses it too, one person under two names.
+    for names in [&["a\0b"][..], &["ada", "bea"], &["ada", "ada"]] {
+        let named = names
+            .iter()
+            .map(|new| ("alice".to_owned(), (*new).to_owned()));
+        let import = portable_gateway::WorkspaceImport {
+            workspace: SUBJECT.to_owned(),
+            directory: None,
+            from: from.clone(),
+            principals: named.collect(),
+        };
+        let malformed = import.send(&config).await.err();
+        let said = "import refused with malformed_request; nothing was written";
+        assert_eq!(malformed.as_deref(), Some(said), "{names:?}");
+    }
     let absent = roots.state.path().join("absent");
     assert_eq!(
         import_in(&roots.to, &absent, &BOTH),
@@ -649,6 +806,171 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     let ended = import_of(&roots.to, &third, &roots.file, &[]);
     let line = "eidnara-host workspace: import stopped at line 4: the daemon refused it (invalid: invalid_input); 1 lines are stored\n";
     assert_eq!(ended, (1, String::new(), line.to_owned()));
+    let decisions = |id: &str| {
+        let rows = format!("SELECT count(*) FROM decisions WHERE object_id='{id}'");
+        count(&roots.to, &rows)
+    };
+    let stand = ["four", "hers", "domain:zebrine", "five"].map(decisions);
+    assert_eq!(stand, [1, 0, 0, 0]);
+    let retired =
+        "SELECT count(invalidated_commit_seq) FROM object_registry WHERE object_id='four'";
+    assert_eq!(count(&roots.to, retired), 1);
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
+/// The workspace holds a memory of its own under the id of the file's correction, and its reader marked it as stale, so
+/// the read ahead does not show it. The import stops at the correction. The memory ahead of it stands as a live one that
+/// nothing replaced, and the workspace's own is what it was. A second run says the same and changes no row. A correction
+/// whose predecessor the workspace holds at a stricter class is stored at that one.
+///
+/// Rejects a correction that is sent as a `supersede_decision` alone, which closes the memory ahead of it and links it to
+/// the workspace's own text, and one that goes at the file's class to a daemon that takes no lower one.
+#[tokio::test]
+async fn a_correction_joins_no_memory_that_a_mark_hides() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let project = unmapped_root(SUBJECT);
+    let mut own = insert("corrected", "own");
+    own["spec"]["source_revision"] = json!(7);
+    let mut stricter = insert("strict", "strict");
+    stricter["spec"]["sensitivity"] = json!("sensitive");
+    put(&daemon, &project, "own", vec![own, stricter]).await;
+    put(
+        &daemon,
+        &project,
+        "stale",
+        vec![mark("corrected", "mark_stale")],
+    )
+    .await;
+    assert_unshown(&daemon, 1, &["corrected"]).await;
+    let lines = [
+        line("strict", 1, "", "corrected", ""),
+        line("strict2", 2, "strict", "live", ""),
+        line("first", 1, "", "corrected", ""),
+        line("corrected", 2, "first", "live", ""),
+        line("behind", 1, "", "live", ""),
+    ];
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    let import = || import_in(&roots.to, &roots.file, &[]);
+    let standing = payload(&roots.to, "corrected");
+    assert_eq!(import(), held(5, 3));
+    let behind = stored(&roots.to);
+    let row = |id: &str| {
+        let row = "SELECT ifnull(superseded_by,'-')||' '||source_revision||' '||sensitivity_class
+                   FROM object_registry WHERE invalidated_commit_seq IS NULL AND object_id=?1";
+        let row = kernel(&roots.to).query_row(row, [id], |row| row.get::<_, String>(0));
+        row.unwrap_or_default()
+    };
+    let rows = ["first", "corrected", "strict", "strict2", "behind"].map(row);
+    assert_eq!(rows, ["- 1 normal", "- 7 normal", "", "- 2 sensitive", ""]);
+    assert_eq!(payload(&roots.to, "corrected"), standing);
+    assert_eq!(import(), held(5, 3));
+    assert_eq!(stored(&roots.to), behind);
+    daemon.shutdown();
+}
+
+/// A memory that one root's daemon corrected with its one operation and the import of it under another root stand alike:
+/// the rows of their ids but for the commits' numbers, what an export says of them, a Read of the key at each revision, and
+/// an erase, which joins no other memory to it. The import's own correction is answered from its receipt behind a mark. The
+/// texts of the correction are so long that a request that held them twice would pass the daemon's bound.
+///
+/// Rejects a correction that stands as a merge of two memories, and one that sends its texts twice.
+#[tokio::test]
+async fn an_imported_correction_stands_as_one_that_the_daemon_made() {
+    let roots = roots();
+    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    let project = unmapped_root(SUBJECT);
+    put(&daemons[0], &project, "old", vec![insert("old", "old")]).await;
+    let mut new = supersede("old", "new", 2, &"s".repeat(500 << 10));
+    new["spec"]["payload"]["rationale"] = json!("r".repeat(500 << 10));
+    put(&daemons[0], &project, "new", vec![new]).await;
+    let file = exported(&roots.from, &NAMED, &roots.file);
+    let import = || import_in(&roots.to, &roots.file, &[]);
+    assert_eq!(import(), done([1, 2, 0], 0));
+    let again = roots.state.path().join("again");
+    assert!(exported(&roots.to, &NAMED, &again) == file);
+    let registered = |root: &Path| {
+        let rows = "SELECT group_concat(object_id||' '||source_id||' '||source_revision||' '||sensitivity_class||' '
+                    ||ifnull(superseded_by,'-')||' '||(invalidated_commit_seq IS NULL)) FROM object_registry
+                    WHERE object_kind='decision' ORDER BY object_id";
+        let rows = kernel(root).query_row(rows, [], |row| row.get::<_, String>(0));
+        rows.unwrap()
+    };
+    let rows = "old eidnara_memory 1 normal new 0,new eidnara_memory 2 normal - 1";
+    let roots_of = [&roots.from, &roots.to];
+    assert_eq!(roots_of.map(|root| registered(root)), [rows, rows]);
+    let keys = [2, 1].map(|revision| ("old".to_owned(), revision));
+    let [there, here] = roots_of.map(|root| read_as(root, &json!({}), "ada", &keys));
+    assert!(there == here);
+    let outcomes = parsed(&here);
+    let outcomes = [0, 1].map(|at| outcomes[at]["outcome"].as_str().unwrap());
+    assert_eq!(outcomes, ["content", "changed"]);
+    put(
+        &daemons[1],
+        &project,
+        "stale",
+        vec![mark("new", "mark_stale")],
+    )
+    .await;
+    assert_unshown(&daemons[1], 1, &["old", "new"]).await;
+    assert_eq!(import(), done([1, 2, 0], 0));
+    assert_eq!(registered(&roots.to), rows);
+    for root in roots_of {
+        let args = [&NAMED[..], &["--key", "old", "--operator", OPERATOR]].concat();
+        let (status, stdout, stderr) = ended(workspace_command(root, "erase-record", &args));
+        let line = "{\"joined\":[],\"state\":\"done\"}\n";
+        assert_eq!((status, stdout.as_str()), (0, line), "{stderr}");
+        assert_eq!(
+            ["old", "new"].map(|id| payload(root, id)),
+            [marker(), marker()]
+        );
+    }
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
+/// A memory of each source kind that the daemon takes stands in the file and is read in from it. So does one whose
+/// `Expires at` has passed: the file has it as a live one, and a Find leaves it out under either data root.
+///
+/// Rejects a reader of the file that knows fewer source kinds than the daemon writes, and an export or an import that
+/// takes an expired memory for an ended one.
+#[tokio::test]
+async fn an_import_takes_every_source_kind_and_an_expired_memory() {
+    let roots = roots();
+    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    let project = unmapped_root(SUBJECT);
+    let kinds = ["assistant", "model", "memory_classifier", "user"];
+    for kind in kinds {
+        let mut request = commit(&project, kind, vec![insert(kind, kind)]);
+        request["source_kind"] = json!(kind);
+        let answer = send(&daemons[0], &project, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let mut expired = insert("expired", "expired");
+    expired["spec"]["decision_kind"] = json!("REJECTED_APPROACH");
+    expired["spec"]["payload"]["summary"] =
+        json!("Trigger: model0001\nRejected strategy: none\nRejection reason: none\nExpires at: 1");
+    put(&daemons[0], &project, "expired", vec![expired]).await;
+    let file = exported(&roots.from, &NAMED, &roots.file);
+    assert_eq!(revisions(&file)[4]["state"], "live", "{file}");
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([5, 5, 0], 0));
+    let again = roots.state.path().join("again");
+    assert_eq!(exported(&roots.to, &NAMED, &again), file);
+    for root in [&roots.from, &roots.to] {
+        let found = ask_as(root, &json!({}), "ada", |handle| {
+            vec![find("f-1", handle, "model0001")]
+        });
+        let found = &parsed(&found)[0];
+        let keys: Vec<&Value> = (found["results"].as_array().unwrap().iter())
+            .map(|result| &result["key"])
+            .collect();
+        assert_eq!(keys, ["model"], "{found}");
+        let read = read_as(root, &json!({}), "ada", &[("expired".to_owned(), 1)]);
+        assert_eq!(served(&read), [0]);
+    }
     for daemon in daemons {
         daemon.shutdown();
     }
@@ -814,6 +1136,7 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     assert_eq!(import(&[]), done([2, 3, 0], 1));
     let marks = ["said", "newer"].map(|id| mark(id, "mark_stale"));
     put(&daemon, &project, "stale", marks.to_vec()).await;
+    assert_unshown(&daemon, 2, &["said", "older", "newer"]).await;
     let shared = || {
         let ids = ["said", "older", "newer"];
         let tables = rows(&roots.to).into_values().flatten();
@@ -833,6 +1156,7 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
         count(&roots.to, &ended)
     };
     assert_eq!(["said", "older", "newer"].map(ended), [1, 1, 0]);
+    assert_unshown(&daemon, 2, &["said", "older", "newer"]).await;
     let behind = stored(&roots.to);
     assert_eq!(import(&["alice=ada"]), named);
     assert_eq!(stored(&roots.to), behind);
@@ -841,11 +1165,12 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
 
 /// The longest key and the longest lineage that this build stores come along, and a file with one byte more in either is
 /// refused whole, though the line stands behind one that fits. The store of an earlier build can hold such a memory. In a
-/// memory that is left behind it refuses nothing. The longest file of an export, whose rows fill the daemon's page, is
-/// read, and one that is longer than any is not.
+/// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already. The longest
+/// file of an export, whose rows fill the daemon's page, is read, and one of as many revisions as a page holds. One that
+/// is longer than any is not, also where what a reader took of it is whole, and neither is one of a revision more.
 ///
-/// Rejects an import that stops at such a line with the ones ahead of it stored, a bound that leaves out what fits, and a
-/// read of a file whatever its size.
+/// Rejects an import that stops at such a line with the ones ahead of it stored, a bound that leaves out what fits, a
+/// read of a file whatever its size, and one that takes the first bytes of a longer file for all of it.
 #[tokio::test]
 async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     let roots = roots();
@@ -880,7 +1205,60 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     };
     // The page's two brackets stand around the row.
     assert_eq!(filled((8 << 20) - 2), done([0, 0, 0], 1));
-    assert_eq!(filled((8 << 20) + 256), because("the file is not whole"));
+    let cut = because("the file is not whole");
+    assert_eq!(filled((8 << 20) + 256), cut);
+
+    let import = || import_in(&roots.to, &roots.file, &[]);
+    let longest = (8 << 20) | 256;
+    let padded = |pad: usize| {
+        let left = line("left", 1, "", "live", ALICE);
+        let pad = format!("\"rationale\":\"{}", "p".repeat(pad));
+        let left = left.replacen("\"rationale\":\"", &pad, 1);
+        whole(&[line("new", 1, "", "live", ""), left])
+    };
+    let whole_ahead = padded(longest + 1 - padded(0).len());
+    assert_eq!(whole_ahead.len(), longest + 1);
+    let before = stored(&roots.to);
+    std::fs::write(&roots.file, whole_ahead + "zebrine\n").unwrap();
+    assert_eq!(import(), cut);
+    let many = |count: usize| {
+        let left = (0..count).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
+        std::fs::write(&roots.file, whole(&left.collect::<Vec<_>>())).unwrap();
+    };
+    many(8_193);
+    assert_eq!(import(), cut);
+    many(8_192);
+    assert_eq!(import(), done([0, 0, 0], 8_192));
+    assert_eq!(stored(&roots.to), before);
+
+    daemon.shutdown();
+    let store = kernel::KernelStore::open(roots.to.join("eidnara/context/kernel")).unwrap();
+    let scope = format!(
+        "project:{}",
+        sha256_hex(unmapped_root(SUBJECT).as_os_str().as_encoded_bytes())
+    );
+    let write = |envelope: &mut kernel::Envelope<'_>| {
+        let id = "i".repeat(513);
+        let mut spec = memory_decision_spec(&id, &scope, "DECISION", &prose("id", 12));
+        spec.decision_id = "dec-older".to_owned();
+        spec.payload.rationale = prose("idwhy", 12);
+        (spec.source_kind, spec.source_id) = ("assistant".to_owned(), "l".repeat(8_193));
+        envelope.insert_decision(spec)?;
+        let agents = (
+            kernel::SourceClass::ModelInference,
+            kernel::TaintClass::AssistantInference,
+        );
+        envelope.record_admission(admission(&id, kernel::EventKind::Other, None, agents))?;
+        Ok(String::new())
+    };
+    let earlier = || store.commit(intent("an earlier build's"), write);
+    kernel::earlier_build_ids::admit(earlier).expect("an earlier build's row");
+    drop(store);
+    let daemon = opened(start(&roots.to)).await;
+    let older = long(513, 8193, "").replacen("dec-id", "dec-older", 1);
+    let lines = [older, line("beside", 1, "", "live", "")];
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    assert_eq!(import(), done([2, 2, 0], 0));
     daemon.shutdown();
 }
 
@@ -1069,36 +1447,43 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
             [&[find("f-1", handle, "lantern0001")], &reads[..]].concat()
         });
         let answers = parsed(&asked);
-        let found = answers[0]["results"].as_array().expect("results").len();
+        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+        assert_eq!(answers[0]["sources"], whole, "{}", answers[0]);
+        let results = answers[0]["results"].as_array().expect("results").iter();
+        let found: Vec<Value> = results
+            .map(|result| json!([result["key"], result["revision"]]))
+            .collect();
         let outcomes = [1, 2].map(|at| answers[at]["outcome"].as_str().unwrap().to_owned());
         (found, outcomes)
     };
-    assert_eq!(look(), (0, ["missing", "missing"].map(str::to_owned)));
+    assert_eq!(look(), (vec![], ["missing", "missing"].map(str::to_owned)));
     memory(true);
-    assert_eq!(look(), (1, ["content", "content"].map(str::to_owned)));
+    let note = vec![json!(["note", 1])];
+    assert_eq!(look(), (note, ["content", "content"].map(str::to_owned)));
     for daemon in daemons {
         daemon.shutdown();
     }
 }
 
 /// The first line goes to a host of the test's own, which reads as an open workspace that holds nothing and does not
-/// establish what became of the write: the operator is told so, and that the same command goes on. It goes on its author's
-/// route, once. The write has one operation and no token; its key and its digest are worked by `sha256sum`. An error ahead
-/// of the first write is a refusal.
+/// establish what became of the write: the operator is told so, and that the same command goes on. The line is sent once.
+/// The write has one operation and no token; its key and its digest are worked by `sha256sum`. A line whose id the data
+/// root holds is sent once more, where an earlier import that did not name its author has its receipt, and one whose key the
+/// daemon knows for another request, as behind an erase, is not. An error ahead of the first write is a refusal, and so are
+/// a person's route that does not open and one that the daemon pinned to another project than the one that was read.
 ///
 /// Rejects an import that counts such a line as stored or goes on behind it, one that sends it again in nobody's name, one
-/// that says that nothing was written, and a key that changes from build to build, behind which a line that a mark hides
-/// would be sent as a new one.
+/// that says that nothing was written, one that opens or checks a person's route behind its first write, and a key that
+/// changes from build to build, behind which a line that a mark hides would be sent as a new one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let roots = roots();
     let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
     let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}});
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(nothing))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(nothing);
+    let shown = json!({"state": {"kind": "available"}, "memories": 0, "kept_for_one_principal": 0, "archive": {"state": "open"}});
+    let answer = |method, answer| host.answers.lock().unwrap().insert(method, answer);
+    answer("kernel.project.show", shown);
     let own = host_runtime::wire_digest().to_owned();
     let (stop, running) = host.serve(&roots.to, Some(own)).await;
     let mut row: Value = serde_json::from_str(&line("one", 1, "", "live", "")).unwrap();
@@ -1111,27 +1496,57 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     ] {
         row[member] = json!(value);
     }
-    let lines = [row.to_string(), line("two", 1, "", "live", "")];
+    let row: portable_gateway::Revision = serde_json::from_value(row).unwrap();
+    let row = serde_json::to_string(&row).unwrap();
+    let lines = [row, line("two", 1, "", "live", "")];
     std::fs::write(&roots.file, whole(&lines)).unwrap();
     let unknown = "eidnara-host workspace: import stopped at line 2: its outcome is unknown (unrecognized_answer), so run the same command again; 0 lines are stored\n";
     let import = || import_in(&roots.to, &roots.file, &["alice=ada"]);
     assert_eq!(import(), (1, String::new(), unknown.to_owned()));
-    *host.answer.lock().unwrap() = Err("server_busy");
-    let busy = "import refused with host.server_busy";
-    assert_eq!(import(), refused(busy));
-    // Nobody's route and hers for the line, and nobody's alone for the run that got no page.
-    assert_eq!(*host.routes.lock().unwrap(), ["cli"; 3]);
-    let requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    let methods: Vec<&Value> = requests.iter().map(|request| &request["method"]).collect();
-    let read = "kernel.project.export";
-    assert_eq!(methods, [read, "kernel.commit", read]);
+    // Nobody's and hers.
+    assert_eq!(*host.routes.lock().unwrap(), ["cli"; 2]);
+    let taken = || std::mem::take(&mut *host.requests.lock().unwrap());
+    let methods = |requests: Vec<Value>| -> Vec<String> {
+        let methods = requests.iter().map(|request| request["method"].as_str());
+        methods.map(|method| method.unwrap().to_owned()).collect()
+    };
+    let (read, show, write) = (
+        "kernel.project.export",
+        "kernel.project.show",
+        "kernel.commit",
+    );
+    let requests = taken();
     let intent = json!({
         "producer": "eidnara-host", "actor": "operator", "cause": "workspace_import",
         "operation_key": "import-761d72fe988beb06effd0900e06f7335e8767aa5d1550b96eb3a780e59cc40d5",
         "request_digest": "4069950f965cd26df93c0cf808e88437ab2beba7e2568220f906073fce3ed80a",
     });
-    let sent = &requests[1];
+    let sent = &requests[2];
     assert_eq!((&sent["intent"], &sent["tokens"]), (&intent, &json!([])));
+    assert_eq!(methods(requests), [read, show, write]);
+    let invalid = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
+    answer(write, invalid("already_exists"));
+    assert_eq!(import(), held(2, 0));
+    assert_eq!(methods(taken()), [read, show, write, write]);
+    answer(write, invalid("operation_key_reused"));
+    assert_eq!(import(), held(2, 0));
+    assert_eq!(methods(taken()), [read, show, write]);
+    answer(show, invalid("project_mismatch"));
+    assert_eq!(import(), refused("import refused with project_mismatch"));
+    assert_eq!(methods(taken()), [read, show]);
+    // The line ahead of hers is one that nobody's route takes.
+    let lines = [
+        line("two", 1, "", "live", ""),
+        line("hers", 1, "", "live", ALICE),
+    ];
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    host.refuses_persons.store(true, Ordering::SeqCst);
+    assert_eq!(import(), refused("import refused with daemon_unreachable"));
+    assert_eq!(methods(taken()), [read]);
+    *host.answer.lock().unwrap() = Err("server_busy");
+    let busy = "import refused with host.server_busy";
+    assert_eq!(import(), refused(busy));
+    assert_eq!(methods(taken()), [read]);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

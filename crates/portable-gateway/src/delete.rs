@@ -165,7 +165,7 @@ impl MemoryOrder {
             cause: act.cause(),
         };
         let deadline = Some(DEADLINE_MS);
-        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
         begun(act, answer, &[&self.workspace, &self.operator])
     }

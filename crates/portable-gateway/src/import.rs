@@ -20,9 +20,9 @@ use crate::memory_file::{Revision, RevisionState, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
     Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
-    rejection,
+    rejection, worded,
 };
-use crate::{GatewayConfig, word};
+use crate::{GatewayConfig, show, word};
 
 const ACT: &str = "import";
 /// The audit cause of each commit, and the host session and the request id of each Bind.
@@ -40,6 +40,7 @@ const LINEAGE_BYTES: usize = 8_192;
 
 const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with another text";
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
+const ANOTHER_HISTORY: &str = "the workspace holds a memory of the file with another history";
 /// Why a line is not stored whose id the page of the workspace does not show and the data root holds, or held until an
 /// erase.
 const HELD: &str = "this data root already holds that memory's id, in another workspace or in a record that is hidden here";
@@ -75,6 +76,9 @@ struct Missing<'a> {
     number: usize,
     row: &'a Revision,
     retires: bool,
+    /// The strictest class of the line and of the ones ahead of it in its record, in the file and here: the store takes no
+    /// correction of a lower class than the revision that it changes.
+    class: &'a str,
     /// The person on whose route it goes; `None` for the route that names nobody.
     writer: Option<&'a str>,
 }
@@ -108,22 +112,17 @@ impl WorkspaceImport {
     pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
         let file = bounded(&self.from).map_err(|_| refused_with(ACT, "file_not_read"))?;
         let rows = read(&file).map_err(because)?;
-        let people = self.principals.iter();
-        let people: People<'_> = people
-            .map(|(old, new)| (principal_term(old), new.as_str()))
-            .collect();
+        let mut people = People::new();
+        for (old, new) in &self.principals {
+            if people.insert(principal_term(old), new).is_some() {
+                return Err(refused_with(ACT, &word(&Refusal::MalformedRequest)));
+            }
+        }
         // The file's first line is its head.
         let carried: Vec<(usize, &Revision)> = (2..)
             .zip(&rows)
             .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
             .collect();
-        let is_long =
-            |row: &Revision| row.object_id.len() > ID_BYTES || row.lineage.len() > LINEAGE_BYTES;
-        if carried.iter().any(|(_, row)| is_long(row)) {
-            return Err(because(
-                "a memory of the file has a longer key or lineage than this build stores",
-            ));
-        }
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
         let sent = self.send_on(config, &route, &carried, &people).await;
@@ -155,6 +154,13 @@ impl WorkspaceImport {
         let (held, _) = (page.held)
             .map_err(|_| because("the workspace holds more than one import can read"))?;
         let (missing, mut stored) = compared(carried, &held, people).map_err(because)?;
+        let is_long =
+            |row: &Revision| row.object_id.len() > ID_BYTES || row.lineage.len() > LINEAGE_BYTES;
+        if (missing.iter()).any(|line| !line.retires && is_long(line.row)) {
+            return Err(because(
+                "a memory of the file has a longer key or lineage than this build stores",
+            ));
+        }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
         let binds = names.iter().map(|name| {
             let mut bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
@@ -173,27 +179,31 @@ impl WorkspaceImport {
         open_all_beside(&daemon, config, &met, route, &entries, &mut routes)
             .await
             .map_err(|failed| refused(&not_opened(&failed)))?;
+        // The daemon resolves the root again at each open, and a commit does not compare it with the one of the read above.
+        for named in &routes {
+            let shown = named.request(&named.body("kernel.project.show")).await;
+            show::held(shown).map_err(|reason| refused(&worded(&reason)))?;
+        }
         let persons: HashMap<&str, &Route> = names.into_iter().zip(&routes).collect();
-        for Missing {
-            number,
-            row,
-            retires,
-            writer,
-        } in missing
-        {
-            let by = writer.map_or(route, |name| persons[name]);
-            let mut sent = commit(by, row, retires).await;
+        for line in missing {
+            let by = line.writer.map_or(route, |name| persons[name]);
+            let mut sent = commit(by, &line).await;
             // The daemon keeps the receipts of each route's person apart, and an earlier run that did not name this author
             // stored the line in nobody's name. Of a file that an export wrote nothing new is stored there: the line's id is
             // taken on that route too, or the revision that it changes is no longer live.
-            if sent == Err(None) && writer.is_some() && row.own.is_none() {
-                sent = commit(route, row, retires).await;
+            let is_shared = line.writer.is_some() && line.row.own.is_none();
+            if is_shared
+                && sent
+                    .as_ref()
+                    .is_err_and(|Unstored(_, is_elsewhere)| *is_elsewhere)
+            {
+                sent = commit(route, &line).await;
             }
-            sent.map_err(|why| {
-                let why = why.as_deref().unwrap_or(HELD);
-                format!("import stopped at line {number}: {why}; {stored} lines are stored")
+            let number = line.number;
+            sent.map_err(|Unstored(said, _)| {
+                format!("import stopped at line {number}: {said}; {stored} lines are stored")
             })?;
-            stored += usize::from(!retires);
+            stored += usize::from(!line.retires);
         }
         Ok(())
     }
@@ -226,19 +236,27 @@ fn told(row: &Revision) -> (i64, [&str; 3]) {
     (row.revision, [&row.category, &row.summary, &row.rationale])
 }
 
+/// What else of a line stays as it was written, and is so on one that an earlier import stored.
+fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
+    (
+        &row.replaces,
+        [&row.decision_id, &row.lineage, &row.source_kind],
+    )
+}
+
 /// What of the lines `carried` is missing in what the workspace shows, `held`, and how many of them stand there; or the
-/// reason of a refusal where it holds one of them with another text or for another person, or has itself changed the
-/// revision that a missing line follows.
+/// reason of a refusal where it holds one of them with another text, for another person or in another history, or has
+/// itself changed the revision that a missing line follows.
 fn compared<'a>(
     carried: &[(usize, &'a Revision)],
-    held: &[Revision],
+    held: &'a [Revision],
     people: &People<'a>,
 ) -> Result<(Vec<Missing<'a>>, usize), &'static str> {
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
     let is_retired = |row: &Revision| row.state == RevisionState::Retired;
-    let (mut missing, mut stand) = (Vec::new(), 0);
+    let (mut missing, mut stand, mut classes) = (Vec::new(), 0, HashMap::new());
     for &(number, row) in carried {
         let stands = held.get(row.object_id.as_str()).copied();
         if stands.is_some_and(|stands| told(stands) != told(row)) {
@@ -247,6 +265,9 @@ fn compared<'a>(
         let own = named(people, &row.own).map(principal_term);
         if stands.is_some_and(|stands| stands.own != own) {
             return Err(ANOTHER_PERSON);
+        }
+        if stands.is_some_and(|stands| history(stands) != history(row)) {
+            return Err(ANOTHER_HISTORY);
         }
         let retires = is_retired(row) && !stands.is_some_and(is_retired);
         // The revision that the line's first write changes, where the workspace shows it.
@@ -257,11 +278,17 @@ fn compared<'a>(
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
             return Err(ANOTHER_TEXT);
         }
-        let act = |retires| Missing {
+        // Of the two words, `sensitive` is the greater one.
+        let before = (row.replaces.as_deref()).and_then(|before| classes.get(before).copied());
+        let here = stands.map(|stands| stands.sensitivity.as_str());
+        let class = (before.into_iter().chain(here)).fold(row.sensitivity.as_str(), Ord::max);
+        classes.insert(row.object_id.as_str(), class);
+        let act = |is_retirement| Missing {
             number,
             row,
-            retires,
-            writer: named(people, writer(row, retires)),
+            retires: is_retirement,
+            class,
+            writer: named(people, writer(row, is_retirement)),
         };
         match stands {
             Some(_) => stand += 1,
@@ -274,13 +301,21 @@ fn compared<'a>(
     Ok((missing, stand))
 }
 
+/// Why a line that was sent is not stored, in the operator's words, and whether nobody's route can hold the receipt that
+/// the line's own does not.
+#[derive(Debug, PartialEq)]
+struct Unstored(String, bool);
+
 /// Sends one line over `route`, or the retirement behind it. Each has an operation key of its own that is made from the
-/// line's id, so one that was sent before is answered from its receipt.
-async fn commit(route: &Route, row: &Revision, retires: bool) -> Result<(), Option<String>> {
+/// line's id, so one that was sent before is answered from its receipt. A correction is inserted and then takes the place
+/// of the revision that it changes, in one commit: a `supersede_decision` alone would join that revision to a memory that
+/// stands under the correction's id already, and the insert refuses such an id.
+async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
+    let row = line.row;
     let id = row.object_id.as_str();
-    let (parts, source_kind, operation): (&[&str], _, _) = if retires {
+    let (parts, source_kind, operations): (&[&str], _, _) = if line.retires {
         let operation = json!({"op": "retire_decision", "object_id": id});
-        (&[id, "retire"], SOURCE_KIND, operation)
+        (&[id, "retire"], SOURCE_KIND, vec![operation])
     } else {
         let memory = SeedMemory {
             category: &row.category,
@@ -290,15 +325,17 @@ async fn commit(route: &Route, row: &Revision, retires: bool) -> Result<(), Opti
             lineage: &row.lineage,
         };
         let ids = [id, &row.decision_id].map(str::to_owned);
-        let revision = row.revision.unsigned_abs();
+        let revision = u64::try_from(row.revision).expect("a file's revision is 0 or more");
         let (mut spec, _) = decision(ids, &memory, revision, row.own.is_some());
-        spec["sensitivity"] = json!(row.sensitivity);
-        let mut operation = json!({"op": "insert_decision", "spec": spec});
-        if let Some(before) = &row.replaces {
-            operation["op"] = json!("supersede_decision");
-            operation["replaced_object_id"] = json!(before);
+        spec["sensitivity"] = json!(line.class);
+        let mut operations = vec![json!({"op": "insert_decision", "spec": spec})];
+        if let Some(old) = &row.replaces {
+            // The daemon keeps the row of the insert and no text of this second spec, and a request holds 1 MiB.
+            spec["payload"] = json!({"summary": "-", "rationale": ""});
+            let op = "supersede_decision";
+            operations.push(json!({"op": op, "replaced_object_id": old, "spec": spec}));
         }
-        (&[id], memory.source_kind, operation)
+        (&[id], memory.source_kind, operations)
     };
     let intent = Intent {
         producer: PRODUCER,
@@ -306,30 +343,33 @@ async fn commit(route: &Route, row: &Revision, retires: bool) -> Result<(), Opti
         actor: "operator",
         cause: CAUSE,
     };
-    settled(
-        commit_within(route, &intent, source_kind, operation, None).await,
-        id,
-    )
+    let mut answer = commit_within(route, &intent, source_kind, operations, None).await;
+    // The correction took the place of the revision ahead of it as the row that this commit inserted.
+    for answer in (answer.iter_mut()).filter(|answer| answer["merged"] == json!([id])) {
+        answer["merged"] = json!([]);
+    }
+    settled(answer, id)
 }
 
-/// Whether `answer` confirms the write of the line `id`. The error is `None` where the data root holds the line's id, as
-/// [`HELD`] says, and in every other case says in the operator's words why the line is not stored, or that nothing tells. A
-/// line that was not sent, or that the host did not hand on, as at the daemon's end, reads as one whose outcome is unknown:
-/// the next step is the same.
-fn settled(answer: Result<Value, Failure>, id: &str) -> Result<(), Option<String>> {
-    let reason = answer.as_ref().ok().and_then(rejection);
-    if let Some((_, "already_exists" | "operation_key_reused" | "not_found")) = reason {
-        return Err(None);
-    }
+/// Whether `answer` confirms the write of the line `id`. The error says in the operator's words why the line is not
+/// stored, as [`HELD`] where the data root holds its id, or that nothing tells. A line that was not sent, or that the host
+/// did not hand on, as at the daemon's end, reads as one whose outcome is unknown: the next step is the same.
+fn settled(answer: Result<Value, Failure>, id: &str) -> Result<(), Unstored> {
+    let reason = (answer.as_ref().ok()).and_then(|answer| Some(rejection(answer)?.1));
+    let is_held = matches!(reason, Some("already_exists" | "operation_key_reused"));
+    let is_elsewhere = matches!(reason, Some("already_exists" | "not_found"));
     let is_unsent = matches!(&answer, Err(Failure::NoEffect(code)) if code != INVALID_PARAMS);
-    let said = outcome_of(answer, id).map_err(|error| match error {
-        SeedError::Rejected(words) if !is_unsent => format!("the daemon refused it ({words})"),
-        SeedError::Refused(refusal) => format!("the daemon refused it ({})", word(&refusal)),
-        SeedError::Rejected(words) | SeedError::Unknown(words) => {
-            format!("its outcome is unknown ({words}), so run the same command again")
-        }
-    });
-    said.map_err(Some)
+    outcome_of(answer, id).map_err(|error| {
+        let said = match error {
+            _ if is_held => HELD.to_owned(),
+            SeedError::Rejected(words) if !is_unsent => format!("the daemon refused it ({words})"),
+            SeedError::Refused(refusal) => format!("the daemon refused it ({})", word(&refusal)),
+            SeedError::Rejected(words) | SeedError::Unknown(words) => {
+                format!("its outcome is unknown ({words}), so run the same command again")
+            }
+        };
+        Unstored(said, is_elsewhere)
+    })
 }
 
 #[cfg(test)]
@@ -357,7 +397,7 @@ mod tests {
             (Err(untaken), refused("host.invalid_params")),
             (Ok(rejected), refused("invalid: admission_policy")),
         ] {
-            assert_eq!(settled(answer, "id"), Err(Some(said)));
+            assert_eq!(settled(answer, "id"), Err(Unstored(said, false)));
         }
     }
 }

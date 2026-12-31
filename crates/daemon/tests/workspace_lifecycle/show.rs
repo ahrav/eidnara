@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{read_request, route_request};
@@ -478,11 +477,7 @@ async fn the_routed_read_leaves_a_waiting_message() {
 async fn show_prints_the_numbers_of_an_available_answer_alone() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let args = ["--workspace", "workspace-a"];
     let (stop, running) = host.serve(&root, Some("0".repeat(64))).await;
     assert_eq!(show_in(&root, &args), refused("another_build"));
