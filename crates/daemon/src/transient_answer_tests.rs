@@ -3467,7 +3467,9 @@ async fn a_hold_behind_a_failed_read(
 
 /// A read of a mark that fails is one line of the daemon's log at the checkpoint and one at the hold, in
 /// fixed words. The log is the standard error of the daemon's process, so the lines are read from a child of
-/// this test binary. Fails for a daemon that passes over a failed read in silence.
+/// this test binary. A pass that a deletion has ended asks for no mark, so its checkpoint behind a mark that
+/// cannot be read adds no line. Fails for a daemon that passes over a failed read in silence, and for a
+/// checkpoint that reads the mark ahead of its look at the deletion's number.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
     const CHILD: &str = "EIDNARA_TEST_MARK_READ_LOG_CHILD";
@@ -3479,6 +3481,7 @@ async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
             std::process::exit(1);
         });
         super::capture_consent_tests::a_pass_behind_a_failed_read().await;
+        super::capture_consent_tests::a_pass_from_ahead_of_a_deletion_asks_for_no_mark().await;
         a_hold_behind_a_failed_read(false).await;
         // The writer's queue keeps order. The process stays until the parent has read the line: an exit drops what is
         // still queued.
