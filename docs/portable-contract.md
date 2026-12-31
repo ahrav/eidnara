@@ -1891,8 +1891,8 @@ says so.
 - A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget
   for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to
   62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
-  first case no longer waits longer. The gateway stops waiting sooner: for a Find, a Read or a
-  `write`, at its deadline, and for Bind's route to open, after 30 seconds, when it answers `daemon_unreachable`.
+  first case no longer waits longer. The gateway stops waiting sooner: for a Find, a Read, a `write` or a
+  `capture`, at its deadline, and for Bind's route to open, after 30 seconds, when it answers `daemon_unreachable`.
 - Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
   daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
 - A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
