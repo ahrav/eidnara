@@ -29,7 +29,7 @@ use crate::provider::{
     FAR_END_FAILED, Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, SentCapture, Statement,
     StoreState, Stored,
 };
-use crate::through_client::{Echoes, Seen, Variation, asked_pair, held, serve};
+use crate::through_client::{Echoes, Seen, Variation, asked_pair, between, held, serve};
 
 /// How long the program has to end once its input closes, and its output behind that.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
@@ -577,6 +577,12 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
 
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
+    }
+
+    fn through(&self) -> Vec<String> {
+        let mut through = held(&self.inner).through();
+        through.push(between("program", &self.vary));
+        through
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {

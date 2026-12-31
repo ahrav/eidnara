@@ -91,6 +91,12 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// What stood between the suite and the build in this run, as the provider names it ([`Provider::through`]): empty
+    /// for a run at the interface, where the member is left out of the report's JSON, and else one entry for each client
+    /// or client's program, the one nearest the build first, as `program` or `client, varied: Order, Space`. A result that
+    /// names no variation held its client to no answer line but the build's own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub through: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -234,6 +240,7 @@ fn report(
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
+        through: run.provider.through(),
     }
 }
 

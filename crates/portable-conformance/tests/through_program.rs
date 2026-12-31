@@ -2182,3 +2182,39 @@ fn the_filter_waits_longer_than_10_s_for_a_bind_s_answer() {
     assert_eq!(answers, [Some(refused)]);
     assert_eq!((code, words), (Some(0), vec!["client".to_owned()]));
 }
+
+/// A report names what stood between the suite and the build. At the interface it names nothing, and its JSON holds no
+/// such member, so a kept report of such a run has the bytes it had. Through a program it names the program, with the
+/// variations under which the far ends wrote, and through a client over that road both, the program first. `env` in
+/// the program's place is no client, and its plain run and a client's have one list of results: the variations in the
+/// report are what tells a run that held a client from one that held none. Rejects a report that names a varied run as
+/// a plain one, and one that names the outer client alone.
+#[test]
+fn a_report_names_the_program_it_ran_through_and_the_variations_of_that_run() {
+    let cases = bind_and_close();
+    let at_interface = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+    assert_eq!(at_interface.through, Vec::<String>::new());
+    let kept = serde_json::to_value(&at_interface).expect("a report as JSON");
+    assert_eq!(kept.get("through"), None);
+    let scratch = scratch("through-program-named");
+    let road = || {
+        let env = vec!["env".into()];
+        ThroughProgram::new(ScriptedProvider::new(), env, Vec::new(), scratch.clone())
+    };
+    let plain = run(&mut road(), &cases, HOST_REVISION);
+    assert!(plain.passed);
+    assert_eq!(plain.through, ["program"]);
+    let vary = [Variation::Order, Variation::Space];
+    let varied = run(&mut road().varied(&vary), &cases, HOST_REVISION);
+    let named = "program, varied: Order, Space";
+    assert_eq!(varied.through, [named]);
+    let kept = serde_json::to_value(&varied).expect("a report as JSON");
+    assert_eq!(kept["through"], json!([named]));
+    let both = run(
+        &mut ThroughClient::new(road().varied(&vary), Client::new),
+        &cases,
+        HOST_REVISION,
+    );
+    assert_eq!(both.through, [named, "client"]);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+}

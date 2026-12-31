@@ -303,6 +303,15 @@ impl Seen {
 }
 
 /// Takes `mutex` whether or not a thread panicked while it held it.
+/// The entry of [`Provider::through`] for `what` stood between, with the variations its far ends wrote under.
+pub(crate) fn between(what: &str, vary: &[Variation]) -> String {
+    let named: Vec<String> = vary.iter().map(|it| format!("{it:?}")).collect();
+    match named.is_empty() {
+        true => what.to_owned(),
+        false => format!("{what}, varied: {}", named.join(", ")),
+    }
+}
+
 pub(crate) fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -1142,6 +1151,12 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
 
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
+    }
+
+    fn through(&self) -> Vec<String> {
+        let mut through = held(&self.inner).through();
+        through.push(between("client", &self.vary));
+        through
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {

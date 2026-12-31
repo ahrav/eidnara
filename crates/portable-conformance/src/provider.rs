@@ -80,6 +80,14 @@ pub trait Provider {
         Vec::new()
     }
 
+    /// What stood between the suite and the build in this run, which the report names
+    /// ([`Report::through`](crate::Report::through)): empty at the interface, and one entry for each client or client's
+    /// program that the calls went through, the one nearest the build first, each with the variations under which its far
+    /// ends wrote the answer lines. A provider that wraps another hands on the other's and adds its own.
+    fn through(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
     /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
