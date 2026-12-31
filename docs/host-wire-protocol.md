@@ -2273,7 +2273,8 @@ work, and is not revived by a new store owner.
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
 sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped, that a
 `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the restore of an archived project
-abandoned (Section 7.20). A part of a split message is one source. `given_up_first_at_ms` and
+abandoned (Section 7.20). The record of a refused message (`memory.capture`, above) is none of them. A part of a split
+message is one source. `given_up_first_at_ms` and
 `given_up_last_at_ms` stand beside it with the Unix milliseconds at which the first and the last of them was given up.
 The host keeps one count. It ends seven days behind its last source, or behind the last answer to a call without
 `unattended` (below) that carried it, whichever is later, and stays while no such answer has carried its last source. The
@@ -2388,7 +2389,8 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
-restore of an archived project abandoned (Section 7.20), which count as neither. Completed
+restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message
+does (`memory.capture`, above). Completed
 sources may contain zero facts. `memory.auto_capture`
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
 process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
