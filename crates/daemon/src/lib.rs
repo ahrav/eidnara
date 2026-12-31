@@ -44309,6 +44309,82 @@ mod tests {
         assert_eq!(rows_of(&store, "ses").2, rows);
     }
 
+    /// Where alice's mark stands on the first root alone and bob's on the second alone, as an earlier build could leave them,
+    /// each is given the discovery and a pass at both roots, in the process that ran her pass and behind a restart, and a
+    /// third person neither at either. It rejects a rule that asks each root for a mark of the caller's own.
+    #[tokio::test(flavor = "current_thread")]
+    async fn each_persons_mark_on_one_root_serves_that_person_at_both() {
+        const CAROLS_ELSEWHERE: u16 = 23;
+        let config = default_test_config();
+        for restart in [false, true] {
+            for channel in [HERS, HERS_ELSEWHERE, HIS, HIS_ELSEWHERE] {
+                let (running, store, dir, first) = session_made_by(HERS, config.clone()).await;
+                let second = bind_elsewhere(&running, dir.path(), &config);
+                let mut longer = stored_window();
+                let messages = longer["messages"].as_array_mut().unwrap();
+                messages.push(json!(ck("m6", 6, "a")));
+                accepted_pass(&running, NOBODYS_ELSEWHERE, longer.clone()).await;
+                store_mark(&store, &second, BOBS_TERM);
+                let mut rows = root_values(&first, &[ALICES_TERM]);
+                rows.extend(root_values(&second, &[BOBS_TERM]));
+                rows.sort();
+                assert_eq!(rows_of(&store, "ses").2, rows);
+                let handler = if restart {
+                    let handler = restarted_with_persons(&store, &first);
+                    bind_elsewhere(&handler, dir.path(), &config);
+                    handler
+                } else {
+                    running
+                };
+                let mut carols =
+                    binding_with_harness(second.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+                carols.principal = Some("carol".to_owned());
+                handler.bind_route(test_route(CAROLS_ELSEWHERE), carols);
+                for refused in [CAROLS, CAROLS_ELSEWHERE] {
+                    for request in [boundary_of_ses(), longer.clone()] {
+                        assert_refused_to(&handler, &store, refused, request).await;
+                    }
+                }
+                let answer = answer_on(&handler, channel, boundary_of_ses()).await;
+                assert_eq!(answer, ANCHORS, "{channel}");
+                accepted_pass(&handler, channel, longer).await;
+            }
+        }
+    }
+
+    /// On a named route the discovery of a session of which the daemon holds nothing is an empty page, and it stores nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_named_routes_discovery_of_a_new_session_is_an_empty_page() {
+        let (handler, store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_persons(&handler, &root, &default_test_config());
+        let before = held(&handler, &store);
+        let answer = answer_on(&handler, HERS, boundary_of_ses()).await;
+        assert_eq!(answer, r#"{"anchors":[]}"#);
+        assert!(held(&handler, &store) == before);
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
+
+    /// `transform.boundary` checks the body ahead of the route, and the route ahead of the person: with a field more each of
+    /// three routes is answered for the body, and without it each for itself.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_boundarys_body_is_checked_ahead_of_its_route_and_its_person() {
+        const UNBOUND: u16 = 30;
+        let (handler, _store, _dir, _root) = session_made_by(HERS, default_test_config()).await;
+        for (channel, code) in [
+            (HIS, "session_unresolved: "),
+            (HIS_FORK, "session_mismatch: "),
+            (UNBOUND, "route_unbound: "),
+        ] {
+            let mut more = boundary_of_ses();
+            more["v"] = json!(1);
+            for (request, code) in [(more, "invalid_params: "), (boundary_of_ses(), code)] {
+                let answer = answer_on(&handler, channel, request).await;
+                assert!(answer.starts_with(code), "{channel}: {answer}");
+            }
+        }
+    }
+
     /// `transform.boundary` answers a route that names a person for the store where the rule has no answer of it: the marks
     /// cannot be read, or no store is open, which it says ahead of any wait, so that a store that opens behind that is not
     /// read unasked. The blocking pool is held whole meanwhile, so a look at the store would wait. It asks the rule nothing
