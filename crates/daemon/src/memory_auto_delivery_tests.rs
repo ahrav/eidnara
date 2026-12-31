@@ -9292,13 +9292,18 @@ async fn drop_waiting(handler: &Handler, counted: Option<&Value>) -> Value {
     )
 }
 
-/// A person drops what waits, and a model has already written the memory of one message. The count names that message, the
-/// drop clears its text and its plan, and no later claim saves the memory. It rejects a count or a drop that passes over
-/// a message with a plan, a bound of the count that does, and a drop that clears the text alone.
+/// A person drops what waits: one message that no model has read, and one whose memory a model has already written. The
+/// status counts the first alone, and the count and the drop take both. The drop clears the text and the plan of the
+/// second, and no later claim saves its memory. It rejects a status that counts a written memory, a count or a drop that
+/// passes over a message with a plan, a bound of the count that does, and a drop that clears the text alone.
 #[tokio::test]
 async fn a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves_it() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let shown = json!({"method": "session.status", "session_id": "s1"});
+    let shown = handler.handle_session_status_value(test_route(FIRST), &shown);
+    let shown = body(shown.await);
     let counted = drop_waiting(&handler, None).await;
     let dropped = drop_waiting(&handler, Some(&counted)).await;
     let again = drop_waiting(&handler, Some(&counted)).await;
@@ -9311,11 +9316,13 @@ async fn a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves
     let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert_eq!(
         json!({
+            "unread": shown["waiting_messages"]["count"],
             "counted": counted["count"], "dropped": dropped["count"], "dropped again": again["count"],
             "prepared": status["prepared"], "text": text, "plan": plan, "next": next["state"], "saved": saved,
         }),
         json!({
-            "counted": 1, "dropped": 1, "dropped again": 0,
+            "unread": 1,
+            "counted": 2, "dropped": 2, "dropped again": 0,
             "prepared": 0, "text": "", "plan": null, "next": "ready", "saved": [],
         })
     );
@@ -9346,6 +9353,22 @@ async fn a_drop_beside_a_held_capture_gate_fails_and_leaves_the_message_to_the_n
     assert_eq!(drop_waiting(&handler, Some(&counted)).await["count"], 1);
     let (_, _, _, _, text, plan) = queue_row(&store, &job);
     assert_eq!((text.as_str(), plan), ("", None));
+}
+
+/// Where the open store refuses the drop's write, the drop says that it failed, and the message keeps its text and its
+/// plan. It rejects a drop that answers `dropped` for a write that was rolled back.
+#[tokio::test]
+async fn a_drop_that_the_store_refuses_fails_and_leaves_the_message_whole() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    let whole = queue_row(&store, &job);
+    let counted = drop_waiting(&handler, None).await;
+    let refusal = "CREATE TRIGGER refuse_drop BEFORE UPDATE OF abandoned_at_ms ON memory_capture_jobs \
+                   BEGIN SELECT RAISE(ABORT,'refused'); END";
+    plant_trigger(&store, refusal);
+    let refused = drop_waiting(&handler, Some(&counted)).await;
+    assert_eq!(refused, json!({"state": "store_failed"}));
+    assert_eq!(queue_row(&store, &job), whole);
 }
 
 /// One submission answers three sources while another writer holds the
@@ -26993,10 +27016,17 @@ async fn cut_delete_of_s2(handler: &Handler) {
 }
 
 /// A memory that the Kernel committed ahead of a session's delete stays, also where the store refused the write that
-/// completes its source. The source waits with its plan then, and a delete that ends between the stores abandons it. The
-/// memory is still served, and the next claim adds none. It rejects a delete that leaves the plan to the next claim.
+/// completes its source. The source waits with its plan then, and a delete that ends between the stores abandons it, as a
+/// person's drop does, which counts it. The memory is still served, and the next claim adds none. It rejects a delete or a
+/// drop that leaves the plan to the next claim, and one that takes the saved memory back.
 #[tokio::test]
 async fn a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned() {
+    for is_dropped in [false, true] {
+        assert_a_committed_memory_outlasts_the_end_of_its_source(is_dropped).await;
+    }
+}
+
+async fn assert_a_committed_memory_outlasts_the_end_of_its_source(is_dropped: bool) {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let messages = [("m1", "user", PNPM)];
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
@@ -27016,7 +27046,16 @@ async fn a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abando
         .execute_tag_sql_for_test("DROP TRIGGER refuse_completion")
         .unwrap();
 
-    cut_delete_of_s2(&handler).await;
+    if is_dropped {
+        let counted = drop_waiting(&handler, None).await;
+        let dropped = drop_waiting(&handler, Some(&counted)).await;
+        assert_eq!(
+            (&counted["count"], &dropped["count"]),
+            (&json!(1), &json!(1))
+        );
+    } else {
+        cut_delete_of_s2(&handler).await;
+    }
     let ended = queue_row(&store, &jobs[0]);
     let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
     assert_eq!(state, (Some("dropped_by_user"), true, "", None));
