@@ -1,0 +1,12 @@
+(pass) contract scenario: coalesced frames deliver in order without recursive re-entry > the recursive fake really nests deliveries [0.16ms]
+
+2 tests skipped:
+(skip) TypeScript client against a real host process > activates the sole profile, echoes the maximum body both ways, refuses one byte over before publication, and recovers across close and restart
+(skip) TypeScript client against a real host process > a host that stops after a request was published reports outcome_unknown, and a fresh client recovers on a restarted host
+
+ 7752 pass
+ 2 skip
+ 0 fail
+ 311261 expect() calls
+Ran 7754 tests across 238 files. [219.82s]
+exit=0

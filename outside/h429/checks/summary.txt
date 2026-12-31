@@ -15,3 +15,13 @@ At d6c4fe5779 (Pi's doors), 10:53:
 The js-rebuild logs are the builds of the plugins' bundles for the runs: from the prototype's commits for runs 4, 6 and 7,
 and from the tip's sources for runs 5, 8 and 9.
 Not run: the root's check:repo as a whole, the Rust lanes (no Rust file changed), the smoke of OpenCode's bundle.
+
+At the head behind the records' first commit (c3c48aac37), 11:12 to 11:18, logs `head-*.log`:
+  tsc --noEmit in the three packages; biome check . in the three packages                status 0
+  bun test in packages/opencode-plugin                                                  7,752 pass, 2 skip, 0 fail, 220 s
+  bun test in packages/pi-plugin                                                        1,824 pass, 0 fail, 92 s
+  bun test scripts/typed-walk.test.ts in packages/e2e-tests                             42 pass, 0 fail
+  scripts/forbid-comment-markers.sh, scripts/forbid-tool-literals.sh                    status 0
+  bun scripts/forbid-test-support-dependencies.ts                                       status 0
+  bun scripts/check-doc-anchors.ts 0826bd0a30                                           no citation fails
+Behind them only packages/e2e-tests/scripts/h429-ids.ts changed (the agent's doors); tsc and biome there: status 0.

@@ -1,0 +1,97 @@
+== Pi first, root
+1 the decision typed and stored | Pi | list | handed none | values zq17 | names no id
+1 the decision typed and stored | Pi | list | handed first | values zq17 | names first
+1 the decision typed and stored | Pi | show | handed first | values zq17 | names first
+1 the decision typed and stored | Pi | mark_stale | handed first | values zq17 | names first
+1 the decision typed and stored | tool mode | memory_find | handed none | values none | names first
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 1 | values zq17 | names no id
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+1 the decision typed and stored | host's task | first start | handed none | values none | names first
+2 behind the restart, in the other harness | OpenCode | list | handed none | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | list | handed first | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | show | handed first | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | mark_stale | handed first | values zq17 | names first
+3 corrected in the other harness | OpenCode | list | handed none | values kw83 | names no id
+3 corrected in the other harness | OpenCode | list | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | show | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | mark_stale | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | list | handed newest | values kw83 | names newest
+3 corrected in the other harness | OpenCode | show | handed newest | values kw83 | names newest
+3 corrected in the other harness | OpenCode | mark_stale | handed newest | values kw83 | names newest
+3 corrected in the other harness | tool mode | memory_find | handed none | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+4 behind the second restart, in the first harness | Pi | list | handed none | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | list | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | show | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | mark_stale | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | list | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | show | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | mark_stale | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | host's task | second start | handed none | values kw83 | names first
+4 behind the second restart, in the first harness | tool mode | memory_find | handed none | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | Pi | list | handed none | values pm29 | names no id
+5 corrected a second time, in the first harness | Pi | list | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | show | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | mark_stale | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | list | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | show | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | list | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | Pi | show | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | Pi | mark_stale | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | tool mode | memory_find | handed none | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 0 | values none | names first
+5 corrected a second time, in the first harness | host's task | second start | handed none | values pm29 | names first
+6 behind a third restart, in the other harness | OpenCode | list | handed none | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | list | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | show | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | list | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | show | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | list | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | show | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed newest | values pm29 | names newest
+6 the agent's doors | OpenCode | eidnara_memory get | handed first | values pm29 | names first+newest
+6 the agent's doors | OpenCode | eidnara_search | handed first | values pm29 | names first+newest
+6 the agent's doors | OpenCode | eidnara_memory get | handed middle | values pm29 | names newest+middle
+6 the agent's doors | OpenCode | eidnara_search | handed middle | values pm29 | names newest+middle
+6 the agent's doors | OpenCode | eidnara_memory get | handed newest | values pm29 | names newest
+6 the agent's doors | OpenCode | eidnara_search | handed newest | values pm29 | names newest
+6 the agent's doors | OpenCode | eidnara_memory get | handed the key in the quotes of the task's line | values none | names first
+6 the agent's doors | OpenCode | eidnara_search | handed the key in the quotes of the task's line | values none | names first
+6 the agent's doors | OpenCode | eidnara_memory get | handed the newest id with the period of the sentence that names it | values none | names newest
+6 the agent's doors | OpenCode | eidnara_search | handed the newest id with the period of the sentence that names it | values none | names newest
+6 the agent's doors | Pi | eidnara_memory get | handed first | values pm29 | names first+newest
+6 the agent's doors | Pi | eidnara_search | handed first | values pm29 | names first+newest
+6 the agent's doors | Pi | eidnara_memory get | handed middle | values pm29 | names newest+middle
+6 the agent's doors | Pi | eidnara_search | handed middle | values pm29 | names newest+middle
+6 the agent's doors | Pi | eidnara_memory get | handed newest | values pm29 | names newest
+6 the agent's doors | Pi | eidnara_search | handed newest | values pm29 | names newest
+6 the agent's doors | Pi | eidnara_memory get | handed the key in the quotes of the task's line | values none | names first
+6 the agent's doors | Pi | eidnara_search | handed the key in the quotes of the task's line | values none | names first
+6 the agent's doors | Pi | eidnara_memory get | handed the newest id with the period of the sentence that names it | values none | names newest
+6 the agent's doors | Pi | eidnara_search | handed the newest id with the period of the sentence that names it | values none | names newest
+exit=0

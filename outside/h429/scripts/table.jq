@@ -3,7 +3,11 @@
 # in how many it names the id that the harnesses list at that step ("newest id"); the kind of the answer in the first cell.
 def standing: {"1":"zq17","2":"zq17","3":"kw83","4":"kw83","5":"pm29","6":"pm29","7":"pm29","8":"pm29","9":"pm29","10":"zq17","11":"zq17","12":"zq17","13":"zq17"};
 def kind:
-  if test("invalid:not_found") then "refused: not_found"
+  if contains("\\\"memories\\\":[]") then "get: no memory, the word named as missing"
+  elif contains("\\\"memories\\\":[{") then (if contains("is an earlier version of") then "get: the newest version, and the sentence on the earlier id" else "get: the memory" end)
+  elif contains("No results found") then "search: no result"
+  elif contains("Found 1 result") then (if contains("is an earlier version of") then "search: the newest version, and the sentence on the earlier id" else "search: the memory" end)
+  elif test("invalid:not_found") then "refused: not_found"
   elif test("No memory of") then "no memory of the project has it"
   elif test("has no memory to list") then "no memory to list"
   elif test("Invalid Arguments") then "usage"
