@@ -26,6 +26,8 @@ RESULT: seat h424 (explore, system; statement O2.5; 09:00 to 12:00 UTC on 31 Dec
 
 **Limits.** One store, one project, two named people and one nameless reader, a handful of records, debug builds on one host, each run once or twice with the same cells; no timing. No model runs: capture's extraction is played by the tests, and no model chose a tool call. Not run: OpenCode, the workspace's other crates' tests, the stable toolchain's lanes, Miri, valgrind. GitHub ran no check on the branch (0 check runs).
 
+**The disk.** Free at the hours: 269, 248 and 231 GiB. The run of the daemon's whole package under nextest with all features took the one build tree to 215 GiB and the free space to 68 GiB; behind it I removed the build tree (`cargo clean`, 223.3 GiB) and the temporary directories that my runs had left, and 282 GiB were free at the end.
+
 **Requests of this seat and their answers.** `OUTSIDE-explore-bet`, `OUTSIDE-explore-move-in-one-commit`, `OUTSIDE-explore-successor-across-scopes`, `OUTSIDE-explore-typed-rule-shared-names-nobody`, `OUTSIDE-explore-share-a-typed-rule`, `OUTSIDE-explore-result-table-1`, `OUTSIDE-explore-result-table-2`, and this note. No answer had arrived for any of them when I wrote this.
 
 **Further avenues** stand one line each in part 2 of the table, under G.
