@@ -2592,6 +2592,10 @@ pub struct ModuleMeta {
     /// must remain pass-through on full-array profiles.
     #[serde(default)]
     pub coverage_start_ordinal: Option<u64>,
+    /// The message that each answer holds beside the summary that covers it. The pass that moves `coverage_ordinal`
+    /// chooses it. Its text stands in the window or in the session's tag rows, and not here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried_message: Option<CarriedMessage>,
     /// The highest history_segment `sequence` reflected in `coverage_ordinal` after either a
     /// HARD fold or a coverage-extending SOFT. The transform compares the live scalar max
     /// against this before loading full rows for covered-system absorption, keeping steady
@@ -2819,6 +2823,14 @@ pub struct ModuleMeta {
     /// The user's switch of capture, in the one row that is no session's ([`MemoryStore::capture_mark`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture_mark: Option<CaptureMark>,
+}
+
+/// The message that was the newest one the user typed when the end of the summary last moved. It can stand beside a newer
+/// one until that end moves again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriedMessage {
+    pub message_id: String,
+    pub ordinal: u64,
 }
 
 /// What the store remembers of the user's switch of capture, once for every session. The times are those of the clock,
@@ -14840,6 +14852,7 @@ impl MemoryStore {
             target_meta.history_identity_runs.clear();
             target_meta.deferred_coverage_cut = None;
             target_meta.legacy_history_segment_seqs = None;
+            target_meta.carried_message = None;
             target_meta.coverage_ordinal = Some(placeholder_ordinal);
             target_meta.coverage_history_segment_seq = Some(placeholder_sequence);
             target_meta.newest_live_ordinal = prior_last;
@@ -39561,6 +39574,45 @@ mod lineage_descent_tests {
         }
         assert_eq!(store.covered_system_messages_for_test("kept").len(), 2);
         assert_eq!(covered_receipts(&store, "kept"), 1);
+    }
+
+    /// The message that a session's answers hold beside its summary is one of its own, and a descendant has another array.
+    #[test]
+    fn descent_leaves_the_carried_message_with_its_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_lineage(&store, "A", 10);
+        let loaded = store.load("A").unwrap();
+        let mut meta = loaded.meta.clone();
+        let carried = Some(CarriedMessage {
+            message_id: "m5".to_string(),
+            ordinal: 5,
+        });
+        meta.carried_message = carried.clone();
+        store
+            .commit("A", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let hops = direct_hop("A", "B", 2);
+        let anchor = anchor();
+        let outcome = store
+            .descend_lineage(LineageDescentRequest {
+                project_root: None,
+                target_key: "B",
+                expected_target_row_version: None,
+                edge_id: 42,
+                prior_key: "A",
+                prior_epoch: 1,
+                new_epoch: 2,
+                constituents: &hops,
+                compaction_observed: true,
+                anchor: Some(&anchor),
+                now_ms: 10,
+                knows_shape: &|_| true,
+            })
+            .unwrap();
+        assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
+        assert_eq!(store.load("B").unwrap().meta.carried_message, None);
+        assert_eq!(store.load("A").unwrap().meta.carried_message, carried);
     }
 
     #[test]
