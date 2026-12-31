@@ -47,7 +47,7 @@ gives the native text and that line's length: `is_typed_text`,
 nothing stood behind them, so the text behind the line has no range and closes
 no tag or fence the line opens.
 `is_typed_text` rejects two forms of native text. The
-first is the form `crates/daemon/src/codec/pi.rs::bash_execution_text`
+first is the form `crates/daemon/src/codec/pi.rs#bash_execution`
 writes, read by
 `crates/daemon/src/memory_capture.rs::is_pi_bash_execution_text`; a Pi
 `bashExecution` row decodes to one such text block, so it has no range. The
@@ -84,7 +84,11 @@ fingerprints stay, and a block decoded from JSON is unmarked.
 ranges of the native text, and capture's `quotes_user_written_text` reads
 the same function. `chunk_text::presented_prose` maps them through the
 cleaning, the normalization, and the marker escape in one pass, and gives no
-range for a text whose presented length it does not reproduce. A block of more
+range for a text whose presented length it does not reproduce. The pass counts
+the marker escape's width alone, since the other two replacements of
+`crates/daemon/src/history_summarizer_chunk.rs#escape_native` put one byte in the
+place of one: a space for a control character, and a `[` for the `<` of a tag of
+the transcript's block. A block of more
 than 1 MiB of native text is not parsed and has no range, since the layout
 asks for scratch by the line; of a marked block the typed line alone is parsed
 and counted. The fold

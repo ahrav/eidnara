@@ -1,11 +1,22 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
 import { armSpec, keyedToolName } from "./arms";
 import { readOutput } from "./command-arm";
 import { armOf } from "./compare";
-import { fill, type HarnessFile, parseHarness, readHarness } from "./harness-file";
+import { longestWaitMs } from "./deadline";
+import {
+    fill,
+    type HarnessCommand,
+    type HarnessFile,
+    parseHarness,
+    parseInputs,
+    programOf,
+    readHarness,
+} from "./harness-file";
+import { inventedInputs } from "./invented-harness";
 
 const TRACKED = resolve(import.meta.dir, "../../harnesses");
 const tracked = (name: string) => readHarness(join(TRACKED, `${name}.json`));
@@ -172,6 +183,40 @@ describe("a harness file", () => {
     });
 });
 
+describe("programOf", () => {
+    it("finds the program that the harness's own PATH names, and refuses one that is not there", () => {
+        const root = mkdtempSync(join(tmpdir(), "program-"));
+        const command = (env: object, executable = "invented") =>
+            ({ executable, env }) as unknown as HarnessCommand;
+        try {
+            for (const dir of ["own", "callers"]) {
+                mkdirSync(join(root, dir));
+                writeFileSync(join(root, dir, "invented"), "#!/bin/sh\n");
+                chmodSync(join(root, dir, "invented"), 0o755);
+            }
+            const path = process.env.PATH;
+            process.env.PATH = `${join(root, "callers")}:${path}`;
+            try {
+                const own = `${join(root, "own")}:{path}`;
+                expect(programOf(command({ PATH: own }))).toBe(join(root, "own/invented"));
+                expect(programOf(command({ PATH: "{path}" }))).toBe(join(root, "callers/invented"));
+                expect(() => programOf(command({ PATH: "/nonexistent" }))).toThrow(
+                    "invented is not",
+                );
+                // An arm's own directory can hold another program of the name, and none stands ahead of the arm.
+                const later = "{project}/scripts:{path}";
+                expect(() => programOf(command({ PATH: later }))).toThrow("invented is not");
+                const behind = `${join(root, "own")}:{project}/scripts`;
+                expect(programOf(command({ PATH: behind }))).toBe(join(root, "own/invented"));
+            } finally {
+                process.env.PATH = path;
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe("readOutput", () => {
     it("finds the last answer and session and every call in an output of a value a line", () => {
         const lines = [
@@ -211,5 +256,28 @@ describe("readOutput", () => {
             expect(readOutput(JSON.stringify(value), { ...at, textAt })).toEqual(nothing);
         const own = JSON.stringify({ constructor: { name: "said" } });
         expect(readOutput(own, { ...at, textAt: "constructor.name" }).answer).toBe("said");
+    });
+});
+
+describe("a run's inputs", () => {
+    it("take a deadline up to what an arm's timers hold", () => {
+        // A timer over 2^31 - 1 ms fires at once.
+        const [timer, longest] = [2_147_483_647, 1_073_561_823];
+        expect(parseInputs(JSON.stringify(inventedInputs(longest))).time.task_deadline_ms).toBe(
+            longest,
+        );
+        expect(longestWaitMs(longest)).toBeLessThanOrEqual(timer);
+        expect(longestWaitMs(longest + 1)).toBeGreaterThan(timer);
+    });
+
+    it("take a pause up to the longest sleep, and refuse a longer one by its name", () => {
+        for (const name of ["pace_ms", "session_gap_ms"] as const) {
+            const given = (ms: number) => {
+                const inputs = inventedInputs(120_000);
+                return JSON.stringify({ ...inputs, time: { ...inputs.time, [name]: ms } });
+            };
+            expect(parseInputs(given(2_147_483_647)).time[name]).toBe(2_147_483_647);
+            expect(() => parseInputs(given(2_147_483_648))).toThrow(`time.${name} is over`);
+        }
     });
 });

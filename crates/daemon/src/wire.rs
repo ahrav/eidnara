@@ -5,6 +5,7 @@
 //! The module assigns each content block a session-stable `mid#block_index` identity.
 //! Projections hold `Arc` shells of the ingress messages, so an unreduced response serves them without rebuilding.
 
+use std::borrow::Cow;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -14,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::transient::{TRANSIENT_DIGEST, TransientTools};
+use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 
 pub use memory_store::{
     BlockKind, HarnessMeta, MediaBlock, MediaKind, MessageOrigin, OpaqueBlock, OutputKind,
@@ -138,7 +139,7 @@ pub struct FlatBlock {
     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
     #[serde(skip_serializing)]
     pub content_hash: [u8; 32],
-    /// The result of a transient tool of the route ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text.
+    /// The result of a transient tool of the route, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
     pub synthetic: bool,
@@ -183,7 +184,7 @@ impl FlatBlock {
         self.synthetic
     }
 
-    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of a transient result.
+    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of a transient one.
     pub(crate) fn kept_digest(&self) -> String {
         if self.transient {
             TRANSIENT_DIGEST.to_owned()
@@ -192,9 +193,47 @@ impl FlatBlock {
         }
     }
 
-    /// What a row keeps of `text`, a text of the block: nothing where the block is a transient result.
+    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
         if self.transient { "" } else { text }
+    }
+
+    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place, or whole where the line gave none. `None` for any other block, and for a line whose place does not fit its text.
+    pub(crate) fn line_without_output(&self) -> Option<String> {
+        let output = self.wire.shell_output.clone()?;
+        let text = self.text();
+        Some(match text.get(output.clone())?.len() {
+            0 => text.to_owned(),
+            bytes => {
+                let (ahead, behind) = (&text[..output.start], &text[output.end..]);
+                format!("{ahead}[output withheld; bytes={bytes}]{behind}")
+            }
+        })
+    }
+
+    /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
+    pub(crate) fn kept_input<'t>(&self, input: &'t Value) -> &'t Value {
+        if self.transient { &Value::Null } else { input }
+    }
+
+    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer stands for all of them, by their size alone.
+    pub(crate) fn shown_text<'t>(
+        &'t self,
+        message: impl IntoIterator<Item = &'t FlatBlock>,
+    ) -> Cow<'t, str> {
+        if !self.transient || self.text().is_empty() {
+            return Cow::Borrowed(self.text());
+        }
+        if let Some(line) = self.line_without_output() {
+            return Cow::Owned(line);
+        }
+        let withheld = message.into_iter().filter(|block| block.transient);
+        let mut texts = withheld.filter(|block| !block.text().is_empty()).peekable();
+        if texts.peek().is_none_or(|first| first.id != self.id) {
+            return Cow::Borrowed("");
+        }
+        let bytes: usize = texts.map(|block| block.text().len()).sum();
+        Cow::Owned(format!("[answer withheld; bytes={bytes}]"))
     }
 
     /// True for a block of a message its codec marked as a host's own summary. The chunk builder,
@@ -268,6 +307,7 @@ pub(crate) struct MessageProjection<'a> {
     messages: &'a [Arc<IngressMessage>],
     synthetic_mids: BTreeSet<&'a str>,
     covered_head: bool,
+    answers: TransientAnswers,
 }
 
 impl<'a> MessageProjection<'a> {
@@ -276,7 +316,14 @@ impl<'a> MessageProjection<'a> {
             messages,
             synthetic_mids: BTreeSet::new(),
             covered_head: false,
+            answers: TransientAnswers::default(),
         }
+    }
+
+    /// Marks the blocks of `answers` as the results of a transient tool are.
+    pub(crate) fn with_answers(mut self, answers: &TransientAnswers) -> Self {
+        self.answers = answers.clone();
+        self
     }
 
     /// The first message is a history segment's end message, so a tool result in it answers a
@@ -302,7 +349,7 @@ impl<'a> MessageProjection<'a> {
             .filter(|message| !self.is_synthetic(message))
     }
 
-    /// Marks the results of `tools`. A projection whose blocks reach a row, the log or the summarizer takes the list of the bound route.
+    /// Marks the results of `tools`, beside the answers that the projection has. A projection whose blocks reach a row, the log or the summarizer takes the list of the bound route.
     pub(crate) fn project(&self, tools: &TransientTools) -> Result<FlatProjection, WireError> {
         project_messages_from_state(self, tools, FlatProjectionBuilder::default())
     }
@@ -420,7 +467,7 @@ fn project_messages_from_state<'a>(
                 .expect("one receipt per projected block")
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
-            flat.transient = tools.marks(&flat.wire);
+            flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
@@ -438,6 +485,13 @@ fn project_messages_from_state<'a>(
             builder.state.pending_calls.clear();
         }
         if let Some(slot) = identity_slot {
+            // An answer without a block is known again by the word alone. No reader takes an opaque block for an edit.
+            if content.is_empty() && ingress.answers.include(&msg.mid) {
+                identities.push(BlockIdentity {
+                    kind_tag: "opaque".to_owned(),
+                    byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                });
+            }
             slot.insert(identities);
         }
     }

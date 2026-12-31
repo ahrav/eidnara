@@ -206,6 +206,9 @@ const TABLE: &[Row] = &[
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // It keeps the results of a tool from every model, and stops no caller.
     row(File::Own(r#"{"retention": {"transient_tools": ["bash"]}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // A name for the user holds for the sessions that a harness opens with it. The ones that are open have none, so it
+    // stops no caller there; `eidnara review status` calls such a file not certain.
+    row(File::Own(r#"{"principal": "a colleague"}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // A file that nobody can read, and keys that can be a misspelled no. The daemon has accepted a whole file before,
     // and what that one names stands in where a file is refused. One that is started behind such a file asks less, not
     // more.
@@ -225,9 +228,11 @@ const TABLE: &[Row] = &[
     row(File::Project("{"), &[Before], [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Project(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
     row(File::Project(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // The review asks it again each time, so it holds for open sessions too, and so does a file that can hold it.
+    row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    row(File::Project("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
     // Keys that are read from the user's file alone, and models that a repository names for whoever opens it.
     row(File::Project(r#"{"history_summarizer": {"disable": true}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Project(ELSEWHERE), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
 
     // The file at the root of the checkout.
@@ -236,6 +241,9 @@ const TABLE: &[Row] = &[
     row(File::Checkout("{"), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
     row(File::Checkout(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
     row(File::Checkout(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // The no to the review is taken from there too, and a file that nobody can read can hold it.
+    row(File::Checkout(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    row(File::Checkout("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
 ];
 
 /// A project's file that names a model for every caller.
@@ -277,6 +285,7 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | MemoryReviewerApply
         | MemoryStatementReadingModel
         // What the session's own model is shown, and what is kept or checked without a model.
+        | CompactionEdits
         | MemoryAutoInjectEnabled
         | MemoryInjectionBudgetTokens
         | MemoryPastedTextEnabled

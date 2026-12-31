@@ -178,8 +178,15 @@ The summarizer sees each tool result as one digest:
 
 The first form shows an output of at most 2,000 bytes whole; the second
 shows a larger one through two excerpts. A result of a transient tool
-(`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
-whatever its size.
+(`retention.transient_tools`) is shown as
+`<call>; <status>; bytes=N; output withheld`, whatever its size. Where `bash` is transient, the summarizer is shown a command that
+the user ran with `!` in Pi in Pi's own text, with `[output withheld; bytes=N]` in the
+place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same.
+Of the model's
+answer to such a result the summarizer is shown
+`[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
+shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
+result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
@@ -291,9 +298,14 @@ the result's message; on a message without narrative, a call whose result is
 in a later message or outside the set shows its bare `TC:` line, and a
 message with narrative shows only its digests. A tool-only user or tool
 message joins the `A` block at both sites, and both sites replace a native
-marker bracket in a presented part with a plain quote, and each ASCII control
-character with a space. A tab and the ends of a line stay. That holds for every
-part, a message's text as well as a digest, and one byte takes the place of one.
+marker bracket in a presented part with a plain quote, each ASCII control
+character with a space, and the `<` of a `<new_messages>` or `</new_messages>`
+tag, in any ASCII letter case and with white space around its name, with a `[`.
+White space is normalized ahead of these replacements, so a tab or the end of a
+line reaches them in a media file's name or type alone, and they leave it. They
+hold for every part, a message's text as well as a digest. The two bytes of a
+marker bracket become one, and for a control character and a tag's `<` one byte
+takes the place of one.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
@@ -579,7 +591,7 @@ serving in the default suite over scripted-producer captures shaped like real
 output: every output carries `<unprocessed_from>`, and the sources add
 whitespace and an escaped entity around P1, a `<p1 >` opener closed by
 `</p2>`, a one-sentence P4, the P1-only fallback, an escaped title, a heading
-line in P1, and a P2 that ends with P3.
+line and a copied marker in P1, and a P2 that ends with P3.
 
 **Summarizer recovery guidance.** Two separate facts bound recovery. The
 history summarizer system prompt states once that the primary agent's

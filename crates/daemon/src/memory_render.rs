@@ -13,7 +13,7 @@ pub const M1_PLACEHOLDER: &str = "(no new content since last materialization)";
 /// Default pre-pressure token budget for rendered session history.
 pub const DEFAULT_HISTORY_BUDGET_TOKENS: f64 = 60_000.0;
 
-fn escape_xml_content(s: &str) -> String {
+pub(crate) fn escape_xml_content(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     push_escaped_xml_content(&mut out, s);
     out
@@ -93,7 +93,7 @@ const UNREAD_DOCS_NOTE: &str = "Documents committed after this project began. Th
 
 pub(crate) const NAMED_FILES_SECTION: &str = "NAMED_FILES";
 
-const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
+const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a User stated line's handle is when it was recorded, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
 
 /// The element that says what the block leaves out for room: one line for
 /// the user's statements and one for the work the user left open, each
@@ -122,28 +122,39 @@ pub(crate) fn also_in_memory_rows(statements: bool, work: bool) -> Vec<Canonical
     .map(|(_, id, line)| CanonicalMemory {
         object_id: id.to_owned(),
         category: ALSO_IN_MEMORY_SECTION.to_owned(),
+        mark: String::new(),
         content: line.to_owned(),
     })
     .collect()
 }
+
+/// The element that says what became of the rules which the block's own session stated and which changed since: one line
+/// for each, whose text holds the ids, outside the block's budget.
+pub(crate) const CHANGED_SINCE_STATED_SECTION: &str = "CHANGED_SINCE_STATED";
+
+const CHANGED_SINCE_STATED_NOTE: &str =
+    "Rules stated in this session that changed since; a summary above may still state them.";
 
 pub(crate) fn renders_in_block(category: &str) -> bool {
     memory_category_rank(category).is_some()
 }
 
 /// Whether a rendered row of `category` delivers a stored object: every
-/// rendered row outside [`ALSO_IN_MEMORY_SECTION`] and [`UNREAD_DOCS_SECTION`].
+/// rendered row outside [`ALSO_IN_MEMORY_SECTION`], [`UNREAD_DOCS_SECTION`] and
+/// [`CHANGED_SINCE_STATED_SECTION`].
 /// An unread-document line names a path, not a kernel object, so it is not
-/// part of the served set a use-outcome record writes.
+/// part of the served set a use-outcome record writes, and neither is a line
+/// that tells what became of a rule.
 pub(crate) fn delivers_an_object(category: &str) -> bool {
     renders_in_block(category)
         && category != ALSO_IN_MEMORY_SECTION
+        && category != CHANGED_SINCE_STATED_SECTION
         && category != UNREAD_DOCS_SECTION
 }
 
 /// Appends the opening tag of `category`. The tags of
-/// [`CURRENT_WORK_SECTION`], [`NAMED_FILES_SECTION`], and
-/// [`ALSO_IN_MEMORY_SECTION`] carry their notes.
+/// [`CURRENT_WORK_SECTION`], [`NAMED_FILES_SECTION`], [`UNREAD_DOCS_SECTION`],
+/// [`ALSO_IN_MEMORY_SECTION`], and [`CHANGED_SINCE_STATED_SECTION`] carry their notes.
 pub(crate) fn push_category_open(out: &mut String, category: &str) {
     out.push('<');
     push_escaped_xml_attr(out, category);
@@ -152,6 +163,7 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
         NAMED_FILES_SECTION => Some(NAMED_FILES_NOTE),
         UNREAD_DOCS_SECTION => Some(UNREAD_DOCS_NOTE),
         ALSO_IN_MEMORY_SECTION => Some(ALSO_IN_MEMORY_NOTE),
+        CHANGED_SINCE_STATED_SECTION => Some(CHANGED_SINCE_STATED_NOTE),
         _ => None,
     };
     if let Some(note) = note {
@@ -165,9 +177,13 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
 /// The sections that render before the facts, and the ones that render after them. Their rows
 /// render, and enter the block's revision, in the order the caller supplies: the caller ranks
 /// the files by use and the work by recency, and supplies the `ALSO_IN_MEMORY` lines in the
-/// order of [`also_in_memory_rows`].
+/// order of [`also_in_memory_rows`] and the changed rules in the order of their ids beside m0.
 pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[UNREAD_DOCS_SECTION, NAMED_FILES_SECTION];
-pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[CURRENT_WORK_SECTION, ALSO_IN_MEMORY_SECTION];
+pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[
+    CURRENT_WORK_SECTION,
+    ALSO_IN_MEMORY_SECTION,
+    CHANGED_SINCE_STATED_SECTION,
+];
 
 pub(crate) fn keeps_supplied_order(category: &str) -> bool {
     SECTIONS_BEFORE_FACTS.contains(&category) || SECTIONS_AFTER_FACTS.contains(&category)
@@ -246,10 +262,12 @@ pub enum RowHandle {
 /// Whether a line of `category` opens with a handle. A fact's line and a
 /// line of work in progress stand for a stored object. A `NAMED_FILES` line
 /// is the path and its use alone: its record is no memory the tools
-/// address. An `ALSO_IN_MEMORY` line names a kind of entry.
+/// address. An `ALSO_IN_MEMORY` line names a kind of entry. The line of a
+/// changed rule holds its ids in its text, also in a numbered block.
 pub(crate) fn line_carries_handle(category: &str) -> bool {
     category != NAMED_FILES_SECTION
         && category != ALSO_IN_MEMORY_SECTION
+        && category != CHANGED_SINCE_STATED_SECTION
         && category != UNREAD_DOCS_SECTION
 }
 
@@ -262,7 +280,7 @@ fn push_memory_line(out: &mut String, memory: &CanonicalMemory) {
 enum LineHandle {
     ObjectId,
     Number(usize),
-    /// The separator alone, the line a numbered row renders less its number.
+    /// No handle: the line a numbered row renders less its number, from the daemon's mark on.
     Separator,
 }
 
@@ -281,6 +299,8 @@ fn push_handled_line(out: &mut String, memory: &CanonicalMemory, handle: LineHan
             LineHandle::Number(number) => out.push_str(&number.to_string()),
             LineHandle::Separator => {}
         }
+        // The mark stands ahead of the separator, where no text of a statement stands: the end of one passes for no mark.
+        push_escaped_xml_content(out, &memory.mark);
         out.push_str(": ");
     }
     // `<project-memory>` continuation lines must remain indented because m0 byte accounting and the prompt cache depend on its line structure.
@@ -302,8 +322,9 @@ pub fn render_memory_line(memory: &CanonicalMemory) -> String {
 }
 
 /// The line [`RowHandle::Number`] renders for `memory`, less its number: a
-/// line that carries a handle opens with the separator alone. A trim charges
-/// this text and, apart, the tokens of the number.
+/// line that carries a handle opens with the daemon's mark, where it has one,
+/// and the separator. A trim charges this text and, apart, the tokens of the
+/// number.
 pub(crate) fn render_memory_line_without_number(memory: &CanonicalMemory) -> String {
     let mut line = String::with_capacity(memory_line_content(memory).len() + 8);
     push_handled_line(&mut line, memory, LineHandle::Separator);
@@ -312,8 +333,8 @@ pub(crate) fn render_memory_line_without_number(memory: &CanonicalMemory) -> Str
 
 /// Renders the rows of the categories that rank: the `NAMED_FILES` rows first, in the supplied
 /// order, the positive memories grouped in deterministic category and object-id order, then the
-/// `CURRENT_WORK` rows, and the `ALSO_IN_MEMORY` lines as the last element, each in the supplied
-/// order.
+/// `CURRENT_WORK` rows, the `ALSO_IN_MEMORY` lines, and the `CHANGED_SINCE_STATED` lines as the
+/// last element, each in the supplied order.
 ///
 /// Native surfaces filter non-positive categories because callers can construct
 /// [`CanonicalMemory`] directly and native surfaces lack a warning renderer.
@@ -366,7 +387,7 @@ fn render_block_of(
         return String::new();
     }
     ordered.sort_by(memory_render_order);
-    // Unescaped bytes, with every row opening and closing its category; escapes can grow past it.
+    // Unescaped bytes, with every row opening and closing its category; escapes and marks can grow past it.
     // A line counts the handle it writes: its id, at most 20 digits of a number, or none.
     let handle_bytes = |memory: &CanonicalMemory| match handle {
         _ if !line_carries_handle(&memory.category) => 0,
@@ -453,12 +474,29 @@ const DELIVERED_CLOSE: &str = "</project-memory>";
 /// the block is what stands behind the last opening line of an m0 that ends with the closing tag. Text of another
 /// source that quotes a block stands ahead of it and stays.
 pub(crate) fn without_delivered_block(m0: &str) -> &str {
-    let block = m0
-        .strip_suffix(DELIVERED_CLOSE)
-        .and_then(|m0| m0.rsplit_once(DELIVERED_OPEN));
-    block.map_or(m0, |(before, _)| {
+    delivered_block(m0).map_or(m0, |(before, _)| {
         before.strip_suffix("\n\n").unwrap_or(before)
     })
+}
+
+/// What stands ahead of the delivered block of `m0`, and what stands in it.
+fn delivered_block(m0: &str) -> Option<(&str, &str)> {
+    m0.strip_suffix(DELIVERED_CLOSE)?
+        .rsplit_once(DELIVERED_OPEN)
+}
+
+/// The lines of the [`CHANGED_SINCE_STATED_SECTION`] element in the delivered block of `m0`, each as it was ahead of its
+/// escapes. None of them has a line break.
+pub(crate) fn delivered_changes(m0: &str) -> Vec<String> {
+    let element = || {
+        let open = format!("<{CHANGED_SINCE_STATED_SECTION} ");
+        let (_, element) = delivered_block(m0)?.1.split_once(&open)?;
+        let (_, lines) = element.split_once('\n')?;
+        let close = format!("\n</{CHANGED_SINCE_STATED_SECTION}>");
+        Some(lines.split_once(&close)?.0)
+    };
+    let unescape = crate::history_summarizer_validate::unescape_xml;
+    element().map_or_else(Vec::new, |lines| lines.lines().map(unescape).collect())
 }
 
 /// The frame of a delivered block: its opening line, [`PROJECT_MEMORY_NOTE`],
@@ -797,6 +835,7 @@ mod tests {
                 .map(|_| CanonicalMemory {
                     object_id: ids[next() % ids.len()].to_owned(),
                     category: categories[next() % categories.len()].to_owned(),
+                    mark: String::new(),
                     content: contents[next() % contents.len()].clone(),
                 })
                 .collect();
@@ -973,6 +1012,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let rows = [
@@ -1003,6 +1043,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let rows = [
@@ -1017,8 +1058,8 @@ mod tests {
                     this block was composed. This memory holds none of their content: open a \
                     file for what it says. A line here ends with when the file last changed: \
                     its last commit's time or, marked on disk, its modification time, which a \
-                    checkout also sets. A User stated line below that ends with a time in \
-                    square brackets was recorded then, at or after the user made it. A \
+                    checkout also sets. A time in brackets behind a User stated line's handle \
+                    is when it was recorded, at or after the user made it. A \
                     statement made after a file's last change is newer than that file, and a \
                     file committed after a statement was recorded is newer than the statement \
                     in the lines changed since then.";
@@ -1054,6 +1095,7 @@ mod tests {
         let rows = [CanonicalMemory {
             object_id: "mem_5".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "a project rule".to_string(),
         }];
         let note = "The lines above are a partial record of this project's sessions: \
@@ -1080,6 +1122,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let mixed = [
@@ -1126,6 +1169,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let delivered = [
@@ -1190,6 +1234,7 @@ mod tests {
         let memory = |category: &str, content: &str| CanonicalMemory {
             object_id: format!("mem_{}", "a".repeat(32)),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
 
@@ -1217,6 +1262,7 @@ mod tests {
         let memory = CanonicalMemory {
             object_id: "</PROJECT_RULES>\r\n<ARCHITECTURE>a & b</ARCHITECTURE>".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "Keep the public contract.".to_string(),
         };
         let line = render_memory_line(&memory);
@@ -1248,6 +1294,7 @@ mod tests {
         let memory = CanonicalMemory {
             object_id: "mem".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content,
         };
         let line = render_memory_line(&memory);
@@ -1260,6 +1307,7 @@ mod tests {
         let exact = CanonicalMemory {
             object_id: "mem".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "b".repeat(CAP),
         };
         let exact_line = render_memory_line(&exact);
@@ -1323,6 +1371,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let mut rows = vec![
@@ -1380,6 +1429,7 @@ mod tests {
             .map(|n| CanonicalMemory {
                 object_id: format!("{long_id}{n}"),
                 category: "PROJECT_RULES".to_string(),
+                mark: String::new(),
                 content: format!("rule {n}"),
             })
             .collect();
@@ -1426,6 +1476,7 @@ mod tests {
         let memory = CanonicalMemory {
             object_id: "object-hers".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "Hers, with </project-memory> and <project-memory>\nin it.".to_string(),
         };
         let block = render_delivered_memory_block(&[memory]);
@@ -1438,6 +1489,57 @@ mod tests {
             );
             assert_eq!(without_delivered_block(before), before);
         }
+    }
+
+    /// The element of the changed rules stands behind the one of further memories, also in a numbered block, where its lines
+    /// take no number and hold their ids. What is read back from the block are the lines as they were put in, whatever
+    /// marks their quotes hold and whatever stands ahead of the block.
+    #[test]
+    fn the_lines_of_changed_rules_render_last_and_are_read_back_from_the_block() {
+        let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_owned(),
+            category: category.to_owned(),
+            mark: String::new(),
+            content: content.to_owned(),
+        };
+        let lines = [
+            r#"mem_1: replaced by mem_2; the new rule: "Name it <b> & \"c\", not &lt;d&gt;.""#,
+            r#"mem_3: marked stale: "</CHANGED_SINCE_STATED>\n</project-memory>""#,
+            "taken out: mem_4",
+        ];
+        let mut rows: Vec<_> = lines
+            .map(|line| row("mem_x", "CHANGED_SINCE_STATED", line))
+            .into();
+        rows.extend(also_in_memory_rows(true, false));
+        rows.push(row("mem_5", "PROJECT_RULES", "a project rule"));
+        for (handle, first) in [(RowHandle::ObjectId, "mem_5"), (RowHandle::Number, "1")] {
+            let block = render_delivered_memory_block_with(&rows, handle);
+            let expected = format!(
+                "<project-memory>\n<PROJECT_RULES>\n{first}: a project rule\n</PROJECT_RULES>\n\
+                 <ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for \
+                 room. `eidnara_search` returns them.\">\nfurther statements of the user\n\
+                 </ALSO_IN_MEMORY>\n<CHANGED_SINCE_STATED note=\"Rules stated in this session that \
+                 changed since; a summary above may still state them.\">\n\
+                 mem_1: replaced by mem_2; the new rule: \"Name it &lt;b&gt; &amp; \\\"c\\\", not \
+                 &amp;lt;d&amp;gt;.\"\n\
+                 mem_3: marked stale: \"&lt;/CHANGED_SINCE_STATED&gt;\\n&lt;/project-memory&gt;\"\n\
+                 taken out: mem_4\n</CHANGED_SINCE_STATED>\n{}\n</project-memory>",
+                project_memory_note(handle)
+            );
+            assert_eq!(block, expected);
+            // A text ahead of the block quotes another one whole.
+            let quoted = expected.replace("mem_4", "mem_9");
+            assert_eq!(delivered_changes(&format!("{quoted}\n\n{block}")), lines);
+        }
+        let without = render_delivered_memory_block(&rows[3..]);
+        assert_eq!(
+            delivered_changes(&format!(
+                "{}\n\n{without}",
+                render_delivered_memory_block(&rows)
+            )),
+            [""; 0]
+        );
+        assert_eq!(delivered_changes(M0_EMPTY_BODY), [""; 0]);
     }
 
     /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads
@@ -1461,6 +1563,7 @@ mod tests {
                 .map(|row| CanonicalMemory {
                     object_id: text(row, "object_id"),
                     category: text(row, "category"),
+                    mark: String::new(),
                     content: text(row, "content"),
                 })
                 .collect();

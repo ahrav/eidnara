@@ -1,19 +1,30 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    renameSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import reviewedByTheDaemon from "@eidnara/opencode/config/__fixtures__/refused-files-the-daemon-reviews-by.json";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
     defaultResolveProjectRoot,
+    defaultUserConfigFile,
     parseReviewArgs,
     type ReviewCommandDependencies,
     type ReviewConnection,
     runReviewCommand,
 } from "./review";
-import { decodeReviewStatus } from "./review-wire";
+import { decodeReviewStatus, STATUS_COUNTERS } from "./review-wire";
 
 const HEX = "a".repeat(64);
 const HEX_B = "b".repeat(64);
@@ -49,6 +60,8 @@ function harness(
         status?: { health: "ok" | "degraded" | "failing"; metrics: Record<string, unknown> };
         respond?: (body: Record<string, unknown>) => unknown;
         connect?: () => Promise<ReviewConnection>;
+        userConfigFile?: string;
+        cwd?: string;
     } = {},
 ): { deps: ReviewCommandDependencies; recorded: Recorded } {
     const recorded: Recorded = {
@@ -98,7 +111,8 @@ function harness(
                 return connection;
             }),
         resolveProjectRoot: (path) => `${path}/real`,
-        cwd: () => "/work/project",
+        cwd: () => answers.cwd ?? "/work/project",
+        userConfigFile: () => answers.userConfigFile,
         env: ENV,
         stdout: (line) => recorded.stdout.push(line),
         stderr: (line) => recorded.stderr.push(line),
@@ -1051,9 +1065,13 @@ describe("review status", () => {
                     memory_reviewer_state: "starting",
                     activation_state: "stale",
                     sampled_at_ms: null,
+                    session_given_up_at_ms: 1_700_000_000_001,
                     swept_jobs: 0,
                     swept_selections: 0,
                     jobs_ready: 3,
+                    session_passes: 5,
+                    session_requests: 21,
+                    sessions_given_up: 1,
                 }),
             },
         });
@@ -1063,13 +1081,15 @@ describe("review status", () => {
             memory_reviewer_state: string;
             activation_state: string;
             sampled_at_ms: unknown;
+            session_given_up_at_ms: unknown;
             counters: Record<string, unknown>;
         };
         expect(json.kind).toBe("status");
         expect(json.memory_reviewer_state).toBe("starting");
         expect(json.activation_state).toBe("stale");
         expect(json.sampled_at_ms).toBeNull();
-        expect(Object.keys(json.counters)).toHaveLength(37);
+        expect(json.session_given_up_at_ms).toBe(1_700_000_000_001);
+        expect(Object.keys(json.counters)).toHaveLength(40);
         expect(Object.values(json.counters).every((value) => value === null)).toBe(true);
 
         const noActivation = harness({
@@ -1121,6 +1141,398 @@ describe("review status", () => {
                 statusMetrics({ memory_reviewer_state: "ready", activation_state: "later" }),
             ).activation_state,
         ).toBeNull();
+    });
+});
+
+describe("the session review in the status", () => {
+    const directories: string[] = [];
+    afterEach(() => {
+        for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true });
+    });
+
+    /** A person's configuration file that holds `config`, in a directory `name` of its own. */
+    function personsFile(config: unknown, name = "eidnara"): string {
+        const scratch = mkdtempSync(join(realpathSync(tmpdir()), "review-status-"));
+        directories.push(scratch);
+        mkdirSync(join(scratch, name));
+        const path = join(scratch, name, "eidnara.jsonc");
+        writeFileSync(path, JSON.stringify(config));
+        return path;
+    }
+
+    /** The lines of `eidnara review status` over `block`, none where the daemon reports no block. */
+    async function statusText(userConfigFile?: string, block?: Record<string, unknown>) {
+        const status = { health: "ok" as const, metrics: statusMetrics(block) };
+        const { deps, recorded } = harness({ status, userConfigFile });
+        expect(await runReviewCommand(["status"], deps)).toBe(0);
+        return recorded.stdout.join("\n").split("\n");
+    }
+    const ofReview = (lines: string[]) => lines.filter((line) => line.startsWith("Session review"));
+
+    const chain = { model: "prov/first", fallback_models: ["prov/second"] };
+
+    test("the status says the switch with no session open", async () => {
+        const named = personsFile({
+            memory_reviewer: { enabled: true, model: " prov/reviewer ", apply: "apply" },
+        });
+        const lines = await statusText(named);
+        expect(ofReview(lines)).toEqual([
+            `Session review: on by your file ${named}; mode apply; model prov/reviewer; it changes memory without asking.`,
+        ]);
+        expect(lines.findIndex((line) => line.startsWith("Session review"))).toBeLessThan(
+            lines.indexOf("swept_jobs: unavailable"),
+        );
+
+        const unnamed = personsFile({
+            history_summarizer: chain,
+            memory_reviewer: { enabled: true },
+        });
+        expect(ofReview(await statusText(unnamed))).toEqual([
+            `Session review: on by your file ${unnamed}; mode contest; model prov/first (the first of your summarizer chain); it changes memory without asking.`,
+        ]);
+
+        for (const config of [
+            { history_summarizer: chain },
+            { memory_reviewer: { enabled: false, model: "prov/reviewer" } },
+            { principal: "a colleague", history_summarizer: chain },
+        ]) {
+            const off = personsFile(config);
+            expect(ofReview(await statusText(off))).toEqual([
+                `Session review: off; your file ${off} does not turn it on.`,
+            ]);
+        }
+        expect(ofReview(await statusText())).toEqual([
+            "Session review: off; you have no configuration file.",
+        ]);
+    });
+
+    test("a switch that is on and reviews no session reads off, with what it does", async () => {
+        const single = "turns on the review of single memories";
+        const noModel = "turns the switch on and leaves no model to review by.";
+        const cases: [Record<string, unknown>, string][] = [
+            [
+                {
+                    history_summarizer: chain,
+                    memory_reviewer: { enabled: true, model: "prov/reviewer", apply: "propose" },
+                },
+                `${single}: mode propose; review model prov/reviewer; first-stage model derived.`,
+            ],
+            [
+                {
+                    history_summarizer: chain,
+                    memory_reviewer: {
+                        enabled: true,
+                        review: "memory",
+                        stage1_model: "prov/small",
+                        classifier: "typesafe/decider",
+                    },
+                },
+                `${single}: mode contest; review model prov/first; first-stage model prov/small; classifier typesafe/decider.`,
+            ],
+            [
+                {
+                    history_summarizer: { ...chain, disable: true },
+                    memory_reviewer: { enabled: true, model: "prov/reviewer" },
+                },
+                noModel,
+            ],
+            [{ memory_reviewer: { enabled: true } }, noModel],
+            ...[
+                { enabled: false },
+                { memory: { enabled: false } },
+                { memory: { auto_promote: false } },
+                { memory: { auto_capture: false } },
+            ].map((off): [Record<string, unknown>, string] => [
+                { ...off, history_summarizer: chain, memory_reviewer: { enabled: true } },
+                "turns the switch on and memory capture off, so no session is sent.",
+            ]),
+            ...[{ enabled: false }, { memory: { enabled: false } }].map(
+                (off): [Record<string, unknown>, string] => [
+                    {
+                        ...off,
+                        history_summarizer: chain,
+                        memory_reviewer: { enabled: true, review: "memory" },
+                    },
+                    "turns the switch on and memory off, so no memory is reviewed.",
+                ],
+            ),
+            [
+                {
+                    memory: { auto_capture: false },
+                    memory_reviewer: { enabled: true, model: "prov/reviewer", review: "memory" },
+                },
+                `${single}: mode contest; review model prov/reviewer; first-stage model derived.`,
+            ],
+        ];
+        for (const [config, words] of cases) {
+            const file = personsFile(config);
+            expect(ofReview(await statusText(file))).toEqual([
+                `Session review: off; your file ${file} ${words}`,
+            ]);
+        }
+    });
+
+    test("a file that names a principal reads not certain, and only behind a model and capture", async () => {
+        const named = { principal: "a colleague", memory_reviewer: { enabled: true } };
+        const file = personsFile({ ...named, history_summarizer: chain });
+        expect(ofReview(await statusText(file))).toEqual([
+            `Session review: not certain; your file ${file} turns the switch on and names a principal: sessions opened under it are not reviewed, and those of a harness that started before may still be.`,
+        ]);
+        for (const none of [{}, { history_summarizer: chain, memory: { auto_capture: false } }]) {
+            const [line] = ofReview(await statusText(personsFile({ ...named, ...none })));
+            expect(line).toStartWith("Session review: off;");
+        }
+    });
+
+    test("a file whose fold authority alone is refused reads not certain", async () => {
+        const file = personsFile({
+            history_summarizer: chain,
+            memory_reviewer: { enabled: true },
+            compaction: { enabled: "yes" },
+        });
+        expect(ofReview(await statusText(file))).toEqual([
+            `Session review: not certain; your file ${file} is refused by the plugins' reader, and the daemon may still review by it: ${file}: compaction.enabled is not a literal boolean`,
+        ]);
+    });
+
+    test("a working directory whose project's file says no to the review has one line behind the switch's", async () => {
+        const scratch = mkdtempSync(join(realpathSync(tmpdir()), "review-status-"));
+        directories.push(scratch);
+        const project = join(scratch, "no-names-here");
+        mkdirSync(join(project, ".eidnara"), { recursive: true });
+        mkdirSync(join(project, ".git"));
+        const below = join(project, "src");
+        mkdirSync(below);
+        const tier = join(project, ".eidnara", "eidnara.jsonc");
+        const userConfigFile = personsFile({
+            memory_reviewer: { enabled: true, model: "prov/reviewer" },
+        });
+        const run = async (cwd: string, args = ["status"], own?: string) => {
+            const { deps, recorded } = harness({ cwd, userConfigFile: own ?? userConfigFile });
+            deps.resolveProjectRoot = defaultResolveProjectRoot;
+            expect(await runReviewCommand(args, deps)).toBe(0);
+            return recorded.stdout.join("\n");
+        };
+        const without = await run(project);
+        const told = async (text: string) => {
+            writeFileSync(tier, text);
+            return run(project);
+        };
+        const no = '{ "memory_reviewer": { "enabled": false } } // ours';
+
+        const said = (await told(no)).split("\n");
+        const at = said.findIndex((line) => line.startsWith("Session review"));
+        expect(said.splice(at + 1, 1)).toEqual([
+            "This project: kept out of review by its own file (memory_reviewer.enabled: false).",
+        ]);
+        expect(said.join("\n")).toBe(without);
+        expect(await run(below)).toBe(await run(project));
+        expect(await run(join(project, "gone"))).toBe(without);
+        expect(await run(project, ["status"], personsFile({}))).toContain(
+            "does not turn it on.\nThis project: kept out of review by its own file",
+        );
+        const json = await run(project, ["status", "--json"]);
+
+        for (const none of [
+            "{}",
+            '{ "memory_reviewer": { "enabled": true } }',
+            '{ "memory_reviewer": { "enabled": "false" } }',
+            '{ "memory_reviewer": { "model": "prov/reviewer" } }',
+            '{ "memory_reviewer": false }',
+            '{ "memory_reviewer": { "enabled": false }',
+            "[]",
+        ])
+            expect(await told(none)).toBe(without);
+        expect(await run(project, ["status", "--json"])).toBe(json);
+    });
+
+    test("a refused file reads not certain with the reader's refusal", async () => {
+        const file = personsFile({
+            history_summarizer: chain,
+            memory_reviewer: { enabled: true, aply: "propose" },
+        });
+        expect(ofReview(await statusText(file))).toEqual([
+            `Session review: not certain; your file ${file} is refused by the plugins' reader, and the daemon may still review by it: Unknown Eidnara configuration key "memory_reviewer.aply" in ${file}. Remove or rename the key, or update Eidnara to a version that recognizes it.`,
+        ]);
+    });
+
+    test("a refused file that the daemon reviews sessions by never reads off", async () => {
+        const reasons = [
+            (file: string) => `Unknown Eidnara configuration key "verifier.bogus" in ${file}.`,
+            (file: string) =>
+                `Unknown Eidnara configuration key "memory.auto_search.bogus" in ${file}.`,
+            (file: string) => `The "principal" in ${file} cannot be read as a name`,
+        ];
+        expect(reviewedByTheDaemon).toHaveLength(reasons.length);
+        for (const [index, { name, file: config }] of reviewedByTheDaemon.entries()) {
+            const file = personsFile(config);
+            const [line, ...more] = ofReview(await statusText(file));
+            expect(more).toEqual([]);
+            expect(line, name).toStartWith(
+                `Session review: not certain; your file ${file} is refused by the plugins' reader, and the daemon may still review by it: ${reasons[index](file)}`,
+            );
+        }
+    });
+
+    test("a line break in the path or in a model stays on the switch's one line", async () => {
+        const file = personsFile(
+            { memory_reviewer: { enabled: true, model: "prov/re\u001b[31m\nviewer" } },
+            "two\nlines",
+        );
+        expect(ofReview(await statusText(file))).toEqual([
+            `Session review: on by your file ${file.replace("\n", "\\n")}; mode contest; model prov/re viewer; it changes memory without asking.`,
+        ]);
+    });
+
+    test("the command looks for the person's file where the plugins do", () => {
+        const file = personsFile({});
+        const home = join(file, "..", "..");
+        const saved = process.env.XDG_CONFIG_HOME;
+        try {
+            process.env.XDG_CONFIG_HOME = home;
+            expect(defaultUserConfigFile()).toBe(file);
+            // The plugins and the daemon read no file under a home that goes up from a directory that is not there.
+            process.env.XDG_CONFIG_HOME = `${home}/missing/..`;
+            expect(defaultUserConfigFile()).toBeUndefined();
+            process.env.XDG_CONFIG_HOME = home;
+            const older = join(home, "eidnara", "eidnara.json");
+            renameSync(file, older);
+            expect(defaultUserConfigFile()).toBe(older);
+            rmSync(older);
+            expect(defaultUserConfigFile()).toBeUndefined();
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
+    });
+
+    // The second read of the variable stands for the moment between two looks at the home, as in the loaders' own test.
+    test.each([
+        "comes",
+        "goes away",
+    ])("a link that %s while the home is looked at names no file, at the folded place or the real one", (what) => {
+        const folded = join(personsFile({}), "..", "..");
+        const link = () => symlinkSync(join("real", "deep"), join(folded, "link"));
+        mkdirSync(join(folded, "real", "deep"), { recursive: true });
+        mkdirSync(join(folded, "real", "eidnara"));
+        writeFileSync(join(folded, "real", "eidnara", "eidnara.jsonc"), "{}");
+        if (what === "goes away") link();
+        const given = process.env;
+        let looks = 0;
+        process.env = new Proxy(
+            { ...given, XDG_CONFIG_HOME: `${folded}/link/..` },
+            {
+                get(env, name) {
+                    if (name === "XDG_CONFIG_HOME" && ++looks === 2) {
+                        if (what === "comes") link();
+                        else rmSync(join(folded, "link"));
+                    }
+                    return env[name as string];
+                },
+            },
+        );
+        try {
+            expect(defaultUserConfigFile()).toBeUndefined();
+        } finally {
+            process.env = given;
+        }
+        expect(existsSync(join(folded, "link"))).toBe(what === "comes");
+    });
+
+    test("the counts line prints the block's numbers over a ready block and none over another", async () => {
+        const counts = { session_passes: 5, session_requests: 21, sessions_given_up: 0 };
+        const over = async (block: Record<string, unknown>) => {
+            const lines = await statusText(undefined, block);
+            const counters = lines.findLastIndex((line) => line.startsWith("sessions_given_up: "));
+            const behind = ofReview(lines.slice(counters));
+            expect(ofReview(lines)).toHaveLength(1 + behind.length);
+            expect(lines.at(-1)).toBe(
+                "The other counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.",
+            );
+            return behind;
+        };
+        const ready = { memory_reviewer_state: "ready", ...counts };
+        expect(await over({ ...ready, session_given_up_at_ms: null })).toEqual([
+            "Session review since the daemon started: 5 passes, 21 requests sent, 0 sessions given up.",
+        ]);
+        const givenUp = { sessions_given_up: 2, session_given_up_at_ms: 1_700_000_000_001 };
+        expect(await over({ ...ready, ...givenUp })).toEqual([
+            "Session review since the daemon started: 5 passes, 21 requests sent, 2 sessions given up (last at 1700000000001 ms).",
+        ]);
+        expect(await over({ memory_reviewer_state: "ready" })).toEqual([
+            "Session review since the daemon started: unavailable.",
+        ]);
+        const once = {
+            session_passes: 1,
+            session_requests: 1,
+            sessions_given_up: 1,
+            session_given_up_at_ms: 7,
+        };
+        expect(await over({ ...ready, ...once })).toEqual([
+            "Session review since the daemon started: 1 pass, 1 request sent, 1 session given up (last at 7 ms).",
+        ]);
+        for (const name of ["session_passes", "session_requests", "sessions_given_up"]) {
+            expect(await over({ ...ready, ...givenUp, [name]: null }), name).toEqual([
+                "Session review since the daemon started: unavailable.",
+            ]);
+        }
+        expect(await over({ ...ready, ...givenUp, session_given_up_at_ms: -1 })).toEqual([
+            "Session review since the daemon started: 5 passes, 21 requests sent, 2 sessions given up (last at unavailable).",
+        ]);
+        for (const state of ["starting", "unavailable"]) {
+            expect(await over({ ...ready, ...givenUp, memory_reviewer_state: state })).toEqual([]);
+        }
+    });
+
+    test("the whole status of a ready block is its named lines, with no derived figure and no project", async () => {
+        const values = STATUS_COUNTERS.map((name, index) => [name, 100 + index] as const);
+        const block = { memory_reviewer_state: "ready", ...Object.fromEntries(values) };
+        const lines = await statusText(undefined, block);
+        const [passes, requests, givenUp] = values.slice(-3).map(([, value]) => value);
+        expect(lines).toEqual([
+            "Host health: ok",
+            "MemoryReviewer store: ready",
+            "Activation (disclosure admission, not application): unreported",
+            "Session review: off; you have no configuration file.",
+            "Sampled at: unavailable",
+            ...values.map(([name, value]) => `${name}: ${value}`),
+            `Session review since the daemon started: ${passes} passes, ${requests} requests sent, ${givenUp} sessions given up (last at unavailable).`,
+            "The other counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.",
+        ]);
+    });
+
+    test("--json prints the block as decoded and does not look at the person's file", async () => {
+        const block = {
+            memory_reviewer_state: "ready",
+            activation_state: "open",
+            sampled_at_ms: 42,
+            session_given_up_at_ms: 41,
+            session_passes: 5,
+            session_requests: 21,
+            sessions_given_up: 1,
+        };
+        const { deps, recorded } = harness({
+            status: { health: "ok", metrics: statusMetrics(block) },
+        });
+        deps.userConfigFile = () => {
+            throw new Error("the person's file was asked for");
+        };
+        expect(await runReviewCommand(["status", "--json"], deps)).toBe(0);
+        const { counters, ...rest } = JSON.parse(recorded.stdout[0]);
+        expect(rest).toEqual({
+            kind: "status",
+            health: "ok",
+            memory_reviewer_state: "ready",
+            activation_state: "open",
+            sampled_at_ms: 42,
+            session_given_up_at_ms: 41,
+        });
+        expect(counters).toMatchObject({
+            session_passes: 5,
+            session_requests: 21,
+            sessions_given_up: 1,
+            swept_jobs: null,
+        });
     });
 });
 
