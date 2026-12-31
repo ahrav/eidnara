@@ -20,8 +20,26 @@ pub(crate) fn decoded<A: Answer + Serialize + StandIn>(
     line: &[u8],
     whose: &str,
 ) -> Result<A, String> {
-    let mut answer: A =
-        decode_answer(line).ok_or_else(|| format!("{whose} answer does not decode"))?;
+    compared(line, whose).map_err(|unkept| unkept.said)
+}
+
+/// Why [`compared`] fails a line.
+pub(crate) struct Unkept {
+    /// The error's text.
+    pub(crate) said: String,
+    /// The place that `said` names, and `None` where it names none, as for a line that does not decode.
+    pub(crate) place: Option<String>,
+}
+
+/// [`decoded`], whose failure holds the place apart from the text.
+pub(crate) fn compared<A: Answer + Serialize + StandIn>(
+    line: &[u8],
+    whose: &str,
+) -> Result<A, Unkept> {
+    let mut answer: A = decode_answer(line).ok_or_else(|| Unkept {
+        said: format!("{whose} answer does not decode"),
+        place: None,
+    })?;
     let mut kept = serde_json::to_value(&answer);
     let encodes = kept.is_ok();
     if !encodes {
@@ -35,12 +53,12 @@ pub(crate) fn decoded<A: Answer + Serialize + StandIn>(
     if encodes && equal && place.is_none() {
         return Ok(answer);
     }
-    let place = place.map_or_else(String::new, |place| {
-        format!(", first at `{}`", place.strip_prefix('.').unwrap_or(&place))
-    });
-    Err(format!(
-        "{whose} answer holds what its decoding does not keep{place}"
-    ))
+    let place = place.map(|place| place.strip_prefix('.').unwrap_or(&place).to_owned());
+    let first = (place.as_ref()).map_or_else(String::new, |place| format!(", first at `{place}`"));
+    Err(Unkept {
+        said: format!("{whose} answer holds what its decoding does not keep{first}"),
+        place,
+    })
 }
 
 /// A word that decodes to a fallback which is never encoded leaves its answer with no encoding. Puts a word that is

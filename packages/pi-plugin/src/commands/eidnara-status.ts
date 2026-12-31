@@ -9,7 +9,11 @@ import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
-import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import {
+    captureStatusText,
+    memoryOffBeside,
+    memoryStatusText,
+} from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import { personLine } from "@eidnara/opencode/shared/named-person";
@@ -46,7 +50,7 @@ import {
 
 export type StatusProjectSettings = Omit<
     StatusDialogDeps,
-    "kernelClient" | "unservedAddresses" | "isNamedDaemon" | "person"
+    "kernelClient" | "unservedAddresses" | "isNamedDaemon" | "foldsNothing" | "person"
 >;
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
@@ -92,6 +96,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
+                foldsNothing: deps.foldsNothing,
                 person: (root) => deps.moduleClient.personOf?.(sessionId, root),
                 ...settings,
                 // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
@@ -216,14 +221,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     }
                     lines.push(...notes);
                 }
+                const projectOff = dialogDeps.storedProjectCaptureOff;
                 const memory = [
-                    dialogDeps.storedMemoryOff,
+                    memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,
-                        dialogDeps.storedProjectCaptureOff,
+                        projectOff,
+                        undefined,
+                        Boolean(deps.compactionOff) || deps.foldsNothing?.(),
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
