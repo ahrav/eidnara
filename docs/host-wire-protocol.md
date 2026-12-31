@@ -2897,8 +2897,9 @@ refreshes m1. A hold queues nothing: the next `HARD`, such as one of a render-co
 first render after a fold-authority change resets the session, shows what its own read selects. A memory that another
 session adds while m0 is held reaches this session at that next `HARD`. Turning memory off by a route's configuration, a
 move to another project, a withheld read of an m0 that holds kernel memory, and an inventory line the pass's read does
-not show, such as a fact the read's caps push out or a file line of a read that cannot open the project root, rebuild m0
-at the next pass as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of higher priority names it.
+not show, such as a fact the read's caps push out or a file line of a read that cannot open the project root or does not
+take it, rebuild m0 at the next pass as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of
+higher priority names it.
 A pass that is not refused under Section 7.2 and differs from the pass that composed m0 in the principal its route names
 (including a change to or from none) rebuilds m0 in the same way under either fold authority, also where its read shows
 every line of m0; where memory is not injected and m0 was composed from no read, it changes nothing, and a pass that
@@ -3024,7 +3025,10 @@ elsewhere in the line does. A file the turn also edits is used the same way. Whe
 the first eight observed paths that the daemon does not hold as recorded for the session, that are regular files beneath
 the project root, reached through no symbolic link or mount point, and that the Kernel's durable-text redaction leaves
 as written, are offered to a tracked background write that the reply does not wait for, which takes them except in the
-cases named below. The same path check applies when recording a named file, choosing a previously recorded file for the
+cases named below. The recorder and the `NAMED_FILES` element each open the project root once for a pass and take the
+opened directory only where the daemon host's procfs view of the daemon's own descriptors names it as the route's
+project root, or as the directory that the root named at the bind where that directory was gone then: a root that a
+link in its place leads elsewhere, and any root on a host without that view, is not taken. The same path check applies when recording a named file, choosing a previously recorded file for the
 block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `openat2` returns `ENOSYS`, `EPERM`,
 `EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly in the project root. It needs the daemon
 host's trusted kernel procfs view of the calling thread to establish that the file is on the root descriptor's mount. It
@@ -3041,8 +3045,8 @@ that waits for its turn among them. A write that finds the Kernel ready takes th
 writer and are committed one by one: a path whose commit that deadline ends or the Kernel refuses stays unrecorded, the
 paths committed before it stay recorded, and the paths after it are tried under the same deadline. A pass that finds
 four being written, a pass observed before a `session.delete` that its write follows, also when the delete ends partway,
-a session id the redaction would rewrite, a project root that cannot be opened, a Kernel that is unavailable, and a
-daemon that is shutting down record nothing; a later pass that shows the same use is observed and written under the same
+a session id the redaction would rewrite, a project root that cannot be opened or is not taken, a Kernel that is
+unavailable, and a daemon that is shutting down record nothing; a later pass that shows the same use is observed and written under the same
 rules. The records hold no text of a file. The domain's own row takes the id `domain:named-files`. In a store where
 another row holds that id, which a caller could write before the id was reserved, it takes the first of `nfd_0` to
 `nfd_7` that the registry holds no row for, live or invalidated; the older rows stay as they are, the records name the
@@ -3060,8 +3064,9 @@ pass's element. The search projection publishes none of the records, so `eidnara
 page returns them with `domain_id` `named-files`. A pass reads the newest records under the read's row and byte bounds,
 counts the ones the recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
 number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
-to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
-its bounds cut short marks the composition truncated. A line is
+to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists beneath
+the project's own root, and a root that is not taken lists none; a read its bounds cut short marks the composition
+truncated. A line is
 `<path> (the agent used it in <n> earlier session(s), last on <date>; last changed <time>)`, the date being the UTC day
 of `used_ms`; it carries no id, and the record's id is no handle of `eidnara_memory`. The clause after `; last changed`
 says when the file last changed, as the composing pass reads it. The pass reads the file through one descriptor: its
