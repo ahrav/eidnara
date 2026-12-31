@@ -24,7 +24,7 @@ operating-system user: the worker gives no second one.
 ## What stands where
 
 - `rig/proxy.ts` (Bun), `rig/script.json`: h239's proxy and scripted model, one process a person, unchanged but for rows
-  added to the script (a `get` by an id, `todowrite`, two `read` calls). A CONNECT proxy on `127.0.0.1:18391` (mira) and
+  added to the script (a `get` by an id, `todowrite`, two `read` calls, a sentence with the lifetime `current_work`). A CONNECT proxy on `127.0.0.1:18391` (mira) and
   `18392` (otto); Bedrock's public host is answered locally by the repository's `BedrockPeer`; every other host gets 403.
 - `rig/env.sh`: the two people (`as mira <command>`). `rig/drv.sh`: the driver that types into a harness's terminal
   (`say`, `cmd`), runs a shell line of a person (`shl`) and reads that person's proxy log (`pm` the `<project-memory>`
@@ -43,8 +43,20 @@ operating-system user: the worker gives no second one.
 - `k`: a data home each and a Pi directory each, no name, session id `standup-notes` for both.
 - `n0b`, `n0c`: one data home, no name, a Pi directory each, ids `standup-n0` and `standup-n0c`. `n0a`: the same with
   Pi's default directory for both, id `standup-n0a2`.
-- `n1`: one data home, a name each, id `standup-n1`. `n1d`: the deletes. `n1f`: the named files. `n1w`, `n0w`: waiting
-  messages with a name each and with none. `n1u`: otto's shell without `EIDNARA_WHO`.
+- `n1`: one data home, a name each, id `standup-n1`. `n1d`: the deletes. `n1f`: the named files. `n1c`: open work.
+  `n1w`, `n0w`: waiting messages with a name each and with none. `n1u`: otto's shell without `EIDNARA_WHO`.
+- `n2`: the store of the no-name runs with a name each (a name that came later). `kc`: as `k`, and the one user file
+  names mira's daemon in `host.connection_file`.
+- `tip`, `proto`, `proto2`: one walk (`rig/walk-proto.sh`) on the tip's build, on the first build of the prototypes
+  (`629471a219`) and on the second (`80d8ac18a3`), a new data home each. `runs/proto-*.txt`: the checks of the
+  prototypes (the new tests at the tip's source and with the prototype, the package's and the crate's suites).
+
+## The prototypes
+
+On this branch, in four commits beside the research files: `/eidnara-forget` lists what the asking reader noted
+(`packages/pi-plugin`), a named file's use record stands under its reader's scope (`crates/daemon/src/named_files.rs`,
+two commits), and four sentences of the README's section. Request `OUTSIDE-use-result-table-2` holds the pair "tip
+against prototype" and what each check ran on.
 
 ## The made-up words
 

@@ -1,0 +1,22 @@
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 1 test
+test tests::named_files_tests::a_file_that_a_route_of_one_name_used_is_delivered_to_that_name_alone ... FAILED
+
+failures:
+
+---- tests::named_files_tests::a_file_that_a_route_of_one_name_used_is_delivered_to_that_name_alone stdout ----
+
+thread 'tests::named_files_tests::a_file_that_a_route_of_one_name_used_is_delivered_to_that_name_alone' (50627) panicked at crates/daemon/src/./named_files_tests.rs:2714:5:
+assertion `left == right` failed
+  left: ["docs/hers.md", "docs/his.md", "docs/shared.md"]
+ right: ["docs/hers.md", "docs/shared.md"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::named_files_tests::a_file_that_a_route_of_one_name_used_is_delivered_to_that_name_alone
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4954 filtered out; finished in 0.15s
+
+error: test failed, to rerun pass `-p daemon --lib`

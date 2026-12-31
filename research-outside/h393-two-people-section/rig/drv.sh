@@ -61,3 +61,19 @@ settle() { local who=$1 n=${2:-90} i; for i in $(seq 1 $n); do [ "$(waiting $who
 dlog() { cat $(dh_of $1)/.eidnara-coordination/eidnara.log 2>/dev/null; }
 # the last tool result that this person's harness sent back
 lasttool() { tail -n 1 $R/proxy-$1/tool-results.jsonl 2>/dev/null | jq -r '.results[].toolResult.content[]?|(.text // (.json|tostring))' 2>/dev/null; }
+# delete_in_pi <who> <pane> <needle>: in an open Pi, /resume, show paths, move to the line that holds <needle>,
+# Ctrl+D, Enter (Pi deletes its file of that session), Escape. Echoes the line it chose.
+delete_in_pi() {
+  local who=$1 p=$2 needle=$3 idx line
+  stamp "$who $p typed: /resume (to delete in Pi the session whose file name holds $needle)"
+  type_in "$who" "$p" "/resume"; sleep 3
+  tm "$who" send-keys -t "$p" C-p; sleep 1.5
+  idx=$(shot "$who" "$p" | grep -E '^(›| ) daily ' | grep -n -- "$needle" | head -1 | cut -d: -f1)
+  if [ -z "$idx" ]; then echo "delete_in_pi: no line holds $needle"; tm "$who" send-keys -t "$p" Escape; return 1; fi
+  local i; for i in $(seq 2 $idx); do tm "$who" send-keys -t "$p" Down; sleep 0.2; done; sleep 0.4
+  line=$(shot "$who" "$p" | grep '^›' | head -1)
+  tm "$who" send-keys -t "$p" C-d; sleep 1; tm "$who" send-keys -t "$p" Enter; sleep 2
+  tm "$who" send-keys -t "$p" Escape; sleep 1
+  stamp "$who $p /resume: chose [$line], Ctrl+D, Enter"
+  echo "chose: $line" | cut -c1-200
+}

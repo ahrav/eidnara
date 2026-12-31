@@ -1,0 +1,12 @@
+
+thread 'tests::named_files_tests::a_pass_of_a_route_that_names_a_principal_keeps_its_file_for_that_reader' (101980) panicked at crates/daemon/src/./named_files_tests.rs:2743:5:
+assertion failed: listed(Some("otto")).is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::named_files_tests::a_pass_of_a_route_that_names_a_principal_keeps_its_file_for_that_reader
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4955 filtered out; finished in 0.15s
+
+error: test failed, to rerun pass `-p daemon --lib`

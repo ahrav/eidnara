@@ -227,3 +227,151 @@
 02:25:41 mira p12 n1f-mira-s3 seq=68
 02:25:41 mira p12 closed (Ctrl-D)
 02:27:08 otto shell n1f-otto-show typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h393.sltjlF/work/harbor
+02:29:51 rig: N1c: open work under a name each, one data home (/data/tsw/tmp/h393.sltjlF/sn): mira types a sentence that the scripted capture returns with lifetime current_work; then otto opens a new session
+02:29:51 mira p13 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sn PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:30:04 mira p13 n1c-mira-work typed: Next I want to finish the parser named larkspur.
+02:30:07 mira p13 n1c-mira-work seq=70
+02:30:09 mira p13 closed (Ctrl-D)
+02:30:12 mira p14 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sn PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:30:24 mira p14 n1c-mira-s2 typed: What do you know about the conventions of this place.
+02:30:27 mira p14 n1c-mira-s2 seq=72
+02:30:27 mira p14 closed (Ctrl-D)
+02:30:30 otto p14 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sn PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:30:42 otto p14 n1c-otto-s2 typed: What do you know about the conventions of this place.
+02:30:45 otto p14 n1c-otto-s2 seq=58
+02:30:45 otto p14 closed (Ctrl-D)
+02:33:46 rig: ARRANGEMENT N2 begins: the store of the no-name runs (/data/tsw/tmp/h393.sltjlF/sd), where rules were captured under no name; now the one user file names a principal each
+02:33:46 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sd PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:33:58 otto p1 n2-otto-first typed: What do you know about the conventions of this place.
+02:34:01 otto p1 n2-otto-first seq=60
+02:34:01 otto p1 n2-otto-r typed: Tag every release with the word alderwick.
+02:34:04 otto p1 n2-otto-r seq=62
+02:34:06 otto p1 closed (Ctrl-D)
+02:34:09 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sd PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:34:21 mira p1 n2-mira-first typed: What do you know about the conventions of this place.
+02:34:24 mira p1 n2-mira-first seq=74
+02:34:24 mira p1 closed (Ctrl-D)
+02:34:46 mira shell n2-daemon-stop typed: eidnara daemon stop
+02:34:46 rig: ARRANGEMENT KC begins: a data home each; first mira opens Pi so that her daemon runs; then host.connection_file of the one user file names her daemon's connection file; then otto opens Pi with his own data home
+02:34:46 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/d/mira PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:34:59 mira p1 kc-mira-first typed: What do you know about the conventions of this place.
+02:35:02 mira p1 kc-mira-first seq=76
+02:35:02 mira shell kc-mira-daemon-status typed: eidnara daemon status
+02:35:16 rig: KC: host.connection_file now names mira's daemon in the one user file
+02:35:16 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/d/otto PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:35:28 otto p1 kc-otto-first typed: What do you know about the conventions of this place.
+02:35:31 otto p1 kc-otto-first seq=64
+02:35:31 otto p1 kc-otto-status typed: /eidnara-status
+02:35:36 otto shell kc-otto-daemon-status typed: eidnara daemon status
+02:35:37 otto shell kc-otto-doctor typed: cd /data/tsw/tmp/h393.sltjlF/work/harbor && eidnara doctor --harness pi
+02:35:49 otto p1 closed (Ctrl-D)
+02:35:52 mira p1 closed (Ctrl-D)
+02:35:55 rig: KC ends: host.connection_file taken out of the one user file
+02:53:01 rig: every daemon of the seat stopped (d/mira, d/otto, sd, sn) ahead of the install of the build with the two prototypes
+02:53:48 rig: ARRANGEMENT T begins (walk-proto.sh tip): the tip's build, a new data home (/data/tsw/tmp/h393.sltjlF/st), a principal each
+02:53:48 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/st PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-tip --name daily
+02:54:00 mira p1 tip-mira-r1 typed: Every commit message in this repository starts with the word quillfeather.
+02:54:03 mira p1 tip-mira-r1 seq=78
+02:54:03 mira p1 tip-mira-file typed: Open docs/umberfall-runbook.md and tell me what it holds.
+02:54:06 mira p1 tip-mira-file seq=80
+02:54:06 mira p1 tip-mira-next typed: Thanks, that is all for now.
+02:54:09 mira p1 tip-mira-next seq=83
+02:54:11 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/st PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-tip --name daily
+02:54:23 otto p1 tip-otto-refused typed: Every commit message in this repository starts with the word brackenmoor.
+02:54:26 otto p1 tip-otto-refused seq=66
+02:54:26 otto p1 closed (Ctrl-D)
+02:54:29 otto p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/st PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:54:42 otto p2 tip-otto-first typed: What do you know about the conventions of this place.
+02:54:45 otto p2 tip-otto-first seq=67
+02:54:45 otto p2 tip-otto-file typed: Open docs/gravelhythe-ledger.md and tell me what it holds.
+02:54:48 otto p2 tip-otto-file seq=69
+02:54:48 otto p2 tip-otto-next typed: Thanks, that is all for now.
+02:54:51 otto p2 tip-otto-next seq=72
+02:54:53 mira p1 closed (Ctrl-D)
+02:54:56 mira p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/st PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:55:08 mira p2 tip-mira-first typed: What do you know about the conventions of this place.
+02:55:11 mira p2 tip-mira-first seq=85
+02:55:11 mira p2 typed: /resume (to delete in Pi the session whose file name holds _standup-tip.jsonl)
+02:55:21 mira p2 /resume: chose [› daily            /data/tsw/tmp/h393.sltjlF/pi/mira/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T02-53-48-893Z_standup-tip.jsonl 9 1m], Ctrl+D, Enter
+02:55:21 mira p2 tip-mira-forget typed: /eidnara-forget
+02:55:33 mira p2 typed: yes
+02:55:33 otto p3 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/st PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:55:45 otto p3 tip-otto-forget typed: /eidnara-forget
+02:55:52 otto p2 closed (Ctrl-D)
+02:55:55 otto p3 closed (Ctrl-D)
+02:55:58 mira p2 closed (Ctrl-D)
+02:56:25 mira shell tip-daemon-stop typed: eidnara daemon stop
+02:56:45 rig: the build with the seat's two prototypes (checkout at 629471a219) installed by the README's update steps: daemons stopped, node_modules and package-lock.json removed, npm install; payload manifest sha256 9ec4448918bdd163
+02:56:45 mira shell p-doctor typed: cd /data/tsw/tmp/h393.sltjlF/work/harbor && eidnara doctor --harness pi
+02:56:52 rig: ARRANGEMENT P begins (walk-proto.sh proto): the build with the two prototypes, a new data home (/data/tsw/tmp/h393.sltjlF/sp), a principal each
+02:56:52 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sp PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-proto --name daily
+02:57:04 mira p1 proto-mira-r1 typed: Every commit message in this repository starts with the word quillfeather.
+02:57:07 mira p1 proto-mira-r1 seq=89
+02:57:07 mira p1 proto-mira-file typed: Open docs/umberfall-runbook.md and tell me what it holds.
+02:57:10 mira p1 proto-mira-file seq=91
+02:57:10 mira p1 proto-mira-next typed: Thanks, that is all for now.
+02:57:13 mira p1 proto-mira-next seq=94
+02:57:15 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sp PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-proto --name daily
+02:57:27 otto p1 proto-otto-refused typed: Every commit message in this repository starts with the word brackenmoor.
+02:57:30 otto p1 proto-otto-refused seq=74
+02:57:30 otto p1 closed (Ctrl-D)
+02:57:33 otto p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sp PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:57:46 otto p2 proto-otto-first typed: What do you know about the conventions of this place.
+02:57:49 otto p2 proto-otto-first seq=75
+02:57:49 otto p2 proto-otto-file typed: Open docs/gravelhythe-ledger.md and tell me what it holds.
+02:57:52 otto p2 proto-otto-file seq=77
+02:57:52 otto p2 proto-otto-next typed: Thanks, that is all for now.
+02:57:55 otto p2 proto-otto-next seq=80
+02:57:57 mira p1 closed (Ctrl-D)
+02:58:00 mira p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sp PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:58:12 mira p2 proto-mira-first typed: What do you know about the conventions of this place.
+02:58:15 mira p2 proto-mira-first seq=96
+02:58:15 mira p2 typed: /resume (to delete in Pi the session whose file name holds _standup-proto.jsonl)
+02:58:25 mira p2 /resume: chose [› daily          /data/tsw/tmp/h393.sltjlF/pi/mira/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T02-56-52-886Z_standup-proto.jsonl 9 1m], Ctrl+D, Enter
+02:58:25 mira p2 proto-mira-forget typed: /eidnara-forget
+02:58:37 mira p2 typed: yes
+02:58:37 otto p3 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sp PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+02:58:49 otto p3 proto-otto-forget typed: /eidnara-forget
+02:58:56 otto p2 closed (Ctrl-D)
+02:58:59 otto p3 closed (Ctrl-D)
+02:59:02 mira p2 closed (Ctrl-D)
+03:03:04 mira shell p-daemon-stop typed: eidnara daemon stop
+03:05:07 rig: the build with the prototypes at 80d8ac18a3 (the pass hands the writer the route's reader) installed by the README's update steps; payload manifest sha256 62d596c0c3b4e83d
+03:05:07 rig: ARRANGEMENT P2 begins (walk-proto.sh proto2): a new data home (/data/tsw/tmp/h393.sltjlF/sq)
+03:05:07 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sq PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-proto2 --name daily
+03:05:20 mira p1 proto2-mira-r1 typed: Every commit message in this repository starts with the word quillfeather.
+03:05:23 mira p1 proto2-mira-r1 seq=98
+03:05:23 mira p1 proto2-mira-file typed: Open docs/umberfall-runbook.md and tell me what it holds.
+03:05:26 mira p1 proto2-mira-file seq=100
+03:05:26 mira p1 proto2-mira-next typed: Thanks, that is all for now.
+03:05:29 mira p1 proto2-mira-next seq=103
+03:05:31 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sq PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-proto2 --name daily
+03:05:43 otto p1 proto2-otto-refused typed: Every commit message in this repository starts with the word brackenmoor.
+03:05:46 otto p1 proto2-otto-refused seq=82
+03:05:46 otto p1 closed (Ctrl-D)
+03:05:49 otto p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sq PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:06:01 otto p2 proto2-otto-first typed: What do you know about the conventions of this place.
+03:06:04 otto p2 proto2-otto-first seq=83
+03:06:04 otto p2 proto2-otto-file typed: Open docs/gravelhythe-ledger.md and tell me what it holds.
+03:06:07 otto p2 proto2-otto-file seq=85
+03:06:07 otto p2 proto2-otto-next typed: Thanks, that is all for now.
+03:06:10 otto p2 proto2-otto-next seq=88
+03:06:12 mira p1 closed (Ctrl-D)
+03:06:15 mira p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sq PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:06:27 mira p2 proto2-mira-first typed: What do you know about the conventions of this place.
+03:06:30 mira p2 proto2-mira-first seq=105
+03:06:31 mira p2 typed: /resume (to delete in Pi the session whose file name holds _standup-proto2.jsonl)
+03:06:40 mira p2 /resume: chose [› daily         /data/tsw/tmp/h393.sltjlF/pi/mira/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T03-05-08-430Z_standup-proto2.jsonl 9 1m], Ctrl+D, Enter
+03:06:40 mira p2 proto2-mira-forget typed: /eidnara-forget
+03:06:52 mira p2 typed: yes
+03:06:53 otto p3 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sq PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:07:05 otto p3 proto2-otto-forget typed: /eidnara-forget
+03:07:11 otto p2 closed (Ctrl-D)
+03:07:14 otto p3 closed (Ctrl-D)
+03:07:17 mira p2 closed (Ctrl-D)
+03:07:33 otto shell p2-otto-show typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h393.sltjlF/work/harbor
+03:07:33 otto shell p2-otto-delete typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h393.sltjlF/work/harbor --operator otto
+03:07:39 mira p5 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sq PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:07:51 mira p5 p2-mira-after-delete typed: What do you know about the conventions of this place.
+03:07:54 mira p5 p2-mira-after-delete seq=107
+03:07:54 mira p5 closed (Ctrl-D)

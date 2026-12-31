@@ -1,0 +1,43 @@
+== otto's footer in the session of the equal id: eidnara: 3K (2%) · off Memory capture: refused, session of another folder
+== otto (named), new session, first request seq=67: NAMED_FILES lines: 1; words in the whole request:  M:umberfall
+docs/umberfall-runbook.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z on disk)
+== mira (named), new session, first request seq=85: NAMED_FILES lines: 2; words in the whole request:  M:quillfeather M:umberfall O:gravelhythe
+docs/gravelhythe-ledger.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z on disk)
+docs/umberfall-runbook.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z on disk)
+== rows under standup-tip before the deletes: cache_state=1 block_identities=7 memory_capture_jobs=6 pass_trace=1 tags=6 user_hints=3 overlay_frontiers=1 temporal_marks=3 transform_session_roots=2 
+== mira deletes her session standup-tip in Pi: chose: › daily            /data/tsw/tmp/h393.sltjlF/pi/mira/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T02-53-48-893Z_standup-tip.jsonl 9 1m
+== files named standup-tip: mira's Pi directory 0, otto's 1
+== mira's /eidnara-forget (screen, last 16 lines):
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ What do you know about the conventions of this place.
+
+ Understood. (scripted answer 50)
+
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+
+  Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor
+  one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted.
+
+== behind her yes:
+
+ yes
+
+ Understood. (scripted answer 51)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+== rows under standup-tip behind her delete: cache_state=1 block_identities=7 memory_capture_jobs=6 pass_trace=1 tags=6 user_hints=3 overlay_frontiers=1 temporal_marks=3 transform_session_roots=2 
+== otto's /eidnara-forget, his file of standup-tip still there (screen):
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+
+  Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor
+  one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+== paths of mira's Pi directory on otto's screen: 0

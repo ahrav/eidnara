@@ -1,0 +1,37 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ What do you know about the conventions of this place.
+
+ Understood. (scripted answer 61)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Pi has no file any more at:
+ 1. /data/tsw/tmp/h393.sltjlF/pi/mira/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T03-05-08-430Z_standup-proto2.jsonl
+ The session's id is standup-proto2.
+ A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.
+ If this session is still open in another Pi, answer no and close that one first: it would store the session anew.
+ A yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still
+ waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's
+ notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a
+ command printed, and your backups.
+ Type yes to delete:
+
+>
+
+ enter submit  escape/ctrl+c cancel
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

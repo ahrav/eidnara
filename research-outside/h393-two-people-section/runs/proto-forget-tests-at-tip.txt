@@ -1,0 +1,14 @@
+(pass) /eidnara-forget > says that the records of failed commands stay, which can quote what a command printed [2.84ms]
+301 |         expect(named(asOtto.asked)).toBe(fileIn(his, "his"));
+error: expect(received).toBe(expected)
+Expected: "/data/tsw/tmp/eidnara-forget-HMHM0j/pi-otto/2026-12-28_his.jsonl"
+Received: undefined
+(fail) /eidnara-forget > shows a named person the sessions that were noted under that name, and no other's [5.57ms]
+317 |         expect(named(asked)).toBe(own.sessionFile);
+error: expect(received).toBe(expected)
+Expected: "/data/tsw/tmp/eidnara-forget-8cdu3I/pi-mira/2026-12-28_standup.jsonl"
+Received: undefined
+(fail) /eidnara-forget > offers a person her session though another name's file of the same id still stands [4.53ms]
+ 18 pass
+ 2 fail
+ 105 expect() calls

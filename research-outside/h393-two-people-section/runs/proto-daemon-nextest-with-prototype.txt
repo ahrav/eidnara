@@ -1,0 +1,6 @@
+     Summary [1192.314s] 8078 tests run: 8078 passed (18 slow), 115 skipped
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+        SLOW [> 60.000s] (─────────) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_open_sessions_behind_a_no_of_the_users_file
+        SLOW [> 60.000s] (─────────) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_sessions_that_start_behind_a_no_of_the_users_file
