@@ -1,0 +1,13 @@
+# Outside seat h414: the README's block for a second repository, typed as written, with one change: the two crates at
+# a commit of the default branch in the place of the release's tag.
+[package]
+name = "second-git"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", rev = "48b33498416c05b87b0650b016a702a856d0877c" }
+portable-conformance = { git = "https://github.com/ahrav/eidnara", rev = "48b33498416c05b87b0650b016a702a856d0877c" }
+
+[workspace]

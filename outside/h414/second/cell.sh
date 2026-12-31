@@ -6,6 +6,8 @@
 #   pinned-place  that build as the README's first block unpacked it (H414_CONTRACT names the directory), behind a
 #                 launcher of this script's own that runs each `gateway` call but `gateway --seed` through the
 #                 client's program, with the start arguments of that block
+#   package       a release build of the checkout with the production payload of the README's Install
+#   package-place that build with the client's program in the gateway's place
 #   tip           the build of the checkout (target/debug/eidnara-host) with a development payload and the launcher
 #                 that the daemon crate's own lane uses (the test seeder for `gateway --seed`)
 #   tip-place     that build with the client's program in the gateway's place
@@ -43,6 +45,22 @@ case $provider in
     { printf '#!/bin/sh\n'; through_program "$status_of"; printf 'exec %s "$@"\n' "$(quoted "$status_of")"; } > "$cell/launcher.sh"
     export H414_START_ARGS="--payload-dir
 $contract/build
+--payload-manifest-digest
+$digest"
+    kind=launch ;;
+  package|package-place)
+    # A release build of the checkout with the production payload of the README's Install (H414_PACKAGE names the
+    # directory that holds `payload/` and `payload-manifest.json`), with its own program as the launcher, or with the
+    # client's program in the gateway's place; the digest is taken as the README's first block takes it.
+    package=${H414_PACKAGE:?}; status_of=$package/payload/bin/eidnara-host
+    digest=$(set -o pipefail; head -c -1 "$package/payload-manifest.json" | sha256sum | cut -d ' ' -f 1)
+    if [ "$provider" = package-place ]; then
+      { printf '#!/bin/sh\n'; through_program "$status_of"; printf 'exec %s "$@"\n' "$(quoted "$status_of")"; } > "$cell/launcher.sh"
+    else
+      export H414_LAUNCHER=$status_of; sha256sum < "$status_of" | cut -d ' ' -f 1 > "$records/$name.launcher.sha256"
+    fi
+    export H414_START_ARGS="--payload-dir
+$package
 --payload-manifest-digest
 $digest"
     kind=launch ;;

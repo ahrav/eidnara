@@ -1,0 +1,13 @@
+cell	passed	pass	fail	not served	bound versions	contract_version	build	host_revision	report without host_revision	seconds
+release.package-place.client-ends	true	42	0	9	1	1	8e2399495e84	h414-filter	b59eb23ded95	18.4
+release.package-place.client	true	42	0	9	1	1	d8a306b848db	h414-filter	058326c9388a	40.5
+release.package.client-varied	true	42	0	9	1	1	3ec0c99ca88f	h414-filter	53fdf02e3dd6	20.2
+release.package.client	true	42	0	9	1	1	3ec0c99ca88f	h414-filter	9f4e0137d5be	19.7
+release.package.interface	true	42	0	9	1	1	3ec0c99ca88f	h414-interface	10f4eb07d9e0	18.2
+release.package.no-client	true	42	0	9	1	1	3ec0c99ca88f	h414-no-client	9f4e0137d5be	15.7
+version-2.package-place.client-ends	true	41	0	42	1,2	1	381c7c8a0d2f	h414-filter	2d96755b239c	38.5
+version-2.package-place.client	false	37	4	42	1,2	1	48fc28dac6d6	h414-filter	eca0e24d605d	72.5
+version-2.package.client-varied	true	41	0	42	1,2	1	3ec0c99ca88f	h414-filter	9c7a2dae5bb8	40.7
+version-2.package.client	true	41	0	42	1,2	1	3ec0c99ca88f	h414-filter	70fa63a2b6a5	40.0
+version-2.package.interface	true	41	0	42	1,2	1	3ec0c99ca88f	h414-interface	76ed67b5a1e5	37.0
+version-2.package.no-client	true	41	0	42	1,2	1	3ec0c99ca88f	h414-no-client	70fa63a2b6a5	34.2

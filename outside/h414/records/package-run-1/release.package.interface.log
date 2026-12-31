@@ -1,0 +1,2 @@
+passed=true cases=51 pass=42 fail=0 not_served=9 listed_but_not_served=0 contract_version=1 bound_versions={1} build=3ec0c99ca88fc9321fad420522dedf054ac5544097ac725ec5ef03451e89c0c1 host_revision=h414-interface seconds=18.1
+exit 0 after 18 s

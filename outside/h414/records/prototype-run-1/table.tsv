@@ -1,0 +1,31 @@
+cell	passed	pass	fail	not served	bound versions	contract_version	build	host_revision	report without host_revision	seconds
+release.pinned-place.client-ends	true	39	0	12	1	1	b82847b73b36	h414-filter	7c7fa402947b	15.5
+release.pinned-place.client	true	39	0	12	1	1	32171c4680e8	h414-filter	7a3269f6dbe5	33.6
+release.pinned.client-varied	true	39	0	12	1	1	560a3d1ae62e	h414-filter	eea4d450e01b	17.2
+release.pinned.client	true	39	0	12	1	1	560a3d1ae62e	h414-filter	3874a531d154	16.6
+release.pinned.interface	true	39	0	12	1	1	560a3d1ae62e	h414-interface	12402ed839da	11.6
+release.pinned.no-client	true	39	0	12	1	1	560a3d1ae62e	h414-no-client	3874a531d154	12.5
+release.scripted.client-varied	true	51	0	0	1	1	scripted-pro	h414-filter	e0bf17f4a85e	6.4
+release.scripted.client	true	51	0	0	1	1	scripted-pro	h414-filter	3894a780ab61	5.8
+release.scripted.interface	true	51	0	0	1	1	scripted-pro	h414-interface	2fd596f58250	0.3
+release.scripted.no-client-varied	false	0	51	0		1	scripted-pro	h414-no-client	2b2deb62c440	0.7
+release.scripted.no-client	true	51	0	0	1	1	scripted-pro	h414-no-client	3894a780ab61	1.1
+release.tip-place.client-ends	true	42	0	9	1	1	74e632b76725	h414-filter	ccdade42e2f4	18.1
+release.tip-place.client	true	42	0	9	1	1	020132f4a6f5	h414-filter	c8f8471150e9	36.1
+release.tip.client-varied	true	42	0	9	1	1	5e213f1ff354	h414-filter	5d5c7a0b5cc5	19.2
+release.tip.client	true	42	0	9	1	1	5e213f1ff354	h414-filter	2da34c87b298	18.9
+release.tip.interface	true	42	0	9	1	1	5e213f1ff354	h414-interface	cd33e92d42d1	13.8
+release.tip.no-client	true	42	0	9	1	1	5e213f1ff354	h414-no-client	2da34c87b298	14.5
+version-2.pinned.client	false	0	2	81	1	1	560a3d1ae62e	h414-filter	ae86fddd2d43	8.3
+version-2.pinned.interface	false	0	2	81	1	1	560a3d1ae62e	h414-interface	0592623de647	4.8
+version-2.scripted-write.client-varied	true	83	0	0	1,2	1	scripted-pro	h414-filter	bf103a9c3aa1	12.6
+version-2.scripted-write.client	true	83	0	0	1,2	1	scripted-pro	h414-filter	ba1cdb52ee1d	11.6
+version-2.scripted-write.interface	true	83	0	0	1,2	1	scripted-pro	h414-interface	b413c8f4e970	0.5
+version-2.scripted-write.no-client-varied	false	0	83	0		1	scripted-pro	h414-no-client	9301bc0cad1d	0.7
+version-2.scripted-write.no-client	true	83	0	0	1,2	1	scripted-pro	h414-no-client	ba1cdb52ee1d	2.1
+version-2.tip-place.client-ends	true	41	0	42	1,2	1	6b0a9c5f27d8	h414-filter	2300dc1659a9	38.5
+version-2.tip-place.client	false	37	4	42	1,2	1	9dee045ad6ab	h414-filter	895d9e3b1f58	68.5
+version-2.tip.client-varied	true	41	0	42	1,2	1	5e213f1ff354	h414-filter	aa4abb6e8e76	40.4
+version-2.tip.client	true	41	0	42	1,2	1	5e213f1ff354	h414-filter	a03449e98e6a	39.7
+version-2.tip.interface	true	41	0	42	1,2	1	5e213f1ff354	h414-interface	41f5cd7594f4	32.7
+version-2.tip.no-client	true	41	0	42	1,2	1	5e213f1ff354	h414-no-client	a03449e98e6a	33.8

@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ "$1" = gateway ] && [ "$2" != --seed ]; then
+  export H414_FILTER_LOG='/data/tsw/checkout/outside/h414/records/package-run-2/release.package-place.client.filter.log' H414_END_WITH_GATEWAY=''
+  exec '/usr/bin/bun' run '/data/tsw/checkout/outside/h414/second/filter.ts' '/data/tsw/tmp/h414.LWg1iu/host-package/payload/bin/eidnara-host' "$@"
+fi
+exec '/data/tsw/tmp/h414.LWg1iu/host-package/payload/bin/eidnara-host' "$@"

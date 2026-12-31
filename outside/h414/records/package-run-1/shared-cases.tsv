@@ -1,0 +1,12 @@
+file	release.package-place.client-ends	release.package-place.client	release.package.client-varied	release.package.client	release.package.interface	release.package.no-client	version-2.package-place.client-ends	version-2.package-place.client	version-2.package.client-varied	version-2.package.client	version-2.package.interface	version-2.package.no-client
+release/shared-case-2-delayed-search	not served (find on derived)	not served (find on derived)	not served (find on derived)	not served (find on derived)	not served (find on derived)	not served (find on derived)	-	-	-	-	-	-
+release/shared-case-2-in-a-repository-shared-record	pass	pass	pass	pass	pass	pass	-	-	-	-	-	-
+release/shared-case-2-outside-a-repository	pass	pass	pass	pass	pass	pass	-	-	-	-	-	-
+release/shared-case-3-fresh-run-behind-a-hide	not served (find on cautioned)	not served (find on cautioned)	not served (find on cautioned)	not served (find on cautioned)	not served (find on cautioned)	not served (find on cautioned)	-	-	-	-	-	-
+release/shared-case-3-fresh-run-behind-a-retirement	pass	pass	pass	pass	pass	pass	-	-	-	-	-	-
+release/shared-case-3-replay-and-fresh-work	pass	pass	pass	pass	pass	pass	-	-	-	-	-	-
+version-2/shared-case-2-in-a-repository-under-a-scan-bound	-	-	-	-	-	-	pass	pass	pass	pass	pass	pass
+version-2/shared-case-2-in-a-repository	-	-	-	-	-	-	pass	pass	pass	pass	pass	pass
+version-2/shared-case-2-second-harness-write	-	-	-	-	-	-	not served (write on memory)	not served (write on memory)	not served (write on memory)	not served (write on memory)	not served (write on memory)	not served (write on memory)
+version-2/shared-case-3-fresh-run-behind-an-end	-	-	-	-	-	-	pass	pass	pass	pass	pass	pass
+version-2/shared-case-3-transient-input	-	-	-	-	-	-	pass	pass	pass	pass	pass	pass
