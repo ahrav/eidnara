@@ -4,7 +4,7 @@ clippy:
 clippy exit=0
 doc:
  Documenting portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.82s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.80s
    Generated /data/tsw/checkout/target/doc/cache_stability/index.html and 19 other files
 doc exit=0
 no default features:

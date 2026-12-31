@@ -1,0 +1,123 @@
+
+running 1 test
+H409 schedules: Bounds { events: 5, faults: 1, restarts: 1, resends: 1, decides: 2, count: 1000, held: false, fresh: false }, events 1 to 5
+H409 schedules: landed, keeps count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: landed, keeps count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: landed, keeps count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: landed, keeps count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: landed, keeps count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: landed, keeps count, loses lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: landed, keeps count, loses lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: landed, keeps count, loses lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: landed, keeps count, loses lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: landed, keeps count, loses lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines | events 2 | 37 schedules | Agrees/settled 33, Stale/open 2, Stale/settled 2 | 1.46 Binds a schedule | 0 s
+H409 shortest Stale that the host holds as settled (landed, loses count and lines, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader
+H409     refer(revision 1, order 1001, fields 1) -> no answer (taken, its answer lost); the host ends here
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (the host is down)
+H409   the host starts again: its count stands at 0, and it keeps 0 hand-ins with no answer
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 schedules: landed, loses count and lines | events 3 | 203 schedules | Agrees/settled 156, Stale/open 25, Stale/settled 14, Lost/open 8 | 1.62 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines | events 4 | 942 schedules | Agrees/settled 639, Stale/open 143, Stale/settled 52, Lost/open 108 | 1.70 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines | events 5 | 4034 schedules | Agrees/settled 2540, Stale/open 637, Stale/settled 176, Lost/open 681 | 1.76 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines, careful | events 1 | 4 schedules | Agrees/open 1, Agrees/settled 3 | 1.25 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines, careful | events 2 | 41 schedules | Agrees/open 11, Agrees/settled 26, Stale/open 4 | 1.51 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines, careful | events 3 | 231 schedules | Agrees/open 29, Agrees/settled 143, Stale/open 51, Lost/open 8 | 1.67 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines, careful | events 4 | 1070 schedules | Agrees/open 97, Agrees/settled 610, Stale/open 247, Lost/open 116 | 1.74 Binds a schedule | 0 s
+H409 schedules: landed, loses count and lines, careful | events 5 | 4538 schedules | Agrees/open 310, Agrees/settled 2486, Stale/open 1001, Lost/open 741 | 1.79 Binds a schedule | 0 s
+H409 schedules: order named, keeps count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: order named, keeps count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: order named, keeps count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: order named, keeps count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: order named, keeps count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: order named, keeps count, loses lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: order named, keeps count, loses lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: order named, keeps count, loses lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: order named, keeps count, loses lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: order named, keeps count, loses lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: order named, loses count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: order named, loses count and lines | events 2 | 39 schedules | Agrees/settled 39 | 1.49 Binds a schedule | 0 s
+H409 schedules: order named, loses count and lines | events 3 | 211 schedules | Agrees/settled 211 | 1.64 Binds a schedule | 0 s
+H409 schedules: order named, loses count and lines | events 4 | 940 schedules | Agrees/settled 940 | 1.70 Binds a schedule | 0 s
+H409 schedules: order named, loses count and lines | events 5 | 3868 schedules | Agrees/settled 3868 | 1.75 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count, loses lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count, loses lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count, loses lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count, loses lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at a write, keeps count, loses lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at a write, loses count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at a write, loses count and lines | events 2 | 37 schedules | Agrees/settled 33, Stale/open 2, Stale/settled 2 | 1.46 Binds a schedule | 0 s
+H409 shortest Stale that the host holds as settled (fence at a write, loses count and lines, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader
+H409     refer(revision 1, order 1001, fields 1) -> no answer (taken, its answer lost); the host ends here
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (the host is down)
+H409   the host starts again: its count stands at 0, and it keeps 0 hand-ins with no answer
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 schedules: fence at a write, loses count and lines | events 3 | 203 schedules | Agrees/settled 156, Stale/open 25, Stale/settled 14, Lost/open 8 | 1.62 Binds a schedule | 0 s
+H409 schedules: fence at a write, loses count and lines | events 4 | 942 schedules | Agrees/settled 639, Stale/open 143, Stale/settled 52, Lost/open 108 | 1.70 Binds a schedule | 0 s
+H409 schedules: fence at a write, loses count and lines | events 5 | 4034 schedules | Agrees/settled 2540, Stale/open 637, Stale/settled 176, Lost/open 681 | 1.76 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count, loses lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count, loses lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count, loses lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count, loses lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, keeps count, loses lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, loses count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, loses count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, loses count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, loses count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at a write, count anew, loses count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count, loses lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count, loses lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count, loses lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count, loses lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, keeps count, loses lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, loses count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, loses count and lines | events 2 | 37 schedules | Agrees/settled 33, Stale/open 2, Stale/settled 2 | 1.46 Binds a schedule | 0 s
+H409 shortest Stale that the host holds as settled (fence at the Bind, loses count and lines, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader
+H409     refer(revision 1, order 1001, fields 1) -> no answer (taken, its answer lost); the host ends here
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (the host is down)
+H409   the host starts again: its count stands at 0, and it keeps 0 hand-ins with no answer
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 schedules: fence at the Bind, loses count and lines | events 3 | 203 schedules | Agrees/settled 156, Stale/open 25, Stale/settled 14, Lost/open 8 | 1.62 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, loses count and lines | events 4 | 942 schedules | Agrees/settled 639, Stale/open 143, Stale/settled 52, Lost/open 108 | 1.70 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, loses count and lines | events 5 | 4034 schedules | Agrees/settled 2540, Stale/open 637, Stale/settled 176, Lost/open 681 | 1.76 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count, loses lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count, loses lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count, loses lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count, loses lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, keeps count, loses lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, loses count and lines | events 1 | 4 schedules | Agrees/settled 4 | 1.25 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, loses count and lines | events 2 | 37 schedules | Agrees/settled 37 | 1.46 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, loses count and lines | events 3 | 199 schedules | Agrees/settled 199 | 1.61 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, loses count and lines | events 4 | 886 schedules | Agrees/settled 886 | 1.69 Binds a schedule | 0 s
+H409 schedules: fence at the Bind, count anew, loses count and lines | events 5 | 3652 schedules | Agrees/settled 3652 | 1.73 Binds a schedule | 0 s
+test h409_schedules ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.39s
+
