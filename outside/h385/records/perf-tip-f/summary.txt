@@ -1,0 +1,7 @@
+build=tip R=2000 written=2000 start=[441 0 running] seed_ms=12779
+find_common n=200 median_us=7607 p95_us=11410 max_us=14417 outcomes=complete:200  results_of_last=32 outcome_of_last=["complete"]
+find_unique n=200 median_us=2400 p95_us=3174 max_us=4907 outcomes=complete:200 
+read n=200 median_us=655 p95_us=820 max_us=2002 outcomes=content:200 
+daemon_rest[rss pss anon file shm pc pd thp thr fd ticks]=171424 169103 139024 30079 0 29840 139088 133120 10 30 16
+daemon_work[rss pss anon file shm pc pd thp thr fd ticks]=225096 214010 169384 44602 24 35616 169480 88064 16 299 1383
+context_bytes=94025998
