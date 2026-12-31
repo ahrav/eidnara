@@ -38,6 +38,8 @@ mod sequences;
 mod shared_cases;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
+#[path = "portable_build/union_law.rs"]
+mod union_law;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 

@@ -1,0 +1,759 @@
+//! Outside seat h475 (explore, fields), for the source's statement O4.1. A prototype and its measurement, kept on the
+//! seat's own branch: a host ranks a permitted set of its own records that is larger than one Find carries (1,024
+//! candidates) or answers (32 results), on a real build, by Finds alone.
+//!
+//! The idea is a database's: a top-k under an order that reads each record alone passes through a union,
+//! `top_k(A ∪ B) = top_k(top_k(A) ∪ top_k(B))`. So a host restricts before the ranking in batches of one request each
+//! and plays the batches' winners against each other ([`Host::ranked`]), lists past the limit by taking the answered
+//! candidates out of the next request ([`Host::listed`]), and refills a place that its own late check empties. The
+//! oracle is this file's own ranking, written from the contract document's sentence on the default branch's build and
+//! not from the product's code: more distinct terms first, of equals a memory ahead of a candidate, the newer memory
+//! first, then the candidate whose key is lower in byte order.
+//!
+//! The sizes come from `OUTSIDE_H475_SIZES`; a table is printed and, where `OUTSIDE_H475_TABLE` names a file, added to it.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::time::{Duration, Instant};
+
+use portable_conformance::{BuildProvider, Memory, Provider as _, Statement};
+use portable_contract::{MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MemoryContent};
+use serde_json::{Value, json};
+
+use super::Build;
+use super::gateway_process::{GatewayProcess, bind, handle_of};
+
+const HOSTED: &str = "host_records";
+const LIMIT: usize = 32;
+
+/// SplitMix64: the draws of one seed are the same on every run.
+struct Draw(u64);
+
+impl Draw {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        usize::try_from(self.next() % bound as u64).expect("a small draw")
+    }
+}
+
+/// 343 made-up words of six ASCII letters, none of them a stop word of the build and none inside another.
+fn vocabulary() -> Vec<String> {
+    let syllables = ["ba", "ce", "di", "fo", "gu", "ka", "le"];
+    let mut words = Vec::new();
+    for first in syllables {
+        for second in syllables {
+            for third in syllables {
+                words.push(format!("{first}{second}{third}"));
+            }
+        }
+    }
+    words
+}
+
+/// One record of the host's own: what a candidate carries.
+#[derive(Debug, Clone)]
+struct Record {
+    key: String,
+    revision: u64,
+    fields: Vec<String>,
+}
+
+/// A word of the vocabulary, its place drawn with a cubic skew: a few words are drawn most of the time and most
+/// words seldom.
+fn skewed<'w>(draw: &mut Draw, words: &'w [String]) -> &'w String {
+    let unit = draw.below(1 << 20) as f64 / f64::from(1 << 20);
+    &words[(unit * unit * unit * words.len() as f64) as usize]
+}
+
+/// `count` records of [`skewed`] words, so a few words stand in most records and most words in few. A heavy record
+/// fills the 4,096 bytes that a candidate's fields may hold together.
+fn records(draw: &mut Draw, count: usize, words: &[String], heavy: bool) -> Vec<Record> {
+    let word = |draw: &mut Draw| skewed(draw, words);
+    (0..count)
+        .map(|at| {
+            let (fields, each) = if heavy {
+                (4, MAX_CANDIDATE_FIELDS_TOTAL_BYTES / 4 / 7)
+            } else {
+                (1 + draw.below(3), 3 + draw.below(8))
+            };
+            let fields = (0..fields)
+                .map(|_| {
+                    let text: Vec<&str> = (0..each).map(|_| word(draw).as_str()).collect();
+                    text.join(" ")
+                })
+                .collect();
+            Record {
+                key: format!("{:012x}-{at}", draw.next() >> 16),
+                revision: draw.next() >> 12,
+                fields,
+            }
+        })
+        .collect()
+}
+
+/// A query of one to five distinct words of the vocabulary, every second one drawn evenly and the others from the
+/// vocabulary's first tenth, which most records hold: ASCII letters and spaces alone, so each term is one whole run of
+/// its letters by the contract's rule "No term".
+fn query(draw: &mut Draw, words: &[String]) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for _ in 0..=draw.below(5) {
+        let among = if draw.below(2) == 0 {
+            words.len()
+        } else {
+            words.len() / 10
+        };
+        let word = &words[draw.below(among)];
+        if !terms.contains(word) {
+            terms.push(word.clone());
+        }
+    }
+    terms
+}
+
+/// One place of an answer: the source, the key and the revision.
+type Hit = (String, String, u64);
+
+/// How many of `terms` one of the record's fields holds; no term is found across two fields.
+fn held(record: &Record, terms: &[String]) -> usize {
+    let holds = |term: &&String| {
+        record
+            .fields
+            .iter()
+            .any(|field| field.contains(term.as_str()))
+    };
+    terms.iter().filter(holds).count()
+}
+
+/// A memory of the binding as the oracle knows it: its key and revision, its summary, and its place in the order of
+/// writing, where a later one is newer.
+#[derive(Debug, Clone)]
+struct Kept {
+    key: String,
+    revision: u64,
+    summary: String,
+    written: usize,
+}
+
+/// The oracle: the one ranked list that the document's sentence gives for `set` beside `memories`, cut at `limit`.
+fn oracle(set: &[&Record], memories: &[Kept], terms: &[String], limit: usize) -> Vec<Hit> {
+    // The order of a list entry: the terms held (more first), a memory ahead of a candidate, the newer memory, the key.
+    let mut list: Vec<((usize, u8, usize, &[u8]), Hit)> = Vec::new();
+    for memory in memories {
+        let count = terms
+            .iter()
+            .filter(|term| memory.summary.contains(term.as_str()))
+            .count();
+        if count > 0 {
+            let order = (
+                usize::MAX - count,
+                0,
+                usize::MAX - memory.written,
+                memory.key.as_bytes(),
+            );
+            list.push((
+                order,
+                ("memory".to_owned(), memory.key.clone(), memory.revision),
+            ));
+        }
+    }
+    for record in set {
+        let count = held(record, terms);
+        if count > 0 {
+            let order = (usize::MAX - count, 1, 0, record.key.as_bytes());
+            list.push((
+                order,
+                (HOSTED.to_owned(), record.key.clone(), record.revision),
+            ));
+        }
+    }
+    list.sort_by(|one, other| one.0.cmp(&other.0));
+    list.into_iter().take(limit).map(|(_, hit)| hit).collect()
+}
+
+/// What the host's Finds cost.
+#[derive(Debug, Default, Clone, Copy)]
+struct Cost {
+    finds: u64,
+    bytes: u64,
+    /// The Finds with a source's report that was not `complete` and `current`.
+    short: u64,
+}
+
+/// The host: one bound gateway of a real build and the count of what it sent.
+struct Host {
+    gateway: GatewayProcess,
+    handle: String,
+    cost: Cost,
+}
+
+impl Host {
+    /// One Find of `candidates` over `sources`: its results. A result of the host's records is one of the candidates sent,
+    /// at the revision sent.
+    fn find(
+        &mut self,
+        terms: &[String],
+        limit: usize,
+        sources: &[&str],
+        candidates: &[&Record],
+    ) -> Vec<Hit> {
+        let sent: Vec<Value> = (candidates.iter())
+            .map(|record| json!({"source": HOSTED, "key": record.key, "revision": record.revision, "fields": record.fields}))
+            .collect();
+        let id = format!("f-{}", self.cost.finds);
+        let mut request = json!({"find": {"request_id": id, "handle": self.handle, "query": terms.join(" "),
+            "sources": sources, "limit": limit, "deadline_ms": 5000}});
+        // A Find of no source that takes candidates carries no such member: the ranges step refuses it there.
+        if sources.contains(&HOSTED) {
+            request["find"]["candidates"] = json!(sent);
+        }
+        let line = request.to_string();
+        self.cost.finds += 1;
+        self.cost.bytes += line.len() as u64 + 1;
+        self.gateway.send(line.as_bytes());
+        let answer = self.gateway.answer();
+        assert_eq!(answer["request_id"], id, "{answer}");
+        let reports = answer["sources"].as_array().expect("the reports");
+        let whole =
+            |report: &Value| report["outcome"] == "complete" && report["freshness"] == "current";
+        if !reports.iter().all(whole) {
+            self.cost.short += 1;
+        }
+        let revisions: HashMap<&str, u64> = candidates
+            .iter()
+            .map(|record| (record.key.as_str(), record.revision))
+            .collect();
+        let results = answer["results"].as_array().expect("the results");
+        (results.iter())
+            .map(|result| {
+                let source = result["source"].as_str().expect("a source").to_owned();
+                let key = result["key"].as_str().expect("a key").to_owned();
+                let revision = result["revision"].as_u64().expect("a revision");
+                if source == HOSTED {
+                    assert_eq!(
+                        revisions.get(key.as_str()),
+                        Some(&revision),
+                        "a result that no candidate gave"
+                    );
+                }
+                (source, key, revision)
+            })
+            .collect()
+    }
+
+    /// The prototype. The best `limit` of `set`, whatever its size, in rank order: each batch of at most `batch`
+    /// candidates (1,024 fit one request) is ranked by a Find of the host's records alone, the batches' results are the
+    /// next round's candidates, and the round that fits one batch is asked over `last`, the sources of the answer the
+    /// host wants. A round of n candidates above `batch` leaves at most `limit` for each batch, so the rounds end where
+    /// a batch holds at least twice the limit.
+    fn ranked(
+        &mut self,
+        terms: &[String],
+        limit: usize,
+        set: &[&Record],
+        last: &[&str],
+        batch: usize,
+    ) -> Vec<Hit> {
+        assert!(batch >= 2 * limit && batch <= MAX_CANDIDATES);
+        let mut round: Vec<&Record> = set.to_vec();
+        while round.len() > batch {
+            let by_key: HashMap<&str, &Record> = round
+                .iter()
+                .map(|record| (record.key.as_str(), *record))
+                .collect();
+            let mut winners = Vec::new();
+            for batch in round.chunks(batch) {
+                for (_, key, _) in self.find(terms, limit, &[HOSTED], batch) {
+                    winners.push(by_key[key.as_str()]);
+                }
+            }
+            round = winners;
+        }
+        self.find(terms, limit, last, &round)
+    }
+
+    /// Every record of `set` that holds a term, in rank order: a Find, then the same Find without the candidates that
+    /// were answered, until one answers nothing. `set` fits one request.
+    fn listed(&mut self, terms: &[String], set: &[&Record]) -> Vec<Hit> {
+        let (mut left, mut list): (Vec<&Record>, Vec<Hit>) = (set.to_vec(), Vec::new());
+        loop {
+            let page = self.find(terms, LIMIT, &[HOSTED], &left);
+            if page.is_empty() {
+                return list;
+            }
+            let answered: HashSet<&str> = page.iter().map(|(_, key, _)| key.as_str()).collect();
+            left.retain(|record| !answered.contains(record.key.as_str()));
+            list.extend(page.iter().cloned());
+        }
+    }
+
+    fn spent(&mut self) -> Cost {
+        std::mem::take(&mut self.cost)
+    }
+}
+
+/// A real build's daemon, a gateway bound to `workspace` over both sources, and the memories seeded there: `memories`
+/// summaries, each a made-up word of its own beside words of the vocabulary, with the key and the revision that a Find
+/// of that word answers.
+fn hosted(
+    build: &Build,
+    workspace: &str,
+    memories: usize,
+    draw: &mut Draw,
+    words: &[String],
+) -> (BuildProvider, Host, Vec<Kept>) {
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let mut summaries = Vec::new();
+    if memories > 0 {
+        provider
+            .seed(&Statement::workspace(workspace))
+            .expect("the workspace is stated");
+    }
+    for written in 0..memories {
+        let text: Vec<&str> = (0..3 + draw.below(4))
+            .map(|_| skewed(draw, words).as_str())
+            .collect();
+        let summary = format!("zq{written:03}mark {}", text.join(" "));
+        let memory = Memory {
+            content: MemoryContent {
+                category: "FACT".to_owned(),
+                summary: summary.clone(),
+                rationale: String::new(),
+            },
+            writer: "assistant".to_owned(),
+            lineage: "test".to_owned(),
+            author: None,
+            own: false,
+        };
+        let put = Statement::Put {
+            workspace: workspace.to_owned(),
+            memory,
+        };
+        provider.seed(&put).expect("the memory is seeded");
+        summaries.push(summary);
+    }
+    let mut gateway = GatewayProcess::start(&build.data_root(), &[]);
+    let mut request = bind("b-1", workspace);
+    request["bind"]["sources"] = json!(["memory", HOSTED]);
+    let handle = handle_of(&gateway.exchange(&request), "b-1");
+    let mut host = Host {
+        gateway,
+        handle,
+        cost: Cost::default(),
+    };
+    let mut kept = Vec::new();
+    for (written, summary) in summaries.into_iter().enumerate() {
+        let found = host.find(&[format!("zq{written:03}mark")], 2, &["memory"], &[]);
+        assert_eq!(found.len(), 1, "one memory holds the word");
+        let (_, key, revision) = found[0].clone();
+        kept.push(Kept {
+            key,
+            revision,
+            summary,
+            written,
+        });
+    }
+    host.spent();
+    (provider, host, kept)
+}
+
+/// The rows of the table: a size, a road, and what the road's cases gave.
+#[derive(Default)]
+struct Row {
+    cases: u64,
+    differ: u64,
+    /// The places of the oracle's answers that the road's answers lack, and the oracle's places in all.
+    lacked: u64,
+    places: u64,
+    /// The places of the road's answers that a memory holds.
+    memories: u64,
+    cost: Cost,
+    took: Vec<Duration>,
+}
+
+impl Row {
+    fn add(&mut self, got: &[Hit], wanted: &[Hit], cost: Cost, took: Duration) {
+        self.cases += 1;
+        self.differ += u64::from(got != wanted);
+        self.lacked += wanted.iter().filter(|hit| !got.contains(hit)).count() as u64;
+        self.places += wanted.len() as u64;
+        self.memories += got.iter().filter(|(source, ..)| source == "memory").count() as u64;
+        self.cost.finds += cost.finds;
+        self.cost.bytes += cost.bytes;
+        self.cost.short += cost.short;
+        self.took.push(took);
+    }
+
+    /// The row as a line of the table: cases, cases that differ from the oracle, the oracle's places that the road's
+    /// answers lack, then for one case the Finds and the request bytes (means) and the time (median and longest).
+    fn line(&mut self, size: &str, road: &str) -> String {
+        self.took.sort();
+        let cases = self.cases.max(1);
+        let median = self
+            .took
+            .get(self.took.len() / 2)
+            .copied()
+            .unwrap_or_default();
+        let longest = self.took.last().copied().unwrap_or_default();
+        format!(
+            "| {size} | {road} | {} | {} | {} of {} | {} | {:.1} | {} | {} | {:.1} | {:.1} |",
+            self.cases,
+            self.differ,
+            self.lacked,
+            self.places,
+            self.memories,
+            self.cost.finds as f64 / cases as f64,
+            self.cost.bytes / cases,
+            self.cost.short,
+            median.as_secs_f64() * 1000.0,
+            longest.as_secs_f64() * 1000.0,
+        )
+    }
+}
+
+/// The table of one test: its rows in the order they were first named.
+#[derive(Default)]
+struct Table {
+    rows: Vec<((String, &'static str), Row)>,
+}
+
+impl Table {
+    fn row(&mut self, size: &str, road: &'static str) -> &mut Row {
+        let found = self
+            .rows
+            .iter()
+            .position(|((of, named), _)| of == size && *named == road);
+        let at = found.unwrap_or_else(|| {
+            self.rows.push(((size.to_owned(), road), Row::default()));
+            self.rows.len() - 1
+        });
+        &mut self.rows[at].1
+    }
+
+    /// Prints the table under `title` and adds it to the file that `OUTSIDE_H475_TABLE` names.
+    fn print(&mut self, title: &str) {
+        let mut text = format!("\n### {title}\n\n");
+        text.push_str("| records | road | cases | differ | places lacked | places of memory | Finds a case | request bytes a case | reports not complete | ms median | ms longest |\n");
+        text.push_str("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        for ((size, road), row) in &mut self.rows {
+            writeln!(text, "{}", row.line(size, road)).expect("a line");
+        }
+        println!("{text}");
+        if let Some(path) = std::env::var_os("OUTSIDE_H475_TABLE") {
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path);
+            file.and_then(|mut file| file.write_all(text.as_bytes()))
+                .expect("the table's file");
+        }
+    }
+
+    fn differing(&self, roads: &[&str]) -> u64 {
+        let of = self
+            .rows
+            .iter()
+            .filter(|((_, road), _)| roads.contains(road));
+        of.map(|(_, row)| row.differ + row.cost.short).sum()
+    }
+}
+
+/// The sizes of `OUTSIDE_H475_SIZES`, separated by commas, a heavy one behind an `h`; else three small ones.
+fn sizes() -> Vec<(usize, bool)> {
+    let named = std::env::var("OUTSIDE_H475_SIZES").unwrap_or_else(|_| "600,3000,h1500".to_owned());
+    (named.split(','))
+        .map(|size| {
+            let heavy = size.starts_with('h');
+            let count = size.trim_start_matches('h').parse().expect("a size");
+            (count, heavy)
+        })
+        .collect()
+}
+
+/// The cases of one size: `OUTSIDE_H475_CASES`, else six.
+fn cases() -> usize {
+    let named = std::env::var("OUTSIDE_H475_CASES");
+    named.map_or(6, |cases| cases.parse().expect("a count of cases"))
+}
+
+fn label(count: usize, heavy: bool) -> String {
+    format!("{count}{}", if heavy { " of 4,084 bytes" } else { "" })
+}
+
+const ONE: &str = "one Find of the whole set";
+const NAIVE: &str = "one Find of the last 1,024";
+const FIRST: &str = "tournament, first run";
+const SECOND: &str = "tournament, second run";
+const BESIDE_ONE: &str = "one Find of the whole set beside memory";
+const BESIDE: &str = "tournament beside memory";
+
+/// The law at sizes above one request, alone and beside the binding's memory. Each case is one generated query over one
+/// generated set. The tournament's answer is the oracle's in every case, twice, and so is the answer of one Find where
+/// the set fits one; the host that cuts its set to 1,024 records first is the comparison, and its row may differ.
+#[test]
+fn a_permitted_set_above_one_request_ranks_as_one_ranking_of_it_does() {
+    let words = vocabulary();
+    let build = Build::new();
+    let mut draw = Draw(475);
+    let (mut provider, mut host, memories) = hosted(&build, "ws-union", 48, &mut draw, &words);
+    let mut table = Table::default();
+    for (count, heavy) in sizes() {
+        let made = Instant::now();
+        let owned = records(&mut draw, count, &words, heavy);
+        let set: Vec<&Record> = owned.iter().collect();
+        let size = label(count, heavy);
+        eprintln!("{size}: made in {:?}", made.elapsed());
+        for _ in 0..cases() {
+            let terms = query(&mut draw, &words);
+            let wanted = oracle(&set, &[], &terms, LIMIT);
+            let beside = oracle(&set, &memories, &terms, LIMIT);
+            let mut timed = |host: &mut Host,
+                             road: &'static str,
+                             wanted: &[Hit],
+                             ask: &dyn Fn(&mut Host) -> Vec<Hit>| {
+                let began = Instant::now();
+                let got = ask(host);
+                let took = began.elapsed();
+                table.row(&size, road).add(&got, wanted, host.spent(), took);
+            };
+            if count <= MAX_CANDIDATES {
+                timed(&mut host, ONE, &wanted, &|host| {
+                    host.find(&terms, LIMIT, &[HOSTED], &set)
+                });
+                timed(&mut host, BESIDE_ONE, &beside, &|host| {
+                    host.find(&terms, LIMIT, &["memory", HOSTED], &set)
+                });
+            }
+            let last = &set[count.saturating_sub(MAX_CANDIDATES)..];
+            timed(&mut host, NAIVE, &wanted, &|host| {
+                host.find(&terms, LIMIT, &[HOSTED], last)
+            });
+            timed(&mut host, FIRST, &wanted, &|host| {
+                host.ranked(&terms, LIMIT, &set, &[HOSTED], MAX_CANDIDATES)
+            });
+            timed(&mut host, SECOND, &wanted, &|host| {
+                host.ranked(&terms, LIMIT, &set, &[HOSTED], MAX_CANDIDATES)
+            });
+            timed(&mut host, BESIDE, &beside, &|host| {
+                host.ranked(&terms, LIMIT, &set, &["memory", HOSTED], MAX_CANDIDATES)
+            });
+        }
+    }
+    table.print("A permitted set above one request (limit 32; 48 memories in the binding)");
+    drop(host);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(
+        table.differing(&[ONE, BESIDE_ONE, FIRST, SECOND, BESIDE]),
+        0,
+        "a road parts from the oracle"
+    );
+}
+
+/// A host lists every matching record of a set in rank order, past the limit of one answer, and refills the places
+/// that its own check of an answer's records empties: both by sending the Find again without some candidates.
+#[test]
+fn a_host_lists_past_the_limit_and_refills_a_place_that_its_own_check_empties() {
+    const LISTED: &str = "listed to the end, 32 a Find";
+    const REFILLED: &str = "every third result gone at the host's check, asked again";
+    let words = vocabulary();
+    let build = Build::new();
+    let mut draw = Draw(4750);
+    let (mut provider, mut host, _) = hosted(&build, "ws-list", 0, &mut draw, &words);
+    let mut table = Table::default();
+    for count in [200, MAX_CANDIDATES] {
+        let owned = records(&mut draw, count, &words, false);
+        let set: Vec<&Record> = owned.iter().collect();
+        let size = label(count, false);
+        for _ in 0..cases() {
+            let terms = query(&mut draw, &words);
+            let began = Instant::now();
+            let got = host.listed(&terms, &set);
+            let took = began.elapsed();
+            let wanted = oracle(&set, &[], &terms, usize::MAX);
+            table
+                .row(&size, LISTED)
+                .add(&got, &wanted, host.spent(), took);
+
+            let began = Instant::now();
+            let first = host.find(&terms, LIMIT, &[HOSTED], &set);
+            let gone: HashSet<&str> = first
+                .iter()
+                .step_by(3)
+                .map(|(_, key, _)| key.as_str())
+                .collect();
+            let left: Vec<&Record> = set
+                .iter()
+                .copied()
+                .filter(|record| !gone.contains(record.key.as_str()))
+                .collect();
+            let got = host.find(&terms, LIMIT, &[HOSTED], &left);
+            let took = began.elapsed();
+            let wanted = oracle(&left, &[], &terms, LIMIT);
+            table
+                .row(&size, REFILLED)
+                .add(&got, &wanted, host.spent(), took);
+        }
+    }
+    table.print("Past the limit, and a place refilled");
+    drop(host);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(
+        table.differing(&[LISTED, REFILLED]),
+        0,
+        "a road parts from the oracle"
+    );
+}
+
+/// One Find at the bounds of one request, timed: 1,024 candidates whose fields hold 4,084 bytes each, under queries of
+/// 5, 39, 40 and 343 words of the vocabulary and of 1,365 terms of two characters (4,094 bytes), each asked five times
+/// with the longest deadline. Then the line bound: fields of 4,096 bytes that JSON writes as six bytes each.
+#[test]
+fn a_find_at_the_bounds_of_one_request_is_timed() {
+    let words = vocabulary();
+    let build = Build::new();
+    let mut draw = Draw(47500);
+    let (mut provider, mut host, _) = hosted(&build, "ws-bounds", 0, &mut draw, &words);
+    let owned = records(&mut draw, MAX_CANDIDATES, &words, true);
+    let set: Vec<&Record> = owned.iter().collect();
+    let mut table = Table::default();
+    let spread = |count: usize| -> Vec<String> {
+        words
+            .iter()
+            .step_by(words.len() / count)
+            .take(count)
+            .cloned()
+            .collect()
+    };
+    let letters: Vec<char> = ('a'..='z').chain('0'..='9').chain(['_']).collect();
+    let pairs: Vec<String> = (letters.iter())
+        .flat_map(|first| letters.iter().map(move |second| format!("{first}{second}")))
+        .take(1365)
+        .collect();
+    assert_eq!(pairs.join(" ").len(), 4094);
+    let queries: [(&'static str, Vec<String>, bool); 5] = [
+        ("5 words", spread(5), true),
+        ("39 words", spread(39), true),
+        ("40 words", spread(40), true),
+        ("343 words", words.clone(), true),
+        ("1,365 terms of two characters", pairs, false),
+    ];
+    for (road, terms, compared) in &queries {
+        for _ in 0..5 {
+            let began = Instant::now();
+            let got = host.find(terms, LIMIT, &[HOSTED], &set);
+            let took = began.elapsed();
+            // The oracle knows the build's words for a term of letters alone; of the two-character terms it counts the places.
+            let wanted = if *compared {
+                oracle(&set, &[], terms, LIMIT)
+            } else {
+                got.clone()
+            };
+            assert_eq!(got.len(), LIMIT, "{road}");
+            table
+                .row("1024 of 4,084 bytes", road)
+                .add(&got, &wanted, host.spent(), took);
+        }
+    }
+    table.print("One Find at the bounds of one request (deadline 5,000 ms)");
+
+    // The line bound. A field of 4,096 bytes of U+0001 is 24,576 bytes of a line.
+    let control = "\u{1}".repeat(MAX_CANDIDATE_FIELDS_TOTAL_BYTES);
+    let escaped = |count: usize| -> String {
+        let sent: Vec<Value> = (0..count)
+            .map(|at| json!({"source": HOSTED, "key": format!("k-{at}"), "revision": 1, "fields": [control]}))
+            .collect();
+        json!({"find": {"request_id": "f-line", "handle": host.handle, "query": "bacedi", "sources": [HOSTED],
+            "limit": LIMIT, "deadline_ms": 5000, "candidates": sent}})
+        .to_string()
+    };
+    let mut said = String::new();
+    for count in [MAX_CANDIDATES, 683, 682, 600] {
+        let line = escaped(count);
+        let began = Instant::now();
+        host.gateway.send(line.as_bytes());
+        let answer = host.gateway.answer();
+        writeln!(said, "- {count} candidates of 4,096 bytes of U+0001, a line of {} bytes: `{answer}` in {:.1} ms",
+            line.len() + 1, began.elapsed().as_secs_f64() * 1000.0).expect("a line");
+    }
+    println!("\n{said}");
+    if let Some(path) = std::env::var_os("OUTSIDE_H475_TABLE") {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path);
+        file.and_then(|mut file| file.write_all(format!("\n{said}").as_bytes()))
+            .expect("the table's file");
+    }
+    drop(host);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(
+        table.differing(&["5 words", "39 words", "40 words", "343 words"]),
+        0,
+        "a Find parts from the oracle"
+    );
+}
+
+/// The law with no oracle, so that any provider can be held to it: over a set that fits one request, one Find and a
+/// tournament of batches of 100 answer the same sources, keys and revisions in the same order, alone and beside the
+/// binding's memory. The rows against the document's order say which order the build keeps; a provider with another
+/// order of its own fails them and may still keep the law.
+#[test]
+fn one_find_and_a_tournament_of_small_batches_answer_alike() {
+    const ALONE: &str = "tournament of batches of 100 against one Find";
+    const JOINT: &str = "tournament of batches of 100 against one Find, beside memory";
+    const ORDER: &str = "one Find against the document's order";
+    const JOINT_ORDER: &str = "one Find against the document's order, beside memory";
+    let words = vocabulary();
+    let build = Build::new();
+    let mut draw = Draw(47_500_000);
+    let (mut provider, mut host, memories) = hosted(&build, "ws-law", 48, &mut draw, &words);
+    let mut table = Table::default();
+    for count in [300, 1000] {
+        let owned = records(&mut draw, count, &words, false);
+        let set: Vec<&Record> = owned.iter().collect();
+        let size = label(count, false);
+        for _ in 0..4 * cases() {
+            let terms = query(&mut draw, &words);
+            for (sources, law, order, kept) in [
+                (&[HOSTED][..], ALONE, ORDER, &[][..]),
+                (&["memory", HOSTED][..], JOINT, JOINT_ORDER, &memories[..]),
+            ] {
+                let one = host.find(&terms, LIMIT, sources, &set);
+                table.row(&size, order).add(
+                    &one,
+                    &oracle(&set, kept, &terms, LIMIT),
+                    host.spent(),
+                    Duration::ZERO,
+                );
+                let began = Instant::now();
+                let played = host.ranked(&terms, LIMIT, &set, sources, 100);
+                table
+                    .row(&size, law)
+                    .add(&played, &one, host.spent(), began.elapsed());
+            }
+        }
+    }
+    table.print(
+        "One Find against a tournament of small batches (limit 32; 48 memories in the binding)",
+    );
+    drop(host);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(
+        table.differing(&[ALONE, JOINT]),
+        0,
+        "the tournament parts from the one Find"
+    );
+    assert_eq!(
+        table.differing(&[ORDER, JOINT_ORDER]),
+        0,
+        "the one Find parts from the document's order"
+    );
+}
