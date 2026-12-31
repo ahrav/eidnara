@@ -1201,6 +1201,40 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
+/// The sentence of the `unavailable` that ends the server, its daemon lost: the mode's own, in the place of the row,
+/// which asks for a resend that no later call can make. Held to the row's other way, a new gateway, which is the
+/// harness's act.
+fn server_ends() -> String {
+    assert!(action("unavailable").contains(" or on a new gateway,"));
+    "Do not resend to this server: its daemon is lost, and the server has ended with this answer, which says nothing \
+     of what the memory holds. The two tools answer again once the harness has started the server anew beside a \
+     daemon that runs; say that the memory could not be read."
+        .to_owned()
+}
+
+/// The sentence of a `partial` Find whose gap is `scan_bound`, with a result or with none: the mode's own, held to the
+/// two acts of the gap's row that a caller can do, and to the row's word that an empty `partial` is no no match.
+fn at_the_scan_bound(has_results: bool) -> String {
+    let row = action("scan_bound");
+    for held in [
+        "resending the same Find over the same records meets the same bound",
+        "a Read of its key is under no scan bound",
+        "a `partial` report with no results does not say that nothing matched",
+    ] {
+        assert!(row.contains(held), "{row}");
+    }
+    let opening = if has_results {
+        "Use the results, knowing that more may match"
+    } else {
+        "This answer does not say that nothing matched"
+    };
+    format!(
+        "{opening}: the search stopped at the server's scan bound, and the same search stops there again. A search \
+         for a rarer word of what you look for can return a record that this one left out, and `memory_read` of a key \
+         that you hold is under no bound."
+    )
+}
+
 /// The sentence of a refused call: what was wrong, and the act.
 fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
@@ -1319,7 +1353,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let asks = [
         ("complete", WITH_RESULTS.to_owned(), harbor()),
         ("complete", WITH_RESULTS.to_owned(), of(harbor(), json!(["other", "memory"]))),
-        ("partial", sentence("partial"), find("r", &handle, "lantern")),
+        ("partial", at_the_scan_bound(true), find("r", &handle, "lantern")),
         ("denied", sentence("denied"), of(harbor(), json!(["other"]))),
         ("malformed_request", no_source, of(harbor(), json!([]))),
         ("content", sentence("content"), read("r", &handle, &key(&single), 1)),
@@ -1327,7 +1361,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         ("missing", sentence("missing"), read("r", &handle, "k", 1)),
         ("denied", sentence("denied"), other),
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "")),
-        ("unavailable", sentence("unavailable"), read("r", &handle, "k", 1)),
+        ("unavailable", server_ends(), read("r", &handle, "k", 1)),
     ];
     let mut killed = false;
     for (id, (word, next, mut asked)) in (1..).zip(asks) {
@@ -1527,7 +1561,7 @@ async fn an_answer_without_a_label_is_as_today() {
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "harbor")),
         ("content", sentence("content"), read("r", &handle, &verified, 1)),
         ("complete", WITH_RESULTS.to_owned(), find("r", &handle, "rowan")),
-        ("unavailable", sentence("unavailable"), read("r", &handle, &verified, 1)),
+        ("unavailable", server_ends(), read("r", &handle, &verified, 1)),
     ];
     let mut lines = Vec::new();
     for (id, (word, next, asked)) in (1..).zip(asks) {
@@ -1544,9 +1578,10 @@ async fn an_answer_without_a_label_is_as_today() {
 }
 
 /// O1.5: a Find's sentence goes by its `memory` report and by whether it has a result. Beside `complete` it sends to
-/// `memory_read` where there is one and says that nothing matched where there is none; beside every other report it is
-/// the word's, also where the answer holds no result, as a `partial` one does whose scan stopped behind an expired
-/// record. Another source's report beside it moves nothing. All else is the plain gateway's answer, as [`compared`] has
+/// `memory_read` where there is one and says that nothing matched where there is none; beside `partial` it is the
+/// gap's, which opens by whether the answer holds a result and with none says that this is no no match, as one does
+/// whose scan stopped behind an expired record; beside every other report it is the word's, but for the `unavailable`
+/// that ends the server, which asks for no resend. Another source's report beside it moves nothing. All else is the plain gateway's answer, as [`compared`] has
 /// it. A mode that goes by the word alone fails, and so does one that says that nothing matched wherever the results
 /// are empty.
 #[tokio::test]
@@ -1574,11 +1609,11 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
     let asks = [
         ("complete", 1, find("r", &handle, "harbor"), WITH_RESULTS.to_owned()),
         ("complete", 0, find("r", &handle, "meadow"), NOTHING_MATCHED.to_owned()),
-        ("partial", 1, find("r", &handle, "lantern"), sentence("partial")),
-        ("partial", 0, find("r", &handle, "ferry"), sentence("partial")),
+        ("partial", 1, find("r", &handle, "lantern"), at_the_scan_bound(true)),
+        ("partial", 0, find("r", &handle, "ferry"), at_the_scan_bound(false)),
         ("denied", 0, elsewhere, sentence("denied")),
         ("complete", 0, beside, NOTHING_MATCHED.to_owned()),
-        ("unavailable", 0, find("r", &handle, "harbor"), sentence("unavailable")),
+        ("unavailable", 0, find("r", &handle, "harbor"), server_ends()),
     ];
     for (id, (outcome, results, asked, next)) in (1..).zip(asks) {
         if outcome == "unavailable" {

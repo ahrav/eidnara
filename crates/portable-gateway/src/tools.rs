@@ -123,7 +123,9 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            // The call that finds the daemon lost is this server's last.
+                            let ends = gateway.lost();
+                            Ok(result(worked.insert(answered), call.tool, ends)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -402,17 +404,20 @@ impl<'a> Call<'a> {
     }
 }
 
-/// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
-/// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+/// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its gap, its results or its
+/// fault ask of the caller and, in a last block where the answer carries a label, a line for each of its labels, in the
+/// order of [`label_step`], with what the label asks. `ends` is whether the server ends behind this answer, its daemon
+/// lost.
+fn result(answered: &Answered, tool: &Tool, ends: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
-    let of_memory = answer["sources"].as_array().map(|reports| {
-        let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
-        memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
-    });
+    let memory = answer["sources"]
+        .as_array()
+        .map(|reports| reports.iter().find(|it| it["source"] == MEMORY_SOURCE));
+    let of_memory =
+        memory.map(|it| it.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default()));
+    let gap = memory.flatten().and_then(|it| it["gap"].as_str());
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
@@ -422,7 +427,12 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
         OUTDATED_CONTENT.to_owned()
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
-        next_step(word, !of_results.is_empty()).to_owned()
+        let has_results = !of_results.is_empty();
+        match (word, gap) {
+            ("partial", Some(gap)) => gap_step(gap, has_results),
+            ("unavailable", _) if ends => SERVER_ENDS.to_owned(),
+            _ => next_step(word, has_results).to_owned(),
+        }
     };
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -455,6 +465,42 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
 /// content current.
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
+
+/// The sentence of the answer behind which the server ends, its daemon lost, in the place of the row of `unavailable`,
+/// which asks for a resend: no later call reaches this server, and the row's other way, a new gateway, is the harness's
+/// or its person's act and no caller's.
+const SERVER_ENDS: &str = "Do not resend to this server: its daemon is lost, and the server has ended with this answer, \
+    which says nothing of what the memory holds. The two tools answer again once the harness has started the server \
+    anew beside a daemon that runs; say that the memory could not be read.";
+
+/// What a `partial` report's `gap` asks of the caller of `memory_find`: its row of "The caller's action for each word"
+/// in `docs/portable-contract.md`, less the acts of a host, of which a longer deadline is one, since the deadline is the
+/// launch's. It opens by whether the answer holds a result, and an answer that holds none never reads as a no match.
+/// A gap without a row reads as partial coverage, as the table has it.
+fn gap_step(gap: &str, has_results: bool) -> String {
+    let opening = if has_results {
+        "Use the results, knowing that more may match"
+    } else {
+        "This answer does not say that nothing matched"
+    };
+    let asks = match gap {
+        "scan_bound" => {
+            "the search stopped at the server's scan bound, and the same search stops there again. A search for a \
+             rarer word of what you look for can return a record that this one left out, and `memory_read` of a key \
+             that you hold is under no bound."
+        }
+        "deadline" => {
+            "the deadline ended the search. Search again a bounded number of times, or go on with what this answer \
+             holds."
+        }
+        "read_interrupted" => {
+            "a read of the store was interrupted. Search again a bounded number of times, or go on with what this \
+             answer holds."
+        }
+        _ => "the provider does not vouch that the results are a full read's.",
+    };
+    format!("{opening}: {asks}")
+}
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
@@ -673,8 +719,98 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, false).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
+    }
+
+    /// The result of a Find whose answer is `line`, where the server ends behind it or stays.
+    fn found(line: &str, ends: bool) -> serde_json::Value {
+        let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
+        answered.fault = None;
+        answered.outcome = serde_json::from_str::<serde_json::Value>(line).expect("an answer")["sources"][0]
+            ["outcome"]
+            .as_str()
+            .expect("a word")
+            .to_owned();
+        answered.line = line.as_bytes().to_vec();
+        result(&answered, &FIND, ends).expect("a result")
+    }
+
+    /// No process shows an `unavailable` behind which the server stays without a daemon that hangs past a deadline. Its
+    /// sentence is the row's, which asks for a resend; the answer that ends the server asks for none, since no later
+    /// call reaches it. A mode with one sentence for both fails, and so does one that changes the answer beside it.
+    #[test]
+    fn an_unavailable_that_ends_the_server_asks_for_no_resend() {
+        let line = r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}"#;
+        let (stays, ends) = (found(line, false), found(line, true));
+        let said =
+            |result: &serde_json::Value| result["content"][1]["text"].as_str().map(str::to_owned);
+        assert!(
+            said(&stays).is_some_and(|said| said.starts_with("Resend a bounded number of times"))
+        );
+        assert!(said(&ends).is_some_and(|said| said.starts_with("Do not resend to this server")));
+        assert_eq!(stays["structuredContent"], ends["structuredContent"]);
+        assert_eq!(stays["content"][0], ends["content"][0]);
+    }
+
+    /// A `partial` answer's sentence goes by its gap and by whether it holds a result: at the scan bound it asks for
+    /// no resend, at a deadline and behind an interrupted read it asks for one, and with no result it never opens as an
+    /// answer with results does. A gap without a row reads as partial coverage. No process shows `read_interrupted` or
+    /// an unlisted gap. A mode with one sentence for every gap fails, and so does one that says "Use the results"
+    /// beside none.
+    #[test]
+    fn a_partial_answers_sentence_goes_by_its_gap_and_its_results() {
+        let with = r#"[{"source":"memory","key":"k","revision":1}]"#;
+        let has = "Use the results, knowing that more may match: ";
+        let has_none = "This answer does not say that nothing matched: ";
+        for (gap, results, opens, asks) in [
+            ("scan_bound", with, has, "the same search stops there again"),
+            (
+                "scan_bound",
+                "[]",
+                has_none,
+                "the same search stops there again",
+            ),
+            (
+                "deadline",
+                with,
+                has,
+                "Search again a bounded number of times",
+            ),
+            (
+                "deadline",
+                "[]",
+                has_none,
+                "Search again a bounded number of times",
+            ),
+            (
+                "read_interrupted",
+                "[]",
+                has_none,
+                "Search again a bounded number of times",
+            ),
+            (
+                "unlisted",
+                "[]",
+                has_none,
+                "does not vouch that the results are a full read's",
+            ),
+        ] {
+            let line = format!(
+                r#"{{"request_id":"call-1","results":{results},"sources":[{{"source":"memory","outcome":"partial","gap":"{gap}","freshness":"current"}}]}}"#
+            );
+            let said = found(&line, false)["content"][1]["text"]
+                .as_str()
+                .map(str::to_owned);
+            let said = said.expect("a sentence");
+            assert!(said.starts_with(opens), "{gap}: {said}");
+            assert!(said.contains(asks), "{gap}: {said}");
+            assert_eq!(
+                said.contains("Search again"),
+                gap != "scan_bound" && gap != "unlisted",
+                "{gap}: {said}"
+            );
+        }
     }
 }
