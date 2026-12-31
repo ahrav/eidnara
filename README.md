@@ -1953,10 +1953,10 @@ unless you set it otherwise: list `codemode` too, which leaves out what each scr
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, also where Eidnara was not shown that request whole;
-it can then refuse one that has nothing to do with such a result, until a later request has reached it. It keeps the call
-with its arguments as it keeps any call, unless the call is part of such an answer, whether the call failed, and how
-long the result and the answer were, and a
-summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
+it can then refuse one that has nothing to do with such a result, until a later request has reached it whole. It keeps
+the call with its arguments as it keeps any call, unless the call is part of such an answer, whether the call failed, and
+how long the result and the answer were, and a summary can say that much. The summarizer is told to say that the output
+was withheld; a search cannot recover it from
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
 what it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of
 your model received both. While a tool is listed, an answer of the model is offered for memory only when a later
@@ -1975,7 +1975,8 @@ whose result repeats what the call was given, but not for a to-do list or a tool
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In Pi, the output of
 a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness saves a long result
 to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
-result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
+result. An answer that Eidnara first sees when its result has left the conversation can be kept as well. So is a
+memory or a note of a result that the provider itself brought within the same answer.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
