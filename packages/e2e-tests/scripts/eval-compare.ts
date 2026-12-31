@@ -290,12 +290,20 @@ async function run(asked: Asked, given: Given): Promise<number> {
         productionSearchManifest: payloadManifest || undefined,
     };
     driver.taken(comparison);
+    // The program of the isolation cases on a real build, which cargo builds for the target. The report's step holds the
+    // cases' records to it where it is listed. Where it does not stand yet, no digest of it can be stated.
+    const isolationHost = resolve(
+        repo,
+        process.env.CARGO_TARGET_DIR || "target",
+        "debug/eidnara-host",
+    );
     const named = Object.entries({
         direct_host_fixture: fixtureBin,
         eval_runner: prebuilt.kind === "file" ? prebuilt.path : "the build below",
         bun: process.execPath,
         payload_manifest: payloadManifest,
         release_direct_host_fixture: releaseFixture,
+        eidnara_host: existsSync(isolationHost) ? isolationHost : "",
     }).filter(([, path]) => path);
     named.unshift(...harnesses.flatMap(programsOf));
     const binaries = new Map(named);
@@ -308,8 +316,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // read, a standing directory above `--out` that takes a directory, an earlier release's `dist/index.js`, and the
     // labels and the thresholds as files that can be read. These are told later, with nothing wrong in a record: an
     // `--out` at or below a link that leads nowhere, or in a place that takes no directory after all; a host without
-    // `cargo-nextest`, which the isolation target starts; what the older-store test needs beyond the toolchains of the
-    // harnesses that run, which is npm, both pinned toolchains and the shared-memory addon (`detectRustModePrereqs`),
+    // `cargo-nextest`, which the isolation target starts; a contract version that the isolation records did not bind, and
+    // an `eidnara-host` of another build under Cargo's target directory, which Cargo replaces for that target; what the
+    // older-store test needs beyond the toolchains of the harnesses that run, which is npm, both pinned toolchains and
+    // the shared-memory addon (`detectRustModePrereqs`),
     // which `checkHost` asks for only where an arm runs Eidnara; and labels or thresholds that the scorer refuses for
     // what they hold. A trial on the run's host shows each of them ahead of a run of record.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
@@ -346,7 +356,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
             probes: workflow.tasks.length,
         })),
     );
-    lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
+    lacks.push(...runIsolation(out, start, fixtureBin), ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));

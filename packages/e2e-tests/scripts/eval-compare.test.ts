@@ -60,6 +60,7 @@ describe("eval:compare", () => {
     let asked = 0;
     let built = 0;
     let scorers = 0;
+    const { CARGO_TARGET_DIR: outerTarget } = process.env;
     const heard: string[] = [];
     const spies: { mockRestore(): void }[] = [];
 
@@ -117,6 +118,7 @@ describe("eval:compare", () => {
     };
 
     beforeEach(() => {
+        delete process.env.CARGO_TARGET_DIR;
         // The sandbox hides this directory on every host, so a run of record takes the labels that stand in it.
         root = realpathSync(mkdtempSync("/tmp/eval-compare-"));
         runner = join(root, "runner");
@@ -135,6 +137,8 @@ describe("eval:compare", () => {
     });
     afterEach(() => {
         for (const spy of spies.splice(0)) spy.mockRestore();
+        if (outerTarget === undefined) delete process.env.CARGO_TARGET_DIR;
+        else process.env.CARGO_TARGET_DIR = outerTarget;
         rmSync(root, { recursive: true, force: true });
     });
 
@@ -195,6 +199,30 @@ describe("eval:compare", () => {
         expect(manifest.fixed.permissions.value.sandbox).toBe("off");
     });
 
+    // Rejects a manifest that leaves out the program of the isolation cases where it stands, or that states one where none
+    // does.
+    it("lists the real build's program of the isolation cases where it stands ahead of the run", async () => {
+        const listed = () => {
+            const text = readFileSync(join(out, "records/manifest.json"), "utf8");
+            const { binaries } = JSON.parse(text) as {
+                binaries: { name: string; digest: object }[];
+            };
+            return binaries.filter(({ name }) => name === "eidnara_host");
+        };
+        expect(await command()).toBe(0);
+        expect(listed()).toEqual([]);
+        for (const [i, target] of [join(given.repo, "target"), join(root, "target")].entries()) {
+            const host = join(target, "debug/eidnara-host");
+            mkdirSync(dirname(host), { recursive: true });
+            writeFileSync(host, `An invented program of the real build ${i}.`);
+            if (i > 0) process.env.CARGO_TARGET_DIR = target;
+            out = join(root, `runs/of-${i}`);
+            expect(await command()).toBe(0);
+            const digest = { kind: "present", sha256: digestOf(host) };
+            expect(listed()).toEqual([{ name: "eidnara_host", digest }]);
+        }
+    });
+
     it("runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon", async () => {
         expect(await command()).toBe(0);
         const [build, fixture, score, report, ...more] = started;
@@ -208,10 +236,15 @@ describe("eval:compare", () => {
             argv: [...words.split(" "), filter(CASES)],
             env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "build" },
         });
-        // The planted records of the real build say of the cases 1 and 4 that a probe did not run.
+        // The planted records of the real build say of the cases 1 and 4 that a probe did not run. The fixture daemon is
+        // the program that the manifest states as the run's build.
         expect(fixture).toEqual({
             argv: [...words.split(" "), filter([CASES[0], CASES[3]])],
-            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "fixture" },
+            env: {
+                PORTABLE_ISOLATION_RECORD: records,
+                PORTABLE_ISOLATION_DAEMON: "fixture",
+                EIDNARA_DIRECT_HOST_FIXTURE_BIN: given.fixture,
+            },
         });
         const { labels } = given.files;
         const scores = join(out, "scores.json");

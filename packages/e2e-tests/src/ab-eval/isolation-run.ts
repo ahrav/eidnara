@@ -26,10 +26,14 @@ export interface Start {
 /** Runs a command to its end and returns its exit status. */
 export type Starter = (start: Start) => number;
 
-/** The target's own command over `cases` on a real build's daemon or on the fixture daemon. */
+/**
+ * The target's own command over `cases` on a real build's daemon or on the fixture daemon, which is then the program
+ * `fixtureBin`.
+ */
 function isolationStart(
     records: string,
     daemon: "build" | "fixture",
+    fixtureBin: string,
     cases: readonly string[] = CASES,
 ): Start {
     const tests = cases.map((name) => `test(=${name.split("_")[0]}::${name})`);
@@ -41,7 +45,11 @@ function isolationStart(
             "-E",
             tests.join(" | "),
         ),
-        env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: daemon },
+        env: {
+            PORTABLE_ISOLATION_RECORD: records,
+            PORTABLE_ISOLATION_DAEMON: daemon,
+            ...(daemon === "fixture" && { EIDNARA_DIRECT_HOST_FIXTURE_BIN: fixtureBin }),
+        },
     };
 }
 
@@ -64,12 +72,12 @@ function openCases(records: string): string[] {
 
 /**
  * Leaves `isolation/` in the run's directory `dir`: a record of each case on the real build, and one on the fixture
- * daemon of each case with a probe that the build did not run. It returns a line for each run that failed.
+ * daemon `fixtureBin` of each case with a probe that the build did not run. It returns a line for each run that failed.
  */
-export function runIsolation(dir: string, start: Starter): string[] {
+export function runIsolation(dir: string, start: Starter, fixtureBin: string): string[] {
     const records = armRoot(dir, "isolation");
     const runOn = (daemon: "build" | "fixture", cases?: string[]) => {
-        const status = start(isolationStart(records, daemon, cases));
+        const status = start(isolationStart(records, daemon, fixtureBin, cases));
         return status === 0 ? [] : [`the isolation target ended with ${status} on ${daemon}`];
     };
     const lines = runOn("build");
