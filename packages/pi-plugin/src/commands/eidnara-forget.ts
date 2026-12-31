@@ -15,7 +15,7 @@ const NO_ANSWER = `Eidnara's daemon did not say that it is deleted. Nothing is s
 const NOT_ASKED = `A file of it is back, or it was noted at another place since you were asked. Nothing of it was deleted.`;
 
 type Deps = Pick<RegisterEidnaraMemoryMarkDeps, "drawsEntries" | "lifetimes" | "projectRoot"> & {
-    client: Pick<HostModuleClient, "deleteSession" | "closeSession">;
+    client: Pick<HostModuleClient, "deleteSession" | "closeSession" | "personOf">;
     /** Whether the user's configuration names the daemon. */
     isNamedDaemon: boolean;
 };
@@ -39,7 +39,8 @@ async function forget(
     current: string,
     signal: AbortSignal,
 ): Promise<string> {
-    const { gone, elsewhere } = goneSessions(projectRoot, current);
+    const name = client.personOf?.(current, projectRoot)?.name;
+    const { gone, elsewhere } = goneSessions(projectRoot, current, name);
     const leftOut =
         elsewhere === 0
             ? ""
@@ -62,7 +63,7 @@ async function forget(
         return `Nothing was deleted. Only a yes, typed at the question, deletes.${leftOut}`;
     const isAsShown = () =>
         !signal.aborted &&
-        goneSessions(projectRoot, current).gone.some((one) => isDeepStrictEqual(one, places));
+        goneSessions(projectRoot, current, name).gone.some((one) => isDeepStrictEqual(one, places));
     let outcome = `Not confirmed: ${line}\n\n${NO_ANSWER}`;
     try {
         await client.deleteSession(sessionId, projectRoot, () => {

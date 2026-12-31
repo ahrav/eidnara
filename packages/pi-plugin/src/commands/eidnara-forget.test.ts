@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { createHash } from "node:crypto";
 import {
     cpSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
+    readFileSync,
     realpathSync,
     renameSync,
     rmSync,
@@ -85,7 +87,11 @@ interface Said {
 type DeleteSession = (id: string, root: string, mayGo?: () => boolean) => Promise<void>;
 
 /** `answer` is the daemon's. The request goes out where the command lets it, as the transport asks it. */
-function forgetting(answer: () => Promise<void> = async () => undefined, isNamedDaemon = false) {
+function forgetting(
+    answer: () => Promise<void> = async () => undefined,
+    isNamedDaemon = false,
+    name?: string,
+) {
     const sent: [string, string][] = [];
     /** What happens elsewhere behind the yes, while the call waits for its lane and its route. */
     const wait = mock(() => undefined as unknown);
@@ -104,7 +110,14 @@ function forgetting(answer: () => Promise<void> = async () => undefined, isNamed
     } as unknown as ExtensionAPI;
     const lifetimes = createCommandLifetimes();
     registerEidnaraForgetCommand(pi, {
-        client: { deleteSession, closeSession },
+        client: {
+            deleteSession,
+            closeSession,
+            personOf: (id, where) =>
+                name !== undefined && id === "open-now" && where === project
+                    ? { name, file: "", readAtMs: 0 }
+                    : undefined,
+        },
         isNamedDaemon,
         lifetimes,
         projectRoot: ({ cwd }) => (cwd === root ? undefined : cwd),
@@ -279,12 +292,56 @@ describe("/eidnara-forget", () => {
         expect(notes()).toHaveLength(1);
     });
 
+    describe("where two people of one data home each go by a name", () => {
+        const as = (name?: string) => forgetting(undefined, false, name);
+        const numbered = (...places: Place[]) =>
+            places.map(({ sessionFile }, at) => `${at + 1}. ${sessionFile}`);
+
+        it("shows each what the other did not note, and a session with no name all of it", async () => {
+            const hers = gone("hers", { name: "mira" });
+            const his = gone("his", { name: "otto" });
+            const nobodys = gone("nobodys");
+            // A note under no name is, byte for byte, what the build before names wrote.
+            const { sessionId, projectRoot, sessionFile, resolvedFile } = nobodys;
+            expect(readFileSync(noteFile(nobodys), "utf8")).toBe(
+                JSON.stringify({ sessionId, projectRoot, sessionFile, resolvedFile }),
+            );
+            expect((await as("mira").run()).listed).toEqual(numbered(nobodys, hers));
+            expect((await as("otto").run()).listed).toEqual(numbered(nobodys, his));
+            expect((await as().run()).listed).toEqual(numbered(nobodys, his, hers));
+
+            const { run, sent } = as("mira");
+            expect((await run({ at: 0 })).told).toBe(`${HEAD}Deleted: 1. ${sessionFile}`);
+            expect(sent).toEqual([["nobodys", project]]);
+            expect(existsSync(noteFile(nobodys))).toBe(false);
+        });
+
+        // Pi takes any id by `--session-id`. Rejects a look at each file of the id, whoever noted it.
+        it("offers her a session of hers while his file of the same id still stands", async () => {
+            const [hers, his] = [folder("pi-mira"), folder("pi-otto")];
+            const own = gone("standup", { name: "mira", sessionFile: fileIn(hers, "standup") });
+            const other = opened("standup", {
+                name: "otto",
+                sessionFile: fileIn(his, "standup"),
+            });
+            // Whoever has no name is held back by a file of any name.
+            expect((await as().run()).asked).toBeUndefined();
+            const { run, sent } = as("mira");
+            const { asked, told } = await run();
+            expect(named(asked)).toBe(own.sessionFile);
+            expect(told).toBe(`${HEAD}Deleted: 1. ${own.sessionFile}`);
+            expect(sent).toEqual([["standup", project]]);
+            expect([own, other].map((place) => existsSync(noteFile(place)))).toEqual([false, true]);
+        });
+    });
+
     // Rejects a deletion by the root of this project, or by both: the daemon deletes most rows by the id alone.
     it("leaves out what was used in another project too, and says of how many", async () => {
         const other = folder("other");
         for (const id of ["both", "too"]) {
-            gone(id);
-            gone(id, { projectRoot: other, sessionFile: fileIn(sessions, `${id}-there`) });
+            gone(id, { name: "mira" });
+            const there = { projectRoot: other, sessionFile: fileIn(sessions, `${id}-there`) };
+            gone(id, { ...there, name: "otto" });
         }
         const { run, sent } = forgetting();
         const LEFT_OUT = "\n\nLeft out, since they were used in another project too: 2. ";
@@ -293,6 +350,10 @@ describe("/eidnara-forget", () => {
             expect(asked).toBeUndefined();
             expect(told).toContain(LEFT_OUT);
         }
+        // Whoever noted it there.
+        const { asked, told: toMira } = await forgetting(undefined, false, "mira").run();
+        expect(asked).toBeUndefined();
+        expect(toMira).toContain(LEFT_OUT);
         gone("one");
         expect((await run({ typed: "no" })).told).toContain(LEFT_OUT);
         const { told } = await run();
@@ -446,6 +507,20 @@ describe("/eidnara-forget", () => {
 });
 
 describe("the note of where Pi keeps a session", () => {
+    // The build before names takes a note for unreadable where its file's name is any other.
+    it("has the same file name with a name in it and without one", () => {
+        const digest = (...parts: string[]) =>
+            createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+        for (const name of ["mira", undefined]) {
+            const { sessionFile } = opened("one", { name });
+            const file = `${digest("one")}-${digest(project, sessionFile, sessionFile)}.json`;
+            expect(notes()).toContain(file);
+            const note = join(getEidnaraStorageDir(), "opened-pi", file);
+            expect(JSON.parse(readFileSync(note, "utf8")).name).toBe(name);
+            rmSync(note);
+        }
+    });
+
     // Rejects one file for each id, which the later of two writers replaces: each has read it ahead of the other's.
     it("begins once Pi has made the file, and stands beside those of other places", () => {
         const count = notes().length;

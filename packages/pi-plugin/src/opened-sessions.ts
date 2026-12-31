@@ -18,12 +18,17 @@ export interface Place {
     readonly sessionFile: string;
     /** Where the file lay behind the links on its path as it was noted. A link can lead elsewhere since. */
     readonly resolvedFile: string;
+    /** The name that the session went by as the place was noted. A note from before notes held one has none. */
+    readonly name?: string | undefined;
 }
 
 const directory = (): string => join(getEidnaraStorageDir(), "opened-pi");
 const hash = (...parts: string[]): string =>
     createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-/** The notes of one session begin alike, so one that cannot be read still says whose it is. */
+/**
+ * The notes of one session begin alike, so one that cannot be read still says whose it is. The person's name is no part
+ * of it: a build from before notes held one reads a note under this name alone.
+ */
 export const noteFile = ({ sessionId, projectRoot, sessionFile, resolvedFile }: Place): string =>
     join(directory(), `${hash(sessionId)}-${hash(projectRoot, sessionFile, resolvedFile)}.json`);
 
@@ -74,18 +79,24 @@ function isGone({ sessionFile, resolvedFile }: Place): boolean {
 /**
  * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
  * name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
+ * Where the asking session goes by a `name`, what another name noted in this project neither shows a session nor holds
+ * one back.
  */
 export function goneSessions(
     projectRoot: string,
     current: string,
+    name: string | undefined,
 ): { gone: Place[][]; elsewhere: number } {
-    const bySession = new Map<string, (Place | undefined)[]>();
-    for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
-        if (!name.endsWith(".json")) continue;
-        const [owner = ""] = name.split("-", 1);
-        bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);
-    }
     const isHere = (place?: Place) => place?.projectRoot === projectRoot;
+    const isAnothers = (place?: Place) =>
+        isHere(place) && place?.name !== undefined && name !== undefined && place.name !== name;
+    const bySession = new Map<string, (Place | undefined)[]>();
+    for (const file of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
+        if (!file.endsWith(".json")) continue;
+        const [owner = ""] = file.split("-", 1);
+        const place = read(join(directory(), file));
+        if (!isAnothers(place)) bySession.set(owner, [...(bySession.get(owner) ?? []), place]);
+    }
     const all = [...bySession.values()].filter(
         (places): places is Place[] =>
             places.some(isHere) &&
