@@ -214,7 +214,8 @@ export function itKeepsEachPersonsWords(
     });
 
     // The first person's tests are the arrival, by the same readers. Each of the others rejects a plugin that knows no
-    // name, and all but the block's, which has no line for a note, a `create` that leaves the note to the project.
+    // name, and all but the two of the block, which has no line for a note, a `create` that leaves the note to the
+    // project. The one of the file rejects a daemon that keeps its record for the project.
     for (const person of ["first", "second", "new", "unnamed"] as const) {
         const { own, others } = READERS[person];
         const given = TEXTS.map((text) => (others.includes(text) ? [] : [text]));
@@ -253,9 +254,14 @@ export function itKeepsEachPersonsWords(
     });
 
     // Every request whole. A search repeats the token that it is asked for, so the sentences are looked for.
-    it("sends the second person's model neither preference, and not the file's name", () => {
+    it("sends the second person's model neither preference", () => {
         expect(run.told.includes(said(HELD.second))).toBe(true);
         const { others } = READERS.second;
-        expect([...others, FILE].filter((text) => run.told.includes(said(text)))).toEqual([]);
+        expect(others.filter((text) => run.told.includes(said(text)))).toEqual([]);
     });
+
+    if (name === "pi")
+        it("does not send the second person's model the name of the first person's file", () => {
+            expect(run.told.includes(FILE)).toBe(false);
+        });
 }

@@ -69,7 +69,9 @@ export function standingRules(request: CapturedBedrockRequest): string[] {
         memoryBlock(request),
     )?.[1];
     // A row goes on in the lines below it that are indented.
-    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(/^\S+(?: \[\S+\])?: /, ""));
+    return (section ?? "")
+        .split(/\n(?! )/)
+        .map((row) => row.replace(/^[^\s:]+(?: \[\S+\])?: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";
