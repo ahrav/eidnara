@@ -4,3 +4,6 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 227 filtered out; fi
 test outside_h465::outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_with_no_label ... ok
 test outside_h465::outside_h465_both_runners_answer_each_shared_file_alike_and_each_word_is_drawn_from_both_or_listed ... ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 57.28s
+test resumed::a_task_reaches_a_persons_own_record_under_her_name_alone ... ok
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 14.06s

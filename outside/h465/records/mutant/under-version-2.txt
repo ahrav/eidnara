@@ -1,0 +1,18 @@
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+test resumed::a_task_reaches_a_persons_own_record_under_her_name_alone ... FAILED
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test result: FAILED. 56 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 70.01s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+test own::a_result_and_a_read_answer_the_three_stored_values ... FAILED
+test live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories ... FAILED
+test live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text ... FAILED
+test live_question::behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_whose_access_ended ... FAILED
+test result: FAILED. 379 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.19s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+test command::an_erase_leaves_a_statement_of_another_scope_than_its_records ... FAILED
+test isolation::a_statement_sent_again_behind_delete_memory_stores_nothing ... FAILED
+test isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone ... FAILED
+test isolation::an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_changes ... FAILED
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace ... FAILED
+test result: FAILED. 224 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.31s
+exit=101
