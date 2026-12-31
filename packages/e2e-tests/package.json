@@ -28,7 +28,8 @@
         "eval:ab:build": "bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist",
         "eval:ab:report": "bun scripts/eval-ab-report.ts",
         "eval:ab:sweep": "bun scripts/eval-ab-sweep.ts",
-        "eval:compare": "bun scripts/eval-compare.ts"
+        "eval:compare": "bun scripts/eval-compare.ts",
+        "eval:compare:pair": "bun scripts/eval-compare-pair.ts"
     },
     "dependencies": {
         "@eidnara/shm-native": "0.1.0",

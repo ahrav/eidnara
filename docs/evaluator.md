@@ -5099,8 +5099,10 @@ more sessions, no more turns or no more competing statements than the fresh one;
 (`src/ab-eval/world.ts`) generates a pair from a seed, a tier, a count of components
 and a `History`, and `splitPair` writes the workflow file and the labels file of a
 pair that `checkPair` accepts, with the digests of the two projects, which a run's
-manifest states under `evidence`. No command calls them, and a run reads a workflow
-file by its form alone.
+manifest states under `evidence`. `bun run eval:compare:pair`
+(`packages/e2e-tests/scripts/eval-compare-pair.ts`) writes the two files of a
+generated pair and prints one line with its arguments and those digests. A run reads
+a workflow file by its form alone.
 
 `--plan` reads both files, which a run never does, and holds them to what they can
 show of that rule (`checkFiles`, `src/ab-eval/file-pair.ts`). A turn counts for a
