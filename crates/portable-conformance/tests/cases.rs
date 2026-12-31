@@ -55,7 +55,7 @@ fn a_file_with_an_unknown_statement_field_or_word_or_an_unmeetable_expectation_i
     }
 }
 
-/// A directory of one test's own under the target's scratch space, which goes with this value.
+/// A directory of one test's own, which goes with this value.
 struct Scratch(PathBuf);
 
 impl std::ops::Deref for Scratch {
@@ -72,12 +72,16 @@ impl Drop for Scratch {
     }
 }
 
-/// A new, empty directory. A name that is taken is passed over, and what stands there is left alone: another run on the
-/// same target can have this process's id.
+/// A new, empty directory under the target's scratch space.
 fn scratch(name: &str) -> Scratch {
+    scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), name)
+}
+
+/// A new, empty directory in `base`. A name that is taken is passed over, and what stands there is left alone: another run on
+/// the same target can have this process's id.
+fn scratch_in(base: &Path, name: &str) -> Scratch {
     let free = |place: u32| {
-        let file = format!("{name}-{}-{place}", std::process::id());
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file);
+        let dir = base.join(format!("{name}-{}-{place}", std::process::id()));
         match std::fs::create_dir(&dir) {
             Ok(()) => Some(Scratch(dir)),
             Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => None,
@@ -377,10 +381,8 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
 #[cfg(unix)]
 #[test]
 fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link() {
-    let name = format!("conformance-directory-{}", std::process::id());
-    let base = std::env::temp_dir().join(name);
-    // A killed run of the same process id leaves its directory.
-    let _ = std::fs::remove_dir_all(&base);
+    // The target's own scratch space can lie in a checkout.
+    let base = scratch_in(&std::env::temp_dir(), "conformance-directory");
     std::fs::create_dir_all(base.join("checkout/.git")).unwrap();
     let real = base.canonicalize().expect("the base resolves");
     let around = real.ancestors().find(|at| at.join(".git").exists());
@@ -402,7 +404,6 @@ fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_l
             "{inside}: {refused}"
         );
     }
-    std::fs::remove_dir_all(&base).unwrap();
 }
 
 /// The suite has no development dependency, so what the lock file lists for it is what it links.
