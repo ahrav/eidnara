@@ -5,7 +5,9 @@
 //! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
 //! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
-//! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
+//! write succeeds. A Find that names no result is said in one line on standard error, and so is a Find or a Read that
+//! the client gave up at its deadline and the grace while the gateway ran on: an answer that came later was dropped,
+//! and the gateway's log holds what it answered. The client exits with 2 for a
 //! usage error and 1 otherwise. When its round trip ends with the gateway still taken as running, the client closes
 //! the gateway's input and waits up to 2 seconds for the gateway's exit, past which it kills the gateway, so that the
 //! gateway's log on standard error can hold each answer's line. That wait is for a clean end. A gateway that binds a
@@ -75,6 +77,15 @@ fn relayed(answer: &impl Serialize) -> bool {
     writeln!(std::io::stdout(), "{line}").is_ok()
 }
 
+/// Says that the client gave `request` up while its gateway ran on. A gateway that ended says so in its own log and
+/// status, and the client adds no line.
+fn say_unanswered(client: &mut Client, request: &str) {
+    if !client.take_end() {
+        let said = "got no answer in time; the gateway's log tells whether it answered";
+        let _ = writeln!(std::io::stderr(), "reference_client: the {request} {said}");
+    }
+}
+
 /// Binds, finds and reads; true when all three answered as the module documentation states.
 fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     let bind = BindRequest {
@@ -105,6 +116,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         candidates: None,
     };
     let Reply::Answer(found) = client.find(find) else {
+        say_unanswered(client, "Find");
         return false;
     };
     let (true, FindBody::Found { results, .. }) = (relayed(&found), found.body) else {
@@ -127,6 +139,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     };
     for _ in 0..=portable_contract::MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {
+            say_unanswered(client, "Read");
             return false;
         };
         match (relayed(&answer), answer.body) {

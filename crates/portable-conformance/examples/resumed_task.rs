@@ -28,6 +28,9 @@
 //! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
 //!   not whole and no result was named;
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
+//! - `the Find got no answer in time; the gateway's log tells whether it answered` and the same of `the Read`, where the
+//!   client gave the request up at its deadline and the grace while the gateway ran on: an answer that came later was
+//!   dropped, and the log's line of that request holds what the gateway answered;
 //! - `the record changed at every Read`, `the record that the Find named is gone`;
 //! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named;
 //! - `the result was not written`.
@@ -291,8 +294,11 @@ impl Gateway {
             deadline_ms: DEADLINE_MS.1,
             candidates: None,
         };
-        if let Reply::Answer(answer) = self.client.find(find)
-            && let FindBody::Found { results, sources } = answer.body
+        let answer = match self.client.find(find) {
+            Reply::Answer(answer) => answer,
+            Reply::Unavailable => return Err(self.unanswered("Find")),
+        };
+        if let FindBody::Found { results, sources } = answer.body
             && match sources[0].coverage {
                 Coverage::Complete { .. } => true,
                 Coverage::Partial { .. } => !results.is_empty(),
@@ -302,6 +308,18 @@ impl Gateway {
             return Ok(results);
         }
         Err("the Find was not served; see the gateway's log".into())
+    }
+
+    /// Why a request that the client answered itself failed: the gateway ended, which its log and its status tell, or it
+    /// ran on and no answer came within the deadline and the grace.
+    fn unanswered(&mut self, request: &str) -> Fault {
+        if self.client.take_end() {
+            format!("the {request} was not served; see the gateway's log")
+        } else {
+            format!(
+                "the {request} got no answer in time; the gateway's log tells whether it answered"
+            )
+        }
     }
 
     /// Reads the pair and follows `changed`.
@@ -320,15 +338,15 @@ impl Gateway {
             }
             let told = |word| if follow > 0 { "changed" } else { word };
             let body = match self.client.read(read.clone()) {
-                Reply::Answer(answer) => Some(answer.body),
-                Reply::Unavailable => None,
+                Reply::Answer(answer) => answer.body,
+                Reply::Unavailable => return Err(self.unanswered("Read")),
             };
             match body {
-                Some(ReadBody::Answered(ReadOutcome::Content {
+                ReadBody::Answered(ReadOutcome::Content {
                     revision,
                     content,
                     provenance,
-                })) => {
+                }) => {
                     let told = told("content");
                     let used = Used {
                         told,
@@ -340,10 +358,10 @@ impl Gateway {
                     };
                     return Ok((told, Some(used)));
                 }
-                Some(ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
+                ReadBody::Answered(ReadOutcome::Changed { key, revision }) => {
                     (read.key, read.revision) = (key, revision);
                 }
-                Some(ReadBody::Answered(ReadOutcome::Missing)) => {
+                ReadBody::Answered(ReadOutcome::Missing) => {
                     return Ok((told("missing"), None));
                 }
                 _ => return Err("the Read was not served; see the gateway's log".into()),

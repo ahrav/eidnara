@@ -36,7 +36,10 @@
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
-//! and a phrase that holds no text, key, query or handle. The log is the host's alone, since it tells of each Find. It
+//! and a phrase that holds no text, key, query or handle. Where the client gave a Find or a Read up at its deadline and
+//! the grace while the gateway ran on, the phrase says that no answer came in time, and not that the request was not
+//! served: an answer that came later was dropped, and the log's line of that request holds what the gateway answered.
+//! The log is the host's alone, since it tells of each Find. It
 //! says nothing of a value that the client refuses itself.
 
 use std::collections::HashSet;
@@ -261,6 +264,11 @@ impl<'a> Question<'a> {
                 body: FindBody::Found { results, sources },
                 ..
             }) if closed.is_none() || results.iter().all(of_memory) => (results, sources),
+            Reply::Unavailable if !client.take_end() => {
+                return Err(
+                    "the Find got no answer in time; the gateway's log tells whether it answered",
+                );
+            }
             _ => return Err("the Find was not served; see the gateway's log"),
         };
         let mut shown = Vec::new();
@@ -313,8 +321,14 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
         deadline_ms: DEADLINE_MS.1,
     };
     for follow in 0..=MAX_CHANGED_FOLLOWS {
-        let Reply::Answer(answer) = client.read(read.clone()) else {
-            break;
+        let answer = match client.read(read.clone()) {
+            Reply::Answer(answer) => answer,
+            Reply::Unavailable if !client.take_end() => {
+                return Err(
+                    "the Read got no answer in time; the gateway's log tells whether it answered",
+                );
+            }
+            Reply::Unavailable => break,
         };
         match answer.body {
             ReadBody::Answered(ReadOutcome::Content {

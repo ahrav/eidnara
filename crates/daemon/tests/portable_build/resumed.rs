@@ -442,3 +442,56 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         );
     }
 }
+
+/// The command of a gateway that answers the Bind at once with `bound` and holds `answer` to the next line for 6 s, past
+/// the deadline of 5,000 ms and the client's grace of 250 ms.
+fn late(bound: &str, answer: &str) -> Vec<OsString> {
+    let serve = r#"read -r l; printf '%s\n' "$0"; read -r l; sleep 6; printf '%s\n' "$1""#;
+    ["sh", "-c", serve, bound, answer]
+        .map(OsString::from)
+        .to_vec()
+}
+
+/// An answer that reaches the client behind its deadline and the grace is dropped, and the client answers the request
+/// itself. The gateway answered and ran on, so the task and the reference client say that no answer came in time and not
+/// that the request was not served: the gateway's log, which that phrase sends its reader to, holds the answer that the
+/// gateway gave. An example that folds the client's own cutoff into `was not served`, or says nothing, fails here.
+#[test]
+fn an_answer_that_comes_late_is_said_as_the_clients_own_cutoff() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let state = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY}).to_string();
+    let kept = scratch.path().join("kept");
+    std::fs::write(&kept, state).expect("the state file");
+    let fresh = scratch.path().join("fresh");
+    let no_answer = |request: &str| {
+        format!("the {request} got no answer in time; the gateway's log tells whether it answered")
+    };
+    let (program, client) = (example("resumed_task"), example("reference_client"));
+    let task = |path: &Path, answer: String| {
+        let mut command = Command::new(&program);
+        let gateway = late(&bound("a"), &answer);
+        command.arg(path).args(["/project", QUERY]).args(gateway);
+        ended(command)
+    };
+    let reference = || {
+        let mut command = Command::new(&client);
+        let gateway = late(&bound("a"), &found(2, &["k"]));
+        command.args(["workspace", QUERY]).args(gateway);
+        ended(command)
+    };
+    let (read, find, reference) = std::thread::scope(|scope| {
+        let read = scope.spawn(|| task(&kept, content(2, 1, None)));
+        let find = scope.spawn(|| task(&fresh, found(2, &["k"])));
+        let reference = scope.spawn(reference);
+        let joined = |run: std::thread::ScopedJoinHandle<_>| run.join().expect("the run ends");
+        (joined(read), joined(find), joined(reference))
+    });
+    assert_eq!(read, (1, vec![], said(&[&no_answer("Read")])));
+    assert_eq!(find, (1, vec![], said(&[&no_answer("Find")])));
+    assert!(!fresh.exists());
+    let (code, printed, lines) = reference;
+    // The Bind's answer alone is printed: the Find's came behind the cutoff.
+    assert_eq!((code, printed.len()), (1, 1), "{printed:?}");
+    let line = format!("reference_client: {}", no_answer("Find"));
+    assert_eq!(lines, [line]);
+}
