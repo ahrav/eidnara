@@ -434,9 +434,11 @@ it("a_later_turn_returns_too_while_the_first_checkpoint_waits_for_the_start", as
     await pi.emit("agent_end");
     await eventually(() => pi.demandStart.mock.calls.length === 1);
     await type(pi, "second", false);
-    const ended = pi.emit("agent_end").then(() => "returned");
-    const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
-    expect(await Promise.race([ended, waits])).toBe("returned");
+    // A wait that `endWait` bounds ends far behind the look for the return.
+    pi.endWait.forMs = 30_000;
+    const returned = mock(() => undefined);
+    void pi.emit("agent_end").then(returned);
+    await eventually(() => returned.mock.calls.length === 1);
 });
 
 it.each([
