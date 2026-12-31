@@ -11152,7 +11152,10 @@ impl HandlerCore {
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
-        if withholds {
+        // A state that does not decode is refused by the transform, with a code of its own. Until then no text of the window is taken: it may be what the session has withheld.
+        let is_undecoded = parsed.transient_tools.is_empty()
+            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
+        if withholds && !is_undecoded {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
                 TransientAnswers::in_window(&store, &parsed, meta)
@@ -11201,7 +11204,7 @@ impl HandlerCore {
         };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
-        if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
+        if !is_undecoded && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.

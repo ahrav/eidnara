@@ -230,12 +230,20 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         let all = walk(&BTreeMap::new(), &every);
         let projection = wire::MessageProjection::new(&messages).with_answers(&all);
         let left = projection.project(&every).unwrap().identity_by_mid;
+        let again = wire::MessageProjection::new(&messages).with_answers(&walk(&left, &every));
+        assert_eq!(
+            again.project(&every).unwrap().identity_by_mid,
+            left,
+            "{case}, again"
+        );
         assert_eq!(walk(&left, &every).waits_behind, all.waits_behind, "{case}");
         for (repaired, expected, is_awaited) in
             [(&none, "", "false"), (&tools, expected, is_awaited)]
         {
+            let first = id_digest("m0");
             let last = LastWindow {
                 waits_behind: all.waits_behind.as_deref(),
+                first: Some(&first),
                 ..LastWindow::default()
             };
             let answers = TransientAnswers::of(&messages, &native, repaired, &left, last);
@@ -249,6 +257,14 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
                 is_awaited == "true",
                 "{case}, repaired: {repaired:?}"
             );
+            if let Some(at) = shown.iter().position(|shown| *shown == "bare") {
+                let is_answer = answers.include(&messages[at].mid);
+                assert_eq!(
+                    is_answer,
+                    !expected.is_empty() || repaired == &tools,
+                    "{case}"
+                );
+            }
         }
         // A message that the harness or the daemon made in the model's place answers nothing.
         if case == "pi: two listed results and one answer" {
@@ -522,6 +538,38 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             &stored(&[["m5", "tool_result", "a digest, unread"]]),
             Some("m5"),
             "",
+            false,
+        ),
+        (
+            "the list was repaired once the result had left the window, and the answer to it calls two tools",
+            ["opencode", "m0"],
+            "step, say, call lathe, call anvil | step, say",
+            &stored(&[
+                ["m3", "opaque", "transient, unread"],
+                ["m3", "text", "transient, unread"],
+                ["m3", "tool_call", "transient, unread"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m3", "tool_call", "transient, unread"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m4", "opaque", "transient, unread"],
+                ["m4", "text", "transient, unread"],
+            ]),
+            None,
+            "m3#0 m3#1 m3#2 m3#4",
+            false,
+        ),
+        (
+            "the list was repaired, and names the tool whose answer made a to-do list",
+            ["pi", "m0"],
+            "call vault | result vault | call todowrite | result todowrite | say",
+            &stored(&[
+                ["m4", "tool_result", "transient"],
+                ["m5", "tool_call", "transient, unread"],
+                ["m6", "tool_result", "transient, unread"],
+                ["m7", "text", "transient, unread"],
+            ]),
+            None,
+            "m5#0 m6#0",
             false,
         ),
         (
@@ -2692,7 +2740,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         json!({ "state": "store_failed", "accepted": [] })
     );
     let asked = handler.handle_transform_for_test(test_route(8), window(&shown));
-    assert_eq!(error_code(asked.await), "transform_failed");
+    assert!(matches!(asked.await, PreparedOutcome::Error { .. }));
     settled(&handler).await;
     assert_eq!(queued(&dir), before);
 }

@@ -1784,6 +1784,20 @@ async fn a_listed_tools_failed_command_is_no_fact() {
             "{step}: {served:?}"
         );
     }
+    // Where the tool was never listed the same two runs leave one fact, resolved by the second.
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    bound.config = keeping(listed(&[]));
+    handler.bind_route(test_route(7), bound);
+    let mut request = pi_turn().request(0, 1_000);
+    request["native_messages"] = json!(then_passed);
+    source_capture_tests::pass(&handler, request).await;
+    settled(&handler).await;
+    let served =
+        memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project).await;
+    assert_eq!(served.len(), 1, "{served:?}");
+    assert!(json!(served).to_string().contains("Resolved"));
 }
 
 /// A failed command of a listed tool counts by the mark that Pi gives it, whatever its result holds: a count that asked
@@ -2319,6 +2333,18 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         let answers = TransientAnswers::of(&messages, &[], &listed(tools), &known, last);
         assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
     }
+    // Ahead of the line stands nothing of the model's here. Where the session begins with it nothing can have left the window,
+    // and where it does not, nobody can tell what the answer was to.
+    let first = crate::injection::id_digest("b1");
+    for (first, expected) in [(Some(&*first), &[][..]), (None, &["a2"])] {
+        let last = crate::transient::LastWindow {
+            first,
+            ..Default::default()
+        };
+        let known = BTreeMap::from(unread.clone());
+        let answers = TransientAnswers::of(&messages[2..], &[], &listed(&[VAULT]), &known, last);
+        assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
+    }
 }
 
 /// Under a list that cannot be read each word has the mark that no readable entry and nothing else withholds its block, and
@@ -2335,7 +2361,8 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
     let block = |kind: &str, digest: &str| json!({ "kind_tag": kind, "byte_fingerprint": digest });
     let copy = copy_turn("a command that ended");
     let plain = pi_turn();
-    let own = hex(&plain.digests()[1]);
+    let [named, own] = [0, 1].map(|at| hex(&plain.digests()[at]));
+    let beside_too = beside.clone();
     let mut two = opencode_turn();
     two.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
     let held = [block("text", "a digest"), block("tool_result", "transient")];
@@ -2395,6 +2422,15 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
             true,
         ),
         (
+            "kept ahead of that, and the readable part names it",
+            &plain,
+            beside_too,
+            known("r1", json!([block("tool_result", &named)])),
+            ("r1", 0),
+            "transient",
+            false,
+        ),
+        (
             "a part was put in ahead of a withheld one",
             &two,
             every(),
@@ -2410,7 +2446,7 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
             BTreeMap::new(),
             ("r2", 0),
             "transient",
-            true,
+            false,
         ),
         (
             "it was read from the copy of a withheld one",
@@ -3359,6 +3395,8 @@ async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
                         let version = store.load(SESSION).unwrap().row_version;
                         store.reset_session_for_recomp(SESSION, version).unwrap();
                     }
+                    // A pass over a turn that was taken back withholds nothing, and forgets nothing of what came before.
+                    pass_over(&handler, &turn, &turn.rows[..1]).await;
                     for tools in later {
                         bind_list(&handler, &turn, &project, tools, is_native);
                         for _ in 0..2 {
@@ -3533,8 +3571,13 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
                 let expected = if *is_out { of_the_vault } else { &[] };
                 let stored = words(&|block| block.byte_fingerprint == TRANSIENT_DIGEST);
                 assert_eq!(stored, expected, "{case}");
-                let has_a_mark = !words(&|block| block.unread_list).is_empty();
-                assert_eq!(has_a_mark, is_unread, "{case}");
+                // Each result and each answer has the mark there, and nothing else.
+                let marked = match (is_unread, turn.harness) {
+                    (false, _) => vec![],
+                    (_, "pi") => vec!["a2#0", "a3#0", "r1#0", "r2#0", "r3#0"],
+                    _ => vec!["a1#2", "a1#4", "a1#6"],
+                };
+                assert_eq!(words(&|block| block.unread_list), marked, "{case}");
                 let digest = hex(&turn.digests()[1]);
                 let has_its_digest = words(&|block| block.byte_fingerprint == digest).len() == 1;
                 assert_eq!(

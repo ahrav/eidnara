@@ -7368,9 +7368,10 @@ fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
 /// `stored` with this pass's entry for each block that the user's list took up or let go since, or that it names since it can
 /// be read again, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
+    let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if stored != block {
+        if is_withheld(stored) != is_withheld(block) || stored.unread_list != block.unread_list {
             stored.clone_from(block);
         }
     }

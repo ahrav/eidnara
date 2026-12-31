@@ -248,10 +248,10 @@ impl TransientAnswers {
         known: &BTreeMap<String, Vec<BlockIdentity>>,
         last: LastWindow<'_>,
     ) -> Self {
-        Self::walk(messages, native, tools, known, last, &|_| false)
+        Self::walk(messages, native, tools, known, last, &|_| false, false)
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `takes_each_copy` the file to which any result was saved counts, since no later pass can tell whose copy a call has read once the result has left the window.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     fn walk(
@@ -261,6 +261,7 @@ impl TransientAnswers {
         known: &BTreeMap<String, Vec<BlockIdentity>>,
         last: LastWindow<'_>,
         waits: &dyn Fn(&str) -> bool,
+        takes_each_copy: bool,
     ) -> Self {
         let ids = |is: &dyn Fn(&Value) -> bool| -> BTreeSet<String> {
             let rows = native.iter().filter(|row| is(row));
@@ -282,8 +283,8 @@ impl TransientAnswers {
         let mut bringing: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
         let (mut copies, mut naming) = (Vec::new(), BTreeMap::new());
-        // Whether a result was let go of behind the repair, and whether the model has said anything so far. A fold and a compaction take the front of a window. So the results that an answer can be to all stand in it once the model has said something ahead of them, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
-        let (mut is_repaired, mut has_said) = (false, false);
+        // Whether a result was let go of behind the repair, and whether nothing stands ahead of the window or the model has said something in it. A fold and a compaction take the front of a window. So in either case the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
+        let (mut is_repaired, mut has_said) = (false, last.begins_whole(messages));
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -302,6 +303,8 @@ impl TransientAnswers {
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
             let (mut says, mut has_answered) = (false, false);
+            // What stands behind a withheld block in its step is of the same answer.
+            let mut is_behind = false;
             if is_withheld && bare.contains(&message.mid) {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
@@ -313,6 +316,9 @@ impl TransientAnswers {
             }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
+                if takes_each_copy && block.shell_output.is_some() {
+                    copies.extend(saved_copies(row, ""));
+                }
                 if block.shell_output.is_some() && tools.marks(block) {
                     is_awaited = true;
                     withheld.insert(index);
@@ -335,6 +341,9 @@ impl TransientAnswers {
                         }
                     };
                     let call = execution_id(block, id);
+                    if takes_each_copy {
+                        copies.extend(saved_copies(row, call));
+                    }
                     let is_new = stored.get(index).is_none();
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let brings_one = !tools.marks(block)
@@ -358,19 +367,20 @@ impl TransientAnswers {
                             opens_the_next = true;
                         }
                     }
-                    is_repaired |= !is_of_an_answer && !brings_one && lets_go(index, block);
+                    is_repaired |= !brings_one && lets_go(index, block);
                     continue;
                 }
                 if is_mark(kind, "step-start") {
                     is_withheld = is_the_models && is_awaited;
-                    (opens_the_next, says) = (false, false);
+                    (opens_the_next, says, is_behind) = (false, false, false);
                 }
-                if is_repaired && is_unread(index) {
+                if is_repaired && is_unread(index) && !is_behind {
                     withheld.remove(&index);
                 }
                 if is_withheld {
                     withheld.insert(index);
                 }
+                is_behind |= withheld.contains(&index);
                 if let BlockKind::ToolCall { id, name, .. } = kind
                     && repeats_its_call(name)
                 {
@@ -401,7 +411,7 @@ impl TransientAnswers {
             waits_behind: newest.filter(|_| is_awaited),
             unread: tools.is_unread().then(|| {
                 let (read, stored) = (tools.as_read(), known.clone());
-                let staying = Self::walk(messages, native, &read, known, last, waits);
+                let staying = Self::walk(messages, native, &read, known, last, waits, true);
                 Arc::new(Unread {
                     read,
                     staying,
@@ -474,7 +484,9 @@ impl TransientAnswers {
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
         let messages = &request.messages;
-        Ok(Self::walk(messages, native, tools, &known, last, &waits))
+        Ok(Self::walk(
+            messages, native, tools, &known, last, &waits, false,
+        ))
     }
 
     /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold something withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
@@ -612,6 +624,13 @@ impl<'a> LastWindow<'a> {
         }
     }
 
+    /// Whether `messages` begin with the first message of the harness's array, so that nothing has left the window.
+    fn begins_whole(&self, messages: &[Arc<IngressMessage>]) -> bool {
+        let front = front_of(messages).filter(|front| !is_a_summary(front));
+        let digest = front.map(|front| id_digest(&front.mid));
+        digest.is_some_and(|digest| self.first.is_some_and(|first| digest.starts_with(first)))
+    }
+
     /// The place in `messages` where the answer that the last pass left to come is awaited again: behind the last message that it had, or at the beginning where a fold or the harness's compaction has taken all that it had. A turn that the user took back leaves none.
     fn resumes_at(
         &self,
@@ -623,10 +642,7 @@ impl<'a> LastWindow<'a> {
         if let Some(at) = messages.iter().rposition(is_last) {
             return Some(at + 1);
         }
-        // OpenCode's own compaction message holds no block, so the first one that counts can stand behind it.
-        let front = messages.iter().find(|one| !one.ck.content().is_empty());
-        let is_compacted = front
-            .is_some_and(|front| front.ck.meta.summary || codec::pi::is_reserved_id(&front.mid));
+        let is_compacted = front_of(messages).is_some_and(is_a_summary);
         // Behind an undo of the very first turn the next prompt stands alone. A compaction leaves its summary ahead of one.
         // Behind a reset no fold has taken a message, so what is gone was taken back or comes later, but for a compaction.
         let is_alone = matches!(messages, [only] if is_prompt(only));
@@ -640,6 +656,16 @@ impl<'a> LastWindow<'a> {
         });
         (!was_seen).then_some(0)
     }
+}
+
+/// The first message of a window that counts. OpenCode's own compaction message holds no block, so it can stand behind that.
+fn front_of(messages: &[Arc<IngressMessage>]) -> Option<&Arc<IngressMessage>> {
+    messages.iter().find(|one| !one.ck.content().is_empty())
+}
+
+/// Whether `message` is what a harness's own compaction leaves at the front.
+fn is_a_summary(message: &Arc<IngressMessage>) -> bool {
+    message.ck.meta.summary || codec::pi::is_reserved_id(&message.mid)
 }
 
 /// The message `mid` as the session's state names it: the first half of its [`id_digest`], since that state has a bound.
