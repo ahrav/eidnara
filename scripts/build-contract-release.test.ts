@@ -100,8 +100,9 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
             cpSync(join(rootDir, "release", file), join(root, "release", file));
         }
         for (const file of [`${PAYLOAD_TARGET.dir}/package.json`, WORKFLOW]) cpSync(join(rootDir, file), join(root, file));
-        const kept = '{"contract_versions": [7], "program_sha256": "kept"}';
-        writeFileSync(join(root, RELEASE_MANIFEST), `{"contract_version": "1", "not_served": ["kept"], "build": ${kept}}`);
+        const stale = '"path": "stale", "launcher": "stale", "payload_dir": "stale"';
+        const build = `{${stale}, "contract_versions": [7], "program_sha256": "kept"}`;
+        writeFileSync(join(root, RELEASE_MANIFEST), `{"contract_version": "1", "not_served": ["kept"], "build": ${build}}`);
         const contract = join(root, "release/host-release.json");
         lock = sha256Hex(readFileSync(join(root, "release/production-inputs.lock.json")));
         const launcher = [
@@ -255,9 +256,18 @@ chmod 700 "$out/eidnara-host"`,
             expect(() => writeRelease(root, text)).toThrow(`the gates step "${step}" finds the token "${token}"`);
             expect(state()).toEqual(before);
         }
-        writeFileSync(join(root, RELEASE_MANIFEST), "[]");
-        expect(() => writeRelease(root, "NEXT")).toThrow("must be an object");
-        expect(state()).toEqual(["LASTRELEASE", "[]"]);
+        for (const [planted, message] of [
+            ["[]", `${RELEASE_MANIFEST} must be an object`],
+            ['{"build": [{"program_sha256": "kept"}]}', `build in ${RELEASE_MANIFEST} must be an object`],
+        ] as const) {
+            writeFileSync(join(root, RELEASE_MANIFEST), planted);
+            expect(() => writeRelease(root, "NEXT")).toThrow(message);
+            expect(state()).toEqual(["LASTRELEASE", planted]);
+        }
+        // A manifest with no build yet gets its first pin.
+        writeFileSync(join(root, RELEASE_MANIFEST), "{}");
+        writeRelease(root, "LASTRELEASE");
+        expect(JSON.parse(state()[1] ?? "").build.sha256).toBe(sha256Hex("LASTRELEASE"));
         writeFileSync(join(root, RELEASE_MANIFEST), before[1] ?? "");
         const workflow = readFileSync(join(root, WORKFLOW), "utf8");
         writeFileSync(join(root, WORKFLOW), workflow.replaceAll("TOKENS=", "OTHER="));
