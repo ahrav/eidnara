@@ -260,6 +260,10 @@ const REACH: &str = "reach";
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
 
+/// The environment variable by which a launch names the organization that its gateway serves, as `XDG_DATA_HOME` names
+/// its data root.
+pub const ORGANIZATION_VARIABLE: &str = "EIDNARA_ORGANIZATION";
+
 /// Where a gateway finds its daemon, the paths its identity rules read, the data root that its log names, and the
 /// organization that it was launched for.
 #[derive(Debug, Clone)]
@@ -322,6 +326,20 @@ impl GatewayConfig {
             organization: Some(organization.to_owned()),
             ..self
         })
+    }
+
+    /// [`Self::new`] as the process's launch names its organization in [`ORGANIZATION_VARIABLE`]: for that organization,
+    /// for none where the launch leaves the variable out, and `None` where the variable is set to a value that names
+    /// no organization, one that is empty, longer than 256 bytes, holds a NUL or is not UTF-8. A launch that gets
+    /// `None` serves nothing: a gateway that went on would reach the memory of the launches that name none.
+    pub fn launched(connection_file: impl Into<PathBuf>) -> Option<Self> {
+        let config = Self::new(connection_file);
+        match std::env::var_os(ORGANIZATION_VARIABLE) {
+            Some(named) => {
+                (named.to_str()).and_then(|organization| config.with_organization(organization))
+            }
+            None => Some(config),
+        }
     }
 
     /// The organization that the gateway was launched for, where it was launched for one.

@@ -1331,23 +1331,13 @@ fn gateway_error(reason: &str) {
     errln!("eidnara-host gateway: {reason}");
 }
 
-/// The environment variable by which a launch names the organization that its gateway serves, as `XDG_DATA_HOME`
-/// names its data root.
-const ORGANIZATION_ENV: &str = "EIDNARA_ORGANIZATION";
-
-/// The gateway's configuration for the daemon at `connection_file`, for the organization that the launch names in
-/// [`ORGANIZATION_ENV`], or for none where the launch leaves the variable out. A launch that sets it to a value that
-/// names no organization (an empty one, one over 256 bytes, one that holds a NUL or is not UTF-8) serves nothing: the
-/// process says so on standard error and exits 3, since a gateway that went on would reach the memory of the
-/// launches that name no organization.
+/// The gateway's configuration for the daemon at `connection_file`, as `portable_gateway::GatewayConfig::launched`
+/// reads the launch's organization. A launch that names none where it set the variable serves nothing: the process
+/// says so on standard error and exits 3.
 fn gateway_config(connection_file: PathBuf) -> portable_gateway::GatewayConfig {
-    let config = portable_gateway::GatewayConfig::new(connection_file);
-    let Some(named) = std::env::var_os(ORGANIZATION_ENV) else {
-        return config;
-    };
-    let launched = (named.to_str()).and_then(|organization| config.with_organization(organization));
-    launched.unwrap_or_else(|| {
-        errln!("eidnara-host: {ORGANIZATION_ENV} is set and names no organization, so nothing is served");
+    portable_gateway::GatewayConfig::launched(connection_file).unwrap_or_else(|| {
+        let variable = portable_gateway::ORGANIZATION_VARIABLE;
+        errln!("eidnara-host: {variable} is set and names no organization, so nothing is served");
         std::process::exit(3)
     })
 }

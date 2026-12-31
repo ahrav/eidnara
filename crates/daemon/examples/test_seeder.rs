@@ -2,7 +2,8 @@
 //! marker file, under the data root that the environment names. The daemon crate's tests start it as they would start
 //! `eidnara-host gateway --seed`, whose arguments it takes, so that no Rust test but that mode's own needs the mode.
 //!
-//! `test_seeder gateway --seed <part> [--seed <part>]...` joins the parts as given and writes the statement they make.
+//! `test_seeder gateway --seed <part> [--seed <part>]...` joins the parts as given and writes the statement they make,
+//! for the organization that its launch names, as the mode does (`portable_gateway::ORGANIZATION_VARIABLE`).
 //! It prints the written pair as one JSON line and ends with 0. On a failure it prints one line on standard error and ends
 //! with 1. For a statement that is refused, or whose outcome is unknown, the line is the mode's first, which the
 //! conformance crate's build provider reads. No failure's line holds text of the statement. Where standard output refuses
@@ -37,7 +38,11 @@ fn written() -> Result<String, String> {
     let statement = SeedLine::parse(&statement()?)?;
     let managed = host_runtime::managed_dir_path(None).map_err(|error| error.to_string())?;
     let runtime_dir = host_runtime::runtime_dir_path(None).map_err(|error| error.to_string())?;
-    let config = GatewayConfig::new(runtime_dir.join(host_runtime::CONNECTION_FILE_NAME));
+    let connection_file = runtime_dir.join(host_runtime::CONNECTION_FILE_NAME);
+    let config = GatewayConfig::launched(connection_file).ok_or_else(|| {
+        let variable = portable_gateway::ORGANIZATION_VARIABLE;
+        format!("is refused: {variable} is set and names no organization")
+    })?;
     // No pool of async workers: one that still starts while the process ends leaves a line in a trace of the process that
     // the power-cut test cannot read. The client's discovery and its ring still run on threads of their own.
     let runtime = tokio::runtime::Builder::new_current_thread()
