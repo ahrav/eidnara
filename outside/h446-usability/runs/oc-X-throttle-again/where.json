@@ -1,0 +1,10 @@
+{
+  "harness": "opencode",
+  "dataRoot": "/data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qwng9l/data",
+  "workdir": "/data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qwng9l/work",
+  "sessionsDir": "",
+  "connectionFile": "/data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qwng9l/data/eidnara/run/connection.json",
+  "ocPort": 23328,
+  "controlPort": 23329,
+  "stagePid": 175275
+}

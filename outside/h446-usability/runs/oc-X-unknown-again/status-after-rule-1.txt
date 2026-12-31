@@ -1,0 +1,41 @@
+Eidnara Status
+
+### Module Cache
+- Usage: 0 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 1 tag, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: unknown
+- Passes: 1 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qx9e05/data/fixture-config/eidnara/eidnara.jsonc; session ses_d331d8b8 (last active 5s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-nonesuch-1-0-v1:0, amazon-bedrock/us.anthropic.claude-sonnet-4-6) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-nonesuch-1-0-v1:0, amazon-bedrock/us.anthropic.claude-sonnet-4-6)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qx9e05/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qx9e05/config/eidnara/eidnara.jsonc
+- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qx9e05/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qx9e05/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.
+- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 14 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybrm3qx9e05/work
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 4:15 PM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 6,016 tokens read, 84 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

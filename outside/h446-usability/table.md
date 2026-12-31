@@ -18,6 +18,7 @@
 | `oc-F-stall` | X A cut at 89056 ms (15:38:12.341); F A cut at 300000 ms (15:38:15.473); X A cut at 89979 ms (15:39:41.482); F A cut at 300001 ms (15:43:17.576); F A cut at 51223 ms (15:48:22.302) | none | Summaries: 1 call, usage not reported |
 | `oc-F-throttle-cut-at-40s` | X A refused 429 x2 (15:31:50.420); F A refused 429 x2 (15:31:53.522); X A refused 429 (15:31:57.548); F A refused 429 (15:31:59.726); X A refused 429 (15:32:07.396); F A refused 429 (15:32:08.291); X A refused 429 (15:32:24.476); F A refused 429 (15:32:26.875) | none | no row |
 | `oc-F-throttle` | X A refused 429 x2 (15:38:12.259); F A refused 429 x2 (15:38:15.403); X A refused 429 (15:38:18.944); F A refused 429 (15:38:22.017); X A refused 429 (15:38:27.075); F A refused 429 (15:38:31.214); X A refused 429 (15:38:45.476); F A refused 429 (15:38:49.965); X A refused 429 x2 (15:39:21.558); F A refused 429 (15:39:22.507); X A refused 429 (15:39:23.731); F B answered (15:39:24.680); X A refused 429 (15:39:28.103) | 69.3 (B) | Summaries: 2 calls. 1 of them reported no usage |
+| `oc-L-noaccess-again` | X A refused 403 (16:15:24.672); X B answered x2 (16:15:28.015); X A refused 403 (16:15:29.953); X B answered x2 (16:15:32.536); X A refused 403 (16:15:36.019); X B answered x2 (16:15:38.597); X A refused 403 (16:15:42.087); X B answered x2 (16:15:44.740); X A refused 403 (16:15:48.154); X B answered x2 (16:15:50.738); X A refused 403 (16:15:54.222); X B answered x2 (16:15:56.815); S A refused 403 (16:15:59.034); X A refused 403 (16:16:00.288); X B answered x2 (16:16:02.870); S A refused 403 (16:16:05.065); X A refused 403 (16:16:06.372); X B answered x2 (16:16:08.962); S A refused 403 (16:16:11.132) | 3.3 (B) | Sorting: 3 calls, usage not reported; Reading: 16 calls |
 | `oc-L-noaccess-bhiccup` | X A refused 403 (15:38:12.061); X B refused 403 (15:38:18.099); X A refused 403 (15:38:23.394); X B answered (15:38:29.463); X A refused 403 (15:38:29.558); X B answered x6 (15:38:35.530); X A refused 403 (15:38:35.999); X B answered x3 (15:38:41.620); X A refused 403 (15:38:41.924); X B answered x2 (15:38:47.807); X A refused 403 (15:38:47.999); X B answered x2 (15:38:53.864); X A refused 403 (15:38:54.015) | 6.0 (B) | Reading: 14 calls |
 | `oc-L-noaccess-list4` | X A refused 403 (15:38:12.055); X B refused 403 (15:38:18.074); X C refused 403 (15:38:24.105); X B refused 403 (15:38:29.426); X C refused 403 (15:38:35.522); X A refused 403 (15:38:41.616); X B refused 403 (15:38:47.783); X C refused 403 (15:38:55.933) | 6.0 (B) | no row |
 | `oc-L-noaccess-module` | X C refused 403 x4 (15:47:46.796) | none | no row |
@@ -28,10 +29,14 @@
 | `oc-S-ok` | X A answered x5 (15:31:50.238); S A answered x2 (15:31:56.281) | none | Sorting: 2 calls; Reading: 5 calls |
 | `oc-S-throttle-sortonly` | X A answered x5 (15:38:12.051); S A refused 429 x6 (15:38:18.135) | none | Sorting: 1 call, usage not reported; Reading: 5 calls |
 | `oc-X-fault` | X A refused 500 x6 (15:31:50.225); X B answered x2 (15:35:15.282); X A refused 500 x3 (15:35:15.476) | 205.1 (B) | Reading: 2 calls |
+| `oc-X-noaccess-again` | X A refused 403 (16:15:24.630); X B answered x2 (16:15:28.002); X A refused 403 (16:15:29.130); X B answered x2 (16:15:31.722) | 3.4 (B) | Reading: 4 calls |
+| `oc-X-noaccess-one-again` | X A refused 403 x2 (16:15:24.636) | none | no row |
 | `oc-X-noaccess` | X A refused 403 (15:31:50.255); X B answered x2 (15:35:15.284); X A refused 403 (15:35:15.473) | 205.0 (B) | Reading: 2 calls |
 | `oc-X-ok` | X A answered x2 (15:31:50.189) | none | Reading: 2 calls |
 | `oc-X-stall` | X A cut at 89268 ms (15:31:50.166); X B answered x2 (15:35:56.144) | 246.0 (B) | Reading: 2 calls |
+| `oc-X-throttle-again` | X A refused 429 x6 (16:15:24.639); X B answered x2 (16:16:35.146); X A refused 429 x3 (16:16:35.329) | 70.5 (B) | Reading: 2 calls |
 | `oc-X-throttle` | X A refused 429 x6 (15:31:50.195); X B answered x2 (15:35:15.294); X A refused 429 x3 (15:35:15.482) | 205.1 (B) | Reading: 2 calls |
+| `oc-X-unknown-again` | X B answered x4 (16:15:27.554) | none | Reading: 4 calls |
 | `oc-X-unknown` | X B answered x2 (15:35:15.335) | none | Reading: 2 calls |
 | `pi-A-fault` | X A refused 500 x3 (16:01:15.955); A A refused 500 x3 (16:02:18.020); A B answered (16:02:19.025); X B answered x2 (16:02:19.074); X A refused 500 x3 (16:02:19.135) | 1.0 (B) | Reading: 2 calls |
 | `pi-A-noaccess-list4` | X A refused 403 (16:03:02.857); A A refused 403 (16:04:04.993); A B refused 403 (16:04:05.850); A C refused 403 (16:04:06.710); A D answered (16:04:07.573); X B refused 403 x2 (16:04:07.623) | 0.9 (B) | no row |
@@ -49,6 +54,7 @@
 | `pi-F-ok` | X A answered x14 (15:25:04.306); F A answered (15:25:05.291); X A answered (15:25:05.359) | none | Summaries: 1 call; Reading: 15 calls |
 | `pi-F-stall` | X A cut at 90079 ms (15:38:07.848); F A cut at 300098 ms (15:38:08.818); X A cut at 90091 ms (15:39:37.975); F A cut at 300014 ms (15:43:08.997); F A cut at 59238 ms (15:48:09.101) | none | Summaries: 1 call, usage not reported |
 | `pi-F-throttle` | X A refused 429 x3 (15:25:04.302); F A refused 429 (15:25:05.254); X A refused 429 (15:25:05.275); F A refused 429 (15:25:05.316); X A refused 429 x2 (15:25:05.630); F A refused 429 (15:25:05.963); X B answered x13 (15:25:07.724); F A refused 429 (15:25:07.978); X B answered x4 (15:25:07.987); X A refused 429 (15:25:08.061); F A refused 429 (15:25:08.062); X A refused 429 (15:25:08.134); F A refused 429 (15:25:08.448); X A refused 429 (15:25:08.578); F A refused 429 x6 (15:25:12.459); F B answered (15:25:21.828) | 16.6 (B) | Summaries: 2 calls. 1 of them reported no usage; Reading: 17 calls |
+| `pi-L-noaccess-again` | X A refused 403 (16:15:20.491); X B answered x2 (16:15:23.032); X A refused 403 (16:15:26.556); X B answered x2 (16:15:29.077); X A refused 403 (16:15:32.624); X B answered x2 (16:15:35.144); X A refused 403 (16:15:38.686); X B answered x2 (16:15:41.237); X A refused 403 (16:15:44.775); X B answered x2 (16:15:47.327); X A refused 403 (16:15:50.838); X B answered x2 (16:15:53.358); S A refused 403 (16:15:53.953); X A refused 403 (16:15:56.903); X B answered x2 (16:15:59.427); S A refused 403 (16:16:00.019); X A refused 403 (16:16:02.967); X B answered x2 (16:16:05.488); S A refused 403 (16:16:06.085) | 2.5 (B) | Sorting: 3 calls, usage not reported; Reading: 16 calls |
 | `pi-L-noaccess-bhiccup` | X A refused 403 (15:33:35.962); X B refused 403 (15:33:42.018); X B answered (15:33:42.044); X A refused 403 x2 (15:33:42.066); X B answered x2 (15:33:48.117); X A refused 403 (15:33:48.172); X B answered x2 (15:33:54.152); X A refused 403 (15:33:54.201); X B answered x2 (15:34:00.217); X A refused 403 (15:34:00.267); X B answered x2 (15:34:06.288); X A refused 403 (15:34:06.340); X B answered x2 (15:34:12.357); X A refused 403 (15:34:12.406); X B answered x2 (15:34:18.424); X A refused 403 (15:34:18.478) | 6.1 (B) | Reading: 13 calls |
 | `pi-L-noaccess-list4` | X A refused 403 (15:33:35.968); X B refused 403 x2 (15:33:42.019); X C refused 403 x2 (15:33:48.087); X A refused 403 x2 (15:33:54.152); X B refused 403 x2 (15:34:00.224); X C refused 403 x2 (15:34:06.291); X B refused 403 x2 (15:34:12.357); X C refused 403 x2 (15:34:18.425) | 6.1 (B) | no row |
 | `pi-L-noaccess-module` | X C refused 403 x7 (15:47:42.942) | none | no row |
@@ -59,9 +65,15 @@
 | `pi-S-ok` | X A answered x4 (15:25:04.308); S A answered (15:25:08.825) | none | Sorting: 1 call; Reading: 4 calls |
 | `pi-S-throttle-sortonly` | X A answered x4 (15:33:35.967); S A refused 429 x12 (15:33:40.515) | none | Sorting: 1 call, usage not reported; Reading: 4 calls |
 | `pi-X-fault` | X A refused 500 x3 (15:24:04.624); X B answered x2 (15:26:37.782); X A refused 500 x3 (15:26:37.843) | 153.2 (B) | Reading: 2 calls |
+| `pi-X-noaccess-again` | X A refused 403 (16:15:20.473); X B answered x2 (16:15:23.032); X A refused 403 (16:15:23.408); X B answered x2 (16:15:25.928) | 2.6 (B) | Reading: 4 calls |
 | `pi-X-noaccess-idle660` | X A refused 403 (15:26:58.234); X B answered x2 (15:38:12.206); X A refused 403 (15:38:12.264) | 674.0 (B) | Reading: 2 calls |
+| `pi-X-noaccess-one-again` | X A refused 403 x3 (16:15:20.473) | none | no row |
 | `pi-X-noaccess` | X A refused 403 (15:24:04.623); X B answered x2 (15:26:37.782); X A refused 403 (15:26:37.845) | 153.2 (B) | Reading: 2 calls |
+| `pi-X-ok-again` | X A answered x2 (16:15:20.466) | none | Reading: 2 calls |
 | `pi-X-ok` | X A answered x2 (15:24:04.627) | none | Reading: 2 calls |
+| `pi-X-stall-again` | X A cut at 90076 ms (16:15:20.474); X B answered x2 (16:16:53.077) | 92.6 (B) | Reading: 2 calls |
 | `pi-X-stall` | X A cut at 90079 ms (15:24:04.612); X B answered x2 (15:28:09.646) | 245.0 (B) | Reading: 2 calls |
+| `pi-X-throttle-again` | X A refused 429 x3 (16:15:20.472); X B answered x2 (16:15:23.631); X A refused 429 x3 (16:15:23.914); X B answered x2 (16:15:26.668) | 3.2 (B) | Reading: 4 calls |
 | `pi-X-throttle` | X A refused 429 x3 (15:19:07.785); X B answered x2 (15:21:41.104); X A refused 429 x3 (15:21:41.160) | 153.3 (B) | Reading: 2 calls |
+| `pi-X-unknown-again` | X B answered x4 (16:15:23.032) | none | Reading: 4 calls |
 | `pi-X-unknown` | X B answered x2 (15:26:37.779) | none | Reading: 2 calls |
