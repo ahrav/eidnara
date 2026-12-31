@@ -1,0 +1,187 @@
+diff --git a/crates/daemon/src/wire.rs b/crates/daemon/src/wire.rs
+index f854e8f0dc..ca67ebecb2 100644
+--- a/crates/daemon/src/wire.rs
++++ b/crates/daemon/src/wire.rs
+@@ -135,8 +135,10 @@ pub struct FlatBlock {
+     pub provider_executed: bool,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub arc_id: Option<String>,
++    #[deprecated(note = "h382-census FlatBlock.bytes")]
+     pub bytes: Arc<str>,
+     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
++    #[deprecated(note = "h382-census FlatBlock.content_hash")]
+     #[serde(skip_serializing)]
+     pub content_hash: [u8; 32],
+     /// The result of a transient tool of the route, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text.
+@@ -147,6 +149,7 @@ pub struct FlatBlock {
+     pub tool_call_id: Option<String>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub output_kind: Option<&'static str>,
++    #[deprecated(note = "h382-census FlatBlock.wire")]
+     #[serde(skip_serializing)]
+     pub wire: SharedWireBlock,
+ }
+@@ -167,6 +170,7 @@ impl FlatBlock {
+     }
+ 
+     /// The text of a text block, decoded; empty for each other kind.
++    #[deprecated(note = "h382-census FlatBlock::text()")]
+     pub(crate) fn text(&self) -> &str {
+         match self.wire.kind() {
+             BlockKind::Text { text } => text,
+@@ -175,6 +179,7 @@ impl FlatBlock {
+     }
+ 
+     /// The reduction-accounting rendering, not the provider-wire bytes.
++    #[deprecated(note = "h382-census FlatBlock::bytes()")]
+     pub fn bytes(&self) -> &str {
+         &self.bytes
+     }
+diff --git a/crates/memory-store/src/lib.rs b/crates/memory-store/src/lib.rs
+index 54a100ec9d..420772ac76 100644
+--- a/crates/memory-store/src/lib.rs
++++ b/crates/memory-store/src/lib.rs
+@@ -283,19 +283,24 @@ impl WireBlock {
+ #[serde(tag = "type", rename_all = "snake_case")]
+ pub enum BlockKind {
+     Text {
++        #[deprecated(note = "h382-census BlockKind::Text.text")]
+         text: String,
+     },
+     Reasoning {
++        #[deprecated(note = "h382-census BlockKind::Reasoning.text")]
+         text: String,
++        #[deprecated(note = "h382-census BlockKind::Reasoning.signature")]
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         signature: Option<String>,
+     },
+     RedactedReasoning {
++        #[deprecated(note = "h382-census BlockKind::RedactedReasoning.data")]
+         data: String,
+     },
+     ToolCall {
+         id: String,
+         name: String,
++        #[deprecated(note = "h382-census BlockKind::ToolCall.input")]
+         input: Value,
+         /// Emitters send this field only when true, so a typed block omits the
+         /// false default and serializes to the same bytes as its ingress form.
+@@ -305,12 +310,13 @@ pub enum BlockKind {
+     ToolResult {
+         id: String,
+         tool_name: String,
++        #[deprecated(note = "h382-census BlockKind::ToolResult.output")]
+         output: ToolOutput,
+         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+         provider_executed: bool,
+     },
+-    Media(MediaBlock),
+-    Opaque(OpaqueBlock),
++    Media(#[deprecated(note = "h382-census BlockKind::Media.0")] MediaBlock),
++    Opaque(#[deprecated(note = "h382-census BlockKind::Opaque.0")] OpaqueBlock),
+ }
+ 
+ impl BlockKind {
+@@ -329,6 +335,7 @@ impl BlockKind {
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct ToolOutput {
++    #[deprecated(note = "h382-census ToolOutput.kind")]
+     pub kind: OutputKind,
+     #[serde(default, skip_serializing_if = "ProviderExtras::is_empty")]
+     pub provider_extras: ProviderExtras,
+@@ -346,15 +353,36 @@ impl ToolOutput {
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(tag = "type", rename_all = "snake_case")]
+ pub enum OutputKind {
+-    Text { text: String },
+-    Json { value: Value },
+-    ErrorText { text: String },
+-    ErrorJson { value: Value },
+-    ExecutionDenied { reason: Option<String> },
+-    Content { blocks: Vec<ResultBlock> },
++    Text {
++        #[deprecated(note = "h382-census OutputKind::Text.text")]
++        text: String,
++    },
++    Json {
++        #[deprecated(note = "h382-census OutputKind::Json.value")]
++        value: Value,
++    },
++    ErrorText {
++        #[deprecated(note = "h382-census OutputKind::ErrorText.text")]
++        text: String,
++    },
++    ErrorJson {
++        #[deprecated(note = "h382-census OutputKind::ErrorJson.value")]
++        value: Value,
++    },
++    ExecutionDenied {
++        #[deprecated(note = "h382-census OutputKind::ExecutionDenied.reason")]
++        reason: Option<String>,
++    },
++    Content {
++        #[deprecated(note = "h382-census OutputKind::Content.blocks")]
++        blocks: Vec<ResultBlock>,
++    },
+     // Error-flagged content arrays keep their own variant so failure state survives
+     // decode/encode; errors are output variants here, never a sibling flag.
+-    ErrorContent { blocks: Vec<ResultBlock> },
++    ErrorContent {
++        #[deprecated(note = "h382-census OutputKind::ErrorContent.blocks")]
++        blocks: Vec<ResultBlock>,
++    },
+ }
+ 
+ impl OutputKind {
+@@ -373,6 +401,7 @@ impl OutputKind {
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct ResultBlock {
++    #[deprecated(note = "h382-census ResultBlock.kind")]
+     pub kind: ResultBlockKind,
+     #[serde(default, skip_serializing_if = "ProviderExtras::is_empty")]
+     pub provider_extras: ProviderExtras,
+@@ -381,16 +410,28 @@ pub struct ResultBlock {
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(tag = "type", rename_all = "snake_case")]
+ pub enum ResultBlockKind {
+-    Text { text: String },
+-    Media { media: MediaBlock },
+-    Opaque { opaque: OpaqueBlock },
++    Text {
++        #[deprecated(note = "h382-census ResultBlockKind::Text.text")]
++        text: String,
++    },
++    Media {
++        #[deprecated(note = "h382-census ResultBlockKind::Media.media")]
++        media: MediaBlock,
++    },
++    Opaque {
++        #[deprecated(note = "h382-census ResultBlockKind::Opaque.opaque")]
++        opaque: OpaqueBlock,
++    },
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct OpaqueBlock {
++    #[deprecated(note = "h382-census OpaqueBlock.source")]
+     pub source: Value,
+     pub kind: String,
++    #[deprecated(note = "h382-census OpaqueBlock.raw")]
+     pub raw: Value,
++    #[deprecated(note = "h382-census OpaqueBlock.arc")]
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub arc: Option<Value>,
+ }
+@@ -399,8 +440,10 @@ pub struct OpaqueBlock {
+ pub struct MediaBlock {
+     pub kind: MediaKind,
+     pub media_type: String,
++    #[deprecated(note = "h382-census MediaBlock.filename")]
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub filename: Option<String>,
++    #[deprecated(note = "h382-census MediaBlock.source")]
+     pub source: Value,
+ }
+ 

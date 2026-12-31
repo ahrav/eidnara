@@ -1,0 +1,408 @@
+crate	file	line	col	field	fn	fn_start	fn_end	asks	wildcard	text
+memory_store	crates/memory-store/src/lib.rs	330	30	BlockKind::Media.0	tag	323	333		wildcard	BlockKind::Media(_) => "media",
+memory_store	crates/memory-store/src/lib.rs	331	31	BlockKind::Opaque.0	tag	323	333		wildcard	BlockKind::Opaque(_) => "opaque",
+memory_store	crates/memory-store/src/lib.rs	347	13	ToolOutput.kind	bare	345	350			kind,
+daemon	crates/daemon/src/tool_outcome.rs	103	60	ResultBlock.kind	pieces	96	107			.chain(blocks.iter().filter_map(|block| match &block.kind {
+daemon	crates/daemon/src/tool_outcome.rs	104	55	ResultBlockKind::Text.text	pieces	96	107			memory_store::ResultBlockKind::Text { text } => Some(text.as_str()),
+daemon	crates/daemon/src/memory_capture.rs	2108	45	BlockKind::Text.text	native_texts	2102	2111			memory_store::BlockKind::Text { text } => Some(text.as_str()),
+daemon	crates/daemon/src/codec/opencode.rs	783	9	MediaBlock.filename	media_from_part	774	786			filename,
+daemon	crates/daemon/src/codec/opencode.rs	784	9	MediaBlock.source	media_from_part	774	786			source,
+daemon	crates/daemon/src/codec/opencode.rs	819	13	ResultBlock.kind	tool_output_from_part	802	863			kind: ResultBlockKind::Text { text: output_text },
+daemon	crates/daemon/src/codec/opencode.rs	845	21	OpaqueBlock.source	tool_output_from_part	802	863			source: json!({ "type": "harness", "harness": HARNESS }),
+daemon	crates/daemon/src/codec/opencode.rs	848	21	OpaqueBlock.raw	tool_output_from_part	802	863			raw: attachment.clone(),
+daemon	crates/daemon/src/codec/opencode.rs	849	21	OpaqueBlock.arc	tool_output_from_part	802	863			arc: None,
+daemon	crates/daemon/src/codec/opencode.rs	854	13	ResultBlock.kind	tool_output_from_part	802	863			kind,
+daemon	crates/daemon/src/codec/opencode.rs	1049	26	BlockKind::Media.0	part_for_update	1035	1071	kept(	wildcard	BlockKind::Media(_) | BlockKind::Opaque(_) => return Value::Null,
+daemon	crates/daemon/src/codec/opencode.rs	1049	49	BlockKind::Opaque.0	part_for_update	1035	1071	kept(	wildcard	BlockKind::Media(_) | BlockKind::Opaque(_) => return Value::Null,
+daemon	crates/daemon/src/codec/opencode.rs	1106	27	BlockKind::Text.text	block_matches_meta	1104	1125			BlockKind::Text { text } => {
+daemon	crates/daemon/src/codec/opencode.rs	1122	26	BlockKind::Media.0	block_matches_meta	1104	1125		wildcard	BlockKind::Media(_) => meta.kind == "file",
+daemon	crates/daemon/src/codec/opencode.rs	1123	27	BlockKind::Opaque.0	block_matches_meta	1104	1125			BlockKind::Opaque(opaque) => meta.kind == opaque.kind,
+daemon	crates/daemon/src/codec/opencode.rs	1129	27	BlockKind::Text.text	update_part_from_block	1127	1188			BlockKind::Text { text } => {
+daemon	crates/daemon/src/codec/opencode.rs	1140	32	BlockKind::Reasoning.text	update_part_from_block	1127	1188			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/opencode.rs	1140	38	BlockKind::Reasoning.signature	update_part_from_block	1127	1188			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/opencode.rs	1149	40	BlockKind::RedactedReasoning.data	update_part_from_block	1127	1188			BlockKind::RedactedReasoning { data } => {
+daemon	crates/daemon/src/codec/opencode.rs	1159	13	BlockKind::ToolCall.input	update_part_from_block	1127	1188			input,
+daemon	crates/daemon/src/codec/opencode.rs	1173	13	BlockKind::ToolResult.output	update_part_from_block	1127	1188			output,
+daemon	crates/daemon/src/codec/opencode.rs	1181	26	BlockKind::Media.0	update_part_from_block	1127	1188			BlockKind::Media(media) => {
+daemon	crates/daemon/src/codec/opencode.rs	1184	27	BlockKind::Opaque.0	update_part_from_block	1127	1188			BlockKind::Opaque(opaque) => {
+daemon	crates/daemon/src/codec/opencode.rs	1185	21	OpaqueBlock.raw	update_part_from_block	1127	1188			*part = opaque.raw.clone();
+daemon	crates/daemon/src/codec/opencode.rs	1222	9	BlockKind::ToolResult.output	render_synthetic_todo_pair	1209	1241			output,
+daemon	crates/daemon/src/codec/opencode.rs	1231	38	ToolOutput.kind	render_synthetic_todo_pair	1209	1241			let OutputKind::Json { value } = output.kind else {
+daemon	crates/daemon/src/codec/opencode.rs	1231	28	OutputKind::Json.value	render_synthetic_todo_pair	1209	1241			let OutputKind::Json { value } = output.kind else {
+daemon	crates/daemon/src/codec/opencode.rs	1313	27	BlockKind::Text.text	render_block_as_part	1311	1366			BlockKind::Text { text } => json!({ "type": "text", "text": text }),
+daemon	crates/daemon/src/codec/opencode.rs	1314	32	BlockKind::Reasoning.text	render_block_as_part	1311	1366			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/opencode.rs	1314	38	BlockKind::Reasoning.signature	render_block_as_part	1311	1366			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/opencode.rs	1321	40	BlockKind::RedactedReasoning.data	render_block_as_part	1311	1366			BlockKind::RedactedReasoning { data } => {
+daemon	crates/daemon/src/codec/opencode.rs	1327	13	BlockKind::ToolCall.input	render_block_as_part	1311	1366			input,
+daemon	crates/daemon/src/codec/opencode.rs	1348	13	BlockKind::ToolResult.output	render_block_as_part	1311	1366			output,
+daemon	crates/daemon/src/codec/opencode.rs	1363	26	BlockKind::Media.0	render_block_as_part	1311	1366			BlockKind::Media(media) => render_media_part(media),
+daemon	crates/daemon/src/codec/opencode.rs	1364	27	BlockKind::Opaque.0	render_block_as_part	1311	1366			BlockKind::Opaque(opaque) => opaque.raw.clone(),
+daemon	crates/daemon/src/codec/opencode.rs	1364	38	OpaqueBlock.raw	render_block_as_part	1311	1366			BlockKind::Opaque(opaque) => opaque.raw.clone(),
+daemon	crates/daemon/src/codec/opencode.rs	1370	33	BlockKind::ToolResult.output	render_tool_pair_as_part	1368	1378			let BlockKind::ToolResult { output, .. } = result.kind() else {
+daemon	crates/daemon/src/codec/opencode.rs	1392	30	MediaBlock.filename	render_media_part	1387	1415			if let Some(filename) = &media.filename {
+daemon	crates/daemon/src/codec/opencode.rs	1395	24	MediaBlock.source	render_media_part	1387	1415			if let Some(obj) = media.source.as_object() {
+daemon	crates/daemon/src/codec/opencode.rs	1418	12	ToolOutput.kind	output_status_text	1417	1446			match &output.kind {
+daemon	crates/daemon/src/codec/opencode.rs	1419	28	OutputKind::Text.text	output_status_text	1417	1446			OutputKind::Text { text } => ("completed", text.clone()),
+daemon	crates/daemon/src/codec/opencode.rs	1420	28	OutputKind::Json.value	output_status_text	1417	1446			OutputKind::Json { value } => ("completed", value.to_string()),
+daemon	crates/daemon/src/codec/opencode.rs	1421	33	OutputKind::ErrorText.text	output_status_text	1417	1446			OutputKind::ErrorText { text } => ("error", text.clone()),
+daemon	crates/daemon/src/codec/opencode.rs	1422	33	OutputKind::ErrorJson.value	output_status_text	1417	1446			OutputKind::ErrorJson { value } => ("error", value.to_string()),
+daemon	crates/daemon/src/codec/opencode.rs	1423	39	OutputKind::ExecutionDenied.reason	output_status_text	1417	1446			OutputKind::ExecutionDenied { reason } => (
+daemon	crates/daemon/src/codec/opencode.rs	1429	31	OutputKind::Content.blocks	output_status_text	1417	1446			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/codec/opencode.rs	1429	69	OutputKind::ErrorContent.blocks	output_status_text	1417	1446			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/codec/opencode.rs	1432	44	ResultBlock.kind	output_status_text	1417	1446			.filter_map(|block| match &block.kind {
+daemon	crates/daemon/src/codec/opencode.rs	1433	45	ResultBlockKind::Text.text	output_status_text	1417	1446			ResultBlockKind::Text { text } => Some(text.as_str()),
+daemon	crates/daemon/src/codec/opencode.rs	1438	39	ToolOutput.kind	output_status_text	1417	1446			let status = if matches!(&output.kind, OutputKind::ErrorContent { .. }) {
+daemon	crates/daemon/src/codec/opencode.rs	1449	25	ToolOutput.kind	output_attachments	1448	1461			let blocks = match &output.kind {
+daemon	crates/daemon/src/codec/opencode.rs	1450	31	OutputKind::Content.blocks	output_attachments	1448	1461			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks,
+daemon	crates/daemon/src/codec/opencode.rs	1450	69	OutputKind::ErrorContent.blocks	output_attachments	1448	1461			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks,
+daemon	crates/daemon/src/codec/opencode.rs	1455	36	ResultBlock.kind	output_attachments	1448	1461			.filter_map(|block| match &block.kind {
+daemon	crates/daemon/src/codec/opencode.rs	1457	38	ResultBlockKind::Media.media	output_attachments	1448	1461			ResultBlockKind::Media { media } => Some(render_tool_attachment(block, media)),
+daemon	crates/daemon/src/codec/opencode.rs	1458	39	ResultBlockKind::Opaque.opaque	output_attachments	1448	1461			ResultBlockKind::Opaque { opaque } => Some(opaque.raw.clone()),
+daemon	crates/daemon/src/codec/opencode.rs	1458	56	OpaqueBlock.raw	output_attachments	1448	1461			ResultBlockKind::Opaque { opaque } => Some(opaque.raw.clone()),
+daemon	crates/daemon/src/codec/pi.rs	220	57	BlockKind::Text.text	decode_rows	201	267			&& matches!(first.kind(), BlockKind::Text { text } if text.starts_with(line))
+daemon	crates/daemon/src/codec/pi.rs	482	79	BlockKind::Text.text	rewrite_single_block	463	520			(PiRole::User | PiRole::Custom | PiRole::Assistant, BlockKind::Text { text })
+daemon	crates/daemon/src/codec/pi.rs	638	27	BlockKind::Text.text	block_matches_meta_of	636	655			BlockKind::Text { text } => {
+daemon	crates/daemon/src/codec/pi.rs	652	26	BlockKind::Media.0	block_matches_meta_of	636	655		wildcard	BlockKind::Media(_) => kind == "image",
+daemon	crates/daemon/src/codec/pi.rs	653	27	BlockKind::Opaque.0	block_matches_meta_of	636	655			BlockKind::Opaque(opaque) => kind == opaque.kind,
+daemon	crates/daemon/src/codec/pi.rs	800	68	BlockKind::Media.0	part_decodes_to	791	807			&& matches!(block.kind(), BlockKind::Media(media)
+daemon	crates/daemon/src/codec/pi.rs	820	71	BlockKind::RedactedReasoning.data	assistant_part_decodes_to	809	830			matches!(block.kind(), BlockKind::RedactedReasoning { data }
+daemon	crates/daemon/src/codec/pi.rs	823	63	BlockKind::Reasoning.text	assistant_part_decodes_to	809	830			matches!(block.kind(), BlockKind::Reasoning { text, signature: decoded }
+daemon	crates/daemon/src/codec/pi.rs	823	69	BlockKind::Reasoning.signature	assistant_part_decodes_to	809	830			matches!(block.kind(), BlockKind::Reasoning { text, signature: decoded }
+daemon	crates/daemon/src/codec/pi.rs	843	46	BlockKind::Text.text	is_text_block	842	848			matches!(block.kind(), BlockKind::Text { text: decoded } if decoded == text)
+daemon	crates/daemon/src/codec/pi.rs	854	9	BlockKind::ToolCall.input	tool_call_part_decodes_to	850	884			input,
+daemon	crates/daemon/src/codec/pi.rs	890	9	BlockKind::ToolResult.output	tool_result_decodes_to	886	916			output,
+daemon	crates/daemon/src/codec/pi.rs	914	14	ToolOutput.kind	tool_result_decodes_to	886	916			&output.kind,
+daemon	crates/daemon/src/codec/pi.rs	921	28	OutputKind::Text.text	tool_output_decodes_to	919	964			OutputKind::Text { text: decoded } => !is_error && decoded == text,
+daemon	crates/daemon/src/codec/pi.rs	922	33	OutputKind::ErrorText.text	tool_output_decodes_to	919	964			OutputKind::ErrorText { text: decoded } => is_error && decoded == text,
+daemon	crates/daemon/src/codec/pi.rs	935	31	OutputKind::Content.blocks	tool_output_decodes_to	919	964			OutputKind::Content { blocks } if !is_error => blocks,
+daemon	crates/daemon/src/codec/pi.rs	936	36	OutputKind::ErrorContent.blocks	tool_output_decodes_to	919	964			OutputKind::ErrorContent { blocks } if is_error => blocks,
+daemon	crates/daemon/src/codec/pi.rs	942	72	ResultBlock.kind	tool_output_decodes_to	919	964			let kind_matches = match (NativeFields::str(fields.kind), &block.kind) {
+daemon	crates/daemon/src/codec/pi.rs	943	56	ResultBlockKind::Text.text	tool_output_decodes_to	919	964			(Some("text"), ResultBlockKind::Text { text }) => {
+daemon	crates/daemon/src/codec/pi.rs	946	67	ResultBlockKind::Media.media	tool_output_decodes_to	919	964			(Some("image" | "file"), ResultBlockKind::Media { media }) => {
+daemon	crates/daemon/src/codec/pi.rs	950	50	ResultBlockKind::Opaque.opaque	tool_output_decodes_to	919	964			(kind, ResultBlockKind::Opaque { opaque }) => {
+daemon	crates/daemon/src/codec/pi.rs	952	28	OpaqueBlock.raw	tool_output_decodes_to	919	964			&& opaque.raw == *part
+daemon	crates/daemon/src/codec/pi.rs	953	28	OpaqueBlock.arc	tool_output_decodes_to	919	964			&& opaque.arc.is_none()
+daemon	crates/daemon/src/codec/pi.rs	954	50	OpaqueBlock.source	tool_output_decodes_to	919	964			&& is_pi_harness_source(&opaque.source)
+daemon	crates/daemon/src/codec/pi.rs	981	9	MediaBlock.source	media_part_decodes_to	976	998			media.source.as_object().is_some_and(|source| {
+daemon	crates/daemon/src/codec/pi.rs	996	12	MediaBlock.filename	media_part_decodes_to	976	998			&& media.filename.as_deref() == NativeFields::str(fields.filename)
+daemon	crates/daemon/src/codec/pi.rs	1296	26	BlockKind::Media.0	part_for_update	1292	1299		wildcard	BlockKind::Media(_) | BlockKind::Opaque(_) | BlockKind::ToolResult { .. } => Value::Null,
+daemon	crates/daemon/src/codec/pi.rs	1296	49	BlockKind::Opaque.0	part_for_update	1292	1299		wildcard	BlockKind::Media(_) | BlockKind::Opaque(_) | BlockKind::ToolResult { .. } => Value::Null,
+daemon	crates/daemon/src/codec/pi.rs	1333	34	BlockKind::Text.text	update_pi_message_content	1323	1416			&& let BlockKind::Text { text } = block.kind()
+daemon	crates/daemon/src/codec/pi.rs	1429	9	BlockKind::ToolResult.output	update_tool_result_message	1418	1457			output,
+daemon	crates/daemon/src/codec/pi.rs	1444	13	ToolOutput.kind	update_tool_result_message	1418	1457			output.kind,
+daemon	crates/daemon/src/codec/pi.rs	1461	27	BlockKind::Text.text	update_content_part	1459	1517			BlockKind::Text { text } => {
+daemon	crates/daemon/src/codec/pi.rs	1473	32	BlockKind::Reasoning.text	update_content_part	1459	1517			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/pi.rs	1473	38	BlockKind::Reasoning.signature	update_content_part	1459	1517			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/pi.rs	1480	40	BlockKind::RedactedReasoning.data	update_content_part	1459	1517			BlockKind::RedactedReasoning { data } => {
+daemon	crates/daemon/src/codec/pi.rs	1487	23	BlockKind::ToolCall.input	update_content_part	1459	1517			id, name, input, ..
+daemon	crates/daemon/src/codec/pi.rs	1507	26	BlockKind::Media.0	update_content_part	1459	1517			BlockKind::Media(media) => {
+daemon	crates/daemon/src/codec/pi.rs	1510	27	BlockKind::Opaque.0	update_content_part	1459	1517			BlockKind::Opaque(opaque) => {
+daemon	crates/daemon/src/codec/pi.rs	1511	21	OpaqueBlock.raw	update_content_part	1459	1517			*part = opaque.raw.clone();
+daemon	crates/daemon/src/codec/pi.rs	1580	27	BlockKind::Text.text	render_block_as_content_part	1578	1628			BlockKind::Text { text } => {
+daemon	crates/daemon/src/codec/pi.rs	1592	32	BlockKind::Reasoning.text	render_block_as_content_part	1578	1628			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/pi.rs	1592	38	BlockKind::Reasoning.signature	render_block_as_content_part	1578	1628			BlockKind::Reasoning { text, signature } => {
+daemon	crates/daemon/src/codec/pi.rs	1599	40	BlockKind::RedactedReasoning.data	render_block_as_content_part	1578	1628			BlockKind::RedactedReasoning { data } => {
+daemon	crates/daemon/src/codec/pi.rs	1603	23	BlockKind::ToolCall.input	render_block_as_content_part	1578	1628			id, name, input, ..
+daemon	crates/daemon/src/codec/pi.rs	1621	33	BlockKind::ToolResult.output	render_block_as_content_part	1578	1628			BlockKind::ToolResult { output, .. } => json!({
+daemon	crates/daemon/src/codec/pi.rs	1625	26	BlockKind::Media.0	render_block_as_content_part	1578	1628			BlockKind::Media(media) => render_media_part(media),
+daemon	crates/daemon/src/codec/pi.rs	1626	27	BlockKind::Opaque.0	render_block_as_content_part	1578	1628			BlockKind::Opaque(opaque) => opaque.raw.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1626	38	OpaqueBlock.raw	render_block_as_content_part	1578	1628			BlockKind::Opaque(opaque) => opaque.raw.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1754	25	OpaqueBlock.source	pi_tool_result_output	1708	1780			source: json!({ "type": "harness", "harness": HARNESS }),
+daemon	crates/daemon/src/codec/pi.rs	1756	25	OpaqueBlock.raw	pi_tool_result_output	1708	1780			raw: part.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1757	25	OpaqueBlock.arc	pi_tool_result_output	1708	1780			arc: None,
+daemon	crates/daemon/src/codec/pi.rs	1762	25	OpaqueBlock.source	pi_tool_result_output	1708	1780			source: json!({ "type": "harness", "harness": HARNESS }),
+daemon	crates/daemon/src/codec/pi.rs	1764	25	OpaqueBlock.raw	pi_tool_result_output	1708	1780			raw: part.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1765	25	OpaqueBlock.arc	pi_tool_result_output	1708	1780			arc: None,
+daemon	crates/daemon/src/codec/pi.rs	1770	17	ResultBlock.kind	pi_tool_result_output	1708	1780			kind,
+daemon	crates/daemon/src/codec/pi.rs	1783	12	ToolOutput.kind	render_tool_result_content	1782	1798			match &output.kind {
+daemon	crates/daemon/src/codec/pi.rs	1784	28	OutputKind::Text.text	render_tool_result_content	1782	1798			OutputKind::Text { text } | OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/codec/pi.rs	1784	61	OutputKind::ErrorText.text	render_tool_result_content	1782	1798			OutputKind::Text { text } | OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/codec/pi.rs	1787	28	OutputKind::Json.value	render_tool_result_content	1782	1798			OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+daemon	crates/daemon/src/codec/pi.rs	1787	62	OutputKind::ErrorJson.value	render_tool_result_content	1782	1798			OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+daemon	crates/daemon/src/codec/pi.rs	1790	39	OutputKind::ExecutionDenied.reason	render_tool_result_content	1782	1798			OutputKind::ExecutionDenied { reason } => vec![json!({
+daemon	crates/daemon/src/codec/pi.rs	1794	31	OutputKind::Content.blocks	render_tool_result_content	1782	1798			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/codec/pi.rs	1794	69	OutputKind::ErrorContent.blocks	render_tool_result_content	1782	1798			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/codec/pi.rs	1806	12	ResultBlock.kind	render_tool_result_block	1800	1834			match &block.kind {
+daemon	crates/daemon/src/codec/pi.rs	1807	33	ResultBlockKind::Text.text	render_tool_result_block	1800	1834			ResultBlockKind::Text { text } => {
+daemon	crates/daemon/src/codec/pi.rs	1813	34	ResultBlockKind::Media.media	render_tool_result_block	1800	1834			ResultBlockKind::Media { media } => {
+daemon	crates/daemon/src/codec/pi.rs	1832	35	ResultBlockKind::Opaque.opaque	render_tool_result_block	1800	1834			ResultBlockKind::Opaque { opaque } => opaque.raw.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1832	47	OpaqueBlock.raw	render_tool_result_block	1800	1834			ResultBlockKind::Opaque { opaque } => opaque.raw.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1837	12	ToolOutput.kind	output_text	1836	1852			match &output.kind {
+daemon	crates/daemon/src/codec/pi.rs	1838	28	OutputKind::Text.text	output_text	1836	1852			OutputKind::Text { text } | OutputKind::ErrorText { text } => text.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1838	61	OutputKind::ErrorText.text	output_text	1836	1852			OutputKind::Text { text } | OutputKind::ErrorText { text } => text.clone(),
+daemon	crates/daemon/src/codec/pi.rs	1839	28	OutputKind::Json.value	output_text	1836	1852			OutputKind::Json { value } | OutputKind::ErrorJson { value } => value.to_string(),
+daemon	crates/daemon/src/codec/pi.rs	1839	62	OutputKind::ErrorJson.value	output_text	1836	1852			OutputKind::Json { value } | OutputKind::ErrorJson { value } => value.to_string(),
+daemon	crates/daemon/src/codec/pi.rs	1840	39	OutputKind::ExecutionDenied.reason	output_text	1836	1852			OutputKind::ExecutionDenied { reason } => reason
+daemon	crates/daemon/src/codec/pi.rs	1843	31	OutputKind::Content.blocks	output_text	1836	1852			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks
+daemon	crates/daemon/src/codec/pi.rs	1843	69	OutputKind::ErrorContent.blocks	output_text	1836	1852			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks
+daemon	crates/daemon/src/codec/pi.rs	1845	40	ResultBlock.kind	output_text	1836	1852			.filter_map(|block| match &block.kind {
+daemon	crates/daemon/src/codec/pi.rs	1846	41	ResultBlockKind::Text.text	output_text	1836	1852			ResultBlockKind::Text { text } => Some(text.as_str()),
+daemon	crates/daemon/src/codec/pi.rs	1868	9	MediaBlock.filename	pi_media_from_part	1854	1871			filename: string_field(part, "filename"),
+daemon	crates/daemon/src/codec/pi.rs	1869	9	MediaBlock.source	pi_media_from_part	1854	1871			source,
+daemon	crates/daemon/src/codec/pi.rs	1878	30	MediaBlock.filename	render_media_part	1873	1897			if let Some(filename) = &media.filename {
+daemon	crates/daemon/src/codec/pi.rs	1881	24	MediaBlock.source	render_media_part	1873	1897			if let Some(obj) = media.source.as_object() {
+daemon	crates/daemon/src/codec/sidecar.rs	313	58	BlockKind::Text.text	matches	307	320			matches!(block.kind(), BlockKind::Text { text: served } if served == text)
+daemon	crates/daemon/src/codec/sidecar.rs	388	31	BlockKind::ToolCall.input	holds_float_zero	365	414			BlockKind::ToolCall { input, .. } => json_holds_float_zero(input),
+daemon	crates/daemon/src/codec/sidecar.rs	389	33	BlockKind::ToolResult.output	holds_float_zero	365	414			BlockKind::ToolResult { output, .. } => {
+daemon	crates/daemon/src/codec/sidecar.rs	410	26	BlockKind::Media.0	holds_float_zero	365	414			BlockKind::Media(block) => media(block),
+daemon	crates/daemon/src/codec/sidecar.rs	411	27	BlockKind::Opaque.0	holds_float_zero	365	414			BlockKind::Opaque(block) => opaque(block),
+daemon	crates/daemon/src/codec/sidecar.rs	391	27	ToolOutput.kind	holds_float_zero	365	414			|| match &output.kind {
+daemon	crates/daemon/src/codec/sidecar.rs	392	40	OutputKind::Json.value	holds_float_zero	365	414			OutputKind::Json { value: json } | OutputKind::ErrorJson { value: json } => {
+daemon	crates/daemon/src/codec/sidecar.rs	392	80	OutputKind::ErrorJson.value	holds_float_zero	365	414			OutputKind::Json { value: json } | OutputKind::ErrorJson { value: json } => {
+daemon	crates/daemon/src/codec/sidecar.rs	398	43	OutputKind::Content.blocks	holds_float_zero	365	414			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/codec/sidecar.rs	398	81	OutputKind::ErrorContent.blocks	holds_float_zero	365	414			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/codec/sidecar.rs	401	43	ResultBlock.kind	holds_float_zero	365	414			|| match &result.kind {
+daemon	crates/daemon/src/codec/sidecar.rs	403	62	ResultBlockKind::Media.media	holds_float_zero	365	414			ResultBlockKind::Media { media: block } => media(block),
+daemon	crates/daemon/src/codec/sidecar.rs	404	63	ResultBlockKind::Opaque.opaque	holds_float_zero	365	414			ResultBlockKind::Opaque { opaque: block } => opaque(block),
+daemon	crates/daemon/src/codec/sidecar.rs	373	26	MediaBlock.source	media	372	375			let MediaBlock { source, .. } = media;
+daemon	crates/daemon/src/codec/sidecar.rs	378	13	OpaqueBlock.source	opaque	376	383			source, raw, arc, ..
+daemon	crates/daemon/src/codec/sidecar.rs	378	21	OpaqueBlock.raw	opaque	376	383			source, raw, arc, ..
+daemon	crates/daemon/src/codec/sidecar.rs	378	26	OpaqueBlock.arc	opaque	376	383			source, raw, arc, ..
+daemon	crates/daemon/src/codec/json.rs	45	9	OpaqueBlock.source	opaque_block	43	50			source: json!({ "type": "harness", "harness": harness }),
+daemon	crates/daemon/src/codec/json.rs	47	9	OpaqueBlock.raw	opaque_block	43	50			raw,
+daemon	crates/daemon/src/codec/json.rs	48	9	OpaqueBlock.arc	opaque_block	43	50			arc,
+daemon	crates/daemon/src/history_summarizer_archive.rs	64	26	FlatBlock::bytes()	block	61	66			bytes: block.bytes().len(),
+daemon	crates/daemon/src/history_summarizer_chunk.rs	670	35	FlatBlock.bytes	build_chunk	574	726	kept(		byte_len: block.kept(&block.bytes).len(),
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1436	21	FlatBlock.wire	message_part	1394	1443			&& matches!(message.blocks[0].wire.kind(), BlockKind::Text { text } if *text == compacted.text);
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1436	70	BlockKind::Text.text	message_part	1394	1443			&& matches!(message.blocks[0].wire.kind(), BlockKind::Text { text } if *text == compacted.text);
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1453	35	FlatBlock.wire	text_parts	1449	1483	transient shown_text(		.filter_map(|block| match block.wire.kind() {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1460	30	BlockKind::Media.0	text_parts	1449	1483	transient shown_text(	wildcard	BlockKind::Media(_) if block.transient => None,
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1461	31	BlockKind::Text.text	text_parts	1449	1483	transient shown_text(		BlockKind::Text { text } => {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1479	30	BlockKind::Media.0	text_parts	1449	1483	transient shown_text(		BlockKind::Media(media) => Some((media_placeholder(media), None)),
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1469	41	FlatBlock.wire	text_parts	1449	1483	transient shown_text(		let typed_bytes = match block.wire.not_typed {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1470	29	FlatBlock.wire	text_parts	1449	1483	transient shown_text(		true => block.wire.typed_line_bytes,
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1475	73	FlatBlock.wire	text_parts	1449	1483	transient shown_text(		.filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed))
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1493	11	MediaBlock.filename	media_placeholder	1485	1497			match media.filename.as_deref() {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1518	15	FlatBlock.wire	tool_parts	1510	1539	transient kept_input( shown_outcome(		match block.wire.kind() {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1519	41	BlockKind::ToolCall.input	tool_parts	1510	1539	transient kept_input( shown_outcome(		BlockKind::ToolCall { name, input, .. }
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1526	28	BlockKind::ToolResult.output	tool_parts	1510	1539	transient kept_input( shown_outcome(		tool_name, output, ..
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1550	38	FlatBlock.wire	tool_pairs	1542	1562	kept_input(		let part = match block.wire.kind() {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1551	53	BlockKind::ToolCall.input	tool_pairs	1542	1562	kept_input(		BlockKind::ToolCall { name, input, .. } => ToolBlock::Call {
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1745	27	BlockKind::Text.text	says_no_word	1743	1753			BlockKind::Text { text } => text.trim().is_empty(),
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1746	26	BlockKind::Media.0	says_no_word	1743	1753		wildcard	BlockKind::Media(_) => false,
+daemon	crates/daemon/src/history_summarizer_chunk.rs	1747	27	BlockKind::Opaque.0	says_no_word	1743	1753			BlockKind::Opaque(part) => matches!(part.kind.as_str(), "step-start" | "step-finish"),
+daemon	crates/daemon/src/tool_outcome/shape.rs	55	40	ResultBlock.kind	classify	50	76			.any(|block| !matches!(block.kind, memory_store::ResultBlockKind::Text { .. })) =>
+daemon	crates/daemon/src/tool_outcome.rs	149	12	ToolOutput.kind	from_output	147	161			match &output.kind {
+daemon	crates/daemon/src/tool_outcome.rs	150	28	OutputKind::Text.text	from_output	147	161			OutputKind::Text { text } => (ToolStatus::Completed, OutputText::Text(text)),
+daemon	crates/daemon/src/tool_outcome.rs	151	28	OutputKind::Json.value	from_output	147	161			OutputKind::Json { value } => (ToolStatus::Completed, OutputText::Json(value.to_string())),
+daemon	crates/daemon/src/tool_outcome.rs	152	31	OutputKind::Content.blocks	from_output	147	161			OutputKind::Content { blocks } => (ToolStatus::Completed, OutputText::Blocks(blocks)),
+daemon	crates/daemon/src/tool_outcome.rs	153	33	OutputKind::ErrorText.text	from_output	147	161			OutputKind::ErrorText { text } => (ToolStatus::Error, OutputText::Text(text)),
+daemon	crates/daemon/src/tool_outcome.rs	154	33	OutputKind::ErrorJson.value	from_output	147	161			OutputKind::ErrorJson { value } => (ToolStatus::Error, OutputText::Json(value.to_string())),
+daemon	crates/daemon/src/tool_outcome.rs	155	36	OutputKind::ErrorContent.blocks	from_output	147	161			OutputKind::ErrorContent { blocks } => (ToolStatus::Error, OutputText::Blocks(blocks)),
+daemon	crates/daemon/src/tool_outcome.rs	156	39	OutputKind::ExecutionDenied.reason	from_output	147	161			OutputKind::ExecutionDenied { reason } => (
+daemon	crates/daemon/src/injection.rs	329	19	FlatBlock.wire	of	317	355			match block.wire.kind() {
+daemon	crates/daemon/src/injection.rs	330	45	BlockKind::ToolCall.input	of	317	355			BlockKind::ToolCall { name, input, .. } if is_injected_todo_tool(name) => {
+daemon	crates/daemon/src/memory_capture/failures.rs	612	28	OutputKind::Text.text	text_of	599	620			OutputKind::Text { text } => Some((whole(text)?, false)),
+daemon	crates/daemon/src/memory_capture/failures.rs	613	33	OutputKind::ErrorText.text	text_of	599	620			OutputKind::ErrorText { text } => Some((whole(text)?, true)),
+daemon	crates/daemon/src/memory_capture/failures.rs	614	31	OutputKind::Content.blocks	text_of	599	620			OutputKind::Content { blocks } => Some((whole(single(blocks)?)?, false)),
+daemon	crates/daemon/src/memory_capture/failures.rs	615	36	OutputKind::ErrorContent.blocks	text_of	599	620			OutputKind::ErrorContent { blocks } => Some((whole(single(blocks)?)?, true)),
+daemon	crates/daemon/src/memory_capture/failures.rs	601	65	ResultBlock.kind	single	600	607			let mut texts = blocks.iter().filter_map(|block| match &block.kind {
+daemon	crates/daemon/src/memory_capture/failures.rs	602	37	ResultBlockKind::Text.text	single	600	607			ResultBlockKind::Text { text } => Some(text),
+daemon	crates/daemon/src/memory_capture/failures.rs	1454	31	BlockKind::ToolCall.input	command_results	1426	1513	withheld		id, name, input, ..
+daemon	crates/daemon/src/memory_capture/failures.rs	1478	21	BlockKind::ToolResult.output	command_results	1426	1513	withheld		output,
+daemon	crates/daemon/src/memory_capture/failures.rs	1495	38	ToolOutput.kind	command_results	1426	1513	withheld		output: &output.kind,
+daemon	crates/daemon/src/named_files.rs	304	31	BlockKind::Text.text	named_paths	298	335			BlockKind::Text { text } => Some((block, text.as_str())),
+daemon	crates/daemon/src/named_files.rs	449	37	BlockKind::ToolResult.output	used_by_calls	433	494	transient withheld		BlockKind::ToolResult { output, .. } => {
+daemon	crates/daemon/src/named_files.rs	454	25	ToolOutput.kind	used_by_calls	433	494	transient withheld		output.kind,
+daemon	crates/daemon/src/named_files.rs	469	41	BlockKind::ToolCall.input	used_by_calls	433	494	transient withheld		let BlockKind::ToolCall { name, input, .. } = kind else {
+daemon	crates/daemon/src/retained_size.rs	175	23	OpaqueBlock.source	opaque_block_heap_bytes	174	179			value_heap_bytes(&block.source)
+daemon	crates/daemon/src/retained_size.rs	177	43	OpaqueBlock.raw	opaque_block_heap_bytes	174	179			.saturating_add(value_heap_bytes(&block.raw))
+daemon	crates/daemon/src/retained_size.rs	178	25	OpaqueBlock.arc	opaque_block_heap_bytes	174	179			.saturating_add(block.arc.as_ref().map_or(0, value_heap_bytes))
+daemon	crates/daemon/src/retained_size.rs	185	52	MediaBlock.filename	media_block_heap_bytes	181	187			.saturating_add(optional_string_heap_bytes(block.filename.as_ref()))
+daemon	crates/daemon/src/retained_size.rs	186	43	MediaBlock.source	media_block_heap_bytes	181	187			.saturating_add(value_heap_bytes(&block.source))
+daemon	crates/daemon/src/retained_size.rs	190	29	ResultBlock.kind	result_block_heap_bytes	189	196			let kind_bytes = match &block.kind {
+daemon	crates/daemon/src/retained_size.rs	191	33	ResultBlockKind::Text.text	result_block_heap_bytes	189	196			ResultBlockKind::Text { text } => text.capacity(),
+daemon	crates/daemon/src/retained_size.rs	192	34	ResultBlockKind::Media.media	result_block_heap_bytes	189	196			ResultBlockKind::Media { media } => media_block_heap_bytes(media),
+daemon	crates/daemon/src/retained_size.rs	193	35	ResultBlockKind::Opaque.opaque	result_block_heap_bytes	189	196			ResultBlockKind::Opaque { opaque } => opaque_block_heap_bytes(opaque),
+daemon	crates/daemon/src/retained_size.rs	200	28	OutputKind::Text.text	output_kind_heap_bytes	198	208			OutputKind::Text { text } | OutputKind::ErrorText { text } => text.capacity(),
+daemon	crates/daemon/src/retained_size.rs	200	61	OutputKind::ErrorText.text	output_kind_heap_bytes	198	208			OutputKind::Text { text } | OutputKind::ErrorText { text } => text.capacity(),
+daemon	crates/daemon/src/retained_size.rs	201	28	OutputKind::Json.value	output_kind_heap_bytes	198	208			OutputKind::Json { value } | OutputKind::ErrorJson { value } => value_heap_bytes(value),
+daemon	crates/daemon/src/retained_size.rs	201	62	OutputKind::ErrorJson.value	output_kind_heap_bytes	198	208			OutputKind::Json { value } | OutputKind::ErrorJson { value } => value_heap_bytes(value),
+daemon	crates/daemon/src/retained_size.rs	202	39	OutputKind::ExecutionDenied.reason	output_kind_heap_bytes	198	208			OutputKind::ExecutionDenied { reason } => optional_string_heap_bytes(reason.as_ref()),
+daemon	crates/daemon/src/retained_size.rs	203	31	OutputKind::Content.blocks	output_kind_heap_bytes	198	208			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks
+daemon	crates/daemon/src/retained_size.rs	203	69	OutputKind::ErrorContent.blocks	output_kind_heap_bytes	198	208			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks
+daemon	crates/daemon/src/retained_size.rs	211	29	ToolOutput.kind	tool_output_heap_bytes	210	213			output_kind_heap_bytes(&output.kind)
+daemon	crates/daemon/src/retained_size.rs	217	27	BlockKind::Text.text	kind_heap_bytes	215	239			BlockKind::Text { text } | BlockKind::RedactedReasoning { data: text } => text.capacity(),
+daemon	crates/daemon/src/retained_size.rs	217	67	BlockKind::RedactedReasoning.data	kind_heap_bytes	215	239			BlockKind::Text { text } | BlockKind::RedactedReasoning { data: text } => text.capacity(),
+daemon	crates/daemon/src/retained_size.rs	218	32	BlockKind::Reasoning.text	kind_heap_bytes	215	239			BlockKind::Reasoning { text, signature } => text
+daemon	crates/daemon/src/retained_size.rs	218	38	BlockKind::Reasoning.signature	kind_heap_bytes	215	239			BlockKind::Reasoning { text, signature } => text
+daemon	crates/daemon/src/retained_size.rs	222	23	BlockKind::ToolCall.input	kind_heap_bytes	215	239			id, name, input, ..
+daemon	crates/daemon/src/retained_size.rs	230	13	BlockKind::ToolResult.output	kind_heap_bytes	215	239			output,
+daemon	crates/daemon/src/retained_size.rs	236	26	BlockKind::Media.0	kind_heap_bytes	215	239			BlockKind::Media(media) => media_block_heap_bytes(media),
+daemon	crates/daemon/src/retained_size.rs	237	27	BlockKind::Opaque.0	kind_heap_bytes	215	239			BlockKind::Opaque(opaque) => opaque_block_heap_bytes(opaque),
+daemon	crates/daemon/src/tail_hygiene.rs	175	42	FlatBlock.content_hash	get	164	190			entry.projection_hash == block.content_hash
+daemon	crates/daemon/src/tail_hygiene.rs	205	30	FlatBlock.content_hash	insert	192	232			projection_hash: block.content_hash,
+daemon	crates/daemon/src/tail_hygiene.rs	458	5	MediaBlock.source	media_content	457	463			media
+daemon	crates/daemon/src/tail_hygiene.rs	462	51	MediaBlock.source	media_content	457	463			.unwrap_or_else(|| serde_json::to_string(&media.source).unwrap_or_default())
+daemon	crates/daemon/src/tail_hygiene.rs	576	28	OutputKind::Text.text	tool_output_content	574	593			OutputKind::Text { text } | OutputKind::ErrorText { text } => text.clone(),
+daemon	crates/daemon/src/tail_hygiene.rs	576	61	OutputKind::ErrorText.text	tool_output_content	574	593			OutputKind::Text { text } | OutputKind::ErrorText { text } => text.clone(),
+daemon	crates/daemon/src/tail_hygiene.rs	577	28	OutputKind::Json.value	tool_output_content	574	593			OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+daemon	crates/daemon/src/tail_hygiene.rs	577	62	OutputKind::ErrorJson.value	tool_output_content	574	593			OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+daemon	crates/daemon/src/tail_hygiene.rs	580	39	OutputKind::ExecutionDenied.reason	tool_output_content	574	593			OutputKind::ExecutionDenied { reason } => reason.clone().unwrap_or_default(),
+daemon	crates/daemon/src/tail_hygiene.rs	581	31	OutputKind::Content.blocks	tool_output_content	574	593			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/tail_hygiene.rs	581	69	OutputKind::ErrorContent.blocks	tool_output_content	574	593			OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/tail_hygiene.rs	584	24	ResultBlock.kind	tool_output_content	574	593			match &block.kind {
+daemon	crates/daemon/src/tail_hygiene.rs	585	45	ResultBlockKind::Text.text	tool_output_content	574	593			ResultBlockKind::Text { text } => content.push_str(text),
+daemon	crates/daemon/src/tail_hygiene.rs	586	46	ResultBlockKind::Media.media	tool_output_content	574	593			ResultBlockKind::Media { media } => content.push_str(&media_content(media)),
+daemon	crates/daemon/src/tail_hygiene.rs	849	70	FlatBlock.wire	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		let memory_store::BlockKind::ToolResult { output, .. } = block.wire.kind() else {
+daemon	crates/daemon/src/tail_hygiene.rs	849	55	BlockKind::ToolResult.output	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		let memory_store::BlockKind::ToolResult { output, .. } = block.wire.kind() else {
+daemon	crates/daemon/src/tail_hygiene.rs	852	75	ToolOutput.kind	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		if !block.transient && is_drop_sentinel(&tool_output_content(&output.kind)) {
+daemon	crates/daemon/src/tail_hygiene.rs	890	30	FlatBlock.wire	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		let kind = match block.wire.kind() {
+daemon	crates/daemon/src/tail_hygiene.rs	912	32	FlatBlock.bytes	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		excluded_part(&block.bytes)
+daemon	crates/daemon/src/tail_hygiene.rs	914	23	FlatBlock.wire	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		match block.wire.kind() {
+daemon	crates/daemon/src/tail_hygiene.rs	915	53	BlockKind::Text.text	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		memory_store::BlockKind::Text { text } if is_text_role(block) => {
+daemon	crates/daemon/src/tail_hygiene.rs	925	57	BlockKind::ToolCall.input	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		memory_store::BlockKind::ToolCall { input, .. } => {
+daemon	crates/daemon/src/tail_hygiene.rs	929	59	BlockKind::ToolResult.output	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		memory_store::BlockKind::ToolResult { output, .. } => {
+daemon	crates/daemon/src/tail_hygiene.rs	942	52	BlockKind::Media.0	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		memory_store::BlockKind::Media(media) => {
+daemon	crates/daemon/src/tail_hygiene.rs	960	55	BlockKind::Opaque.0	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST	wildcard	| memory_store::BlockKind::Opaque(_) => excluded_part(&block.bytes),
+daemon	crates/daemon/src/tail_hygiene.rs	930	64	ToolOutput.kind	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		let raw_content = tool_output_content(&output.kind);
+daemon	crates/daemon/src/tail_hygiene.rs	960	76	FlatBlock.bytes	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		| memory_store::BlockKind::Opaque(_) => excluded_part(&block.bytes),
+daemon	crates/daemon/src/tail_hygiene.rs	961	76	FlatBlock.bytes	measure_tail_hygiene	818	1006	transient TRANSIENT_DIGEST		memory_store::BlockKind::Text { .. } => excluded_part(&block.bytes),
+daemon	crates/daemon/src/wire.rs	175	15	FlatBlock.wire	text	174	179			match self.wire.kind() {
+daemon	crates/daemon/src/wire.rs	176	31	BlockKind::Text.text	text	174	179			BlockKind::Text { text } => text,
+daemon	crates/daemon/src/wire.rs	184	10	FlatBlock.bytes	bytes	183	185			&self.bytes
+daemon	crates/daemon/src/wire.rs	197	33	FlatBlock.content_hash	kept_digest	193	199	transient kept_digest( TRANSIENT_DIGEST		fingerprint_digest(&self.content_hash)
+daemon	crates/daemon/src/wire.rs	216	36	FlatBlock::text()	shown_text	212	226	transient withheld		if !self.transient || self.text().is_empty() {
+daemon	crates/daemon/src/wire.rs	217	39	FlatBlock::text()	shown_text	212	226	transient withheld		return Cow::Borrowed(self.text());
+daemon	crates/daemon/src/wire.rs	220	56	FlatBlock::text()	shown_text	212	226	transient withheld		let mut texts = withheld.filter(|block| !block.text().is_empty()).peekable();
+daemon	crates/daemon/src/wire.rs	224	52	FlatBlock::text()	shown_text	212	226	transient withheld		let bytes: usize = texts.map(|block| block.text().len()).sum();
+daemon	crates/daemon/src/wire.rs	231	9	FlatBlock.wire	is_host_summary	230	232			self.wire.message.ck.meta.summary
+daemon	crates/daemon/src/wire.rs	459	43	FlatBlock.wire	project_messages_from_state	354	492	transient kept_digest( .marks( .hold( TRANSIENT_DIGEST		flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
+daemon	crates/daemon/src/wire.rs	533	13	BlockKind::ToolResult.output	reduced_block	528	592			output,
+daemon	crates/daemon/src/wire.rs	587	26	BlockKind::Media.0	reduced_block	528	592		wildcard	BlockKind::Media(_) | BlockKind::Opaque(_) => BlockKind::Text {
+daemon	crates/daemon/src/wire.rs	587	49	BlockKind::Opaque.0	reduced_block	528	592		wildcard	BlockKind::Media(_) | BlockKind::Opaque(_) => BlockKind::Text {
+daemon	crates/daemon/src/wire.rs	536	31	ToolOutput.kind	reduced_block	528	592			let kind = match &output.kind {
+daemon	crates/daemon/src/wire.rs	555	21	ToolOutput.kind	reduced_block	528	592			kind,
+daemon	crates/daemon/src/wire.rs	596	27	BlockKind::Text.text	text_from_message	594	599			BlockKind::Text { text } => Some(text.as_str()),
+daemon	crates/daemon/src/wire.rs	619	13	BlockKind::ToolCall.input	flatten_block	603	665	transient		input,
+daemon	crates/daemon/src/wire.rs	630	13	BlockKind::ToolResult.output	flatten_block	603	665	transient		output,
+daemon	crates/daemon/src/wire.rs	638	18	ToolOutput.kind	flatten_block	603	665	transient		Some(output.kind.tag()),
+daemon	crates/daemon/src/wire.rs	654	9	FlatBlock.bytes	flatten_block	603	665	transient		bytes,
+daemon	crates/daemon/src/wire.rs	655	9	FlatBlock.content_hash	flatten_block	603	665	transient		content_hash,
+daemon	crates/daemon/src/wire.rs	660	9	FlatBlock.wire	flatten_block	603	665	transient		wire: SharedWireBlock {
+daemon	crates/daemon/src/wire.rs	758	8	FlatBlock.wire	fingerprint_from_projected_wire	753	762			if flat.wire.as_ref() != served {
+daemon	crates/daemon/src/wire.rs	761	31	FlatBlock.content_hash	fingerprint_from_projected_wire	753	762			Some((fingerprint_digest(&flat.content_hash), flat.bytes.len()))
+daemon	crates/daemon/src/wire.rs	761	51	FlatBlock.bytes	fingerprint_from_projected_wire	753	762			Some((fingerprint_digest(&flat.content_hash), flat.bytes.len()))
+daemon	crates/daemon/src/transform.rs	301	69	FlatBlock.wire	from_message_reusing	259	349	transient		.entry(wire::block_identity_digest(&flat.wire))
+daemon	crates/daemon/src/transform.rs	330	26	FlatBlock.wire	from_message_reusing	259	349	transient		&& match block.wire.kind() {
+daemon	crates/daemon/src/transform.rs	3176	60	BlockKind::Opaque.0	block_counts_for_coverage	3174	3178			|| !matches!(block.kind(), wire::BlockKind::Opaque(opaque)
+daemon	crates/daemon/src/transform.rs	3718	37	BlockKind::Text.text	continuation_summary_anchor	3699	3740			wire::BlockKind::Text { text } if text.starts_with(CONTINUATION_SUMMARY_PREFIX) => {
+daemon	crates/daemon/src/transform.rs	3730	50	FlatBlock.content_hash	continuation_summary_anchor	3699	3740			let mut content_hash = String::with_capacity(flat.content_hash.len() * 2);
+daemon	crates/daemon/src/transform.rs	3731	17	FlatBlock.content_hash	continuation_summary_anchor	3699	3740			for byte in flat.content_hash {
+daemon	crates/daemon/src/transform.rs	3814	49	FlatBlock.content_hash	validate_lineage_anchor	3761	3822			let mut actual_hash = String::with_capacity(block.content_hash.len() * 2);
+daemon	crates/daemon/src/transform.rs	3815	17	FlatBlock.content_hash	validate_lineage_anchor	3761	3822			for byte in block.content_hash {
+daemon	crates/daemon/src/transform.rs	6969	53	BlockKind::Text.text	apply_once	4540	7207	transient withheld		wire::BlockKind::Text { text } => outcome.carried_by(text),
+daemon	crates/daemon/src/transform.rs	7513	68	FlatBlock.content_hash	enforce_block_identity	7477	7613	transient withheld		block.byte_fingerprint = wire::fingerprint_digest(&withheld.content_hash);
+daemon	crates/daemon/src/transform.rs	8369	58	FlatBlock.wire	new_terse_text_compression_units	8333	8426	transient		let wire::BlockKind::Text { text: source } = block.wire.kind() else {
+daemon	crates/daemon/src/transform.rs	8369	41	BlockKind::Text.text	new_terse_text_compression_units	8333	8426	transient		let wire::BlockKind::Text { text: source } = block.wire.kind() else {
+daemon	crates/daemon/src/transform.rs	8567	38	FlatBlock.bytes	protected_tail_floor_ordinal	8551	8580			let tokens = estimate_tokens(block.bytes.as_ref());
+daemon	crates/daemon/src/transform.rs	8625	40	BlockKind::Text.text	system_content_for_m0	8616	8630	.marks(		&& let wire::BlockKind::Text { text } = only.kind()
+daemon	crates/daemon/src/transform.rs	8726	45	FlatBlock.wire	log_reasoning_drop_seed_skips	8723	8738			.filter(|block| is_reasoning_block(&block.wire))
+daemon	crates/daemon/src/transform.rs	8778	51	FlatBlock.wire	split_user_text_drops	8767	8785			block.role != "assistant" && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
+daemon	crates/daemon/src/transform.rs	8805	45	FlatBlock.wire	consumed_pending_drop_ids	8787	8821			.filter(|block| is_reasoning_block(&block.wire))
+daemon	crates/daemon/src/transform.rs	8895	41	FlatBlock.wire	new_reduction_units	8880	8910			.filter(|i| is_reasoning_block(&i.wire))
+daemon	crates/daemon/src/transform.rs	9049	22	FlatBlock.wire	sel_item_from_flat	9045	9078	kept_input(		let kind = match block.wire.kind() {
+daemon	crates/daemon/src/transform.rs	9050	43	BlockKind::ToolCall.input	sel_item_from_flat	9045	9078	kept_input(		wire::BlockKind::ToolCall { name, input, .. } => SelKind::ToolCall {
+daemon	crates/daemon/src/transform.rs	9061	32	BlockKind::Media.0	sel_item_from_flat	9045	9078	kept_input(	wildcard	wire::BlockKind::Media(_) => SelKind::Media,
+daemon	crates/daemon/src/transform.rs	9062	33	BlockKind::Opaque.0	sel_item_from_flat	9045	9078	kept_input(	wildcard	wire::BlockKind::Opaque(_) => SelKind::Opaque,
+daemon	crates/daemon/src/transform.rs	9074	20	FlatBlock.bytes	sel_item_from_flat	9045	9078	kept_input(		byte_size: block.bytes.len(),
+daemon	crates/daemon/src/transform.rs	9176	47	FlatBlock.wire	first_uncovered_live_block	9161	9191			&& block_counts_for_coverage(&block.wire, profile)
+daemon	crates/daemon/src/transform.rs	9204	35	FlatBlock.bytes	absent_shape_fingerprint	9193	9213	kept(		hasher.update(block.kept(&block.bytes).as_bytes());
+daemon	crates/daemon/src/transform.rs	9352	18	FlatBlock.wire	newest_todo_call_is_withheld	9349	9355	transient withheld		matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, .. } if is_injected_todo_tool(name))
+daemon	crates/daemon/src/transform.rs	9475	19	FlatBlock.content_hash	tag_mint_block_key	9472	9477			hasher.update(block.content_hash);
+daemon	crates/daemon/src/transform.rs	9785	11	FlatBlock.wire	taggable_source	9781	9808			match block.wire.kind() {
+daemon	crates/daemon/src/transform.rs	9786	33	BlockKind::Text.text	taggable_source	9781	9808			wire::BlockKind::Text { text } if block.role == "user" || block.role == "assistant" => {
+daemon	crates/daemon/src/transform.rs	9789	39	BlockKind::ToolResult.output	taggable_source	9781	9808			wire::BlockKind::ToolResult { output, .. } => match &output.kind {
+daemon	crates/daemon/src/transform.rs	9789	62	ToolOutput.kind	taggable_source	9781	9808			wire::BlockKind::ToolResult { output, .. } => match &output.kind {
+daemon	crates/daemon/src/transform.rs	9790	38	OutputKind::Text.text	taggable_source	9781	9808			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/transform.rs	9790	77	OutputKind::ErrorText.text	taggable_source	9781	9808			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/transform.rs	9793	41	OutputKind::Content.blocks	taggable_source	9781	9808			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	9793	85	OutputKind::ErrorContent.blocks	taggable_source	9781	9808			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	9795	68	ResultBlock.kind	taggable_source	9781	9808			if let wire::ResultBlockKind::Text { text } = &block.kind {
+daemon	crates/daemon/src/transform.rs	9795	58	ResultBlockKind::Text.text	taggable_source	9781	9808			if let wire::ResultBlockKind::Text { text } = &block.kind {
+daemon	crates/daemon/src/transform.rs	10022	34	BlockKind::Text.text	tagged_block_kind	10015	10048			(wire::BlockKind::Text { text }, TaggableKind::Message)
+daemon	crates/daemon/src/transform.rs	10035	40	BlockKind::ToolResult.output	tagged_block_kind	10015	10048			(wire::BlockKind::ToolResult { output, .. }, TaggableKind::ToolResult) => {
+daemon	crates/daemon/src/transform.rs	10041	50	BlockKind::ToolResult.output	tagged_block_kind	10015	10048			if let wire::BlockKind::ToolResult { output, .. } = &mut next {
+daemon	crates/daemon/src/transform.rs	10053	12	ToolOutput.kind	tool_output_text	10052	10065			match &output.kind {
+daemon	crates/daemon/src/transform.rs	10054	34	OutputKind::Text.text	tool_output_text	10052	10065			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => Some(text),
+daemon	crates/daemon/src/transform.rs	10054	73	OutputKind::ErrorText.text	tool_output_text	10052	10065			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => Some(text),
+daemon	crates/daemon/src/transform.rs	10055	37	OutputKind::Content.blocks	tool_output_text	10052	10065			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	10055	81	OutputKind::ErrorContent.blocks	tool_output_text	10052	10065			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	10056	51	ResultBlock.kind	tool_output_text	10052	10065			blocks.iter().find_map(|block| match &block.kind {
+daemon	crates/daemon/src/transform.rs	10057	47	ResultBlockKind::Text.text	tool_output_text	10052	10065			wire::ResultBlockKind::Text { text } => Some(text),
+daemon	crates/daemon/src/transform.rs	10068	16	ToolOutput.kind	prepend_tag_to_tool_output	10067	10093			match &mut output.kind {
+daemon	crates/daemon/src/transform.rs	10069	34	OutputKind::Text.text	prepend_tag_to_tool_output	10067	10093			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/transform.rs	10069	73	OutputKind::ErrorText.text	prepend_tag_to_tool_output	10067	10093			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/transform.rs	10076	37	OutputKind::Content.blocks	prepend_tag_to_tool_output	10067	10093			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	10076	81	OutputKind::ErrorContent.blocks	prepend_tag_to_tool_output	10067	10093			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	10078	68	ResultBlock.kind	prepend_tag_to_tool_output	10067	10093			if let wire::ResultBlockKind::Text { text } = &mut block.kind {
+daemon	crates/daemon/src/transform.rs	10078	54	ResultBlockKind::Text.text	prepend_tag_to_tool_output	10067	10093			if let wire::ResultBlockKind::Text { text } = &mut block.kind {
+daemon	crates/daemon/src/transform.rs	10096	33	BlockKind::Text.text	temporal_block_kind	10095	10105			let wire::BlockKind::Text { text } = current else {
+daemon	crates/daemon/src/transform.rs	10108	33	BlockKind::Text.text	user_hint_block_kind	10107	10117			let wire::BlockKind::Text { text } = current else {
+daemon	crates/daemon/src/transform.rs	10120	39	BlockKind::ToolResult.output	channel1_block_kind	10119	10131			let wire::BlockKind::ToolResult { output, .. } = current else {
+daemon	crates/daemon/src/transform.rs	10127	42	BlockKind::ToolResult.output	channel1_block_kind	10119	10131			if let wire::BlockKind::ToolResult { output, .. } = &mut next {
+daemon	crates/daemon/src/transform.rs	10134	16	ToolOutput.kind	append_channel1_to_output	10133	10157			match &mut output.kind {
+daemon	crates/daemon/src/transform.rs	10135	34	OutputKind::Text.text	append_channel1_to_output	10133	10157			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/transform.rs	10135	73	OutputKind::ErrorText.text	append_channel1_to_output	10133	10157			wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => {
+daemon	crates/daemon/src/transform.rs	10141	37	OutputKind::Content.blocks	append_channel1_to_output	10133	10157			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	10141	81	OutputKind::ErrorContent.blocks	append_channel1_to_output	10133	10157			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	10143	68	ResultBlock.kind	append_channel1_to_output	10133	10157			if let wire::ResultBlockKind::Text { text } = &mut block.kind {
+daemon	crates/daemon/src/transform.rs	10143	54	ResultBlockKind::Text.text	append_channel1_to_output	10133	10157			if let wire::ResultBlockKind::Text { text } = &mut block.kind {
+daemon	crates/daemon/src/transform.rs	10294	37	BlockKind::Text.text	is_system_reminder_transport_message	10285	10303			let wire::BlockKind::Text { text } = block.kind() else {
+daemon	crates/daemon/src/transform.rs	10459	26	FlatBlock.wire	compute_active_overlay_decisions	10380	10557			matches!(block.wire.kind(), wire::BlockKind::Text { .. })
+daemon	crates/daemon/src/transform.rs	10532	51	FlatBlock.wire	compute_active_overlay_decisions	10380	10557			(block.mid == message.mid && matches!(block.wire.kind(), wire::BlockKind::Text { .. }))
+daemon	crates/daemon/src/transform.rs	10587	25	FlatBlock.wire	maybe_decide_live_user_hint	10562	10631			&& matches!(block.wire.kind(), wire::BlockKind::Text { .. })
+daemon	crates/daemon/src/transform.rs	11459	37	BlockKind::Text.text	user_hint_message_text	11453	11464			wire::BlockKind::Text { text } => Some(text.as_str()),
+daemon	crates/daemon/src/transform.rs	12435	52	FlatBlock.wire	newest_tool_result_for_channel1	12417	12439			&& tool_result_can_carry_channel1(&block.wire)
+daemon	crates/daemon/src/transform.rs	12443	39	BlockKind::ToolResult.output	tool_result_can_carry_channel1	12441	12456			wire::BlockKind::ToolResult { output, .. } => match &output.kind {
+daemon	crates/daemon/src/transform.rs	12443	62	ToolOutput.kind	tool_result_can_carry_channel1	12441	12456			wire::BlockKind::ToolResult { output, .. } => match &output.kind {
+daemon	crates/daemon/src/transform.rs	12445	41	OutputKind::Content.blocks	tool_result_can_carry_channel1	12441	12456			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	12445	85	OutputKind::ErrorContent.blocks	tool_result_can_carry_channel1	12441	12456			wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {
+daemon	crates/daemon/src/transform.rs	12448	43	ResultBlock.kind	tool_result_can_carry_channel1	12441	12456			.any(|block| matches!(block.kind, wire::ResultBlockKind::Text { .. }))
+daemon	crates/daemon/src/transform.rs	12531	33	BlockKind::Opaque.0	is_metadata_block	12529	12545			wire::BlockKind::Opaque(opaque) => matches!(
+daemon	crates/daemon/src/transform.rs	12550	33	BlockKind::Opaque.0	is_ignored_block	12547	12553			wire::BlockKind::Opaque(opaque)
+daemon	crates/daemon/src/transform.rs	12551	16	OpaqueBlock.raw	is_ignored_block	12547	12553			if opaque.raw.get("ignored").and_then(Value::as_bool) == Some(true)
+daemon	crates/daemon/src/transform.rs	12607	33	BlockKind::Text.text	is_dropped_placeholder_block	12604	12610			wire::BlockKind::Text { text } | wire::BlockKind::Reasoning { text, .. }
+daemon	crates/daemon/src/transform.rs	12607	71	BlockKind::Reasoning.text	is_dropped_placeholder_block	12604	12610			wire::BlockKind::Text { text } | wire::BlockKind::Reasoning { text, .. }
+daemon	crates/daemon/src/transform.rs	12626	37	BlockKind::Text.text	whole_system_injected	12620	12636			let wire::BlockKind::Text { text } = block.kind() else {
+daemon	crates/daemon/src/transform.rs	12643	33	BlockKind::Text.text	has_meaningful_content	12638	12647			wire::BlockKind::Text { text } => !text.is_empty(),
+daemon	crates/daemon/src/transform.rs	12662	33	BlockKind::Opaque.0	is_structural_noise	12660	12668			wire::BlockKind::Opaque(opaque) => {
+daemon	crates/daemon/src/transform.rs	12665	38	BlockKind::Reasoning.text	is_structural_noise	12660	12668			wire::BlockKind::Reasoning { text, .. } => text == "[cleared]",
+daemon	crates/daemon/src/transform.rs	12671	32	BlockKind::Media.0	image_block_is_large	12670	12688			let wire::BlockKind::Media(media) = block.kind() else {
+daemon	crates/daemon/src/transform.rs	12677	22	MediaBlock.source	image_block_is_large	12670	12688			let Some(data) = media
+daemon	crates/daemon/src/transform.rs	12682	23	MediaBlock.source	image_block_is_large	12670	12688			.and_then(|_| media.source.get("data"))
+daemon	crates/daemon/src/transform.rs	12795	49	BlockKind::Text.text	new_frozen_strip_units	12741	12895	transient .hold(		let wire::BlockKind::Text { text } = block.kind() else {
+daemon	crates/daemon/src/transform.rs	12969	25	FlatBlock.wire	apply_surface_strips	12925	13010			&& matches!(block.wire.kind(), wire::BlockKind::Reasoning { .. });
+daemon	crates/daemon/src/transform.rs	12979	85	FlatBlock.wire	apply_surface_strips	12925	13010			(request_accepts_empty_content(req) && stale_reduce && is_reduce_block(&block.wire))
+daemon	crates/daemon/src/transform.rs	12982	46	FlatBlock.wire	apply_surface_strips	12925	13010			&& image_block_is_large(&block.wire))
+daemon	crates/daemon/src/transform.rs	12988	80	FlatBlock.wire	apply_surface_strips	12925	13010			|| (request_accepts_empty_content(req) && is_structural_noise(&block.wire));
+daemon	crates/daemon/src/transform.rs	12997	53	FlatBlock.wire	apply_surface_strips	12925	13010			&& let wire::BlockKind::Text { text } = block.wire.kind()
+daemon	crates/daemon/src/transform.rs	12997	44	BlockKind::Text.text	apply_surface_strips	12925	13010			&& let wire::BlockKind::Text { text } = block.wire.kind()
+daemon	crates/daemon/src/transform.rs	13061	15	FlatBlock.wire	projection_reasoning_ineligible_arc_ids	13053	13088			match block.wire.kind() {
+daemon	crates/daemon/src/transform.rs	13079	37	BlockKind::Opaque.0	projection_reasoning_ineligible_arc_ids	13053	13088		wildcard	wire::BlockKind::Opaque(_) => {}
+daemon	crates/daemon/src/transform.rs	13299	18	FlatBlock.wire	renderer_transition_shapes	13247	13323			) = (call.wire.kind(), result.wire.kind())
+daemon	crates/daemon/src/transform.rs	13299	36	FlatBlock.wire	renderer_transition_shapes	13247	13323			) = (call.wire.kind(), result.wire.kind())
+daemon	crates/daemon/src/transform.rs	13401	52	FlatBlock.wire	full_drop_tool_ids	13389	13436			let wire::BlockKind::ToolCall { id, .. } = block.wire.kind() else {
+daemon	crates/daemon/src/transform.rs	13412	13	FlatBlock.wire	full_drop_tool_ids	13389	13436			block.wire.kind()
+daemon	crates/daemon/src/transform.rs	13426	21	FlatBlock.wire	full_drop_tool_ids	13389	13436			if matches!(block.wire.kind(), wire::BlockKind::ToolCall { .. }) {
+daemon	crates/daemon/src/transform.rs	14188	62	FlatBlock.wire	build_output_with_tags	14034	14377			.filter(|block| !is_reasoning_block(&block.wire))
+daemon	crates/daemon/src/transform.rs	14216	34	FlatBlock.wire	build_output_with_tags	14034	14377			&block.wire,
+daemon	crates/daemon/src/transform.rs	14231	52	FlatBlock.wire	build_output_with_tags	14034	14377			|| is_reasoning_block(&block.wire)
+daemon	crates/daemon/src/transform.rs	14239	38	FlatBlock.wire	build_output_with_tags	14034	14377			if !matches!(block.wire.kind(), wire::BlockKind::Text { .. }) {
+daemon	crates/daemon/src/transform.rs	14263	47	FlatBlock.wire	build_output_with_tags	14034	14377			.filter(|block| match block.wire.kind() {
+daemon	crates/daemon/src/transform.rs	14673	52	BlockKind::Text.text	is_sentinel_invisible_text_block	14672	14674			matches!(block.kind(), wire::BlockKind::Text { text } if text.trim().is_empty())
+daemon	crates/daemon/src/transform.rs	14682	33	BlockKind::Opaque.0	is_reasoning_ignored_block	14676	14695			wire::BlockKind::Opaque(opaque)
+daemon	crates/daemon/src/transient.rs	288	59	BlockKind::Opaque.0	of	204	306	transient .marks( withheld	wildcard	says |= !matches!(kind, BlockKind::Opaque(_));
+daemon	crates/daemon/src/transient.rs	504	38	BlockKind::Opaque.0	is_mark	503	505			matches!(kind, BlockKind::Opaque(part) if part.kind == mark && part.source["harness"] == "opencode")
+daemon	crates/daemon/src/transient.rs	504	68	OpaqueBlock.source	is_mark	503	505			matches!(kind, BlockKind::Opaque(part) if part.kind == mark && part.source["harness"] == "opencode")
+daemon	crates/daemon/src/lib.rs	21040	26	FlatBlock.bytes	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		&block.bytes,
+daemon	crates/daemon/src/lib.rs	21041	26	FlatBlock.content_hash	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		&block.content_hash,
+daemon	crates/daemon/src/lib.rs	21042	34	FlatBlock.wire	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		|| match block.wire.kind() {
+daemon	crates/daemon/src/lib.rs	21043	66	BlockKind::ToolResult.output	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		crate::wire::BlockKind::ToolResult { output, .. } => {
+daemon	crates/daemon/src/lib.rs	21050	41	FlatBlock.wire	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		let outcome = match block.wire.kind() {
+daemon	crates/daemon/src/lib.rs	21051	62	BlockKind::ToolResult.output	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		crate::wire::BlockKind::ToolResult { output, .. } if block.transient => {
+daemon	crates/daemon/src/lib.rs	21061	36	FlatBlock.bytes	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		byte_size: block.bytes.len(),
+daemon	crates/daemon/src/lib.rs	21064	47	FlatBlock.bytes	cached_boundary_messages	21004	21083	transient shown_text( shown_outcome( withheld		original: Arc::clone(&block.bytes),
+daemon	crates/daemon/src/lib.rs	21089	53	FlatBlock.wire	sel_kind_for_flat	21085	21107	kept_input(		input: std::borrow::Cow::Borrowed(match block.wire.kind() {
+daemon	crates/daemon/src/lib.rs	21090	52	BlockKind::ToolCall.input	sel_kind_for_flat	21085	21107	kept_input(		crate::wire::BlockKind::ToolCall { input, .. } => block.kept_input(input),
+daemon	crates/daemon/src/lib.rs	21095	30	FlatBlock.wire	sel_kind_for_flat	21085	21107	kept_input(		tool_name: match block.wire.kind() {

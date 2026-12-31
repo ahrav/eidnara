@@ -1,0 +1,103 @@
+codec/json.rs	opaque_block	SERVES	decode: builds a block from a native part
+codec/opencode.rs	media_from_part	SERVES	decode: builds a block from a native part
+codec/opencode.rs	tool_output_from_part	SERVES	decode: builds a block from a native part
+codec/opencode.rs	block_matches_meta	SIZE	kind and id test, text.is_empty()
+codec/opencode.rs	update_part_from_block	SERVES	encode into response.native_messages (lib.rs:17384)
+codec/opencode.rs	render_synthetic_todo_pair	SERVES	encode; the daemon's own synthetic pair
+codec/opencode.rs	render_block_as_part	SERVES	encode into response.native_messages
+codec/opencode.rs	render_tool_pair_as_part	SERVES	encode into response.native_messages
+codec/opencode.rs	render_media_part	SERVES	encode into response.native_messages
+codec/opencode.rs	output_status_text	SERVES	encode into response.native_messages
+codec/opencode.rs	output_attachments	SERVES	encode into response.native_messages
+codec/pi.rs	decode_rows	SERVES	decode; a starts_with test and a length
+codec/pi.rs	rewrite_single_block	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	block_matches_meta_of	SIZE	kind and id test, text.is_empty()
+codec/pi.rs	part_decodes_to	SIZE	boolean: a served block equals its native part
+codec/pi.rs	assistant_part_decodes_to	SIZE	boolean: a served block equals its native part
+codec/pi.rs	is_text_block	SIZE	boolean: a served block equals its native part
+codec/pi.rs	tool_call_part_decodes_to	SIZE	boolean: a served block equals its native part
+codec/pi.rs	tool_result_decodes_to	SIZE	boolean: a served block equals its native part
+codec/pi.rs	tool_output_decodes_to	SIZE	boolean: a served block equals its native part
+codec/pi.rs	media_part_decodes_to	SIZE	boolean: a served block equals its native part
+codec/pi.rs	update_pi_message_content	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	update_tool_result_message	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	update_content_part	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	render_block_as_content_part	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	pi_tool_result_output	SERVES	decode: builds a block from message.content
+codec/pi.rs	render_tool_result_content	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	render_tool_result_block	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	output_text	SERVES	encode_pi_rows into response.native_messages
+codec/pi.rs	pi_media_from_part	SERVES	decode: builds a block from a native part
+codec/pi.rs	render_media_part	SERVES	encode_pi_rows into response.native_messages
+codec/sidecar.rs	matches	SIZE	boolean: served text equals the native part's, in memory
+codec/sidecar.rs	holds_float_zero	SIZE	boolean
+codec/sidecar.rs	media	SIZE	boolean
+codec/sidecar.rs	opaque	SIZE	boolean
+crates/memory-store/src/lib.rs	bare	SERVES	constructor of a ToolOutput
+history_summarizer_archive.rs	block	SIZE	bytes().len() of a block
+history_summarizer_chunk.rs	message_part	GATED	its texts come through text_parts and tool_parts, which ask (1454, 1460, 1520, 1531); its own read is one equality
+history_summarizer_chunk.rs	media_placeholder	GATED	called from text_parts behind `BlockKind::Media(_) if block.transient => None` (1460)
+history_summarizer_chunk.rs	says_no_word	SIZE	boolean
+injection.rs	of	SIZE	hashes a to-do call's list in memory and compares it with the stored list's hash; writes a message id
+memory_capture.rs	native_texts	GATED	capture_checkpoint passes over `request.transient_answers.include(mid)` (2664); assistant texts alone
+memory_capture/failures.rs	text_of	GATED	`is_withheld: answers.include(mid)` (1470) and `tools.matches` (1566)
+memory_capture/failures.rs	single	GATED	inside text_of
+named_files.rs	named_paths	NEVER	the user's typed text; a call's use asks `answers.include` (472)
+retained_size.rs	opaque_block_heap_bytes	SIZE	heap bytes
+retained_size.rs	media_block_heap_bytes	SIZE	heap bytes
+retained_size.rs	result_block_heap_bytes	SIZE	heap bytes
+retained_size.rs	output_kind_heap_bytes	SIZE	heap bytes
+retained_size.rs	tool_output_heap_bytes	SIZE	heap bytes
+retained_size.rs	kind_heap_bytes	SIZE	heap bytes
+tail_hygiene.rs	get	SIZE	in-memory memo keyed by the block's hash; behind `if block.transient` (886)
+tail_hygiene.rs	insert	SIZE	in-memory memo; behind `if block.transient` (886)
+tail_hygiene.rs	media_content	GATED	measure_tail_hygiene takes a transient block by its tag row's count and the fixed word (886-905)
+tail_hygiene.rs	tool_output_content	GATED	`!block.transient &&` (852) and the branch at 886
+tool_outcome.rs	pieces	GATED	reached through shown_outcome (chunk 1531, lib.rs 21052); lib.rs:21044 keeps a durable outcome of every result in the in-memory token cache
+tool_outcome.rs	from_output	GATED	as pieces
+tool_outcome/shape.rs	classify	SIZE	returns a shape; no caller in the library outside its tests
+transform.rs	block_counts_for_coverage	SIZE	opaque kind name
+transform.rs	continuation_summary_anchor	NEVER	a text block of the first message, role user; stores the raw content_hash (4587, 4607)
+transform.rs	validate_lineage_anchor	SIZE	compares the hex hash with the stored one in memory
+transform.rs	protected_tail_floor_ordinal	SIZE	token estimate gives an ordinal
+transform.rs	log_reasoning_drop_seed_skips	SIZE	kind test; the line carries block id and session id (8733)
+transform.rs	split_user_text_drops	SIZE	kind test
+transform.rs	consumed_pending_drop_ids	SIZE	kind test
+transform.rs	new_reduction_units	GATED	stored payload is `[dropped]` or made of `block.kept_input(input)` (9052)
+transform.rs	first_uncovered_live_block	SIZE	id and ordinal
+transform.rs	tag_mint_block_key	SIZE	SHA-256(id, content_hash) into an in-memory memo (9464)
+transform.rs	taggable_source	GATED	the one use that reaches a row is `source_bytes: block.kept(source)` (9648)
+transform.rs	tagged_block_kind	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	tool_output_text	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	prepend_tag_to_tool_output	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	temporal_block_kind	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	user_hint_block_kind	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	channel1_block_kind	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	append_channel1_to_output	SERVES	apply_tag_overlay_to_message edits the response
+transform.rs	is_system_reminder_transport_message	NEVER	user-role text; boolean
+transform.rs	compute_active_overlay_decisions	GATED	kind tests; tag mints pass `block.kept(source)` (9648)
+transform.rs	maybe_decide_live_user_hint	NEVER	the authored user tail
+transform.rs	user_hint_message_text	NEVER	the authored user tail; matched in process, not stored
+transform.rs	newest_tool_result_for_channel1	SIZE	shape test; the stored row holds a block id and counts
+transform.rs	tool_result_can_carry_channel1	SIZE	shape test
+transform.rs	is_metadata_block	SIZE	boolean for a strip unit whose payload is a sentinel
+transform.rs	is_ignored_block	SIZE	boolean
+transform.rs	is_dropped_placeholder_block	SIZE	boolean
+transform.rs	whole_system_injected	SIZE	boolean; the cleaned text is skipped by `transient_answers.hold` (12805)
+transform.rs	has_meaningful_content	SERVES	boolean inside apply_surface_strips
+transform.rs	is_structural_noise	SERVES	boolean inside apply_surface_strips
+transform.rs	image_block_is_large	SIZE	boolean
+transform.rs	apply_surface_strips	SERVES	writes into the rebuilt response alone
+transform.rs	projection_reasoning_ineligible_arc_ids	SIZE	kinds and arc ids
+transform.rs	renderer_transition_shapes	SIZE	kinds; stores enum classes (13362)
+transform.rs	full_drop_tool_ids	SIZE	ids removed from the served output
+transform.rs	build_output_with_tags	SERVES	response.messages (7190)
+transform.rs	is_sentinel_invisible_text_block	SIZE	boolean
+transform.rs	is_reasoning_ignored_block	SIZE	boolean
+transient.rs	is_mark	SIZE	opaque kind name
+wire.rs	text	SERVES	accessor; its 4 callers are counted as their own rows
+wire.rs	bytes	SERVES	accessor; its 1 caller is counted as its own row
+wire.rs	is_host_summary	SIZE	a flag of the message
+wire.rs	reduced_block	SERVES	renders a reduced block into the response
+wire.rs	text_from_message	SIZE	no caller in the library outside its tests
+wire.rs	fingerprint_from_projected_wire	GATED	from_message_reusing withholds by `block.transient` (transform.rs:329); in-memory served fingerprints
