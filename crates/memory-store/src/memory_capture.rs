@@ -1365,9 +1365,10 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
             }
             // An edited message is offered under its own id with the time of its first words, which says nothing of the
-            // edit.
+            // edit. The record of a refusal is a row of its message here: the same words were a replay of it above, so
+            // what finds it is an edit.
             let is_edit = said_at_ms.is_some() && tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3 AND last_error IS NOT 'refused_for_principal')",
+                "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3)",
                 params![source.session_id, source.project, source.message_id], |row| row.get(0),
             )?;
             let rowid = self.next_capture_rowid(tx)?;
@@ -8004,15 +8005,8 @@ mod tests {
             ))
             .unwrap();
         assert!(is_replay(offer(ACME, "typed", typed, 6)));
-        let edit = CaptureSource {
-            project: ACME,
-            message_id: "typed",
-            ..source("Indent my drafts with tabs.")
-        };
-        let edit =
-            store.enqueue_memory_capture_fragment(edit, BesideFragment::default(), Some(4), 6);
-        assert!(!is_replay(edit.unwrap()));
-        assert_eq!(store.waiting_memory_capture_times(ACME).unwrap(), [4]);
+        let edit = offer(ACME, "typed", "Indent my drafts with tabs.", 6);
+        assert!(!is_replay(edit));
         assert_eq!(offer(ACME, "more", typed, 6), CaptureEnqueue::Full);
 
         // With every other row of the session gone the record alone keeps the session with its queue.
@@ -8023,6 +8017,47 @@ mod tests {
             .unwrap();
         let later = offer(&alices, "later", typed, 7);
         assert_eq!(later, CaptureEnqueue::ProjectMismatch);
+    }
+
+    /// Offers `text` at 6 as the message `typed`, with the typed time 4, to the queue of no name, which holds the record
+    /// of that message: the queue of the name `alice` refused its first words at 5. Whether the offer is a replay, and the
+    /// typed times that the queue of no name then holds.
+    fn offered_behind_its_refusal(text: &str) -> (bool, Vec<i64>) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        accepted(store.enqueue_memory_capture(source("A fact."), 1).unwrap());
+        let offer = |project, text, now_ms| {
+            let typed = CaptureSource {
+                project,
+                message_id: "typed",
+                ..source(text)
+            };
+            let beside = BesideFragment::default();
+            (store.enqueue_memory_capture_fragment(typed, beside, Some(4), now_ms)).unwrap()
+        };
+        let first_words = "Indent my drafts with two spaces.";
+        let refused = offer("/project:principal:alice", first_words, 5);
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        let is_replay = is_replay(offer("/project", text, 6));
+        let times = store.waiting_memory_capture_times("/project").unwrap();
+        (is_replay, times)
+    }
+
+    /// A refused message that is edited is offered under its id with the time of its first words, as every edited message
+    /// is. The edit is a new source and holds no typed time, so its arrival places it. Fails where the record of the
+    /// refusal is no row of its message for the enqueue, which then holds the time of the first words for the edit.
+    #[test]
+    fn an_edit_of_a_refused_message_holds_no_typed_time() {
+        let edit = offered_behind_its_refusal("Indent my drafts with tabs.");
+        assert_eq!(edit, (false, vec![]));
+    }
+
+    /// The same words offered again with their typed time are a replay of the record and queue nothing, so no time of
+    /// theirs waits. Fails where the record is no replay of the words once a typed time comes with them.
+    #[test]
+    fn a_refused_message_offered_again_with_its_time_queues_nothing() {
+        let again = offered_behind_its_refusal("Indent my drafts with two spaces.");
+        assert_eq!(again, (true, vec![]));
     }
 
     /// The record of a refused fragment stands under the id of the text as it would be stored, so a later offer finds it
