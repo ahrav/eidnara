@@ -1,7 +1,7 @@
 # Outside seat h442 (use, ergonomics; O5.3): the contributor's seat
 
 For the source's statement O5.3: an applied edit is confirmed before history advances, and a user instruction stays
-distinct from untrusted tool output. 31 December 2026, 13:11 to about 16:30 UTC, x86_64 Linux (96 processors), Bun
+distinct from untrusted tool output. 31 December 2026, 13:11 to 16:05 UTC, x86_64 Linux (96 processors), Bun
 1.3.14, Node.js 24.24.0 first on the PATH, cargo 1.98.1, cargo-nextest 0.9.143. Build under test: `origin/main` at
 `a90cd67be2d2ec8029f524eb1fc65c46e6cacf3f`.
 
@@ -38,7 +38,10 @@ at a time to see which documented check refuses it, after how many seconds, and 
   `docs/properties/METHOD.md`, as it could stand; it is in no catalog. `check-cites.ts <file> [root]` asks the
   repository's own reader whether each `file#name` citation of a Markdown file names a definition (all nine of the
   record's do).
-- `logs.tar.xz`: the logs of every run (the unchanged tree and each defect).
+- `logs.tar.xz`: the logs of every run (the unchanged tree and each defect). `logs/calm/` holds the README's
+  `cargo test --locked -p daemon` alone, the sixteen tests that failed in both of its runs run by themselves, and the
+  same command with `-- --test-threads=16`. `first-failed.txt` and `calm-failed.txt` list the tests that failed in
+  its two runs.
 - `requests/`: the seat's requests as it left them, with the lead's answers.
 
 ## To run
@@ -75,8 +78,9 @@ The findings stand in `requests/`, each as it was filed:
 - `OUTSIDE-use-no-record-of-who-wrote-a-text.md`: no record of the catalogs states the second half of O5.3, and of
   the 57 tests that refused eight defects of that half the names of 2 stand under `docs/`.
 - `OUTSIDE-use-the-two-test-commands-turn-each-other-red.md`: the README's `cargo test --locked -p daemon` is red on
-  the unchanged tree by itself (17 of 5,175 tests of the first binary, 2 runs of 2; the same tests pass alone and
-  under nextest), and `bun run check:repo` is red beside a build or a run of the daemon's tests (4 of 11 runs).
+  the unchanged tree by itself (17 of 5,175 tests of the first binary, 2 runs of 2; the same tests pass alone,
+  under nextest, and with `-- --test-threads=16`, with which the whole command is green in 24.5 minutes), and
+  `bun run check:repo` is red beside a build or a run of the daemon's tests (5 of 13 runs).
 - `OUTSIDE-use-result.md`: the result line.
 
 ## Limits
