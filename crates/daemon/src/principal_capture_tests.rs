@@ -1556,7 +1556,8 @@ fn capture_rows(rig: &Rig) -> i64 {
 
 /// A session whose capture identity is kept for another folder, or under another name or under none, has its messages
 /// refused, and its first status says so, ahead of any of them and by a second handler over the same store. Nothing else in
-/// the status tells of the identity or of its cause. A no of the bind and one of the user's file stand ahead. The session on
+/// the status tells of the identity or of its cause. What waits under no name is told of the queue, to every session of the
+/// name alike. A no of the bind and one of the user's file stand ahead. The session on
 /// its own route, and another session under the name, are told as before.
 #[tokio::test]
 async fn a_refused_session_says_so_from_its_first_status() {
@@ -1591,11 +1592,17 @@ async fn a_refused_session_says_so_from_its_first_status() {
         };
         bind(&rig.handler, true);
         bind(&restarted, true);
-        let before = whole_status(&rig.handler, resumed, false).await;
+        let mut before = whole_status(&rig.handler, resumed, false).await;
         assert_eq!(rig.offer(kept, "m1", RULE).await["state"], "accepted");
         let mut behind = whole_status(&rig.handler, resumed, false).await;
         let told = behind.as_object_mut().unwrap().remove("capture");
         assert_eq!(told, Some(json!("refused")), "{resumed:?}");
+        let [_, unnamed] =
+            [&mut before, &mut behind].map(|status| status["waiting_under_no_name"].take());
+        let mut another = whole_status(&rig.handler, ALICE_LATER, false).await;
+        let to_the_name = another["waiting_under_no_name"].take();
+        let alike = principal.map_or(Value::Null, |_| to_the_name);
+        assert_eq!(unnamed, alike, "{resumed:?}");
         assert_eq!(behind, before, "{resumed:?}");
         for handler in [&restarted, &rig.handler] {
             assert_eq!(capture_said(handler, resumed).await, refused, "{resumed:?}");
