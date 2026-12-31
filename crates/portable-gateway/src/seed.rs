@@ -1426,11 +1426,6 @@ impl SeedLine {
         if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
         }
-        // An empty managed directory names no data root, though the paths joined to it name files of the working
-        // directory.
-        if std::path::absolute(managed_dir).is_err() {
-            return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
-        }
         let accepted = AtomicBool::new(false);
         let writer = self.author.as_deref().unwrap_or(SEED_PRINCIPAL);
         let standing = match (&self.author, self.own) {

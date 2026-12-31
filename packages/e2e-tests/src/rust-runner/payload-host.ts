@@ -285,35 +285,46 @@ export class PayloadHost implements HarnessHost {
     }
 
     /**
-     * Writes one memory by the contract's `write` and returns its key and revision. While the store starts, or the daemon
-     * has no connection to give, the same write is sent again on a new gateway: its `write_id` keeps a write whose answer
-     * was lost from taking effect twice. Every other answer fails the seeding at once, `denied` among them, which a
-     * workspace gets whose memory is turned off.
+     * Writes one memory by the contract's `write` and returns its key and revision. Where the gateway answers one of the
+     * three retryable words, as while the store starts or while no connection to the daemon is free, the same write is sent
+     * again on a new gateway: its `write_id` keeps one that took effect behind an `unavailable` from taking effect twice.
+     * Every other answer fails the seeding at once, `denied` among them, which a workspace gets whose memory is turned off.
      */
     async seed(seed: Seed, signal?: AbortSignal): Promise<{ key: string; revision: number }> {
         const deadline = Date.now() + SEED_MS;
+        let attempt = 0;
+        let last = "";
         const send = async () => {
+            attempt += 1;
             const limits = { signal, timeout: Math.max(1, deadline - Date.now()) };
-            const { outcome, refusal, key, revision } = await this.sendSeed(seed, limits);
+            const { outcome, refusal, key, revision } = await this.sendSeed(seed, attempt, limits);
             if (outcome === "written") return { key, revision };
-            const again = ["unavailable", "daemon_busy", "daemon_unreachable"];
-            const word = outcome ?? refusal ?? "nothing it can read";
-            if (again.includes(word)) return undefined;
-            throw new Error(`the seeding was answered ${word}`);
+            last = outcome ?? refusal ?? "nothing it can read";
+            if (["unavailable", "daemon_busy", "daemon_unreachable"].includes(last))
+                return undefined;
+            throw new Error(`the seeding was answered ${last}`);
         };
-        return waitFor("the seeding", send, SEED_MS, () => this.hostLog());
+        return waitFor(
+            "the seeding",
+            send,
+            SEED_MS,
+            () => `last answer: ${last}\n${this.hostLog()}`,
+        );
     }
 
     /** The answer to the `write` of `seed` on a gateway of its own, or the one to its Bind where that is refused. */
     private async sendSeed(
         { workspace, writeId, content }: Seed,
+        attempt: number,
         limits: { signal: AbortSignal | undefined; timeout: number },
     ): Promise<SeedAnswer> {
         limits.signal?.throwIfAborted();
         const gateway = this.gateway(limits);
-        // A gateway that did not start, was ended or closed its input gives no answer, which `ask` reports.
+        // A gateway that was ended or closed its input gives no answer, which `ask` reports. Of one that did not start
+        // Bun ends no stream and emits no exit.
         gateway.on("error", () => undefined);
         gateway.stdin.on("error", () => undefined);
+        if (gateway.pid === undefined) throw new Error("the seeding's gateway did not start");
         const log = text(gateway.stderr);
         const answers = createInterface({ input: gateway.stdout })[Symbol.asyncIterator]();
         const ask = async (request: object): Promise<SeedAnswer> => {
@@ -325,7 +336,7 @@ export class PayloadHost implements HarnessHost {
         };
         try {
             const bind = {
-                request_id: "seed-bind",
+                request_id: `seed-bind-${attempt}`,
                 versions: [2],
                 workspace,
                 principal: "seeder",
@@ -336,7 +347,7 @@ export class PayloadHost implements HarnessHost {
             const bound = await ask({ bind });
             if (bound.handle === undefined) return bound;
             const write = {
-                request_id: "seed-write",
+                request_id: `seed-write-${attempt}`,
                 handle: bound.handle,
                 source: "memory",
                 write_id: writeId,

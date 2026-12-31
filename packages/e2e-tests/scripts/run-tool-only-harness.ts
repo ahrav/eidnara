@@ -85,7 +85,7 @@ export interface Answers {
 
 /**
  * What the case expects of a Find and of the Read of its one result, for the memory written under `key`. The provider
- * chooses the source kind and the lineage of a memory that a `write` puts, so those are the contract's and not the case's.
+ * chooses the source kind and the lineage of a memory that a `write` puts, so those are the provider's and not the case's.
  */
 export function expectedAnswers({ put, find, read }: RoundTripCase, key: string, revision: number) {
     return {

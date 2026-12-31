@@ -666,3 +666,24 @@ async fn an_accepting_connect_whose_judge_refuses_dials_nothing() {
     client.close().await.expect("client closes");
     host.shutdown_gracefully().await;
 }
+
+/// The dial takes the publication that the judge accepted: a second host's stands in the file's place before the judge
+/// answers, and the client reaches the first host. Rejects a connect that reads the file again for its dial, by which a
+/// gateway or a host command would go to another data root's daemon.
+#[tokio::test]
+async fn an_accepted_publication_is_the_one_that_is_dialed() {
+    let (judged, other) = (TestHost::start().await, TestHost::start().await);
+    let theirs = std::fs::read(other.publication_path()).unwrap();
+    let client = Client::connect_accepting(judged.publication_path(), |_| {
+        std::fs::write(judged.publication_path(), &theirs).unwrap();
+        true
+    })
+    .await
+    .expect("the judged publication is dialed");
+    let left = std::fs::read(judged.publication_path()).unwrap();
+    assert!(left == theirs, "the publication was not replaced");
+    assert_eq!(client.daemon_id(), judged.info.daemon_id);
+    client.close().await.expect("client closes");
+    judged.shutdown_gracefully().await;
+    other.shutdown_gracefully().await;
+}

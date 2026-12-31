@@ -5,8 +5,8 @@
 //!
 //! `test_seeder gateway --seed <part> [--seed <part>]...` joins the parts as given and writes the statement they make.
 //! It prints the written pair as one JSON line and ends with 0. On a failure it prints one line on standard error and ends
-//! with 1. For a statement that is refused, or whose outcome is unknown, the line is the one that the pinned build prints,
-//! which the conformance crate's build provider reads. No failure's line holds text of the statement. Where standard output refuses
+//! with 1. For a statement that is refused, or whose outcome is unknown, the line begins as the pinned build's first one
+//! does, up to the reason in parentheses, which the conformance crate's build provider reads. No failure's line holds text of the statement. Where standard output refuses
 //! the pair's line, the failure says that the statement was written.
 
 use std::io::Write as _;

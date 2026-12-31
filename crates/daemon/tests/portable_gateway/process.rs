@@ -113,7 +113,7 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 /// query, the memory text, the key, the workspace id and the daemon key, though it names each request id with its
 /// outcome word. With the default scan bound a Find reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
 /// session as before it, so the session committed nothing. An `offer` and a `result` on the session are denied in one line
-/// each, and the id and the text of the part, the `work_id` and the `output` reach neither standard error.
+/// each, and the id and the text of the part, the `work_id` and the `output` do not reach its standard error.
 #[tokio::test]
 async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
     let daemon = Daemon::start().await;
@@ -1163,6 +1163,8 @@ fn help_exits_0_with_the_usage_in_lines() {
     for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
         assert_eq!(named(command), 1, "{command}: {usage}");
     }
+    // R11: the line above and the tool mode's are the usage's whole word on `gateway`.
+    assert_eq!(named("gateway"), 2, "{usage}");
     // Every command of the parser but `gateway`, written here by hand: a usage that lost the line of one fails, and
     // so does a parser that takes `--help` behind one as its help.
     for command in [
@@ -1700,8 +1702,8 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
 }
 
 /// CF3, on which the test seeder rests: the seeding gate takes a marker only in the managed directory that holds the
-/// connection file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or
-/// one above the managed directory, does not count. Behind the marker the latch refuses a publication it cannot read,
+/// connection file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, one
+/// above the managed directory, and a link or a directory at the marker's name do not count. Behind the marker the latch refuses a publication it cannot read,
 /// an absent one and one that does not decode, and one that names another directory's setup socket or the own one
 /// under another spelling; a relative managed directory with its relative connection file passes it.
 #[tokio::test]
@@ -1726,6 +1728,22 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             ))
         );
     }
+    let marker = managed.join("portable-seeding.marker");
+    let absent = Err(portable_gateway::SeedError::Rejected(
+        "seeding_marker_absent".to_owned(),
+    ));
+    std::fs::remove_file(&marker).unwrap();
+    std::os::unix::fs::symlink(other.path().join("portable-seeding.marker"), &marker).unwrap();
+    assert_eq!(statement.seed(&config, &managed).await, absent, "a link");
+    std::fs::remove_file(&marker).unwrap();
+    std::fs::create_dir(&marker).unwrap();
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        absent,
+        "a directory"
+    );
+    std::fs::remove_dir(&marker).unwrap();
+    std::fs::write(&marker, b"").unwrap();
     let foreign = Err(portable_gateway::SeedError::Rejected(
         "seeding_publication_foreign".to_owned(),
     ));

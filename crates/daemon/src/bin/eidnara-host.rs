@@ -922,7 +922,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
     let (runtime, mut log) = match up {
         Ok(up) => up,
         Err(reason) => {
-            gateway_error(reason);
+            errln!("eidnara-host gateway: {reason}");
             return 3;
         }
     };
@@ -1248,10 +1248,6 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
 }
 
 const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
-
-fn gateway_error(reason: &str) {
-    errln!("eidnara-host gateway: {reason}");
-}
 
 const USAGE: &str = "\
 usage: eidnara-host <command>

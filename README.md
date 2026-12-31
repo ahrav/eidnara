@@ -1210,13 +1210,8 @@ A seeding statement is one JSON object:
 
 - `workspace`, and beside it `directory` and `existing_project`, as a Bind takes them.
 - `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and
-  `retire` (a `memory`). The `name` identifies the memory in its workspace, or in the existing project that the
-  statement names: another `put` under a used name is refused with `operation_key_reused`, also where another
-  `workspace` names the same project.
-- In a build from this checkout's source, optionally `author`, the principal in whose name the statement is written,
-  and beside it `own`: `true` makes the memory one that this principal alone finds and reads, under version 2 of the
-  contract. A `name` then identifies the memory for that author, and an own memory apart from another of the same
-  name. A `correct` of an own memory states both members again, and a `retire` needs the route's principal alone. With an `author`, a `correct` or a `retire` of a memory that the whole workspace reads is refused with `admission_policy`, unless that memory's `lineage` is `eidnara_memory`; with none this rule does not apply.
+  `retire` (a `memory`). The `name` identifies the memory in its workspace: another `put` under a used name is
+  refused with `operation_key_reused`. Under another `workspace` that names the same project it writes a second memory.
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and `lineage` are not blank, and `source_kind` must be `assistant`, `model`,
   `memory_classifier` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
@@ -1224,12 +1219,12 @@ A seeding statement is one JSON object:
   or `correct` that last changed that memory printed. A `put` prints the memory's key, which the memory keeps. A
   `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key,
   and a Read of the key with the printed revision answers the content. The key with that revision, as Find and Read give
-  them, is refused here with `not_found`, or with `admission_policy` where an `author` is refused as above. A successful seeding `retire` prints only the `object_id` and `revision` it
+  them, is refused here with `not_found`. A successful seeding `retire` prints only the `object_id` and `revision` it
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
   same project in the same store prints what its first send printed, unless an erase has replaced the text it wrote since, and
   names no newer head: any other `retire` or `correct` that names such an older print is refused, with `not_found` or
-  `operation_key_reused`, or with `admission_policy` where an `author` is refused as above. That holds where one build makes both sends: a `put` that another build sent first can write a
+  `operation_key_reused`. That holds where one build makes both sends: a `put` that another build sent first can write a
   second memory, under another `object_id`, and the first then stays as it is. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
   project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused
@@ -1355,7 +1350,8 @@ program stands in a gateway's place behind a launcher of your own, which `BuildP
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
 build's `eidnara-host` and the call's arguments behind the program's own, and hands every other call (`start`,
 `search status`, `gateway --seed`, `workspace erase-record`, `workspace delete-memory`, `stop`) to that `eidnara-host`
-unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
+unchanged. A build from this checkout's source refuses `gateway --seed`, so a launcher for one hands that call to the
+daemon crate's example `test_seeder`. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
 launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
 `Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
 with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
@@ -1564,7 +1560,8 @@ An id without `--directory` names a host's workspace and never a project that a 
 Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
 `archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for one that has a
 memory of its own, and `show` prints the root's state for such a folder.
-While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+While it is archived a `write` of the contract is answered `denied`, also one sent again, and a seeding statement of the
+pinned build is refused with `admission_policy`.
 An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
 has read the archive. An open OpenCode session can send its last block until the daemon has answered it once, or you
 close OpenCode or leave that session. An archive takes nothing else: the session's stored history keeps the text, and
@@ -1804,7 +1801,7 @@ and with their forks, also later ones, and in OpenCode with sessions started in 
 Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
-rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
+rejected the erased one. A write of the memory tool, a seeding statement of the pinned build or any other `kernel.commit` that stored the
 memory or a correction of it, sent again behind an erase that replaced the text it stored, is refused with `operation_key_reused`, whatever it holds, so
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
@@ -1841,7 +1838,7 @@ until it prints `done`, and do not leave it in a script that runs on a timer. Wh
 an earlier release erased holds for a delete too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a `put` of the contract's `write`, each under a new `write_id`, as the section [Write](docs/portable-contract.md#write) states it, on a binding of version 2 that names the workspace, with its `directory`, and `existing_project` as `true`, where the memory stood in a project.
-Every principal of the workspace reads a memory that is put back so, so put none back that was kept for one principal alone. The principal of the binding is its author.
+Every principal of the workspace reads a memory that is put back so, so put none back that was kept for one principal alone. The principal of the binding is its author, and it comes back as an assistant's statement, also where it was the user's own.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.

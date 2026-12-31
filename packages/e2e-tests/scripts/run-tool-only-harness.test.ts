@@ -366,17 +366,18 @@ describe("the script, run whole in a scripted world", () => {
         version: VERSION,
         turn: "cat stream",
         log: logged('"2025-06-18"'),
+        bind: "cat bound",
         seed: "cat receipt",
         stop: `echo '{"ok":true}'`,
         servers: [server] as unknown,
         harness: { find: FOUND, read: CONTENT },
         reference: { find: FOUND.replace("call-1", "c2"), read: CONTENT.replace("call-2", "c3") },
     };
-    /** The two lines by which the script writes the case's memory, by hand from the contract's sections on Bind and Write. */
-    const SEEDING = [
+    /** The two lines of a send of the case's memory, by hand from the contract's sections on Bind and Write. */
+    const seedingOf = (send: number) => [
         {
             bind: {
-                request_id: "seed-bind",
+                request_id: `seed-bind-${send}`,
                 versions: [2],
                 workspace: "a",
                 principal: "seeder",
@@ -387,7 +388,7 @@ describe("the script, run whole in a scripted world", () => {
         },
         {
             write: {
-                request_id: "seed-write",
+                request_id: `seed-write-${send}`,
                 handle: HANDLE,
                 source: "memory",
                 write_id: "round-trip-kept",
@@ -425,7 +426,7 @@ describe("the script, run whole in a scripted world", () => {
      * the lines that the seeding's gateways read, and what the script left in its temporary directory.
      */
     const run = (changes: Partial<typeof sound> = {}) => {
-        const { npm, version, turn, log, seed, stop, servers, harness, reference } = {
+        const { npm, version, turn, log, bind, seed, stop, servers, harness, reference } = {
             ...sound,
             ...changes,
         };
@@ -470,7 +471,7 @@ process.exit((await asked.json()).content?.[0]?.name === "${FIND}" ? 0 : 1);\n`,
 "start --payload-dir") echo "start $XDG_DATA_HOME" >> starts; mkdir -p "$XDG_DATA_HOME/${managed}"; echo '{"ok":true}' ;;
 "stop ") echo "stop $XDG_DATA_HOME" >> starts; ${stop} ;;
 "gateway ") echo "seed $XDG_DATA_HOME" >> starts
-    read -r line; echo "$line" >> sent; cat bound; read -r line; echo "$line" >> sent; ${seed} ;;
+    read -r line; echo "$line" >> sent; ${bind}; read -r line || exit 0; echo "$line" >> sent; ${seed} ;;
 esac`,
             );
             program(
@@ -529,7 +530,7 @@ esac`,
     it("exits 0 in a sound world, starts each program once and in order, and leaves nothing", () => {
         const { said, sent, ...seen } = run();
         expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
-        expect(linesOf(sent)).toEqual(SEEDING);
+        expect(linesOf(sent)).toEqual(seedingOf(1));
         expect(said).toEndWith(
             "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
         );
@@ -548,11 +549,21 @@ esac`,
         const starting = '{"request_id":"seed-write","outcome":"unavailable"}';
         const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { echo '${starting}'; exit; }`;
         const { exit, starts, sent: lines } = run({ seed: `${third}; cat receipt` });
-        expect(linesOf(lines)).toEqual([...SEEDING, ...SEEDING, ...SEEDING]);
+        expect(linesOf(lines)).toEqual([1, 2, 3].flatMap(seedingOf));
         const sent = ["seed <run>/data", "seed <run>/data", "seed <run>/data"];
         expect({ exit, starts }).toEqual({
             exit: 0,
             starts: [...WHOLE.slice(0, 3), ...sent, ...WHOLE.slice(4)],
+        });
+    });
+
+    it("binds a new gateway for the write where the first finds no connection free", () => {
+        const busy = '{"request_id":"seed-bind-1","refusal":"daemon_busy"}';
+        const second = `if [ "$(grep -c '^seed' starts)" -gt 1 ]; then cat bound; else echo '${busy}'; fi`;
+        const { exit, sent } = run({ bind: second });
+        expect({ exit, sent: linesOf(sent) }).toEqual({
+            exit: 0,
+            sent: [seedingOf(1)[0], ...seedingOf(2)],
         });
     });
 
