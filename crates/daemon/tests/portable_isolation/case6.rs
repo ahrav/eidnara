@@ -294,8 +294,9 @@ async fn ids_that_read_alike(site: &Site, table: &mut Table) {
     }
 }
 
-/// The refusal of a route on whose project root the session has no lineage while it has some on another.
-const UNRESOLVED: &str = "host.session_unresolved";
+/// The refusal of a route by the lineage rule: the session has none on the route's project root while it has some on
+/// another, or it is another person's.
+pub const UNRESOLVED: &str = "host.session_unresolved";
 
 /// The two harness names under the profile `owned-llmrunner`, and under the profiles that the plugins send.
 const OWNED: [(&str, &str); 2] = [("opencode", "owned-llmrunner"), ("pi", "owned-llmrunner")];
@@ -363,7 +364,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             let first = Session::open(site, &acme, plugin, &id, None).await;
             first.say(&SAID).await;
             if folded {
-                fold(&first).await;
+                fold(&first, &SAID, &[SEGMENT]).await;
             }
             let before = first.rows();
             assert!(before.contains_key("cache_state"), "{id}: {before:?}");
@@ -432,24 +433,27 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
     ]
 }
 
-/// Gives a session that said [`SAID`] the segment [`SEGMENT`], which its next pass serves in place of two messages. No
-/// model writes it: `state_sync` imports it. The first import leaves the boundary as the session's pass made it, and
-/// gives `session.recomp` a segment to reset; the second then sets the boundary.
-async fn fold(session: &Session<'_>) {
-    let segment = json!({
-        "sequence": 1,
-        "start_message": 1,
-        "end_message": 2,
-        "start_message_id": "m-1#0",
-        "end_message_id": "m-2#0",
-        "content": SEGMENT,
-        "p1": SEGMENT,
+/// Gives a session that said `said`, under the ids `m-1`, `m-2` and on, the `segments`, each of which its next pass
+/// serves in place of two messages. No model writes them: `state_sync` imports them. The first import leaves the boundary
+/// as the session's pass made it, and gives `session.recomp` segments to reset; the second then sets the boundary.
+pub async fn fold(session: &Session<'_>, said: &[(&str, &str)], segments: &[&str]) {
+    let written = segments.iter().enumerate().map(|(index, text)| {
+        let end = 2 * (index + 1);
+        json!({
+            "sequence": index + 1,
+            "start_message": end - 1,
+            "end_message": end,
+            "start_message_id": format!("m-{}#0", end - 1),
+            "end_message_id": format!("m-{end}#0"),
+            "content": text,
+            "p1": text,
+        })
     });
     let import = json!({
         "shadow_generation": 0,
         "expected_shadow_seq": 0,
-        "seed_boundary_id": "m-2#0",
-        "history_segments": [segment],
+        "seed_boundary_id": format!("m-{}#0", 2 * segments.len()),
+        "history_segments": written.collect::<Vec<_>>(),
     });
     for (method, body) in [
         ("state_sync", import.clone()),
@@ -459,8 +463,10 @@ async fn fold(session: &Session<'_>) {
         let answer = session.call(method, body).await.expect("an answer");
         assert_eq!(answer["ok"], true, "{answer}");
     }
-    let served = session.say(&SAID).await;
-    assert!(served.to_string().contains(SEGMENT), "{served}");
+    let served = session.say(said).await.to_string();
+    for text in segments {
+        assert!(served.contains(text), "{served}");
+    }
 }
 
 /// Rows 6.15 to 6.21. The second project's route at `site` sends a call that acts on a session, with no pass of its

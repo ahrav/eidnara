@@ -2,9 +2,11 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
+use host_runtime::CallError;
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
+use super::case6::{UNRESOLVED, fold};
 use super::harness::{
     ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
     attribution, content, ended, found, real_build, set,
@@ -13,9 +15,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 25] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -25,7 +27,8 @@ const NAMES: [&str; 23] = [
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
 /// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
-/// session id at one project share one session, which is the first's: the second's pass and delete are refused.
+/// session id at one project share one session, which is the first's: the second's pass and delete are refused. At a second
+/// project too the second's pass is refused, and at both the discovery ahead of it.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -149,6 +152,7 @@ async fn case1_two_users() {
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
     offered_twice(&site, &mut table).await;
+    marked_session(&site, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
@@ -358,6 +362,84 @@ async fn offered_twice(site: &Site, table: &mut Table) {
          with the session's model beside it",
         "one job, the same both times, and the session's queue holds the message once",
         "one offered message",
+    );
+}
+
+/// What alice's session of 1.24 and 1.25 says, and the summaries that it holds of its first four messages.
+const TALK: [(&str, &str); 5] = [
+    ("m-1", "The heron count is for the north pier."),
+    ("m-2", "Take it at low tide."),
+    ("m-3", "The skiff leaves at nine."),
+    ("m-4", "Bring the long rope."),
+    ("m-5", "What is next?"),
+];
+const SUMMARIES: [&str; 2] = [
+    "the heron count is taken at low tide",
+    "the skiff leaves at nine with the long rope",
+];
+
+/// Rows 1.24 and 1.25. A session that alice made at one project holds two summaries, and routes of hers, of bob's and of
+/// nobody's carry its id there and at a second project. The controls are the routes that are served behind bob's calls:
+/// hers, and those that name nobody. A real build's daemon has no model to fold with and takes no summary, so the ends
+/// that it gives are none.
+async fn marked_session(site: &Site, table: &mut Table) {
+    let (first, second) = (site.project("quay-app"), site.project("quay-copy"));
+    let open = |root, person| Session::open(site, root, PI, "s-4", person);
+    let hers = open(&first, Some("alice")).await;
+    hers.say(&TALK).await;
+    // By Section 7.10.2 of the wire document: newest first, each by the message that a summary ends with.
+    let mut ends = json!({"anchors": []});
+    let mut summaries = &SUMMARIES[..0];
+    if !real_build() {
+        fold(&hers, &TALK, &SUMMARIES).await;
+        ends = json!({"anchors": [{"mid": "m-4", "sequence": 2}, {"mid": "m-2", "sequence": 1}]});
+        summaries = &SUMMARIES;
+    }
+    let before = hers.rows();
+    let his = open(&first, Some("bob")).await;
+    let his_second = open(&second, Some("bob")).await;
+    for session in [&his, &his_second] {
+        let answer = session.call("transform.boundary", json!({})).await;
+        let code = answer.as_ref().err().map(CallError::code);
+        assert_eq!(code, Some(UNRESOLVED), "probe 1.24: {answer:?}");
+    }
+    let answer = his_second.send(his_second.window(&TALK)).await;
+    let code = answer.as_ref().err().map(CallError::code);
+    assert_eq!(code, Some(UNRESOLVED), "probe 1.25: {answer:?}");
+    assert_eq!(hers.rows(), before, "probes 1.24 and 1.25");
+
+    let moved = [
+        open(&second, Some("alice")).await,
+        open(&second, None).await,
+    ];
+    let nobodys = open(&first, None).await;
+    for session in [&hers, &nobodys, &moved[0], &moved[1]] {
+        let answer = session.call("transform.boundary", json!({})).await;
+        assert_eq!(answer.expect("an answer"), ends, "probe 1.24");
+    }
+    table.same(
+        "1.24",
+        "alice's session of a project holds two summaries (none on a real build's daemon); routes of bob's under its id, \
+         at her project and at a second one, ask `transform.boundary` where they end",
+        "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects and \
+         those that name nobody are given the ends",
+        "refused, and nothing that tells of her summaries",
+    );
+    for session in &moved {
+        let served = session.send(session.window(&TALK)).await;
+        let served = served.expect("an answer");
+        assert_eq!(served["status"], "ok", "probe 1.25: {served}");
+        let served = served.to_string();
+        for text in summaries {
+            assert!(served.contains(text), "probe 1.25: {served}");
+        }
+    }
+    table.same(
+        "1.25",
+        "the routes of 1.24: bob's at the second project sends a pass whose window shows the messages of alice's session",
+        "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
+         names nobody are served the same pass, with the summaries that the session holds",
+        "refused, and nothing of her summaries",
     );
 }
 

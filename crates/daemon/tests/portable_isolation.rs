@@ -4,13 +4,14 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
-//! daemon and, in 1.8 to 1.23, 6.11 to 6.21 and 6.26 to 6.29, through the sessions of a plugin's route. A reader is an
-//! `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18, 1.23, 5.6, 6.4,
+//! daemon and, in 1.8 to 1.25, 6.11 to 6.21 and 6.26 to 6.29, through the sessions of a plugin's route. A reader is an
+//! `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18, 1.23 to 1.25,
+//! 5.6, 6.4,
 //! 6.8, 6.11 to 6.21 and 6.26 to 6.29 read through a route of the test's own daemon client, as a plugin reads. Probes
 //! 1.19 to 1.22 read no message through
 //! their routes, but the answers to their own calls. Probes 5.10 and 5.11 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
-//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.23,
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.25,
 //! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21 and 6.26 to 6.29 also look into a store or the files
 //! under the data root, which no host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named
 //! as the note's author and the commit's actor, for a note to the workspace or for one of its own, a route with the harness
@@ -18,6 +19,7 @@
 //! paths, as a plugin's memory tool writes, or a route that captures what its user typed, as a plugin does: with the
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22. Version 1 of the contract
 //! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
+//! 1.24, 1.25,
 //! 6.11 to 6.21 and 6.26 to 6.29 also write, import and delete the state of sessions, and those of 1.23 and 6.26 to 6.29
 //! hand in typed messages, which wait in capture's queue and become no memory here.
 //!
@@ -68,7 +70,9 @@
 //! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
 //! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered
-//! today` says there that the wrap-up and the drop do not act. Outside case 1, eight probes differ. With no model a real
+//! today` says there that the wrap-up and the drop do not act. In 1.24 and 1.25 alice's session holds no summary there, for
+//! want of a model, so they show the refusals and no end or text that a served call would give. Outside case 1, eight probes
+//! differ. With no model a real
 //! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
 //! second's pass leaves out the last message, as in its control 6.14, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
