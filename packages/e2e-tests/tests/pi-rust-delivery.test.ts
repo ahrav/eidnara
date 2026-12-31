@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createdId } from "../src/memory-tool-results";
+import { createdId, rowFor } from "../src/memory-tool-results";
 import {
     assistantTurn,
     awaitStore,
@@ -182,6 +182,106 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
             } finally {
                 await h.dispose();
             }
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+            await stack.stop();
+        }
+    }, 300_000);
+
+    // On this host no search is ranked, so a search reads the rows that the session's route is served. The ranked search
+    // is held by the daemon's test the_ranked_search_returns_no_record_of_one_principal.
+    it("keeps a note that the agent writes in a named session for that person, and for the project where the call says so", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-note-")));
+        roots.push(noteFixtureRoot(root));
+        const [dataDir, project] = [join(root, "data"), join(root, "project")];
+        for (const dir of [dataDir, project]) mkdirSync(dir);
+        const { agent, extension } = await pluginModules();
+        const saved = process.env.XDG_CONFIG_HOME;
+        const stack = await HermeticHostStack.start({
+            dataDir,
+            fixtureBin,
+            startTimeoutMs: 120_000,
+            daemonConfig: {
+                history_summarizer: { module_model: "fixture/deterministic" },
+                ...COMPACTION_OFF,
+                memory: { auto_capture: false },
+            },
+        });
+        /** One call of a tool in a session of its own, whose user file names `principal` or nobody. */
+        const callAs = (principal: string | undefined, name: string, args: object) => {
+            const configHome = join(root, "config");
+            const named = principal === undefined ? {} : { principal };
+            userConfig(configHome, stack.connectionFile, { ...COMPACTION_OFF, ...named });
+            process.env.XDG_CONFIG_HOME = configHome;
+            const open = (options: Record<string, unknown>): Promise<PiHarness> => {
+                extension.__test.clearPiEidnaraActive();
+                return agent.createTestAgentSession({
+                    cwd: project,
+                    extensionFactories: [extension.default],
+                    contextWindow: 1_000_000,
+                    ...options,
+                });
+            };
+            return callTool(open, name, { ...args });
+        };
+        try {
+            await awaitStore(stack, project);
+            /** Alice's agent writes `content`; the answer names `reader`, and the memory's id is given back. */
+            const written = async (args: object, content: string, reader: string) => {
+                const note = { category: "PROJECT_RULES", content, ...args };
+                const answer = await callAs("alice", "eidnara_memory", note);
+                expect(answer).toContain(`"note":"Kept for ${reader}`);
+                return { id: createdId(answer), content };
+            };
+            /** Each reader is served the texts of `all`, or `shared` alone and no word of the others. */
+            const servedTo = async (all: { id: string; content: string }[], shared: number) => {
+                const objectIds = all.map(({ id }) => id);
+                for (const person of ["alice", "bob", undefined]) {
+                    const served = person === "alice" ? all : all.slice(0, shared);
+                    const found = await callAs(person, "eidnara_search", { query: "kite tents" });
+                    const got = await callAs(person, "eidnara_memory", {
+                        action: "get",
+                        objectIds,
+                    });
+                    const { memories, missingObjectIds } = JSON.parse(got) as {
+                        memories: { objectId: string; content: string }[];
+                        missingObjectIds: string[];
+                    };
+                    for (const { id, content } of served) {
+                        expect(rowFor(found, id)?.body, person).toContain(content);
+                        const read = memories.find(({ objectId }) => objectId === id);
+                        expect(read?.content, person).toBe(content);
+                    }
+                    const hidden = all.slice(served.length);
+                    expect(memories, person).toHaveLength(served.length);
+                    expect(missingObjectIds, person).toEqual(hidden.map(({ id }) => id));
+                    for (const { content } of hidden) {
+                        expect(found, person).not.toContain(content);
+                        expect(got, person).not.toContain(content);
+                    }
+                }
+            };
+            const create = { action: "create" };
+            const open = { ...create, forProject: true };
+            const shared = await written(open, "The kite tents open at nine.", "the project ");
+            const blue = await written(create, "The kite tents are blue.", "alice alone: ");
+            const dry = await written(create, "The kite tents are kept dry.", "alice alone: ");
+            await servedTo([shared, blue, dry], 1);
+            // The daemon keeps a successor under its predecessor's reader, or refuses it.
+            const revise = { action: "revise", objectId: blue.id };
+            const navy = await written(revise, "The kite tents are navy.", "alice alone: ");
+            const merge = { action: "merge", objectIds: [navy.id, dry.id] };
+            const both = await written(merge, "The kite tents are navy and dry.", "alice alone: ");
+            await servedTo([shared, both], 1);
+            // Against the daemon's own rows: a change of the project's note needs the word, and reaches every reader with
+            // it. Rejects a revise without the guard, and a guard behind the commit, which leaves nothing to revise.
+            const later = { ...revise, objectId: shared.id };
+            const content = "The kite tents open at ten.";
+            const refused = await callAs("alice", "eidnara_memory", { ...later, content });
+            expect(refused).toStartWith(`Error: ${shared.id} is a memory of the whole project, `);
+            const word = { ...later, forProject: true };
+            await servedTo([await written(word, content, "the project "), both], 1);
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = saved;

@@ -15,13 +15,16 @@
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle`
 //!
-//! The real path of the temporary directory (`TMPDIR`) has to be as `portable_isolation.rs` states for its fixture.
+//! The real path of the temporary directory (`TMPDIR`) has to be as `portable_isolation.rs` states for its fixture, and no
+//! directory on it may hold a `.git`: a test's directory without one is a project of its own only then.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
 
 mod support;
 
+#[path = "workspace_lifecycle/archive.rs"]
+mod archive;
 #[path = "workspace_lifecycle/claims.rs"]
 mod claims;
 #[path = "workspace_lifecycle/command.rs"]
@@ -30,12 +33,16 @@ mod command;
 mod delete;
 #[path = "workspace_lifecycle/evidence.rs"]
 mod evidence;
+#[path = "workspace_lifecycle/export.rs"]
+mod export;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
+#[path = "workspace_lifecycle/roots.rs"]
+mod roots;
 #[path = "workspace_lifecycle/route.rs"]
 mod route;
 #[path = "workspace_lifecycle/scene.rs"]

@@ -6,7 +6,7 @@
 //! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
@@ -30,7 +30,7 @@ use crate::case::{
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
-    Stored,
+    StoreState, Stored,
 };
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
@@ -60,6 +60,9 @@ pub(crate) const REQUEST_IDS: &str = "conformance-";
 pub struct Report {
     /// The version of the contract that the release states, whatever versions the run bound.
     pub contract_version: u32,
+    /// The versions of the Bind answers that the run accepted, each once, in rising order, also of a case that failed at a
+    /// later step. A case that is not served adds the version of its Bind. Empty where the run accepted none.
+    pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
     /// The revision of the host the run served, as the caller passed it in.
@@ -76,6 +79,12 @@ pub struct Report {
     pub listed_but_not_served: Vec<NotServed>,
     /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty.
     pub passed: bool,
+    /// The places of the build's answers that this crate's decoding does not keep and the provider passed over, each by its
+    /// path in the line, as `results[0].more`: the first of each line, each place once, in the order of its first sighting.
+    /// A place is a member or a word of a later build, a member beside such a word that its fallback does not carry, or a
+    /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
+    /// default.
+    pub passed_over: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -146,6 +155,7 @@ fn report(
     let mut run = Run {
         provider,
         sent: 0,
+        bound: BTreeSet::new(),
         listed: HashSet::new(),
         lacking: Vec::new(),
         issued_handles: HashSet::new(),
@@ -184,12 +194,14 @@ fn report(
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
     Report {
         contract_version: CONTRACT_VERSION,
+        bound_versions: run.bound,
         build: run.provider.build_identity(),
         host_revision: host_revision.to_owned(),
         cases,
         not_served,
         listed_but_not_served,
         passed,
+        passed_over: run.provider.passed_over(),
     }
 }
 
@@ -197,8 +209,11 @@ struct Run<'p> {
     provider: &'p mut dyn Provider,
     /// Request ids sent so far in the run.
     sent: u64,
-    /// Every capability an accepted Bind answer of the run listed, with the version it bound: a build lists the same for
-    /// every binding of one version.
+    /// Every version an accepted Bind answer of the run bound, also one that listed nothing and so added nothing to
+    /// `listed`.
+    bound: BTreeSet<u32>,
+    /// Every capability a Bind answer of the run listed, also one that a later check of its step refused, with the version it
+    /// bound: a build lists the same for every binding of one version.
     listed: HashSet<(u32, Needed)>,
     /// For each case that was not served, in the run's order, every capability its Bind answer lacked, with its version.
     lacking: Vec<Vec<(u32, Needed)>>,
@@ -230,8 +245,8 @@ struct CaseState {
     /// By version, the source-and-operation pairs, and the sources listed with `candidates`, of the case's first
     /// accepted Bind answer of that version, which every later one of it lists alike.
     listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
-    /// Whether a store state has made the store unavailable.
-    lost: bool,
+    /// Whether the store is unavailable, from the store state that says so to a restart.
+    unavailable: bool,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
     behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
@@ -277,7 +292,8 @@ struct Remembered {
     copied: Option<(u64, Option<String>)>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
-    /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
+    /// Whether a hide, a retirement or an erase named the memory or a delete its workspace, so that every binding reads it
+    /// as an unwritten key.
     gone: bool,
     /// Whether the source kind and the lineage are the provider's choice, since a `write` put the memory, and no Read has
     /// answered them yet: the first that does states them for every later one.
@@ -430,7 +446,7 @@ impl Run<'_> {
             handles: HashMap::new(),
             grants: HashMap::new(),
             listings: BTreeMap::new(),
-            lost: false,
+            unavailable: false,
             behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
@@ -529,6 +545,23 @@ impl Run<'_> {
                 self.provider.seed(&statement).map_err(failed)?;
                 memory.gone = true;
             }
+            Step::Erase(erase) => {
+                let memory = state.memories.get_mut(&erase.memory).expect("checked");
+                let statement = Statement::Erase {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                };
+                self.operated(&statement)?;
+                memory.gone = true;
+            }
+            Step::Delete(delete) => {
+                let workspace = state.workspaces[&delete.workspace].id.clone();
+                self.operated(&Statement::Delete { workspace })?;
+                (state.memories.values_mut())
+                    .filter(|memory| memory.home == delete.workspace)
+                    .for_each(|memory| memory.gone = true);
+                (state.quoted).retain(|(home, _)| *home != delete.workspace);
+            }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");
                 let statement = Statement::Caution {
@@ -549,16 +582,21 @@ impl Run<'_> {
                 memory.gone = true;
             }
             Step::Store(store) => {
-                state.lost |= *store == crate::provider::StoreState::Unavailable;
-                if let crate::provider::StoreState::Behind { source } = store {
-                    state.behind.insert(source.clone());
-                }
-                if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
-                {
-                    let memories = state.memories.values_mut();
-                    memories.for_each(|memory| {
-                        memory.copied = Some((memory.latest, memory.memory.author.clone()));
-                    });
+                match store {
+                    StoreState::Unavailable => state.unavailable = true,
+                    StoreState::Restarted => {
+                        state.unavailable = false;
+                        (state.grants.values_mut()).for_each(|grant| grant.lost = true);
+                    }
+                    StoreState::Behind { source } => {
+                        state.behind.insert(source.clone());
+                        if source == MEMORY_SOURCE {
+                            let memories = state.memories.values_mut();
+                            memories.for_each(|memory| {
+                                memory.copied = Some((memory.latest, memory.memory.author.clone()));
+                            });
+                        }
+                    }
                 }
                 self.provider.set_store(store).map_err(failed)?;
             }
@@ -576,6 +614,14 @@ impl Run<'_> {
             }
         }
         Ok(None)
+    }
+
+    /// Sends an erase or a delete, which stores nothing under a pair.
+    fn operated(&mut self, act: &Statement) -> Result<(), String> {
+        match self.provider.seed(act).map_err(failed)? {
+            None => Ok(()),
+            Some(_) => Err("the provider stored a memory at an erase or a delete".into()),
+        }
     }
 
     fn stored(&mut self, statement: &Statement) -> Result<Stored, String> {
@@ -773,6 +819,7 @@ impl Run<'_> {
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
                 if first.is_some() {
+                    self.bound.insert(bound);
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
                     return Ok(first);
@@ -791,6 +838,7 @@ impl Run<'_> {
                         ));
                     }
                 }
+                self.bound.insert(bound);
                 Ok(None)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
@@ -1325,6 +1373,11 @@ impl CaseState {
         })
     }
 
+    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    fn lost_to(&self, gateway: &str) -> bool {
+        self.unavailable || self.grants.get(gateway).is_some_and(|grant| grant.lost)
+    }
+
     /// Whether the source answers from the records of a workspace, as `Grant::of_records` says.
     fn of_records(&self, gateway: &str, source: &str) -> bool {
         (self.grants.get(gateway)).map_or(source == MEMORY_SOURCE, |grant| grant.of_records(source))
@@ -1466,7 +1519,7 @@ impl Run<'_> {
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, or is a statement that a Find with
         // `user_stated` counts, of a memory the binding reaches,
-        // that no hide or retirement named and whose head lies within its fields' bounds. A source of records, `memory` or
+        // that no hide, retirement, erase or delete took and whose head lies within its fields' bounds. A source of records, `memory` or
         // an alias a `reach` mapped, returns it with the returned revision within those bounds too, at its latest
         // revision or, for `memory` alone and only where the answer reports
         // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind. The results of one answer
@@ -1492,7 +1545,7 @@ impl Run<'_> {
             });
             let taking = |source: &String| taking.is_some_and(|takes| takes.contains(source));
             let of_lost = |source: &String| {
-                state.lost
+                state.lost_to(&find.gateway)
                     && (state.of_records(&find.gateway, source) || state.behind.contains(source))
             };
             any_lost |= sources.iter().any(|report| {
@@ -1835,7 +1888,7 @@ impl Run<'_> {
             return Err("a Read answers denied exactly where its binding does not allow it".into());
         }
         let of_records = state.of_records(gateway, &sent.request.source);
-        let behind = state.lost && allowed && of_records;
+        let behind = state.lost_to(gateway) && allowed && of_records;
         if behind && matches!(&answer.body, ReadBody::Answered(o) if *o != ReadOutcome::Unavailable)
         {
             return Err("a Read of memory behind the loss of the store answers unavailable".into());

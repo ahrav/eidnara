@@ -18,6 +18,7 @@ import {
     buildBinaries,
     COVERED,
     compactAsEarlierBuild,
+    compactionEnd,
     pluginModules,
     segmentRanges,
     startFixture as startSeededFixture,
@@ -482,6 +483,7 @@ async function openCodeTalk(
                     clearReasoningAge: 50,
                     cacheTtl: "5m",
                     compactionOff,
+                    reduceOff: compactionOff,
                     directory: project,
                     sessionDirectoryBySession: new Map(),
                     isSubagentSession: () => subagent,
@@ -659,6 +661,7 @@ interface PiSession {
         abort(): Promise<void>;
         navigateTree(id: string, options?: { summarize: boolean }): Promise<unknown>;
         setModel(model: unknown): Promise<void>;
+        isCompacting: boolean;
     };
     modelRuntime: { getModel(provider: string, id: string): unknown };
     requests: {
@@ -938,6 +941,7 @@ async function piTalk(
             let before = running.requests.length;
             await send(async () => {
                 if (isStopped) {
+                    await compactionEnd(running.session);
                     const turn = running.session.prompt(text(stopped)).catch(() => undefined);
                     await Bun.sleep(1_000);
                     await running.session.abort();
@@ -949,6 +953,7 @@ async function piTalk(
                     before = running.requests.length;
                 }
                 running.respond(answers.map((n) => message(n, Date.now())));
+                await compactionEnd(running.session);
                 await running.session.prompt(text(first));
             });
             send = sends;
@@ -1008,6 +1013,7 @@ async function piTalk(
             const text = `Up to message ${newest} the user tried another way.`;
             const said = { ...message(2, Date.now()), content: [{ type: "text", text }] };
             if (summarize) respond([{ ...said, stopReason: "stop" }]);
+            await compactionEnd(open);
             await open.navigateTree(id, { summarize });
             const [last] = entries.getBranch().slice(-1);
             if (summarize && !(last?.type === "branch_summary" && last.summary?.includes(text)))

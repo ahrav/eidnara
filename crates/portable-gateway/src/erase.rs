@@ -5,9 +5,10 @@
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
+use crate::delete::DEADLINE_MS;
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Wire};
-use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit, committed, rejection, worded};
+use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
 /// The domain tag of the digest an erase's operation key is taken from.
@@ -85,11 +86,12 @@ impl RecordErase {
             actor: "operator",
             cause: CAUSE,
         };
-        let answer = commit(&route, &intent, SOURCE_KIND, operation).await;
+        let deadline = Some(DEADLINE_MS);
+        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
         route.close().await;
         let mut values = vec![&*self.workspace, &self.key, &self.operator];
         values.extend(self.principal.as_deref());
-        applied(answer, &values)
+        applied(answer, &values, self.directory.is_some())
     }
 
     fn operation_key(&self) -> String {
@@ -106,7 +108,9 @@ fn refused_with(word: &str) -> String {
 /// `conflict` before it writes; an `unavailable` answer can stand behind a commit, and so can an answer of any other
 /// form, so each of those leaves the outcome unknown. So does an answer that lacks a part of an applied erase's. A reason or
 /// a code that is spelled as one of `values` is withheld, a code also where it is so behind the client's `host.`.
-fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
+/// `mapped` says whether the erase gave a directory; where it did not, the refusal of a key that is no memory names
+/// `--directory`.
+fn applied(answer: Result<Value, Failure>, values: &[&str], mapped: bool) -> Result<Value, String> {
     let said = |text: &str| {
         let code = text.strip_prefix("host.").unwrap_or(text);
         worded(if values.contains(&text) || values.contains(&code) {
@@ -130,8 +134,13 @@ fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Str
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
         return Err(if (kind, reason) == ("invalid", "not_found") {
-            // One line, whether or not another principal's memory has the key.
-            "no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>".to_owned()
+            // Each line is the same whether or not another principal's memory has the key.
+            let line = if mapped {
+                "no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>"
+            } else {
+                "no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project."
+            };
+            line.to_owned()
         } else {
             let reason = said(reason);
             format!("erase rejected ({kind}: {reason}); nothing was written")

@@ -302,8 +302,8 @@ fn a_late_reader_of_a_pipe_whose_writer_does_not_wait_reads_every_queued_line() 
     let relative = "x".repeat(100_000);
     let ahead = a_late_reader_reads_every_queued_line(Path::new(&relative), log, full);
     let notice = format!(
-        "eidnara-host gateway: no data directory (XDG_DATA_HOME=\"{relative}\" is not an absolute path), so Bind \
-         answers daemon_unreachable"
+        "eidnara-host gateway: no data directory (XDG_DATA_HOME=\"{relative}\" is not an absolute path; a harness \
+         given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable"
     );
     assert!(
         ahead == [notice],
