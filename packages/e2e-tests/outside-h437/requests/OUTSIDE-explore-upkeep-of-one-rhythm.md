@@ -77,3 +77,5 @@ pit0  pi        paced, 0 ms     34, 30   182,301, 161,936   5,096, 4,909
 ```
 
 The arms of `none` and `keyed` read 0 calls there in both `lt3` and `lt0`. `lt0` lived all three means at 0 ms: `eidnara` 6 and 6 of 10 with 3 of 3 stale, `keyed` 10 and 10, `none` 1 and 1, where the settled `lt3` reads 10, 10 and 1.
+
+**What the repository already records of the repeats.** `docs/DECISIONS.md` D70 lists among its known limits "the claim of another Pi has the same text read a second time" and "A session that ends while the model call of its opening runs has spent that call"; I read it behind the runs. The messages read twice and the calls that a close cut are those limits, counted; the calls that read the agent's reply alone I did not find recorded. The point for O6.2 stands beside D70: a run whose driver waits counts none of them.
