@@ -14239,9 +14239,13 @@ impl HandlerCore {
                 code: "authority_route_lookup_failed".to_string(),
                 message: error.to_string(),
             })?;
-        // A project that stands for another root is not this route's to name: the write goes by the route's own root.
+        // A project that another root is bound to, or whose name is another root's path, is not this route's to claim, and
+        // the scope is then resolved from the bindings as they stand. An owner that the root has already, in either
+        // domain, stays as well: the bind yields to it with no error. A draining project refuses here only a root that
+        // could claim it; a route bound to one is refused where its scope is resolved.
         if let Some((context_store_uuid, project, state)) = authority
             && roots.iter().all(|root| binding.accepts_project_root(root))
+            && (!project.starts_with('/') || binding.accepts_project_root(&project))
         {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
@@ -44539,83 +44543,116 @@ mod tests {
         );
     }
 
-    /// A note write goes by its route's root: the `memory_project` of its body, which both plugins send, binds no root to a
-    /// project whose notes authority stands for another one, and the write is served all the same. A project that no root is
-    /// bound to is still bound by the first note that names it, unless the writer's root holds an authority already. Rejects a bind by
-    /// the body's member alone, no bind at all, a root moved off its memories authority, a refusal while the other's
-    /// authority drains, and a link to the bound root taken for another root.
+    /// A note write binds its route's root to the project that `memory_project` names, which both plugins send, only where
+    /// no other root is bound to that project, the name is no other root's path, and the writer's root holds no authority
+    /// already. Else it is served under what the root has. Rejects a bind by the body's member alone, no bind at all, a
+    /// project taken by its root's path, a root moved off its memories authority, a refusal while another root's authority
+    /// drains, a bind to a draining project, and a link to the bound root taken for another root.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_note_write_binds_no_root_to_another_roots_authority_project() {
         const IDENTITY: &str = "git:identity";
+        const LOOSE: &str = "git:loose";
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let project = project.canonicalize().unwrap();
         let link = dir.path().join("project-link");
         std::os::unix::fs::symlink(&project, &link).unwrap();
         let [root, link] = [&project, &link].map(|path| path.to_str().unwrap());
-        for (channel, root) in [(7, root), (8, "/clone"), (9, link), (10, "/reviewed")] {
+        for (channel, root) in [
+            (7, root),
+            (8, "/clone"),
+            (9, link),
+            (10, "/reviewed"),
+            (11, "/named"),
+        ] {
             let bound = binding_with_harness(root, PI_HARNESS, "ses");
             handler.bind_route(test_route(channel), bound);
         }
-        activate_module_authority(&store, "ctx", IDENTITY, root, "notes");
+        for project in [IDENTITY, LOOSE, "/named"] {
+            activate_module_authority(&store, "ctx", project, root, "notes");
+        }
         let sql = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
         sql("DELETE FROM authority_route_bindings");
         // This root holds memories authority alone, and its note is sent while no root is bound to the named project.
         activate_module_authority(&store, "ctx", "/reviewed", "/reviewed", "memories");
-        let send = async |channel: u16, mut note: Value| {
-            note["memory_project"] = json!(IDENTITY);
+        let send = async |channel: u16, project: &str, mut note: Value| {
+            note["memory_project"] = json!(project);
             call_facade_on_channel(&handler, channel, "eidnara_note", note).await
         };
         let write = |content: &str| json!({"action": "write", "content": content});
-        let notes = [(10, "Stay."), (7, "Weigh."), (8, "Pack."), (9, "Count.")];
-        for (channel, content) in notes {
-            let answer = send(channel, write(content)).await;
+        for (channel, project, content) in [
+            (10, IDENTITY, "Stay."),
+            (7, IDENTITY, "Weigh."),
+            (8, IDENTITY, "Pack."),
+            (9, IDENTITY, "Count."),
+            (8, "/named", "Tape."),
+            (11, "/named", "Name."),
+        ] {
+            let answer = send(channel, project, write(content)).await;
             assert!(!tool_is_error(answer), "{content}");
         }
-        // The second note is the first root's, and one session id names the sessions of all roots.
-        let edit = json!({"action": "update", "note_id": 2, "content": "Burn."});
-        assert!(tool_is_error(send(8, edit).await));
-        sql("UPDATE authority SET state = 'DRAINING'");
-        assert!(!tool_is_error(send(8, write("Label.")).await));
-        let refused = send(7, write("Stack.")).await;
-        assert_eq!(error_code(refused), "authority_draining");
-        let held = |project: &str| {
-            let notes = store.notes_for_test(project, "ses").unwrap();
-            let mut texts: Vec<_> = notes.into_iter().map(|note| note.content).collect();
-            texts.sort_unstable();
-            texts
-        };
-        assert_eq!(held("/clone"), ["Label.", "Pack."]);
-        assert_eq!(held(IDENTITY), ["Count.", "Weigh."]);
-        assert_eq!(held("/reviewed"), ["Stay."]);
-        for (root, domain, holds) in [
-            ("/clone", "notes", None),
-            ("/reviewed", "memories", Some("/reviewed")),
+        // Note 2 is the first root's and note 3 the clone's, and one session id names the sessions of all roots.
+        for (id, action, answered) in [
+            (
+                2,
+                "update",
+                "Error: Note #2 not found in your session/project or has no compatible fields to update.",
+            ),
+            (
+                2,
+                "dismiss",
+                "Error: Note #2 not found in your session/project or already dismissed.",
+            ),
+            (3, "update", "Updated note #3: Fold."),
         ] {
-            let bound = store.authority_project_for_route(root, domain).unwrap();
-            assert_eq!(bound.as_deref(), holds, "{root}");
+            let edit = json!({"action": action, "note_id": id, "content": "Fold."});
+            let answer = tool_text(send(8, IDENTITY, edit).await);
+            assert_eq!(answer, answered, "{action} {id}");
         }
-    }
-
-    /// Each cell of the store below `dir`, as `table.column=value`.
-    fn store_cells(dir: &tempfile::TempDir) -> Vec<String> {
-        let mut cells = Vec::new();
-        let file = transient_tests::store_file(&dir.path().join("data"));
-        transient_tests::each_cell(&file, |cell, value| {
-            cells.push(format!("{cell}={}", String::from_utf8_lossy(value)));
-        });
-        cells
+        sql("UPDATE authority SET state = 'DRAINING'");
+        assert!(!tool_is_error(send(8, IDENTITY, write("Label.")).await));
+        for (channel, project) in [(7, IDENTITY), (8, LOOSE)] {
+            let refused = send(channel, project, write("Stack.")).await;
+            assert_eq!(error_code(refused), "authority_draining", "{project}");
+        }
+        for (project, active) in [
+            (IDENTITY, vec!["Count.", "Weigh."]),
+            (LOOSE, vec![]),
+            ("/clone", vec!["Fold.", "Label.", "Tape."]),
+            ("/reviewed", vec!["Stay."]),
+            ("/named", vec!["Name."]),
+        ] {
+            let notes = store.read_project_notes(project, None, &["active"], 100, 0);
+            let mut texts: Vec<_> = notes
+                .unwrap()
+                .into_iter()
+                .map(|note| note.content)
+                .collect();
+            texts.sort_unstable();
+            assert_eq!(texts, active, "{project}");
+        }
+        for (project, roots) in [
+            (IDENTITY, vec![root, link]),
+            (LOOSE, vec![]),
+            ("/reviewed", vec!["/reviewed"]),
+            ("/named", vec!["/named"]),
+        ] {
+            let mut bound = store.authority_route_roots(project).unwrap();
+            bound.sort_unstable();
+            assert_eq!(bound, roots, "{project}");
+        }
     }
 
     /// `authority.prepare` acts on the project of its own route: the one that the authority holds for the route's root in
-    /// the request's domain, or the root where it holds none. Each body is refused on every other route ahead of the call
-    /// that is served with it, so each refused phase is one that would have changed a row. Rejects a check in `begin`
-    /// alone, a check behind the first read or write, and one that compares the body with itself.
+    /// the request's domain, or the root where it holds none. Behind the read that says which one it is, each body is
+    /// refused on every other route ahead of the call that is served with it, so each refused phase is one that would have
+    /// changed a row. Rejects a check in `begin` alone, a check behind a phase's own first read or write, and one that
+    /// compares the body with itself.
     #[tokio::test(flavor = "current_thread")]
     async fn authority_prepare_acts_on_the_project_of_its_own_route() {
         const HELD: &str = "git:held";
-        let (handler, store, dir, project) =
+        let (handler, store, _dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let root = project.to_str().unwrap();
         handler.bind_route(test_route(8), binding("/other", "other"));
@@ -44635,14 +44672,18 @@ mod tests {
             })
         };
         let refused = async |route: u16, request: &Value, expected: &str| {
-            let before = store_cells(&dir);
+            let before = rows_of_each_table(&store);
             let answer = handler.dispatch_value(test_route(route), request.clone());
             assert_eq!(
                 error_code(answer.await),
                 expected,
                 "route {route}: {request}"
             );
-            assert_eq!(store_cells(&dir), before, "route {route}: {request}");
+            assert_eq!(
+                rows_of_each_table(&store),
+                before,
+                "route {route}: {request}"
+            );
         };
 
         for (own, project, others) in [(7, root, [8, 9, UNBOUND]), (9, HELD, [7, 8, UNBOUND])] {
@@ -44660,10 +44701,10 @@ mod tests {
                 }
                 store.fail_next_authority_route_read_for_test();
                 refused(own, &request, "authority_project_resolution_failed").await;
-                let before = store_cells(&dir);
+                let before = rows_of_each_table(&store);
                 let served = call_dispatch_request_on_channel(&handler, own, request).await;
                 assert_eq!(served["authority"]["state"], state, "route {own}: {phase}");
-                assert_ne!(store_cells(&dir), before, "route {own}: {phase}");
+                assert_ne!(rows_of_each_table(&store), before, "route {own}: {phase}");
                 generation = served["authority"]["generation"].clone();
             }
         }
@@ -44706,7 +44747,7 @@ mod tests {
     /// Nothing sent these names, and each took its project from the body. Rejects a name left in the dispatch.
     #[tokio::test(flavor = "current_thread")]
     async fn the_other_authority_names_are_answered_as_unknown_methods() {
-        let (handler, store, dir, project) =
+        let (handler, store, _dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let root = project.to_str().unwrap();
         handler.bind_route(test_route(8), binding("/other", "other"));
@@ -44725,7 +44766,7 @@ mod tests {
             "coordinator_token": "token",
             "now_ms": 0,
         });
-        let before = store_cells(&dir);
+        let before = rows_of_each_table(&store);
         for name in [
             "authority.status",
             "authority.seed",
@@ -44751,7 +44792,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(store_cells(&dir), before);
+        assert_eq!(rows_of_each_table(&store), before);
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -16,9 +16,11 @@
 > Dated note, 2026-12-31, #2562: `authority.status`, `authority.seed`, and the
 > eleven `authority.drain` names left the dispatch with their three handlers, and
 > each is answered `unrecognized_request_shape`. `authority.prepare` stays, and
-> refuses a project that is not its route's, and a channel with no binding, with
-> `authority_project_mismatch` ahead of every read and write, so
-> `bind_authority_route`'s silent skip no longer answers an administrative call. The
+> refuses a project that is not its route's with `authority_project_mismatch` behind
+> the read of the route's own binding, which can fail as
+> `authority_project_resolution_failed`, and ahead of its phase's own reads and
+> writes. A channel with no binding gets the same refusal with no read of the store,
+> so `bind_authority_route`'s silent skip no longer answers an administrative call. The
 > Memory Store keeps the four functions behind `authority.seed` and the drain
 > names, and no production path calls them. Gap G3 and bias 1 of
 > `portfolio-evaluation.md` and the lens files name the removed handlers as their
@@ -447,7 +449,7 @@ Check: `always` - for every `authority.prepare` response that is `PreparedOutcom
 Fault/timing angle: The window is `:7246` (transition already committed, `row.state == "MODULE"`) to `:7250` (`bind_authority_route`). A failure inside `store.bind_authority_route` (`:4420-4424`) returns `Err`, which `:7249-7256` converts to `authority_route_binding_failed`, after the transition is durable.
 Required faults and enabling state: An authority transition whose result row has `state == "MODULE"`, so the `if` at `:7248` is entered. Then a store fault on `bind_authority_route` only. A request on a channel with no binding is refused ahead of the transition since #2562, so the fault must be on the store call, not the binding lookup. **Constructible today, revised this disposition (F3):** a `BEFORE INSERT` trigger with `RAISE(ABORT, ...)` on `authority_route_bindings` (`memory-store:5124-5132`), installed through `execute_tag_sql_for_test`, fails exactly that call and nothing else in the request, since the transition arms write other tables. Two facts were checked before accepting the route: `RAISE(ABORT)` does fire under `ON CONFLICT ... DO UPDATE`, which is this statement's form, and `with_note_conn_fenced` (`memory-store:5323-5343`) delegates to the same `inner.with_conn_fenced` rather than a separate database, so a trigger installed through the tag-SQL seam applies.
 Confidence: high - [evidence](evidence/h4c-authority-prepare-route-bind-is-a-second-transaction.md). Verified `bind_authority_route` is a durable store call, not an in-memory one, by reading `:4410-4425`. Verified the four transition arms at `:7187-7239` each commit independently before the bind.
-Existing check: none.
+Existing check: `crates/daemon/src/lib.rs#authority_prepare_acts_on_the_project_of_its_own_route`, unaudited. Partial: it compares every row of the store around the answers `authority_project_mismatch`, `authority_project_resolution_failed` and `authority_checksum_failed`, and asserts the binding that a served `ack` wrote. It never reaches `authority_route_binding_failed`.
 Impact: The authority for a project is durably `MODULE` while the caller believes the prepare failed. The generation has advanced, so a retry of `ack` with the caller's remembered generation fails at `:7217-7226` with a generation mismatch, and the caller has no route mapping. No status method answers the row since #2562; a repeated `begin` is refused with a message that names the state it found.
 Open questions:
 

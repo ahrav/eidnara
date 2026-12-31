@@ -28,9 +28,10 @@ Their source-catalog descriptions remain for traceability.
 in [the catalog](catalog.md#h4c-authority-drain-finish-compares-two-caller-supplied-checksums).
 Its construction row, its place in ranking item 2, and the marker
 `authority_drain_finish_supplied_both_checksum_sides` with its pairing rule below
-are withdrawn. `authority_route_bind_took_the_documented_unbound_skip` is withdrawn
-as well: `authority.prepare` refuses a channel with no binding ahead of the
-transition.
+are withdrawn, and each is marked so where it stands.
+`authority_route_bind_took_the_documented_unbound_skip` is withdrawn as well:
+`authority.prepare` refuses a request that starts on a channel with no binding ahead
+of the transition.
 
 Four framing points specific to this part.
 
@@ -280,8 +281,8 @@ are deliberately absent.
 | `handler_reached_the_recomp_ledger_write` | `record_recomp_command` entered at `:6114`, distinct from the `nothing_to_do` write at `:6060` | Legal and is the second half of the pairing. Recording both call sites separately is what makes the ordering finding checkable |
 | `authority_prepare_transition_landed_in_module_state` | `row.state == "MODULE"` at `:7248` | Legal; the four transition arms at `:7187-7239` exist for it |
 | `authority_prepare_reached_the_route_bind` | `bind_authority_route` entered at `:7250` after the transition committed | A structural fact about straight-line order, true today with fully correct behaviour |
-| `authority_route_bind_took_the_documented_unbound_skip` | `facade_binding(channel)` failed, so `:4417-4419` returned `Ok(())` without writing | Legal **and documented** at `:4407-4409`. Witnessing it is what distinguishes the deliberate skip from a store failure on the same call |
-| `authority_drain_finish_supplied_both_checksum_sides` | A `finish` request carried `verified: true` with `checksum_expected` and `checksum_actual` both defaulted at `:7371-7382` | An input-domain outcome, legal to observe. The independent precondition of the integrity-comparison finding, stated without asserting a bypass |
+| `authority_route_bind_took_the_documented_unbound_skip` (withdrawn by #2562) | `facade_binding(channel)` failed, so `:4417-4419` returned `Ok(())` without writing | Legal **and documented** at `:4407-4409`. Witnessing it is what distinguishes the deliberate skip from a store failure on the same call |
+| `authority_drain_finish_supplied_both_checksum_sides` (withdrawn by #2562) | A `finish` request carried `verified: true` with `checksum_expected` and `checksum_actual` both defaulted at `:7371-7382` | An input-domain outcome, legal to observe. The independent precondition of the integrity-comparison finding, stated without asserting a bypass |
 | `guidance_session_loaded_with_no_row_version` | `loaded.row_version` was `None` at `:7746`, so the function returned before the commit | Legal: `memory-store/src/lib.rs:5500-5505` produces it for any uncommitted session. The precondition of the silent-success record, not the violation |
 | `guidance_commit_returned_a_cas_conflict` | The `continue` at `:7753` taken at least once | Legal; the `for _ in 0..2` retry at `:7730` exists for it. Witnessing one conflict is not the same as asserting exhaustion |
 | `transform_wrote_the_project_mural_before_the_pass` | `upsert_project_mural_artifact` committed at `:8210-8215` on a pass that later reached the engine | Legal and the ordinary OpenCode shape; the mural write is unconditionally outside the fence |
@@ -372,7 +373,7 @@ the defect is easier to name than its precondition.
   `transform_page_phase_was_applying_at_the_terminal_await` instead. A stranded
   phase wedges the session for the process lifetime, so a marker that fires only on
   the defect poisons the rest of the campaign.
-- Do not pair `always(authority_flip_had_an_independent_checksum)` with
+- Withdrawn by #2562: do not pair `always(authority_flip_had_an_independent_checksum)` with
   `sometimes(caller_supplied_both_checksum_sides)` **as a violation marker**. The
   request shape is legal input; assert
   `authority_drain_finish_supplied_both_checksum_sides` as a precondition and keep
@@ -446,13 +447,13 @@ these needs a seam, a second process, a clock, or a new dependency.
    and the second has a contradiction already waiting: the only `Err` return in
    `guidance_date_for_session` is `:7754`, so neither fall-through can surface as
    an error, and the response at `:7704-7722` has no persistence field among its
-   twelve keys. Four further records need no fault class at all and belong in the
-   same first wave for the same reason:
+   twelve keys. Three further records need no fault class at all and belong in the
+   same first wave for the same reason (a fourth,
+   `h4c-authority-drain-finish-compares-two-caller-supplied-checksums`, is withdrawn
+   by #2562):
    `h4c-no-handler-in-scope-uses-the-claim-intent-ledger` (pure structure),
    `h4c-todo-state-set-cannot-distinguish-a-repeat-from-a-first-write` (already
-   exercised at `:27182`, so only the verdict changes),
-   `h4c-authority-drain-finish-compares-two-caller-supplied-checksums` (request
-   shaping over seeded authority state), and
+   exercised at `:27182`, so only the verdict changes), and
    `stagelc-seed-pending-count-is-never-incremented` (one call, one field read).
 3. **H7 plus direct coordinator reads, which `:18730` already proves possible.**
    `module_status_memory_metrics_match_budget_accounting_and_falsy_semantics`

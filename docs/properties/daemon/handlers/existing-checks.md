@@ -150,6 +150,7 @@ named handler or method literal. Every cited `fn` line was re-read at `HEAD`.
 | transform handler entry (`handle_transform_*`) | 82 | `:16848-30213` | Reach-only for most; the assertions are usually 4b's |
 | `status` / `health` / `diagnostics` | 33 | `:18730-30278` | The single most-reached read-only handler |
 | `bind_authority_route` (as setup) | 22 | `:23111-…` | Setup; since #2562 one test asserts the binding that `ack` wrote |
+| `authority.prepare` and the names #2562 removed | 2 | by symbol, in finding 3 below | Added by #2562, outside the pinned lines: one test of the four phases, one of the removed names |
 | in-scope caches (snapshot, boundary token, native, projection) | 27 | `:16391-28864` | Overlaps 4d, which owns native-attachment plumbing |
 | `state_import` | 10 | `:26739-27124` | The best-covered durable op in scope |
 | `agent_drops.append` | 10 | `:25445-27852` | Includes the `eidnara_reduce` command-id family |
@@ -449,9 +450,14 @@ Ranked by the gap between what the code decides and what any check proves.
    `crates/daemon/src/lib.rs#authority_prepare_acts_on_the_project_of_its_own_route`
    drives its four phases on the route's own project and on others, probe 6.41 of
    `crates/daemon/tests/portable_isolation/case6.rs#authority_by_name` drives three of
-   them over a real daemon, and
+   them over the host wire, on the fixture daemon by default and on a local
+   `eidnara-host` build where `PORTABLE_ISOLATION_DAEMON=build` asks for one, and
    `crates/daemon/src/lib.rs#the_other_authority_names_are_answered_as_unknown_methods`
-   holds the removed names. None of the three faults `bind_authority_route`, the second
+   holds the removed names. Three end-to-end tests raise memories authority as their
+   setup and check for `MODULE` alone, through
+   `packages/e2e-tests/src/bedrock-peer/classify.ts#raiseMemoriesAuthority`:
+   `review-cli.test.ts`, `bedrock-only-opencode.test.ts` and
+   `bedrock-only-pi.test.ts`. None of these faults `bind_authority_route`, the second
    transaction.
 4. **`docs/AUDIT-KNOWN-ISSUES.md` (source-catalog path, not present at HEAD) tracks none of this.** The file runs to 52+
    numbered entries and contains **zero occurrences of `daemon` or `crates/`**;
@@ -467,7 +473,7 @@ Ranked by the gap between what the code decides and what any check proves.
    `session.recomp` resets at `:6077` and records the command at `:6114`, and has
    2 tests, neither faulting the second write. `authority.prepare` transitions at
    `:7187-7239` and binds the route at `:7250` (`if row.state == "MODULE"` at
-   `:7248`), and has two tests, neither faulting the second write. The ordering is
+   `:7248`), and has two Rust tests that drive its phases, neither faulting the second write. The ordering is
    unstated in the code and unasserted in the tests, so nothing would notice if it
    were swapped.
 6. **No runtime assertion in the production lines.** The one this survey found,

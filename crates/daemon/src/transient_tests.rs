@@ -422,7 +422,7 @@ pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSe
 }
 
 /// Calls `look` with each value of the store at `path` under `table.column`, and with a blob's inflated bytes.
-pub(super) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
+fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     use rusqlite::types::ValueRef;
     use std::io::Read;
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
