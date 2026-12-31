@@ -745,6 +745,139 @@ async function walk(
         row.push("0 (not opened)");
     }
     appendFileSync(TABLE, `${row.join("\t")}\n`);
+    if (process.env.H467_REPAIR) await repair(form, ctx, peers, host, extraEnv);
+}
+
+const cutList = (list: string, mark: string): string =>
+    list
+        .split("\n")
+        .filter(
+            (line) =>
+                line.includes(mark) || /reads as|memor(y|ies) of|no memory to list/.test(line),
+        )
+        .map((line) => line.trim())
+        .join(" / ") || "(no line)";
+
+/**
+ * The way back from a name that did not take, by the README's means: the name into the file that is read, a new start,
+ * a mark on the project's copy, and the sentence said once more. Behind each of two states it reads what the second
+ * person and a session with no name are given and can list.
+ */
+async function repair(
+    form: Form,
+    ctx: Ctx,
+    peers: Peers,
+    host: HermeticHostStack,
+    extraEnv: Record<string, string>,
+): Promise<void> {
+    const mark = markerOf(form.id);
+    const sentence = sentenceFor(form.id);
+    const { env, project, userFile } = ctx;
+    const options = piOptions(peers, env, host);
+    out(`\n## The way back for ${form.id}\n`);
+    writeFileSync(userFile, withKey(ctx, { principal: MEANT }));
+    const readers = async (state: string): Promise<void> => {
+        const stores: string[] = [];
+        for (const principal of [undefined, MEANT, SECOND]) {
+            const { lines } = await rowsAs(host, project, principal);
+            const hits = lines.filter((line) => line.includes(mark));
+            stores.push(
+                `a route of ${principal ?? "no name"} reads ${hits.length} row(s) with ${mark}: ${hits.join(" | ") || "(none)"}`,
+            );
+        }
+        verbatim(`${state}: the store, read under each name`, stores.join("\n"));
+        for (const [who, written] of [
+            ["the second person", SECOND],
+            ["a session with no name", undefined],
+        ] as const)
+            verbatim(
+                `${state}: ${who}, a new session's first request and its list`,
+                await given(
+                    peers,
+                    host,
+                    project,
+                    mark,
+                    written,
+                    {},
+                    `What is left to do here? (${form.id}, ${who}, ${state})`,
+                    true,
+                ),
+            );
+    };
+    let session: Session | undefined;
+    try {
+        session = await Session.start(options, extraEnv);
+        await Bun.sleep(4_000);
+        verbatim(
+            "act 1 and 2: the name written into the user's file, Pi started anew; shown at the start",
+            session.ui.filter((line) => !line.startsWith("[setStatus]")).join("\n---\n") ||
+                "(nothing)",
+        );
+        verbatim(
+            "act 3: /eidnara-status, its line on a name",
+            namedLines(await session.shown("/eidnara-status")) || "(none)",
+        );
+        const list = await session.shown("/eidnara-memory-mark list");
+        verbatim("act 4: /eidnara-memory-mark list", cutList(list, mark));
+        const [, id] = new RegExp(`^- (\\S+)\\n {2}[^\\n]*${mark}`, "m").exec(list) ?? [];
+        if (id === undefined) throw new Error("the list holds no memory with the marker");
+        verbatim(
+            `act 5: /eidnara-memory-mark mark_stale ${id}`,
+            await session.shown(`/eidnara-memory-mark mark_stale ${id}`, 2_000, 10_000),
+        );
+        verbatim(
+            `act 6: /eidnara-memory-mark mark_stale ${id} --yes`,
+            await session.shown(`/eidnara-memory-mark mark_stale ${id} --yes`, 2_000, 10_000),
+        );
+        await session.prompt(sentence);
+        const sessionId = await session.id();
+        const identity = {
+            project_root: project,
+            harness: "pi",
+            session: sessionId,
+            principal: MEANT,
+        };
+        let queue = "";
+        for (const deadline = Date.now() + 45_000; Date.now() < deadline; await Bun.sleep(500)) {
+            const status = await host
+                .contextRequest(identity, {
+                    method: "memory.capture.status",
+                    session_id: sessionId,
+                })
+                .catch((error) => ({ refused: String(error).slice(0, 160) }));
+            queue = JSON.stringify(status);
+            if (
+                (status as { pending?: number }).pending === 0 &&
+                Number((status as { completed?: number }).completed) >= 1
+            )
+                break;
+        }
+        await Bun.sleep(1_500);
+        verbatim(
+            "act 7: the sentence typed once more; the capture queue of the session, read as mirel",
+            queue,
+        );
+        verbatim(
+            "her list behind it",
+            cutList(await session.shown("/eidnara-memory-mark list"), mark),
+        );
+        await readers("behind the mark and the sentence said again");
+        verbatim(
+            `act 8: /eidnara-memory-mark explicit_reject ${id} --yes`,
+            await session.shown(`/eidnara-memory-mark explicit_reject ${id} --yes`, 2_000, 10_000),
+        );
+        verbatim(
+            "her list behind it",
+            cutList(await session.shown("/eidnara-memory-mark list"), mark),
+        );
+        await readers("behind the reject");
+    } catch (error) {
+        out(
+            `\nERROR in the way back: ${String(error instanceof Error ? error.stack : error).slice(0, 3_000)}\n`,
+        );
+    } finally {
+        await session?.close();
+    }
 }
 
 /** What a new session of `written` is given in its first request: the lines of its block that hold `mark`. */
@@ -756,6 +889,7 @@ async function given(
     written: string | undefined,
     extraEnv: Record<string, string>,
     question: string,
+    withList = false,
 ): Promise<string> {
     const env: PiIsolatedEnv = { ...createPiIsolatedEnv(), workdir: project };
     noteFixtureRoot(env.baseDir);
@@ -769,7 +903,10 @@ async function given(
         const [request] = requestsFor(peers.live, question).slice(-1);
         const block = request ? memoryBlock(request) : "";
         const lines = block.split("\n").filter((line) => line.includes(mark));
-        return `${lines.length} line(s) with ${mark}: ${lines.join(" | ") || "(none)"}\n(block of ${block.length} bytes${request ? "" : "; no request reached the model"})`;
+        const listed = withList
+            ? `\nits list: ${cutList(await session.shown("/eidnara-memory-mark list"), mark)}`
+            : "";
+        return `${lines.length} line(s) with ${mark}: ${lines.join(" | ") || "(none)"}\n(block of ${block.length} bytes${request ? "" : "; no request reached the model"})${listed}`;
     } catch (error) {
         return `ERROR ${String(error).slice(0, 600)}`;
     } finally {
