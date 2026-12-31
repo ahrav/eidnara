@@ -100,6 +100,26 @@ describe("carriersOf", () => {
         expect(history).not.toMatch(/<project-memory>|<session-history|<eidnara-search-hint>/);
     });
 
+    it("puts what the request offers behind what it shows, the product's tools apart from the harness's", () => {
+        const offered = carriersOf({
+            ...REQUEST,
+            toolConfig: {
+                tools: [
+                    { toolSpec: { name: "read" } },
+                    { toolSpec: { name: "eidnara_search" } },
+                    { toolSpec: { name: "eidnara_memory" } },
+                ],
+            },
+        });
+        expect(offered.slice(-3).map(({ carrier }) => carrier)).toEqual([
+            "history",
+            "offer:product",
+            "offer:harness",
+        ]);
+        expect(offered.at(-2)?.text).toBe('{"name":"eidnara_search"}\n{"name":"eidnara_memory"}');
+        expect(offered.at(-1)?.text).toBe('{"name":"read"}');
+    });
+
     it("gives a request with no message no part", () => {
         expect(carriersOf({})).toEqual([]);
     });

@@ -26,6 +26,7 @@ const FRAMES: readonly (readonly [string, RegExp])[] = [
 /** The carriers in the order in which a record names them; the answers of the product's tools stand between. */
 const FIRST = ["system", "block", "updates", "summary", "hint"];
 const LAST = ["history"];
+const OFFERS = ["offer:product", "offer:harness"];
 
 /** Whether the tool `name` is one of the product's. */
 const isProducts = (name: string | undefined) => name?.startsWith("eidnara_") ?? false;
@@ -43,9 +44,12 @@ interface Block {
  * project's memory, `updates` for the corrections of memory behind a fold, `summary` for a fold's summaries, `hint`
  * for a search hint, `tool:<name>` for the answers of a tool of the product, and `history` for all else, which is what
  * the harness shows by itself: what the user typed, what the model said and called, and the answers of the harness's
- * own tools. A frame is cut out of the text around it, which keeps a line break in its place.
+ * own tools. A frame is cut out of the text around it, which keeps a line break in its place. Behind them stand the
+ * two parts that a request offers and does not show, which hold no value and count for what a capability costs:
+ * `offer:product`, the names, descriptions and forms of the product's tools as the request lists them, and
+ * `offer:harness`, those of every other tool.
  */
-export function carriersOf({ system, messages }: ConverseBody): Carried[] {
+export function carriersOf({ system, messages, toolConfig }: ConverseBody): Carried[] {
     const parts = new Map<string, string[]>();
     const put = (carrier: string, text: string) => {
         if (text.trim() === "") return;
@@ -78,8 +82,15 @@ export function carriersOf({ system, messages }: ConverseBody): Carried[] {
             put(isProducts(name) ? `tool:${name}` : "history", answer);
         }
     }
+    for (const { toolSpec } of toolConfig?.tools ?? []) {
+        if (toolSpec)
+            put(
+                `offer:${isProducts(toolSpec.name) ? "product" : "harness"}`,
+                JSON.stringify(toolSpec),
+            );
+    }
     const tools = [...parts.keys()].filter((name) => name.startsWith("tool:")).sort();
-    return [...FIRST, ...tools, ...LAST].flatMap((carrier) => {
+    return [...FIRST, ...tools, ...LAST, ...OFFERS].flatMap((carrier) => {
         const texts = parts.get(carrier);
         return texts ? [{ carrier, text: texts.join("\n") }] : [];
     });
