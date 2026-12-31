@@ -106,6 +106,11 @@ impl ProjectScope {
             .expect("a project scope holds its digest")
     }
 
+    /// The `entity` value that [`Self::with_entity`] gave the scope's reader, where it gave one.
+    pub fn entity(&self) -> Option<&str> {
+        self.context.value(Dimension::Entity)
+    }
+
     /// A row with no scope has no project and never serves, and neither does a scope with no `project` term: it constrains nothing, so it would match every project. `Uncertain` (a redacted term, a dimension with no value, a malformed scope) and a scope with no stored row both fail to match.
     pub fn names_project(&self, terms: Option<&[ScopeTermSpec]>) -> bool {
         terms.is_some_and(|terms| {

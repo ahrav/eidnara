@@ -384,6 +384,14 @@ fn a_projects_own_position_moves_with_its_own_decisions_alone_and_tells_a_copy_w
         })?;
         envelope.insert_scope(project_scope("scope-p", &p))?;
         envelope.insert_scope(project_scope("scope-q", &q))?;
+        let mut kept_for_bob = project_scope("scope-p-bob", &p);
+        kept_for_bob.terms.push(kernel::ScopeTermSpec {
+            dimension: "entity".to_owned(),
+            operator: "exact".to_owned(),
+            exact_value: Some("principal:bob".to_owned()),
+            ..kernel::ScopeTermSpec::default()
+        });
+        envelope.insert_scope(kept_for_bob)?;
         Ok(String::new())
     });
     made.unwrap();
@@ -402,6 +410,17 @@ fn a_projects_own_position_moves_with_its_own_decisions_alone_and_tells_a_copy_w
     );
     let kept_q = own(&store, &project_q);
     assert_eq!(kept_q, own_by_hand(first.path(), &q, &[neighbour]));
+    // A record that is kept for one principal moves that principal's position and no other reader's.
+    let bobs = decide(&store, "p-bob-1", 'a', "scope-p-bob");
+    let reader = |name: &str| {
+        (kernel::ProjectScope::new(&p).unwrap()).with_entity(&format!("principal:{name}"))
+    };
+    assert_eq!(own(&store, &project_p), kept_p);
+    assert_eq!(own(&store, &reader("alice")), kept_p);
+    assert_eq!(
+        own(&store, &reader("bob")),
+        own_by_hand(first.path(), &p, &[one, bobs])
+    );
     drop(store);
     let second = copy_of(first.path());
     let store = KernelStore::open(first.path()).unwrap();

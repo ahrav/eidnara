@@ -210,16 +210,28 @@ impl Preview<'_> {
 
 const PROJECT_TAG: &[u8] = b"eidnara.store.position.project.v0\0";
 
-/// One project's own position in a store: which store, how many commits changed a decision of the project, and the
-/// chain over those commits alone. Each step of the chain takes the commit's place among the project's own commits
-/// and its transaction id, and not the store's commit sequence, so no commit of another project and none of the
-/// daemon's own moves the count or the chain. Two positions that are equal say that no decision of the project was
-/// written between them.
+/// The scopes whose decisions a project's position counts for the reader of a [`ProjectScope`]: those that hold the
+/// exact `project` term `?1` and no `entity` term, and those that hold it beside the exact `entity` term `?4`, the
+/// reader's own, where it has one. A scope that names another principal's `entity` is no part of it, so a record that
+/// is kept for another principal moves nothing that this reader is given.
+static READER_SCOPES_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{PROJECT_SCOPES_SQL} AND NOT EXISTS(
+             SELECT 1 FROM scope_term other WHERE other.scope_id=scope_term.scope_id
+               AND other.dimension='entity' AND NOT (other.operator='exact' AND other.exact_value IS ?4))"
+    )
+});
+
+/// One project's own position in a store, as one reader is served the project: which store, how many commits changed
+/// a decision that this reader is served, and the chain over those commits alone. Each step of the chain takes the
+/// commit's place among those commits and its transaction id, and not the store's commit sequence, so no commit of
+/// another project, none of a record that is kept for another principal, and none of the daemon's own moves the
+/// count or the chain. Two positions that are equal say that no decision of the reader's was written between them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectPosition {
     /// A digest of the store's incarnation id.
     pub store: String,
-    /// The commits that hold a change of a decision under one of the project's scopes.
+    /// The commits that hold a change of a decision under one of the reader's scopes of the project.
     pub count: i64,
     /// The chain over those commits, in lower-case hexadecimal.
     pub chain: String,
@@ -229,8 +241,8 @@ pub struct ProjectPosition {
 /// and the chain there.
 type Farthest = (i64, i64, [u8; 32]);
 
-/// The farthest value of each project of a history: the store's id with the open and the restore generation that
-/// read it, and the project's digest.
+/// The farthest value of each reader of a project of a history: the store's id with the open and the restore
+/// generation that read it, and the project's digest with the reader's `entity` behind a zero byte.
 type WalkedProjects = HashMap<(String, CommitReadIncarnation, String), Farthest>;
 
 /// One entry a project of a history, as [`WALKED`] has one a history.
@@ -258,20 +270,22 @@ impl Preview<'_> {
         through: i64,
     ) -> Result<Farthest, KernelError> {
         static BY_DECISIONS: LazyLock<String> = LazyLock::new(|| {
+            let scopes = READER_SCOPES_SQL.as_str();
             format!(
                 "SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d
                  JOIN change_event e ON e.object_id=d.object_id
                  JOIN commit_log c ON c.commit_seq=e.commit_seq
-                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND c.commit_seq>?2 AND c.commit_seq<=?3
+                 WHERE d.scope_id IN ({scopes}) AND c.commit_seq>?2 AND c.commit_seq<=?3
                  ORDER BY c.commit_seq"
             )
         });
         static BY_COMMITS: LazyLock<String> = LazyLock::new(|| {
+            let scopes = READER_SCOPES_SQL.as_str();
             format!(
                 "SELECT c.commit_seq,c.transaction_id FROM commit_log c
                  WHERE c.commit_seq>?2 AND c.commit_seq<=?3 AND EXISTS(
                      SELECT 1 FROM change_event e JOIN decisions d ON d.object_id=e.object_id
-                     WHERE e.commit_seq=c.commit_seq AND d.scope_id IN ({PROJECT_SCOPES_SQL}))
+                     WHERE e.commit_seq=c.commit_seq AND d.scope_id IN ({scopes}))
                  ORDER BY c.commit_seq"
             )
         });
@@ -282,7 +296,12 @@ impl Preview<'_> {
         };
         let mut statement = self.tx.prepare_cached(sql).map_err(map_sqlite)?;
         let mut rows = statement
-            .query(rusqlite::params![project.digest(), from.1, tip])
+            .query(rusqlite::params![
+                project.digest(),
+                from.1,
+                tip,
+                project.entity()
+            ])
             .map_err(map_sqlite)?;
         let (mut count, mut seq, mut value) = from;
         while count < through {
@@ -304,7 +323,7 @@ impl Preview<'_> {
         let key = (
             incarnation_id.clone(),
             self.incarnation,
-            project.digest().to_owned(),
+            format!("{}\0{}", project.digest(), project.entity().unwrap_or("")),
         );
         let mut walked = WALKED_PROJECTS
             .lock()

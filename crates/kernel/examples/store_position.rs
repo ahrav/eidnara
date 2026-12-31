@@ -165,15 +165,30 @@ fn scoped(
         start.update((scope.len() as u64).to_be_bytes());
         start.update(scope.as_bytes());
     }
-    let mut value: [u8; 32] = start.finalize().into();
-    let marks = vec!["?"; sorted.len()].join(",");
+    let value: [u8; 32] = start.finalize().into();
+    let (count, value) = commits_of(connection, &sorted, through, value)?;
+    Ok((store_id(&incarnation), count, hex(&value)))
+}
+
+/// The chain from `value` over the commits that hold a change of a decision under one of `scopes`, each step taking
+/// the commit's place among them; with `through`, it stops behind that many commits.
+fn commits_of(
+    connection: &Connection,
+    scopes: &[String],
+    through: Option<i64>,
+    mut value: [u8; 32],
+) -> rusqlite::Result<(i64, [u8; 32])> {
+    if scopes.is_empty() {
+        return Ok((0, value));
+    }
+    let marks = vec!["?"; scopes.len()].join(",");
     let mut statement = connection.prepare(&format!(
         "SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d \
          JOIN change_event e ON e.object_id=d.object_id \
          JOIN commit_log c ON c.commit_seq=e.commit_seq \
          WHERE d.scope_id IN ({marks}) ORDER BY c.commit_seq"
     ))?;
-    let mut rows = statement.query(rusqlite::params_from_iter(sorted.iter()))?;
+    let mut rows = statement.query(rusqlite::params_from_iter(scopes.iter()))?;
     let mut count = 0;
     while let Some(row) = rows.next()? {
         if through.is_some_and(|through| count >= through) {
@@ -183,7 +198,7 @@ fn scoped(
         count += 1;
         value = chain_step(&value, count, &tx);
     }
-    Ok((store_id(&incarnation), count, hex(&value)))
+    Ok((count, value))
 }
 
 fn run(arguments: &[String]) -> Result<(), String> {
@@ -207,34 +222,36 @@ fn run(arguments: &[String]) -> Result<(), String> {
             );
             Ok(())
         }
-        [command, path, digest] if command == "project" => {
-            // The product's own formula for one project (`crates/kernel/src/position.rs`, `ProjectPosition`), read here
-            // with one statement and no kept value, to hold the product's answer against.
+        [command, path, digest, entity @ ..] if command == "project" && entity.len() <= 1 => {
+            // The product's own formula for one reader of one project (`crates/kernel/src/position.rs`,
+            // `ProjectPosition`), read here with no kept value and the scopes chosen in this program, to hold the
+            // product's answer against: the scopes of the project that name no `entity`, and those that name the
+            // reader's own, where one is given.
             let connection = open(path).map_err(failed)?;
             let incarnation = incarnation(&connection).map_err(failed)?;
-            let mut value: [u8; 32] = Sha256::new()
+            let start: [u8; 32] = Sha256::new()
                 .chain_update(b"eidnara.store.position.project.v0\0")
                 .chain_update(incarnation.as_bytes())
                 .chain_update(digest.as_bytes())
                 .finalize()
                 .into();
-            let mut statement = connection
+            let mut listed = connection
                 .prepare(
-                    "SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d \
-                     JOIN change_event e ON e.object_id=d.object_id \
-                     JOIN commit_log c ON c.commit_seq=e.commit_seq \
-                     WHERE d.scope_id IN (SELECT scope_id FROM scope_term \
-                         WHERE dimension='project' AND operator='exact' AND exact_value=?1) \
-                     ORDER BY c.commit_seq",
+                    "SELECT s.scope_id,(SELECT group_concat(t.operator||'='||coalesce(t.exact_value,''),' ') \
+                     FROM scope_term t WHERE t.scope_id=s.scope_id AND t.dimension='entity') \
+                     FROM scope_term s WHERE s.dimension='project' AND s.operator='exact' AND s.exact_value=?1",
                 )
                 .map_err(failed)?;
-            let mut rows = statement.query([digest]).map_err(failed)?;
-            let mut count = 0;
+            let mut rows = listed.query([digest]).map_err(failed)?;
+            let mut scopes = Vec::new();
             while let Some(row) = rows.next().map_err(failed)? {
-                let tx: String = row.get(1).map_err(failed)?;
-                count += 1;
-                value = chain_step(&value, count, &tx);
+                let named: Option<String> = row.get(1).map_err(failed)?;
+                let own = entity.first().map(|entity| format!("exact={entity}"));
+                if named.is_none() || named == own {
+                    scopes.push(row.get::<_, String>(0).map_err(failed)?);
+                }
             }
+            let (count, value) = commits_of(&connection, &scopes, None, start).map_err(failed)?;
             let (store, chain) = (store_id(&incarnation), hex(&value));
             println!("{{\"store\":\"{store}\",\"own_count\":{count},\"own_chain\":\"{chain}\"}}");
             Ok(())
@@ -267,6 +284,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
         }
         _ => Err(
             "usage: store_position position <kernel.sqlite> | check <kernel.sqlite> <store> <seq> <tx> <chain> \
+             | project <kernel.sqlite> <project digest> [<entity>] \
              | scoped <kernel.sqlite> <scope id>... | scoped-check <kernel.sqlite> <store> <count> <chain> <scope id>..."
                 .to_owned(),
         ),

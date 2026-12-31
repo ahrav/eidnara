@@ -661,10 +661,23 @@ fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), Strin
 
 /// The arguments of `workspace show`.
 fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> {
-    let [workspace, directory, kept, kept_own] =
-        workspace_values(args, ["--workspace", "--directory", "--kept", "--kept-own"])?;
+    let [workspace, directory, kept, kept_own, principal] = workspace_values(
+        args,
+        [
+            "--workspace",
+            "--directory",
+            "--kept",
+            "--kept-own",
+            "--principal",
+        ],
+    )?;
     let workspace = workspace.ok_or("workspace show requires --workspace")?;
     check_workspace(&workspace, directory.as_deref())?;
+    if (principal.as_deref())
+        .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
+    {
+        return Err("--principal requires 1 to 256 bytes".to_owned());
+    }
     // Prototype of the outside seat h458: a kept position of the store, and one of the workspace's own, each held
     // against what stands.
     let parts = |kept: Option<String>, name: &str| {
@@ -686,6 +699,7 @@ fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> 
         directory,
         kept: parts(kept, "--kept")?,
         kept_own: parts(kept_own, "--kept-own")?,
+        principal,
     })
 }
 
@@ -1377,11 +1391,11 @@ usage: eidnara-host <command>
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
-  workspace show --workspace <id> [--directory <dir>] [--kept <store>:<position>:<chain>] [--kept-own <store>:<count>:<chain>]
+  workspace show --workspace <id> [--directory <dir>] [--kept <store>:<position>:<chain>] [--kept-own <store>:<count>:<chain>] [--principal <name>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
       (a prototype of the seat h458: also the store's id, position and chain and the workspace's own count and
-       chain, and with --kept or --kept-own what a position kept from an earlier read is to what stands:
-       continues, behind, diverged or other_store)
+       chain, as the reader that --principal names is given them, and with --kept or --kept-own what a position
+       kept from an earlier read is to what stands: continues, behind, diverged or other_store)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,

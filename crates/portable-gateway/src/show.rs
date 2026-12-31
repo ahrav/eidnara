@@ -27,6 +27,10 @@ pub struct WorkspaceShow {
     pub kept: Option<(String, i64, String)>,
     /// A position of the workspace's own that was kept, as the store's id, the workspace's count and its chain.
     pub kept_own: Option<(String, i64, String)>,
+    /// The principal whose reader's position the read prints as the workspace's own, as a binding of version 2 under
+    /// that name is given it on its bound line; with none it is the position of the records that every principal of
+    /// the workspace reads.
+    pub principal: Option<String>,
 }
 
 /// What a workspace holds and its state, with the members of the operator's line in their order.
@@ -76,8 +80,15 @@ impl WorkspaceShow {
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Shown, String> {
-        let bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
-        let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
+        let mut bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
+        let identity = match &self.principal {
+            Some(principal) => {
+                bind.principal.clone_from(principal);
+                Identity::named(&bind)
+            }
+            None => Identity::of(&bind),
+        };
+        let identity = identity.map_err(|_| word(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
