@@ -1,0 +1,48 @@
+diff --git a/crates/portable-conformance/fixtures-version-2/end-of-a-binding.json b/crates/portable-conformance/fixtures-version-2/end-of-a-binding.json
+index 71e23df5c7..4718252213 100644
+--- a/crates/portable-conformance/fixtures-version-2/end-of-a-binding.json
++++ b/crates/portable-conformance/fixtures-version-2/end-of-a-binding.json
+@@ -9,7 +9,7 @@
+     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+     {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+     {"reach": {"gateway": "h", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+-    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"]}}},
++    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "north", "outcome": "complete", "freshness": "current"}]}}},
+     {"end": {"gateway": "g", "expect": "ended"}},
+     {"find": {"gateway": "z", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "name": "no-binding", "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "denied"}, {"source": "north", "outcome": "denied"}]}}},
+     {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "no-binding"}}},
+@@ -21,7 +21,7 @@
+     {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "denied"}},
+     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "already_bound"}}},
+     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}},
+-    {"find": {"gateway": "h", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"]}}},
++    {"find": {"gateway": "h", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "north", "outcome": "complete", "freshness": "current"}]}}},
+     {"read": {"gateway": "h", "source": "north", "key": {"latest": "in-b"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "in-b"}}},
+     {"store": "unavailable"},
+     {"end": {"gateway": "h", "expect": "ended"}},
+diff --git a/crates/portable-conformance/fixtures/out-of-range.json b/crates/portable-conformance/fixtures/out-of-range.json
+index fac288178d..e595a6a276 100644
+--- a/crates/portable-conformance/fixtures/out-of-range.json
++++ b/crates/portable-conformance/fixtures/out-of-range.json
+@@ -11,7 +11,7 @@
+     {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": 0, "expect": {"refused": "malformed_request"}}},
+     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5001, "expect": {"refused": "malformed_request"}}},
+     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 0, "expect": {"refused": "malformed_request"}}},
+-    {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 32, "deadline_ms": 5000, "expect": {"count": 1, "includes": ["kept"]}}},
++    {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 32, "deadline_ms": 5000, "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept"}}}
+   ]
+ }
+diff --git a/crates/portable-conformance/fixtures/read-restart.json b/crates/portable-conformance/fixtures/read-restart.json
+index 38848b6392..d60ffd9c08 100644
+--- a/crates/portable-conformance/fixtures/read-restart.json
++++ b/crates/portable-conformance/fixtures/read-restart.json
+@@ -5,7 +5,7 @@
+     {"workspace": {"name": "a"}},
+     {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "zulu", "rationale": "a memory read across a restart of the gateway", "writer": "assistant", "lineage": "kept"}},
+     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+-    {"find": {"gateway": "g", "name": "before", "query": "zulu", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"]}}},
++    {"find": {"gateway": "g", "name": "before", "query": "zulu", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+     {"read": {"gateway": "g", "name": "read-before", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+     {"close": {"gateway": "g"}},
+     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
