@@ -16,8 +16,8 @@
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
-//! bound. A Read or a Find that answers `unavailable`, as behind a start of the daemon, it sends again a bounded number of
-//! times, each behind a pause. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
+//! bound. A Bind that is refused with `daemon_unreachable` or `daemon_busy` and a Read or a Find that answers
+//! `unavailable`, as beside a start of the daemon, it sends again a bounded number of times, each behind a pause. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
 //! one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
@@ -54,7 +54,7 @@ use std::time::Duration;
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Client, Coverage,
     DEADLINE_MS, FindBody, FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS,
-    MemoryContent, ReadBody, ReadOutcome, ReadRequest, Reply,
+    MemoryContent, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
 };
 use serde::{Deserialize, Serialize};
 
@@ -67,8 +67,9 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 /// More than the longest state that the task writes: a key and a query at the contract's bounds, each byte escaped.
 const MAX_STATE_BYTES: u64 = 32 * 1024;
 
-/// How often the task sends a Read or a Find again that answered `unavailable`, and its pause ahead of each. The contract
-/// leaves both to the caller; these cover a store that opens within two seconds of its daemon's start.
+/// How often the task sends again a Bind that was refused with `daemon_unreachable` or `daemon_busy` and a Read or a Find
+/// that answered `unavailable`, and its pause ahead of each. The contract leaves both to the caller; these cover a daemon
+/// that is started beside the task and a store that opens within two seconds of that.
 const RESENDS: u32 = 8;
 const RESEND_PAUSE: Duration = Duration::from_millis(250);
 
@@ -265,12 +266,25 @@ impl<'a> Task<'a> {
             directory: Some(self.directory.to_owned()),
             existing_project: true,
         };
-        let fault = match client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT) {
-            BindReply::Answer(answer) => match answer.body {
-                BindBody::Bound { handle, .. } => return Ok(Gateway { client, handle }),
-                BindBody::Refused { .. } => "the Bind was refused; see the gateway's log",
-            },
-            _ => "the Bind got no usable answer",
+        let mut resent = 0;
+        let fault = loop {
+            match client.bind(bind.clone(), portable_conformance::REFERENCE_BIND_WAIT) {
+                BindReply::Answer(answer) => match answer.body {
+                    BindBody::Bound { handle, .. } => return Ok(Gateway { client, handle }),
+                    // The two refusals that the contract calls retryable: a daemon that starts beside the task is there
+                    // within the resends, and one that nobody started is not.
+                    BindBody::Refused {
+                        refusal: Refusal::DaemonUnreachable | Refusal::DaemonBusy,
+                        ..
+                    } if resent < RESENDS => {
+                        resent += 1;
+                        say("the Bind found no daemon ready; sending it again");
+                        std::thread::sleep(RESEND_PAUSE);
+                    }
+                    BindBody::Refused { .. } => break "the Bind was refused; see the gateway's log",
+                },
+                _ => break "the Bind got no usable answer",
+            }
         };
         let _ = client.close(EXIT_WAIT);
         Err(fault.into())

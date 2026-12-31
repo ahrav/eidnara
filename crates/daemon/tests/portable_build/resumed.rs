@@ -394,6 +394,27 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     for (gateway, phrase) in gateways {
         assert_eq!(ended(with(&kept, gateway)), failed(&[phrase]));
     }
+    // A Bind that finds no daemon ready is sent again, under an id of its own: behind two such refusals the task is bound
+    // and prints its record, and behind nine, one more than its resends, it ends with the line of a refused Bind. A task
+    // that binds once ends at the first refusal, and one that binds without a bound never ends here.
+    let unreachable = |id| answer(id, json!({"refusal": "daemon_unreachable"}));
+    let rebind = "the Bind found no daemon ready; sending it again";
+    let late = [
+        unreachable(1),
+        unreachable(2),
+        bound("a").replace("\"c1\"", "\"c3\""),
+        content(4, 1, None),
+    ];
+    let printed = json!({"told": "content", "source": "memory", "key": "k", "revision": 1, "content": text()});
+    let expected = (0, vec![printed], said(&[rebind, rebind]));
+    assert_eq!(ended(with(&kept, scripted(null, &late))), expected);
+    let never: Vec<String> = (1..=9).map(unreachable).collect();
+    let lines = [
+        [rebind; 8].as_slice(),
+        &["the Bind was refused; see the gateway's log"],
+    ]
+    .concat();
+    assert_eq!(ended(with(&kept, scripted(null, &never))), failed(&lines));
     // This gateway writes its request lines to the state file, so the file comes to stand once the task has found none.
     let taken = scratch.path().join("taken");
     let gateway = scripted(&taken, &[bound("a"), found(2, &["k"]), content(3, 1, None)]);
