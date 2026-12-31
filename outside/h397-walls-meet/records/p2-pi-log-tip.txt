@@ -1,8 +1,33 @@
-acme: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6 file /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687770270-xmz61t/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T03-29-30-855Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl data /data/tsw/tmp/h397.pwuEH0/tmp/h397-acme-3zZH3D/data/eidnara/run/connection.json
-globex: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6 file /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687770511-cti8lq/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T03-29-31-088Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl data /data/tsw/tmp/h397.pwuEH0/tmp/h397-globex-6McKNk/data/eidnara/run/connection.json
-log <shared tmp>/eidnara-1001/pi/eidnara.log: lines=73 bytes=11392 of acme=1 of globex=1 with the equal session id=41 with a marker=0
-  > [2026-12-31T03:29:31.000Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687770270-xmz61t/config/eidnara/eidnara.jsonc
-  > [2026-12-31T03:29:31.232Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687770511-cti8lq/config/eidnara/eidnara.jsonc
+acme: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6 file /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798690290110-d0jcsq/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T04-11-30-692Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl data /data/tsw/tmp/h397.pwuEH0/tmp/h397-acme-yUxE43/data/eidnara/run/connection.json
+globex: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6 file /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798690290340-3g6ecl/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T04-11-30-920Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl data /data/tsw/tmp/h397.pwuEH0/tmp/h397-globex-oJptPl/data/eidnara/run/connection.json
+log <shared tmp>/eidnara-1001/pi/eidnara.log: lines=73 bytes=11394 of acme=1 of globex=1 with the equal session id=41 with a marker=0
+  > [2026-12-31T04:11:30.836Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798690290110-d0jcsq/config/eidnara/eidnara.jsonc
+  > [2026-12-31T04:11:31.064Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798690290340-3g6ecl/config/eidnara/eidnara.jsonc
   doctor of acme > ●  INFO Log file: /data/tsw/tmp/h397.pwuEH0/stmp/eidnara-1001/pi/eidnara.log (11 KB)
-  doctor of acme > ●  INFO Last plugin log line: [2026-12-31T03:29:31.497Z] [eidnara][0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"native_authority","elapsed_ms":18,"daemon_ms":10,"messages":3}
+  doctor of acme > ●  INFO Last plugin log line: [2026-12-31T04:11:31.329Z] [eidnara][0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"native_authority","elapsed_ms":19,"daemon_ms":11,"messages":3}
 doctor of acme: the log that it names holds 1 lines of globex
+report of acme: sessions found=1 session chosen=0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6
+  report > Log
+  report > - a file of 11 KB
+  report > - lines read from its end: 73
+  report > - 38 lines of free text, as each line of an earlier version is, are not in this report
+  report > 
+  report > What stands in it, by kind, in UTC:
+  report > - configuration, state admitted, enabled true: 2 times, 2026-12-31 04:11 to 2026-12-31 04:11, warnings 0 at most
+  report > - fold_authority, kind native: 2 times, 2026-12-31 04:11 to 2026-12-31 04:11
+  report > - pass, decision HARD, served_from transform, applied true, summary_begun false, no_summary native_authority: 2 times, 2026-12-31 04:11 to 2026-12-31 04:11, elapsed_ms 109 at most, daemon_ms 74 at most, messages 1 at most
+  report > - pass, decision SOFT+, served_from transform, applied true, summary_begun false, no_summary native_authority: once, 2026-12-31 04:11, elapsed_ms 19 at most, daemon_ms 11 at most, messages 3 at most
+  report > 
+  report > The last 7 of these in their order:
+  report > - 2026-12-31 04:11: configuration, state admitted, warnings 0, enabled true
+  report > - 2026-12-31 04:11: fold_authority, kind native
+  report > - 2026-12-31 04:11, session 1: pass, decision HARD, served_from transform, applied true, summary_begun false, no_summary native_authority, elapsed_ms 109, daemon_ms 74, messages 1
+  report > - 2026-12-31 04:11: configuration, state admitted, warnings 0, enabled true
+  report > - 2026-12-31 04:11: fold_authority, kind native
+  report > - 2026-12-31 04:11, session 1: pass, decision HARD, served_from transform, applied true, summary_begun false, no_summary native_authority, elapsed_ms 109, daemon_ms 74, messages 1
+  report > - 2026-12-31 04:11, session 1: pass, decision SOFT+, served_from transform, applied true, summary_begun false, no_summary native_authority, elapsed_ms 19, daemon_ms 11, messages 3
+  report > 
+  report > Below the description stand numbers, times, switches and names from Eidnara's own lists, and no text of a file or a log.
+report of acme: passes told=3, passes that its session made=1
+files that hold the rule typed by acme: in its own directories=1 in the shared temporary directory, home and project=0 in the directories of globex=0
+files that hold the rule typed by globex: in its own directories=1 in the shared temporary directory, home and project=0 in the directories of acme=0

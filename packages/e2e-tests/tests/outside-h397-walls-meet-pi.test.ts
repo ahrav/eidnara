@@ -218,6 +218,54 @@ describe.skipIf(!prereqs.ok || SHARED_TMP === "")(
                 `doctor of ${first.name}: the log that it names holds ${foreign} lines of ${second.name}`,
             );
 
+            // The public report of `eidnara doctor --issue` for the first organization, built as the command builds it
+            // and not posted: its section on the log tells the passes of the session that it chose. The first
+            // organization's session made one pass, and the second's two.
+            const reportDir = mkdtempSync(join(tmpdir(), "h397-report-"));
+            const built = spawnSync(
+                "bun",
+                [join(REPO_ROOT, "outside/h397-walls-meet/rig/issue-report.ts"), REPO_ROOT],
+                {
+                    cwd: PROJECT,
+                    env: {
+                        PATH: process.env.PATH ?? "",
+                        ...shared,
+                        PI_CODING_AGENT_DIR: first.env.agentDir,
+                        XDG_CONFIG_HOME: first.env.configDir,
+                        XDG_DATA_HOME: first.env.dataDir,
+                        XDG_CACHE_HOME: first.env.cacheDir,
+                        H397_REPORT_DIR: reportDir,
+                    },
+                    encoding: "utf8",
+                    timeout: 120_000,
+                },
+            );
+            let passesTold = -1;
+            try {
+                const report = JSON.parse(built.stdout.trim().split("\n").at(-1) ?? "") as {
+                    sessions: number;
+                    sessionFilter: string | null;
+                    log: string;
+                };
+                say(
+                    `report of ${first.name}: sessions found=${report.sessions} session chosen=${report.sessionFilter}`,
+                );
+                for (const line of report.log.split("\n")) say(`  report > ${line.slice(0, 300)}`);
+                // Each kind of pass has one line in the list by kind, which ends in "once" or in "<n> times".
+                const byKind = report.log.split("\nThe last ")[0] ?? "";
+                passesTold = 0;
+                for (const [, , times] of byKind.matchAll(/^- pass,[^\n]*?: (once|(\d+) times)/gm))
+                    passesTold += times === undefined ? 1 : Number(times);
+            } catch {
+                say(
+                    `report of ${first.name}: not built: ${built.stdout.slice(-400)} ${built.stderr.slice(-400)}`,
+                );
+            }
+            rmSync(reportDir, { recursive: true, force: true });
+            say(
+                `report of ${first.name}: passes told=${passesTold}, passes that its session made=1`,
+            );
+
             // Where each typed rule stands: in the files of its own organization, and in no file of a place that the
             // two share, nor in a file of the other.
             const holding = (marker: string, ...places: string[]) =>
@@ -239,6 +287,10 @@ describe.skipIf(!prereqs.ok || SHARED_TMP === "")(
             }
 
             expect(mixed, "logs that hold lines of both organizations").toBe(0);
+            expect(
+                passesTold,
+                `passes that the public report of ${first.name} tells of its session`,
+            ).toBe(1);
             expect(
                 strayed,
                 "files outside an organization's own directories that hold its typed rule",
