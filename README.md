@@ -1636,7 +1636,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   the paths of files that the session used, and in a record without text of which memories it was shown. [Erasing one
   memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by `/fork` or
   `/clone` has the messages up to that point as its own: delete it in the same way.
-- What it leaves out: a session that you used in two projects, and it says how many those are; one whose folder is
+- What it leaves out: a session that you used in two projects, and it says how many those are; with a `principal` set,
+  one that another name noted in this project too, unless yours noted it as well; one whose folder is
   missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
   before Eidnara noted where its file is, which it does at the end of each turn since the release that brought the
   command; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
