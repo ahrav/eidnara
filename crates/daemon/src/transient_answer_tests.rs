@@ -3371,6 +3371,55 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
     assert_eq!(held(&handler, 7), [""; 0]);
 }
 
+/// A deletion empties what its routes hold while it still holds the capture gate, so no hand-in takes the gate between
+/// the store's delete and the emptying. The test holds the lock of the route's hold. The deletion comes to that lock
+/// behind its store's delete, with the routes' table locked, and waits there; the gate is not free then. Fails for a
+/// deletion that lets the gate go ahead of the emptying, wherever behind the release it empties: a hand-in that takes
+/// the gate in between is answered `accepted`, and the emptying drops what it left in the hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_empties_what_its_routes_hold_while_it_holds_the_gate() {
+    use std::sync::TryLockError::WouldBlock;
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let (holds, held_it) = std::sync::mpsc::channel();
+    let (let_go, waits) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn({
+        let hold = handler.route_hold(test_route(7)).unwrap();
+        move || {
+            let _hold = memory_capture::lock_hold(&hold);
+            holds.send(()).unwrap();
+            // Ends where the test lets go, and where it fails and drops its end.
+            let _ = waits.recv();
+        }
+    });
+    held_it.recv().unwrap();
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deletion = handler.dispatch_value(test_route(7), delete);
+    let meanwhile = async {
+        // Behind the mark the deletion locks the routes' table for the emptying alone, and keeps it while it waits for
+        // the hold.
+        let mut is_at_the_hold = false;
+        for _ in 0..3_000 {
+            let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+            let is_locked = matches!(handler.bindings.try_lock(), Err(WouldBlock));
+            is_at_the_hold = marked.unwrap().is_some() && is_locked;
+            if is_at_the_hold {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(is_at_the_hold, "the deletion came to the hold");
+        let is_gated = matches!(handler.capture_commit_gate.try_lock(), Err(WouldBlock));
+        assert!(
+            is_gated,
+            "the gate is free while the holds are not yet emptied"
+        );
+        drop(let_go);
+    };
+    let (deleted, ()) = tokio::join!(deletion, meanwhile);
+    holder.join().unwrap();
+    assert_eq!(tool_body(deleted)["ok"], true);
+}
+
 /// What a route holds waits where the store cannot say when its session was deleted, and is queued once it can. Where the
 /// user's file says no, it is dropped with no look at the mark. Fails for a hold that queues behind a failed read, one
 /// that drops what it could not judge, and one that a failed read keeps from the user's no.
