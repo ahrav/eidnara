@@ -38,13 +38,14 @@ export function personLine(person: NamedPerson | undefined): string {
 
 /**
  * {@link personLine} for a session of OpenCode, whose memory commands go over a route of their own: where `memory`, their
- * client, reads under another name than `person`, a second line says so. No client stands for a session without them.
+ * client, reads under another name than `person`, a second line says so. No client stands for a session without them, and
+ * one stands also where the plugin reads memory as off, since the user's list and three marks go out there.
  */
 export function sessionNameLines(
     person: NamedPerson | undefined,
-    memory: { enabled: boolean; person(): NamedPerson | undefined } | undefined,
+    memory: { person(): NamedPerson | undefined } | undefined,
 ): string {
-    const reader = memory?.enabled ? memory.person() : person;
+    const reader = memory ? memory.person() : person;
     if (reader?.name === person?.name) return personLine(person);
     const how = reader ? `as "${shownPersonName(reader)}"` : "under no name";
     return `${personLine(person)}\nThe memory commands of this session read ${how}; restart the OpenCode server so that the session has one name.`;

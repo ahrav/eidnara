@@ -1132,7 +1132,7 @@ export function registerRpcHandlers(
         const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
         // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
-        // for none yet. Without an owner nobody here knows whether the session's memory is on.
+        // for none yet. Without an owner nobody here knows whether they refuse it.
         const live = owner?.liveSessionState;
         const isPinned = live?.sessionDirectoryBySession.has(sessionId);
         const isFallback = isPinned && live?.namedDirectoryBySession.get(sessionId) !== dir;

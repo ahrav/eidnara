@@ -844,8 +844,9 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
-        // Rejects a status that reads one route, a line where both agree, where memory is off or where the memory commands refuse
-        // the session, and a name that is shown otherwise than in the status's own line.
+        // Rejects a status that reads one route, a line where both agree or where the memory commands refuse the session, no
+        // line where memory is off, where the user's list and three marks still go out under the other name, and a name that is
+        // shown otherwise than in the status's own line.
         it("says behind the session's name whom its memory commands read as, where that is another", async () => {
             const transport = new FakeKernelTransport();
             const scopes: unknown[] = [];
@@ -854,7 +855,7 @@ describe("createEidnaraCommandHandler", () => {
                 [odd, `\n${memoryReadsAs("al\\u000aice")}`],
                 [undefined, `\n${memoryReadsAs()}`],
                 [{ ...ALICE }, ""],
-                [odd, "", false],
+                [odd, `\n${memoryReadsAs("al\\u000aice")}`, false],
                 [odd, "", true, false],
             ] as const) {
                 transport.person = reader;

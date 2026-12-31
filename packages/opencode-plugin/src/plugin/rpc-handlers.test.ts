@@ -260,8 +260,9 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    // Rejects a status that reads one route, a second name where both agree or memory is off, and one for a session of no
-    // instance here, whose memory switch nobody knows.
+    // Rejects a status that reads one route, a second name where both agree, none where memory is off, where the user's list and
+    // three marks still go out under it, and one for a session of no instance here, where nobody knows whether the memory
+    // commands refuse it.
     test("status-detail says the name that the session's route was opened with, or that there is none, and that of its memory commands where it is another", async () => {
         const sessionId = "ses-handler-person";
         const mallory = { ...ALICE, name: "mallory" };
@@ -274,7 +275,7 @@ describe("registerRpcHandlers", () => {
                 [undefined, mallory, `Name: none\n${memoryReadsAs("mallory")}`],
                 [ALICE, { ...ALICE }, ALICE_LINE],
                 [undefined, undefined, "Name: none"],
-                [ALICE, mallory, ALICE_LINE, off],
+                [ALICE, mallory, `${ALICE_LINE}\n${memoryReadsAs("mallory")}`, off],
                 [ALICE, mallory, ALICE_LINE, {}, () => null],
             ] as const) {
                 configurePrincipal(now);
