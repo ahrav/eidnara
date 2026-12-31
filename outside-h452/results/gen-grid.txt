@@ -1,0 +1,5 @@
+tried 960 histories of the tier xs (seeds 1, 7, 21; 16 components)
+558	a pair, split into two files	(first: seed 1, {"sessions":1,"turns":2,"replaced":0,"others":1})
+246	pair refused: {"kind":"aged_not_longer"}	(first: seed 1, {"sessions":0,"turns":2,"replaced":0,"others":0})
+120	a history session of 2 turns cannot hold its statements	(first: seed 1, {"sessions":0,"turns":2,"replaced":0,"others":3})
+36	a history session of 4 turns cannot hold its statements	(first: seed 1, {"sessions":0,"turns":4,"replaced":2,"others":3})

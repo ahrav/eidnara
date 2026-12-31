@@ -788,4 +788,6 @@ nothing counts as not fused.
 - A grade goes by the value as a whole word in the answer and by no act.
 - The score `tokens` counts a token read from the provider's cache and one written to it alike, so a means that writes \
 the cache more often can cost more at an equal score.
+- Neither the run nor this step holds the fresh and the aged project to the same current facts, or the labels to what \
+a project says: a figure that differs between the two ages can be of the workflow or of its labels.
 ";
