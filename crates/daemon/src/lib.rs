@@ -16967,9 +16967,9 @@ impl HandlerCore {
             let decode_started_at = Instant::now();
             match direct_typed_decode(body, meter) {
                 Ok(Some(parsed)) => {
-                    let outcome = self
-                        .handle_transform_direct(entry, parsed, decode_started_at)
-                        .await;
+                    let outcome =
+                        on_heap(|| self.handle_transform_direct(entry, parsed, decode_started_at))
+                            .await;
                     return (BodyLane::Direct, outcome);
                 }
                 Ok(None) => {}
@@ -17034,9 +17034,11 @@ impl HandlerCore {
                     self.handle_prompt_surface_manifest_value(channel, &request)
                         .await
                 }
-                "memory.capture.next" => self.handle_native_capture_next(channel, &request).await,
+                "memory.capture.next" => {
+                    on_heap(|| self.handle_native_capture_next(channel, &request)).await
+                }
                 "memory.capture.submit" => {
-                    self.handle_native_capture_submit(channel, &request).await
+                    on_heap(|| self.handle_native_capture_submit(channel, &request)).await
                 }
                 "memory.capture" => {
                     self.handle_memory_capture_on(channel, &request, entry.meter.reserve())
@@ -17051,15 +17053,13 @@ impl HandlerCore {
                 "memory.capture.status" => self.handle_memory_capture_status(channel, &request),
                 "memory.capture.drop" => self.handle_memory_capture_drop(channel, &request).await,
                 "memory_classifier.run_task" => {
-                    self.handle_memory_classifier_run_task(channel, &request)
-                        .await
+                    on_heap(|| self.handle_memory_classifier_run_task(channel, &request)).await
                 }
                 "transform" => {
-                    self.handle_transform_dispatch(entry, request, inbound_bytes)
-                        .await
+                    on_heap(|| self.handle_transform_dispatch(entry, request, inbound_bytes)).await
                 }
                 "transform.boundary" => self.handle_transform_boundary_value(channel, &request),
-                "state_sync" => self.handle_state_sync_value(channel, request).await,
+                "state_sync" => on_heap(|| self.handle_state_sync_value(channel, request)).await,
                 "agent_drops.append" => self.handle_agent_drops_value(channel, request).await,
                 "note.evaluate" => note_evaluation_protocol_retired(),
                 "note.evaluation.register" => {
@@ -17098,19 +17098,17 @@ impl HandlerCore {
                     self.session_status_behind(looked, channel, &request).await
                 }
                 "session.delete" => {
-                    entry
-                        .core
-                        .handle_session_delete_value(channel, &request)
-                        .await
+                    on_heap(|| entry.core.handle_session_delete_value(channel, &request)).await
                 }
-                "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
-                "kernel.read" => self.handle_kernel_read(entry, request).await,
+                "session.wrapup" => {
+                    on_heap(|| self.handle_session_wrapup_value(channel, &request)).await
+                }
+                "kernel.read" => on_heap(|| self.handle_kernel_read(entry, request)).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
                 "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
                 "kernel.commit" => {
-                    self.handle_kernel_commit(channel, request, entry.runner)
-                        .await
+                    on_heap(|| self.handle_kernel_commit(channel, request, entry.runner)).await
                 }
                 "kernel.eligibility.batch" => {
                     self.handle_kernel_eligibility_batch(channel, request).await
@@ -17165,10 +17163,15 @@ impl HandlerCore {
             };
         }
         if request.get("name").is_some() && request.get("arguments").is_some() {
-            return self.handle_facade_value(channel, request).await;
+            return on_heap(|| self.handle_facade_value(channel, request)).await;
         }
         unrecognized_request_error(&request)
     }
+}
+
+/// Holds the future that `call` makes on the heap. An unoptimized build makes a future on the stack and then moves it into its box, so `call` runs here, in a frame that ends before the future is polled. The frame of the handler's `match` has room for each arm that is awaited in place, whichever route runs, so a route whose future takes 5 KiB or more goes through here.
+fn on_heap<F: Future>(call: impl FnOnce() -> F) -> Pin<Box<F>> {
+    Box::pin(call())
 }
 
 fn has_transform_page_fields(request: &Value) -> bool {
@@ -21929,6 +21932,8 @@ mod tests {
     mod repository_identity_tests;
     #[path = "request_budget/host_tests.rs"]
     mod request_budget_host_tests;
+    #[path = "route_stack_tests.rs"]
+    mod route_stack_tests;
     #[path = "source_capture_tests.rs"]
     mod source_capture_tests;
     #[path = "source_corpus.rs"]
