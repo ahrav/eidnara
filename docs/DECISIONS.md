@@ -2925,13 +2925,12 @@ exception and no precedent.
 - Choice, beyond D24:
   - **Version 2 grows beside version 1.** A build of `main` serves both, and what release 1 published keeps its bytes.
     What only a build of `main` serves stands in a section of its own in the contract.
-  - **What a person said as theirs is served under their name alone,** and a session that Eidnara served under
-    one name is refused under another, not merged.
+  - **What a person said as theirs is served under their name alone.**
   - **A host's own records stay the host's.** Eidnara ranks what the host sends with a question and keeps none of it.
     For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
     the host fetches the record itself ahead of showing it.
-  - **What a user lists as not to be kept is taken out ahead of every store and every request to a summarizer,** and is
-    not cleaned up behind.
+  - **What a user lists as not to be kept is taken out ahead of a store and of a summarizer's request,** and is not
+    cleaned up behind. The README names what this version still keeps of it.
   - **Whether a feature is on by default is decided by a comparison** with the harness alone and with a plain lookup,
     whose thresholds are set ahead of the first run that counts.
 - Reason: each is a choice between two forms that the code would both allow; the one that is taken shows a hidden record
