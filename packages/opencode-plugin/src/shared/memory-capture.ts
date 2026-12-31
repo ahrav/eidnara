@@ -1993,9 +1993,11 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
  * closed mid-checkpoint, and the remaining batches were never sent.
- * A `project_mismatch` ends no checkpoint: the daemon keeps a record of each message that it refuses for
- * the user's name, so the later batches are sent too, and the refusal is thrown behind the last. Where one
- * of those is stopped, meets `disabled` or fails otherwise, that is the outcome. */
+ * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
+ * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
+ * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
+ * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
+ * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {

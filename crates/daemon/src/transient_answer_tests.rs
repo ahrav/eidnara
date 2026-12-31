@@ -764,11 +764,11 @@ fn assistant(id: &str, text: &str) -> Value {
     json!({ "id": id, "role": "assistant", "text": text })
 }
 
-/// The ids of the messages that the queue took, in the order they came.
+/// The ids of the messages in the queue, in the order they came.
 fn queued(dir: &tempfile::TempDir) -> Vec<String> {
     let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
     let mut rows = store
-        .prepare("SELECT message_id FROM memory_capture_jobs WHERE last_error IS NOT 'refused_for_principal' ORDER BY rowid")
+        .prepare("SELECT message_id FROM memory_capture_jobs ORDER BY rowid")
         .unwrap();
     let ids = rows.query_map([], |row| row.get(0)).unwrap();
     ids.map(Result::unwrap).collect()
@@ -1896,8 +1896,8 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// Whether a held fragment is in the queue behind the pass that shows its message, and behind a later one that leaves the
 /// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture
-/// from it, which last leaves a record without text there, and with a deletion of the session, a new
-/// bind of the route and a restart. A row of its session in another project's queue keeps it out no more, since the pass
+/// from it, and with a deletion of the session, a new
+/// bind of the route and a restart. That row leaves a record in its queue, the one row of the message there, without text. A row of its session in another project's queue keeps it out no more, since the pass
 /// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
 /// last restore at the offer alone stores a message from ahead of that restore.
@@ -1917,7 +1917,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a deletion that has yet to reach the hold", false, false),
         ("a bind", false, false),
         ("a restart", false, false),
-        ("another person's queue", false, false),
+        ("another person's queue", true, true),
         ("another project's queue", true, true),
         ("a full queue", false, true),
         ("no word", false, true),
@@ -2038,9 +2038,43 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         let times = queued.iter().filter(|id| *id == "m0").count();
         assert_eq!(times, usize::from(later), "{behind}, later");
         if behind == "another person's queue" {
-            assert_eq!(text_of(&dir, "m0"), "", "the record of the refusal");
+            let record =
+                "SELECT project||text||last_error FROM memory_capture_jobs WHERE message_id='m0'";
+            let kept: String = store
+                .with_conn_for_test(|conn| conn.query_row(record, [], |row| row.get(0)))
+                .unwrap();
+            let holding = format!("{}:made", capture_key(&project));
+            assert_eq!(kept, format!("{holding}refused_for_principal"));
+            assert_eq!(held(&handler, 7), [""; 0]);
         }
     }
+}
+
+/// A session of another person's queue goes on under no name, on a route with a transient tool. What the user types is
+/// refused and leaves its record there. The answer to it is held for a pass, and the route ends ahead of one: it leaves
+/// no row. A record for each message of the request, held or not, would keep a digest of an answer that can be transient.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refusal() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let source = memory_store::memory_capture::CaptureSource {
+        project: &format!("{}:made", capture_key(&project)),
+        harness: "opencode",
+        session_id: SESSION,
+        message_id: "w0",
+        role: "user",
+        text: "ask",
+    };
+    store.enqueue_memory_capture(source, now_ms()).unwrap();
+    let typed = json!({ "id": "u0", "role": "user", "text": "ask" });
+    let request = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed, assistant("m0", "say")] });
+    let refused = handler.handle_memory_capture(test_route(7), &request).await;
+    let mismatch = json!({ "state": "project_mismatch", "accepted": [] });
+    assert_eq!(tool_body(refused), mismatch);
+    assert_eq!(held(&handler, 7), ["m0"]);
+    handler.unbind_route(test_route(7));
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["w0", "u0"]);
+    assert_eq!(text_of(&dir, "u0"), "");
 }
 
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a

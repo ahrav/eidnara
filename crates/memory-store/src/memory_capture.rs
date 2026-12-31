@@ -223,8 +223,9 @@ const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_captu
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
 /// and a message id. The read runs one search of a session's rows for each named pair, so its cost is the number of
 /// pairs times the messages of each pair's session behind that row, finished ones among them, and its answer grows
-/// with the messages named: neither grows with the rows of any other session.
-const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
+/// with the messages named: neither grows with the rows of any other session. The record of a refused message is no
+/// row of it here, since the message never arrived in this queue.
+const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 AND job.last_error IS NOT 'refused_for_principal' GROUP BY job.session_id,job.message_id";
 
 fn pending_capture_counts(
     conn: &storage::GuardedConn<'_>,
@@ -461,8 +462,9 @@ pub enum CaptureEnqueue {
     Full,
     /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
     /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
-    /// switched conversation then copies no new text into this project's memory. Each queue of this project that holds
-    /// the session keeps a record of the message, without its text, and answers a later offer of it as a replay.
+    /// switched conversation then copies no new text into this project's memory. Under each other key of this project
+    /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
+    /// harness is a replay.
     ProjectMismatch,
 }
 
@@ -1219,13 +1221,13 @@ impl MemoryStore {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
                 }
             }
-            // A placeholder can be longer than what it stands for. The bound is one of a new row:
-            // a source that has its row writes no text.
-            if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
             if is_held_elsewhere(tx, source.session_id, source.project)? {
                 self.record_refused(tx, &source, domain, &text, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
+            // A placeholder can be longer than what it stands for. The bound is one of a new row:
+            // a source that has its row, or that is refused, writes no text.
+            if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
             let (project_pending, total) = pending_capture_counts(tx, source.project)?;
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
@@ -1250,7 +1252,7 @@ impl MemoryStore {
     /// Takes the number of the next row. Left to itself SQLite gives the row one past the table's highest, which
     /// after a deletion of the newest row is that row's own number again.
     fn next_capture_rowid(&self, tx: &GuardedConn<'_>) -> rusqlite::Result<i64> {
-        let highest: i64 = tx.query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
+        let highest: i64 = tx.query_row_cached(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
         let rowid = highest
             .max(self.memory_capture_highest_rowid.load(Ordering::Relaxed))
             .checked_add(1)
@@ -1260,9 +1262,9 @@ impl MemoryStore {
         Ok(rowid)
     }
 
-    /// Leaves a record of `source`, which its queue refuses, on each queue of the same project that holds the session: an
-    /// abandoned row without text, under the id that the source has there. What a person typed under another name is then
-    /// a replay to that queue once its own name is back. A row that stands under the id stays as it is.
+    /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session:
+    /// an abandoned row without text, under the id that the source has there. What a person typed under another name is then
+    /// a replay there to the same harness once the earlier name is back. A row that stands under the id stays as it is.
     fn record_refused(
         &self,
         tx: &GuardedConn<'_>,
@@ -1280,7 +1282,7 @@ impl MemoryStore {
         for project in &others {
             let held = CaptureSource { project, ..*source };
             let rowid = self.next_capture_rowid(tx)?;
-            tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,'',?7,?8,?8,?9) ON CONFLICT(job_id) DO NOTHING",
+            tx.execute_cached("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,'',?7,?8,?8,?9) ON CONFLICT(job_id) DO NOTHING",
                 params![job_id(domain, &held, redacted_text),project,held.harness,held.session_id,held.message_id,held.role,CAPTURE_REFUSED,now_ms,rowid])?;
         }
         Ok(())
@@ -1510,7 +1512,7 @@ impl MemoryStore {
     }
 
     /// The messages of `named`, each a session and a message id, that have a row of the project behind `rowid`, in
-    /// whatever harness and state, each with the number of its last row. An enqueue gives a row a number
+    /// whatever harness and state, each with the number of its last row, but for the record of a refusal. An enqueue gives a row a number
     /// above every row the table holds, so of two rows the higher number arrived later, whatever the clock read.
     pub fn memory_captures_queued_behind(
         &self,
@@ -3355,6 +3357,15 @@ mod tests {
             Err(MemoryStoreError::Serde(_))
         ));
         assert!(job_rows(&store).is_empty());
+        // Refused for its principal it stores no text, and leaves its record as any other source does.
+        accepted(store.enqueue_memory_capture(source("A fact."), 3).unwrap());
+        let named = CaptureSource {
+            project: "/project:principal:alice",
+            ..source(&raw)
+        };
+        let refused = store.enqueue_memory_capture(named, 3).unwrap();
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        assert_eq!(job_rows(&store).len(), 2);
     }
 
     /// The build before this one queued a message with a token in it, and this build queued an
@@ -5102,7 +5113,7 @@ mod tests {
     /// of further rows follows them. The read returns the named messages alone, and each of them that has a row of the
     /// project behind the source: none for a message ahead of it, for the source itself, for a message of another
     /// project or for one never queued. It goes by the named sessions' rows, so a queue that keeps thirty days of
-    /// finished rows adds nothing to it.
+    /// finished rows adds nothing to it. An edit of the message ahead that was refused for its principal is no row of it.
     #[test]
     fn the_rows_behind_a_source_are_the_projects_each_message_at_its_last() {
         let dir = tempfile::tempdir().unwrap();
@@ -5158,6 +5169,13 @@ mod tests {
         };
         let queued = |session: &str, message: &str, id| (pair(session, message), row(id).rowid);
         assert!(row(&edited).rowid > row(&frozen).rowid);
+        let refused = CaptureSource {
+            project: "/project:principal:alice",
+            message_id: "ahead",
+            ..self::source("Keep it otherwise.")
+        };
+        let refused = store.enqueue_memory_capture(refused, 15).unwrap();
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
         assert_eq!(
             behind(&source, &named),
             HashMap::from([
@@ -7010,7 +7028,8 @@ mod tests {
     }
 
     /// The record of a refused fragment stands under the id of the text as it would be stored, so a later offer finds it
-    /// where the fragment's cut runs through a token. Fails for an id of the raw text, or of a whole message's domain.
+    /// where the fragment's cut runs through a token. Fails for an id of the raw text, of a whole
+    /// message's domain, or of the fragment scanned alone.
     #[test]
     fn a_refused_fragment_is_a_replay_where_its_cut_runs_through_a_token() {
         let dir = tempfile::tempdir().unwrap();
@@ -7029,7 +7048,66 @@ mod tests {
         };
         let refused = offer("/project:principal:alice");
         assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
-        assert!(is_replay(offer("/project")));
+        let masked = CaptureSource {
+            message_id: "part-1",
+            ..source("")
+        };
+        let masked_text = "<NPM_TOKEN_REDACTED>, please rotate it.";
+        let replay = CaptureEnqueue::Accepted {
+            job_id: job_id(FRAGMENT_JOB_ID_DOMAIN, &masked, masked_text),
+            replayed: true,
+        };
+        assert_eq!(offer("/project"), replay);
+
+        // Offered with other text ahead of it the same part is masked otherwise, so it is a new source. The record stays.
+        let part = CaptureSource {
+            message_id: "part-1",
+            ..source(&text[cut..])
+        };
+        let beside = BesideFragment {
+            lead: "Another line. ",
+            tail: "",
+        };
+        let changed = store.enqueue_memory_capture_fragment(part, beside, 3);
+        assert!(!is_replay(changed.unwrap()));
+        assert_eq!(offer("/project"), replay);
+    }
+
+    /// Each record is pruned 30 days behind its own refusal, which a further refusal of the message does not move. The
+    /// later record alone then keeps its message out and the session with its queue.
+    #[test]
+    fn a_record_is_pruned_by_its_own_refusal_and_the_next_one_holds_the_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |project, message_id, now_ms| {
+            let offered = CaptureSource {
+                project,
+                message_id,
+                ..source("A preference typed under a name.")
+            };
+            store.enqueue_memory_capture(offered, now_ms).unwrap()
+        };
+        let alices = "/project:principal:alice";
+        accepted(offer("/project", "captured", 1));
+        for (message_id, at) in [
+            ("first", DAY_MS),
+            ("second", 2 * DAY_MS),
+            ("first", 3 * DAY_MS),
+        ] {
+            assert_eq!(
+                offer(alices, message_id, at),
+                CaptureEnqueue::ProjectMismatch
+            );
+        }
+        let captured = "DELETE FROM memory_capture_jobs WHERE message_id='captured'";
+        store.execute_tag_sql_for_test(captured).unwrap();
+        let past_the_first = DAY_MS + CAPTURE_REPLAY_RETENTION_MS + 1;
+        let pruned = store.prune_terminal_memory_captures(past_the_first);
+        assert_eq!(pruned.unwrap(), 1);
+        assert!(is_replay(offer("/project", "second", past_the_first)));
+        let later = offer(alices, "later", past_the_first);
+        assert_eq!(later, CaptureEnqueue::ProjectMismatch);
+        assert!(!is_replay(offer("/project", "first", past_the_first)));
     }
 
     /// The queue of each row that the store holds, sorted.

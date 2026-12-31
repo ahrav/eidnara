@@ -1122,26 +1122,51 @@ describe("memory capture checkpoint", () => {
     it("sends the batches behind one refused for the session's project, and throws the refusal behind the last", async () => {
         const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
         const refused = { state: "project_mismatch", accepted: [] };
-        // Behind each round of answers, the batches of the next round: what was refused is offered again.
+        const ids = messages.map(({ id }) => id);
+        const batches = [ids.slice(0, 32), ids.slice(32, 64), ids.slice(64)];
+        // Behind each round of answers, how many batches of the first round the next one offers again.
         for (const [answers, again] of [
-            [
-                [refused, refused, refused],
-                [32, 32, 6],
-            ],
-            [[refused, { state: "accepted" }, { state: "accepted" }], [32]],
+            [[refused, refused, refused], 3],
+            [[refused, { state: "accepted" }, { state: "accepted" }], 1],
         ] as const) {
-            const sizes: number[] = [];
+            const sent: string[][] = [];
             const capture = createMemoryCaptureCheckpoint({
                 call: async ({ body }) => {
-                    sizes.push((body as { messages: unknown[] }).messages.length);
-                    return answers[sizes.length - 1] ?? { state: "accepted" };
+                    sent.push(
+                        (body as { messages: CaptureMessage[] }).messages.map(({ id }) => id),
+                    );
+                    return answers[sent.length - 1] ?? { state: "accepted" };
                 },
             });
             const failure = await capture({ ...scope, messages }).catch((error) => error);
             expect(refusesForeignSession(failure)).toBe(true);
-            expect(sizes).toEqual([32, 32, 6]);
+            expect(sent).toEqual(batches);
             await expect(capture({ ...scope, messages })).resolves.toBe("accepted");
-            expect(sizes.slice(3)).toEqual([...again]);
+            expect(sent.slice(3)).toEqual(batches.slice(0, again));
+        }
+    });
+
+    it("throws the failure of a later batch behind one refused for the session's project, and sends none behind it", async () => {
+        const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
+        const lost = new Error("the connection is lost");
+        for (const [later, thrown] of [
+            [{ state: "store_failed", accepted: [] }, "store_failed"],
+            [{ state: "queue_full", accepted: [] }, "queue_full"],
+            [{}, "invalid_response"],
+            [lost, lost],
+        ] as const) {
+            let calls = 0;
+            const capture = createMemoryCaptureCheckpoint({
+                call: async () => {
+                    calls += 1;
+                    if (calls === 1) return { state: "project_mismatch", accepted: [] };
+                    if (later instanceof Error) throw later;
+                    return later;
+                },
+            });
+            const failure = await capture({ ...scope, messages }).catch((error) => error);
+            expect(typeof thrown === "string" ? failure.code : failure).toBe(thrown);
+            expect(calls).toBe(2);
         }
     });
 

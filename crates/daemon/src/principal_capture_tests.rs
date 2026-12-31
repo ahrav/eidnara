@@ -1449,6 +1449,7 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
 
 /// A refused request names what was taken ahead of its first refusal, whatever the store says of a message behind that:
 /// one that it holds already, or one at which it fails. What stands behind that one leaves its record all the same.
+/// Where the store fails at the first refusal itself, the answer says so, and the request offered again leaves its records.
 #[tokio::test]
 async fn a_refused_request_names_what_stands_ahead_of_its_first_refusal() {
     let rig = Rig::new().await;
@@ -1465,18 +1466,31 @@ async fn a_refused_request_names_what_stands_ahead_of_its_first_refusal() {
     let rows = format!(
         "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
          SELECT 'hers','{}',harness,session_id,'hers',role,text,1 FROM memory_capture_jobs WHERE message_id='m1';
-         CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs WHEN NEW.message_id='m4'
+         CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs WHEN NEW.message_id='m2'
          BEGIN SELECT RAISE(ABORT,'made'); END;",
         rig.reader(ALICE).reader_key()
     );
     rig.store.execute_tag_sql_for_test(&rows).unwrap();
-    let refused = rig.offer_all(BOB, &messages).await;
     let ahead = [&taken["jobs"][0]];
+    let failed = rig.offer_all(BOB, &messages).await;
+    let fails = json!({"state": "store_failed", "accepted": ahead});
+    assert_eq!(failed, fails);
+    let count = "SELECT COUNT(*) FROM memory_capture_jobs WHERE last_error='refused_for_principal'";
+    let records: i64 = (rig.store)
+        .with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)))
+        .unwrap();
+    assert_eq!(records, 0);
+    let later = "DROP TRIGGER fails; CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs
+                 WHEN NEW.message_id='m4' BEGIN SELECT RAISE(ABORT,'made'); END;";
+    rig.store.execute_tag_sql_for_test(later).unwrap();
+    let refused = rig.offer_all(BOB, &messages).await;
     let mismatch = json!({"state": "project_mismatch", "accepted": ahead});
     assert_eq!(refused, mismatch);
     let hers = (BOB.0, BOB.1, ALICE.2);
-    let kept: String = rig.stored(hers, "m5", "last_error");
-    assert_eq!(kept, "refused_for_principal");
+    for id in ["m2", "m5"] {
+        let kept: String = rig.stored(hers, id, "last_error");
+        assert_eq!(kept, "refused_for_principal", "{id}");
+    }
 }
 
 /// What a person types in a session under a name that the session is not captured under is captured under neither name,
@@ -1515,9 +1529,7 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(work["state"], "work", "{case}: {work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
         let read = prompt["messages"].as_array().unwrap();
-        let texts: Vec<&str> = (read.iter())
-            .map(|message| message["text"].as_str().unwrap())
-            .collect();
+        let texts = prompt_texts(&prompt);
         assert_eq!(texts, [RULE, PNPM], "{case}: the extraction's request");
         let sent = work.to_string();
         assert!(!sent.contains("Juniper"), "{case}: {sent}");
@@ -1561,11 +1573,18 @@ async fn a_gone_routes_lease_is_taken_by_a_claim_of_its_own_queue_alone() {
 }
 
 /// The bound of 1,024 pending sources counts the sources of each principal of a project apart, and those of the routes
-/// that name nobody.
+/// that name nobody. A message that was refused in her session under bob's name is a replay in her full queue.
 #[tokio::test]
 async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project() {
     let rig = Rig::new().await;
     let project = rig.reader(ALICE).reader_key();
+    rig.offer(ALICE, "m0", RULE).await;
+    let bob = (44, ALICE.1, BOB.2);
+    rig.open(bob);
+    assert_eq!(
+        rig.offer(bob, "typed", PNPM).await["state"],
+        "project_mismatch"
+    );
     for index in 0..1_024 {
         let source = CaptureSource {
             project: &project,
@@ -1580,6 +1599,10 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
     }
     let full = json!({"state": "queue_full", "accepted": []});
     assert_eq!(rig.offer(ALICE_LATER, "m1", PNPM).await, full);
+    let both = [("typed", "user", PNPM), ("new", "user", PNPM)];
+    let record: String = rig.stored(ALICE, "typed", "job_id");
+    let full = json!({"state": "queue_full", "accepted": [record]});
+    assert_eq!(rig.offer_all(ALICE, &both).await, full);
     for other in [BOB, NOBODY] {
         let taken = rig.offer(other, "m1", PNPM).await;
         assert_eq!(taken["state"], "accepted", "{other:?}: {taken}");
@@ -1683,16 +1706,20 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         rig.offer(bob, "m3", PNPM).await["state"],
         "project_mismatch"
     );
-    let records = || -> i64 {
-        let count = "SELECT COUNT(*) FROM memory_capture_jobs WHERE message_id='m3'";
-        (rig.store)
-            .with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)))
-            .unwrap()
+    let records = || -> Vec<String> {
+        let queues =
+            "SELECT project FROM memory_capture_jobs WHERE message_id='m3' ORDER BY project";
+        let read = |conn: &storage::GuardedConn<'_>| {
+            conn.prepare(queues)?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        };
+        rig.store.with_conn_for_test(read).unwrap()
     };
-    assert_eq!(records(), 2);
+    assert_eq!(records(), [nobodys.clone(), project.clone()]);
     for (route, left, recorded) in [
-        ((43, ALICE.1, None), (1, 1, 1, 0), 1),
-        (ALICE, (0, 0, 0, 0), 0),
+        ((43, ALICE.1, None), (1, 1, 1, 0), vec![project.clone()]),
+        (ALICE, (0, 0, 0, 0), vec![]),
     ] {
         rig.open(route);
         let request = json!({"method": "session.delete", "session_id": ALICE.1});
