@@ -2923,11 +2923,10 @@ exception and no precedent.
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
   48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own.
 - Choice, beyond D24:
-  - **Version 2 grows beside version 1 by capabilities.** A build serves both, each new operation is named in Bind's
-    answer, and what release 1 published keeps its bytes. What only a build of `main` serves stands in a section of its
-    own in the contract.
-  - **What a person said as theirs is served under their name alone,** and a session belongs to the project and the
-    person that its first pass named. A second one is refused, not merged.
+  - **Version 2 grows beside version 1.** A build of `main` serves both, and what release 1 published keeps its bytes.
+    What only a build of `main` serves stands in a section of its own in the contract.
+  - **What a person said as theirs is served under their name alone,** and a session that Eidnara served under
+    one name is refused under another, not merged.
   - **A host's own records stay the host's.** Eidnara ranks what the host sends with a question and keeps none of it.
     For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
     the host fetches the record itself ahead of showing it.
