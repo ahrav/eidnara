@@ -156,6 +156,41 @@ describe("runContextResearcher", () => {
         expect(client.session.delete).not.toHaveBeenCalled();
     });
 
+    // Seat h446 (outside, use). OpenCode 1.19.6 leaves in a session that it ended by its own cancel (`POST
+    // /session/<id>/abort`, which a client of the server or a person inside the researcher's session sends) an
+    // assistant message with no text and the error `MessageAbortedError`. A cancel is no model that is unavailable, so
+    // the next model of `fallback_models` is not asked. The wrong reading that this rejects: the cancelled run counts
+    // as an answer with no output, and the list goes on (the cell `oc-AC-stall-own`: the second model's request
+    // starts 23 ms behind the cancel).
+    it("asks no further model of the list where OpenCode ended the researcher's session by its own cancel", async () => {
+        const client = createContextResearcherClient({
+            messages: [
+                {
+                    info: {
+                        role: "assistant",
+                        time: { created: Date.now() },
+                        error: { name: "MessageAbortedError", data: { message: "Aborted" } },
+                    },
+                    parts: [],
+                },
+            ],
+        });
+
+        const result = await runContextResearcher({
+            client,
+            sessionId: "ses-parent",
+            projectPath: "/repo/project",
+            userMessage: "Which prefix do temporary files take here?",
+            config: {
+                ...baseConfig,
+                fallback_models: ["amazon-bedrock/us.anthropic.claude-sonnet-4-6"],
+            },
+        });
+
+        expect(result.kind).not.toBe("found");
+        expect(client.session.prompt).toHaveBeenCalledTimes(1);
+    });
+
     it("fails when prompting fails and still deletes the child session", async () => {
         const client = createContextResearcherClient();
         (client.session.prompt as ReturnType<typeof mock>).mockRejectedValue(
