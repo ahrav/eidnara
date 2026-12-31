@@ -2298,6 +2298,14 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
             .any(|code| contains_status_code(&lower, code))
 }
 
+/// What stands behind the harness's name in the message of a run whose connection to its provider was lost, where one can have stood.
+const BROKEN_OFF_DETAIL: &str = " connection to the provider failed or broke off";
+
+/// Whether a `BackendError::message` is one of the two of a lost connection, whether the exit status of its harness stands behind it or not: no connection to the provider came to stand, or it failed or broke off. The next run can pass.
+pub fn is_connection_lost(message: &str) -> bool {
+    super::backend::is_provider_unreached(message) || message.contains(BROKEN_OFF_DETAIL)
+}
+
 /// The message for an error whose `text` [`names_lost_connection`]. One where no connection came to stand is told apart: the provider got no request, so the call cost nothing.
 pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
     const UNREACHED: [&str; 2] = ["connection refused", "unable to connect"];
@@ -2315,7 +2323,7 @@ pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
     {
         super::backend::UNREACHED_DETAIL
     } else {
-        " connection to the provider failed or broke off"
+        BROKEN_OFF_DETAIL
     };
     format!("{}{detail}", harness.as_str())
 }
@@ -6735,8 +6743,14 @@ mod tests {
     /// Rejects a substring match, which finds `enotfound` in the name of Bedrock's exception for a model that it does not know.
     #[test]
     fn an_operating_systems_code_is_read_as_a_word() {
-        use crate::model_execution::backend::{Harness, is_provider_unreached};
+        use crate::model_execution::backend::{
+            BEFORE_EXIT_1, Harness, PI_PROVIDER_ERROR_MESSAGE, PI_PROVIDER_STOP_MESSAGE,
+            is_provider_unreached,
+        };
 
+        for other in [PI_PROVIDER_ERROR_MESSAGE, PI_PROVIDER_STOP_MESSAGE] {
+            assert!(!super::is_connection_lost(other), "{other}");
+        }
         let unreached =
             |text: &str| is_provider_unreached(&super::connection_lost(Harness::Pi, text));
         for (text, reached_nobody) in [
@@ -6752,6 +6766,12 @@ mod tests {
         ] {
             assert!(super::names_lost_connection(text), "{text}");
             assert_eq!(unreached(text), reached_nobody, "{text}");
+            for harness in [Harness::Pi, Harness::OpenCode] {
+                let message = super::connection_lost(harness, text);
+                assert!(super::is_connection_lost(&message), "{message}");
+                let exited = format!("{message}{BEFORE_EXIT_1}");
+                assert!(super::is_connection_lost(&exited), "{exited}");
+            }
         }
         for text in [
             "ResourceNotFoundException: Could not resolve the foundation model from the provided model identifier.",

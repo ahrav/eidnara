@@ -1,6 +1,6 @@
 //! The host route of a review request: one prepared system text and prompt sent through the History Summarizer's producer factory to the host's model execution.
 //!
-//! The host runs the harness's child with the deployment's own credential source, so a review reaches the model the deployment already reaches, under the credentials the harness holds, whether they are keys, a profile, or a refreshed token. The request names its `provider/model` at dispatch and the host runs exactly that pair. The answer is the run's assistant text and whether the output cap cut it. Each request runs in a session of its own that is purged when the request ends, whatever its outcome.
+//! The host runs the harness's child with the deployment's own credential source, so a review reaches the model the deployment already reaches, under the credentials the harness holds, whether they are keys, a profile, or a refreshed token. The request names its `provider/model` at dispatch and the host runs exactly that pair. The answer is the run's assistant text and whether the output cap cut it. Each send runs in a session of its own that is purged when the send ends, whatever its outcome.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use host_runtime::model_execution::backend::PLAIN_SYSTEM_DIRECTIVE;
+use host_runtime::model_execution::subprocess::is_connection_lost;
 use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance};
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
@@ -58,7 +59,7 @@ impl std::fmt::Debug for HostExecution {
     }
 }
 
-/// The child session of one request and the producer that can delete it. The session holds the prompt and the answer, so it is deleted when the request ends, whatever ends it. The deletion runs as a task of its own: it finishes after an attempt's deadline has passed and after a cancellation dropped the request, and the attempt's terminal never waits on it past the deadline.
+/// The child session of one send and the producer that can delete it. The session holds the prompt and the answer, so it is deleted when the send ends, whatever ends it. The deletion runs as a task of its own: it finishes after an attempt's deadline has passed and after a cancellation dropped the request, and the attempt's terminal never waits on it past the deadline.
 struct ChildSession {
     producer: Option<Box<dyn HistorySummarizerProducerDriver + Send>>,
     session: String,
@@ -106,27 +107,43 @@ fn deletion_wait_until(now: Instant, deadline: Instant) -> Instant {
     (now + DELETION_WAIT).min(deadline.checked_sub(DELETION_MARGIN).unwrap_or(deadline))
 }
 
-/// The waits behind the first and the second send that the host's run classed as transient. A refusal of 13 seconds ends inside them with one of a memory review's four attempts left for its proposal.
+/// The waits behind the first and the second send that ended as [`SendError::Transient`]. A refusal of 13 seconds ends inside them with one of a memory review's four attempts left for its proposal.
 const RESEND_WAITS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
 
-/// How long to wait before the next send, behind a send that the host's run classed as transient and `refusals` such sends ahead of it, with `left` of the refused send's deadline to go. `None` past the last of [`RESEND_WAITS`] and where the wait would not end inside that deadline.
+/// How long to wait before the next send, behind a send that ended as [`SendError::Transient`] and `refusals` such sends ahead of it, with `left` of the refused send's deadline to go. `None` past the last of [`RESEND_WAITS`] and where the wait would not end inside that deadline.
 pub(super) fn resend_wait(refusals: usize, left: Duration) -> Option<Duration> {
     let wait = *RESEND_WAITS.get(refusals)?;
     (wait < left).then_some(wait)
 }
 
+/// The waits that a test's task asked for.
 #[cfg(test)]
-tokio::task_local! {
-    /// In the task of a test that sets it, a wait begins with this notice and does not end by itself.
-    pub(crate) static ENDLESS_WAITS: Arc<tokio::sync::Notify>;
+#[derive(Default)]
+pub(crate) struct Waits {
+    /// Each wait at its production length, in order.
+    pub(crate) asked: std::sync::Mutex<Vec<Duration>>,
+    pub(crate) begun: tokio::sync::Notify,
+    /// Whether a wait does not end by itself.
+    pub(crate) endless: bool,
 }
 
-/// Waits before a send is made again: a hundredth of the time in this crate's other tests.
+#[cfg(test)]
+tokio::task_local! {
+    pub(crate) static WAITS: Arc<Waits>;
+}
+
+/// Waits before a review's next send: a hundredth of the time in this crate's other tests.
 pub(super) fn pause(wait: Duration) -> tokio::time::Sleep {
     #[cfg(test)]
-    let wait = match ENDLESS_WAITS.try_with(|begun| begun.notify_one()) {
-        Ok(()) => Duration::from_secs(86_400),
-        Err(_) => wait / 100,
+    let endless = WAITS.try_with(|waits| {
+        waits.asked.lock().unwrap().push(wait);
+        waits.begun.notify_one();
+        waits.endless
+    });
+    #[cfg(test)]
+    let wait = match endless {
+        Ok(true) => Duration::from_secs(86_400),
+        _ => wait / 100,
     };
     tokio::time::sleep(wait)
 }
@@ -238,7 +255,7 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete_gated`], sent again behind a run that the host classed as transient, inside the same `deadline` and at most twice ([`resend_wait`]). For a request that has no attempt marker: a marker stands for one send. A further send carries the same bytes in a session of its own, named by the count of sends ahead of it. A request that fails behind a refused send was sent, also where its last send was not, and a model can have seen it where one can have seen any of its sends.
+    /// [`Self::complete_gated`], sent again behind a run that ended as [`SendError::Transient`], inside the same `deadline` and at most twice ([`resend_wait`]). For a request that has no attempt marker: a marker stands for one send. A further send carries the same bytes in a session of its own, named by the count of sends ahead of it. A request that fails behind a refused send was sent, also where its last send was not, and a model can have seen it where one can have seen any of its sends.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn complete_resending(
         &self,
@@ -420,6 +437,11 @@ impl HostExecution {
             let failure = sent(match error {
                 HistorySummarizerProducerError::TimedOut => SendError::Deadline,
                 _ if class == Some(ErrorClass::AuthRequired) => SendError::AuthRequired,
+                HistorySummarizerProducerError::RunFailed { detail, .. }
+                    if is_connection_lost(&detail) =>
+                {
+                    SendError::Transient
+                }
                 _ if class == Some(ErrorClass::Transient) => SendError::Transient,
                 _ => SendError::Transport,
             });

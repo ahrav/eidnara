@@ -173,7 +173,7 @@ pub struct StageOne {
     pub book: Arc<StageOneBook>,
     /// The Kernel project digest the book records failures under.
     pub project: String,
-    /// The pause between two stage-1 attempts of one run after an attempt ended without an answer, but for one that the host classed as transient (`resend_wait`).
+    /// The pause between two stage-1 attempts of one run after an attempt ended without an answer, but for a transient one (`SendError::Transient`, `resend_wait`).
     pub retry_pause: Duration,
     /// Whether the stage-1 model is a default derived from the review model's name that no answer has proven. A run whose request to it fails asks the review model for its remaining stage-1 attempts, so the review is decided whatever the host's catalog holds.
     pub unproven_default: bool,
@@ -562,7 +562,7 @@ struct Run<'a> {
     memory_apart: bool,
     /// Set once a request to an unproven default stage-1 model failed: the review model answers the run's remaining stage-1 attempts.
     stage_one_by_review_model: bool,
-    /// The deadline of the last attempt where the host classed the run of its send as transient. The next round takes it and waits ahead of its own send, inside it.
+    /// The deadline of the last attempt where its send ended as [`SendError::Transient`]. The next round takes it and waits ahead of its own send, inside it.
     resend_by: Option<Instant>,
     /// The refusal of a later reference that counts as evidence, that the store still holds, and that the policy withheld from the model. A review with one records no keep.
     withheld_later: Option<RefusalCode>,
@@ -673,7 +673,10 @@ impl Run<'_> {
         let mut refusals = 0;
         for round in 0..MAX_ROUNDS {
             if let Some(deadline) = self.resend_by.take() {
-                let left = deadline.saturating_duration_since(Instant::now());
+                // The ledger ends an attempt at the job's queue deadline as well. The claim is renewed ahead of each attempt and outlasts it by the settlement reserve.
+                let job = self.context.job.queue_deadline_ms - (self.coordinator.now_ms)();
+                let job = Duration::from_millis(u64::try_from(job).unwrap_or(0));
+                let left = deadline.saturating_duration_since(Instant::now()).min(job);
                 if let Some(wait) = resend_wait(refusals, left) {
                     cancel.run_until_cancelled(pause(wait)).await;
                 }
@@ -1158,7 +1161,7 @@ impl Run<'_> {
                 tokio::select! {
                     biased;
                     () = cancel.cancelled() => return Err(InvestigationError::Cancelled),
-                    () = tokio::time::sleep(stage.retry_pause) => {}
+                    () = pause(stage.retry_pause) => {}
                 }
                 return Ok(Classified::Spent);
             }
