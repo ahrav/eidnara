@@ -36,6 +36,7 @@ const CLIENT_ONLY_KEYS: StateKey[] = [
     "unavailable:daemon_absent",
     "unavailable:daemon_unconfirmed",
     "unavailable:daemon_silent",
+    "unavailable:connections_full",
     "unavailable:deadline_passed",
     "unavailable:lane_full",
     "unavailable:outcome_unknown",

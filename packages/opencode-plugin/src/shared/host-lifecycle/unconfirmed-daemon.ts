@@ -76,22 +76,36 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
 }
 
 /**
+ * The notice of a terminal for which the running daemon has no connection. The number is
+ * `HostLimits::default().max_connections`; `__fixtures__/connections.json` ties this text to it. The wait covers the pause
+ * that the transport makes behind failed connects, thirty seconds at most. It stands here, beside {@link startRefusalOf},
+ * since a memory tool says it too, and the terminal's code may reach this module and not the notices'.
+ */
+export const CONNECTIONS_FULL_NOTICE =
+    "Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). " +
+    "Close another terminal, wait half a minute, and send your next message here.";
+
+/**
  * What the memory client says of a call that ended with the check of the daemon ahead of its send, on the error or on the
  * failure in `behind`. Under `withoutRemedy` it says {@link UNCONFIRMED_CAUSE} alone. `daemon_unconfirmed`
  * is what {@link unconfirmedDaemon} has advice on, and a daemon of another build that was met without a `state`: it is
  * mostly one that `host.connection_file` names, which `eidnara daemon restart` and `stop` do not reach. `daemon_silent` is
  * a daemon that holds the data root and gave a start no answer in time. With another state neither code says that a daemon
- * runs.
+ * runs. `connections_full` is a daemon that runs and has no place for this process: the one refusal whose cause the
+ * user can end, by closing another terminal, so the call names it where it would else name an internal error.
  */
 export function startRefusalOf(
     error: unknown,
-): { reason: "daemon_unconfirmed" | "daemon_silent"; withoutRemedy?: true } | undefined {
+):
+    | { reason: "daemon_unconfirmed" | "daemon_silent" | "connections_full"; withoutRemedy?: true }
+    | undefined {
     const failure = caughtField(error, "behind") ?? error;
     const state = caughtField(failure, "state");
     const code = caughtField(failure, "code");
     if (unconfirmedDaemon(state, code)) return { reason: "daemon_unconfirmed" };
     if (code === "incompatible_daemon" && state === undefined)
         return { reason: "daemon_unconfirmed", withoutRemedy: true };
+    if (code === "connections_full") return { reason: "connections_full" };
     if (code !== "startup_timeout" || state !== "running") return undefined;
     return { reason: "daemon_silent" };
 }

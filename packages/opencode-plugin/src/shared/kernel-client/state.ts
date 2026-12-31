@@ -4,13 +4,17 @@
  * serde output. The client-only members describe outcomes the daemon never
  * sees: the feature is off, the caller cancelled, a start was refused for the
  * build beside a running daemon or behind an update, a start got no answer from
- * a running daemon, the call's time ran out, a call found no place to
+ * a running daemon, a daemon that runs had no place for this process, the call's time ran out, a call found no place to
  * wait, or no daemon could be reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
-import { buildRefusalAdvice, UNCONFIRMED_CAUSE } from "../host-lifecycle/unconfirmed-daemon";
+import {
+    buildRefusalAdvice,
+    CONNECTIONS_FULL_NOTICE,
+    UNCONFIRMED_CAUSE,
+} from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -49,12 +53,13 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `connections_full`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a process that it had no place for, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
     | "daemon_silent"
+    | "connections_full"
     | "deadline_passed"
     | "lane_full"
     | "outcome_unknown";
@@ -169,6 +174,11 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "unavailable:daemon_silent": {
         tool: "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+    },
+    "unavailable:connections_full": {
+        // The start's own notice, which a harness without a terminal, as an editor, shows to nobody: there the
+        // agent's answer is the one place where the user can read the cause.
+        tool: `Memory is unavailable. ${CONNECTIONS_FULL_NOTICE} Say this to the user, who may have been shown no notice.`,
     },
     "unavailable:deadline_passed": {
         tool: "The daemon did not answer in time; nothing was written.",

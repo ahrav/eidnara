@@ -848,6 +848,9 @@ describe("KernelClient transport mapping", () => {
             ["authentication_failed", "running", internal, "daemon_absent"],
             ["incompatible_daemon", "stopped", internal, "daemon_absent"],
             ["native_payload_invalid", undefined, internal, "daemon_absent"],
+            // A daemon that runs and has no place for this process: the cause is named, whatever state came with it.
+            ["connections_full", undefined, unavailable("connections_full"), "connections_full"],
+            ["connections_full", "running", unavailable("connections_full"), "connections_full"],
         ] as const) {
             for (const [error, said] of [
                 [refusal(code, state), asked],

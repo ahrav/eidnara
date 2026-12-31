@@ -11,13 +11,20 @@ import { REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 import {
+    CONNECTIONS_FULL_NOTICE,
     OTHER_INSTALL_REMEDY,
     SESSION_OUTDATED,
     STOP_THE_DAEMON,
     unconfirmedDaemon,
 } from "./unconfirmed-daemon";
 
-export { OTHER_INSTALL_REMEDY, SESSION_OUTDATED, STOP_THE_DAEMON, unconfirmedDaemon };
+export {
+    CONNECTIONS_FULL_NOTICE,
+    OTHER_INSTALL_REMEDY,
+    SESSION_OUTDATED,
+    STOP_THE_DAEMON,
+    unconfirmedDaemon,
+};
 
 /** What {@link unconfirmedDaemon} says, as a notice that comes by itself has it: a stop serves every update. The log and the statuses have the whole. */
 export const UNCONFIRMED_DAEMON_NOTICE = `The daemon that runs is not confirmed as this install's, as after an update. ${STOP_THE_DAEMON} If this comes back and you use two harnesses, install the same release for both. ${REST}`;
@@ -151,15 +158,6 @@ export const STORAGE_UNAVAILABLE_NOTICE =
     "repaired, run `eidnara daemon restart`. The Memory Store reset in section 5 of " +
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md moves one of an earlier " +
     "baseline aside: messages, summaries, prompts, notes; statements stay.";
-
-/**
- * The notice of a terminal for which the running daemon has no connection. The number is
- * `HostLimits::default().max_connections`; `__fixtures__/connections.json` ties this text to it. The wait covers the pause
- * that the transport makes behind failed connects, thirty seconds at most.
- */
-export const CONNECTIONS_FULL_NOTICE =
-    "Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). " +
-    "Close another terminal, wait half a minute, and send your next message here.";
 
 export const KERNEL_UNSUPPORTED_NOTICE =
     "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). " +
