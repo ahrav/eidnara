@@ -2363,6 +2363,10 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
     let plain = pi_turn();
     let [named, own] = [0, 1].map(|at| hex(&plain.digests()[at]));
     let beside_too = beside.clone();
+    let [saved, read] = [0, 1].map(|at| hex(&copy.digests()[at]));
+    let kept = |digest: &str| json!([block("tool_result", digest)]);
+    let known_too =
+        serde_json::from_value(json!({ "r1": kept(&saved), "r2": kept(&read) })).unwrap();
     let mut two = opencode_turn();
     two.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
     let held = [block("text", "a digest"), block("tool_result", "transient")];
@@ -2447,6 +2451,15 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
             ("r2", 0),
             "transient",
             false,
+        ),
+        (
+            "it was read from the copy of one that was kept",
+            &copy,
+            every(),
+            known_too,
+            ("r2", 0),
+            &*read,
+            true,
         ),
         (
             "it was read from the copy of a withheld one",
@@ -3427,6 +3440,34 @@ async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
                 }
             }
         }
+    }
+}
+
+/// A build that wrote the session's state in a way that this one does not decode leaves its rows, by which what it withheld is
+/// known all the same: a pass behind an emptied list that is answered ahead of the state makes no source and no fact of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
+    for is_native in [false, true] {
+        let turn = pi_turn();
+        let (handler, store, dir, project) = handler_for(&turn, &[VAULT, LEDGER], is_native).await;
+        pass_over(&handler, &turn, &turn.rows).await;
+        let foreign = r#"UPDATE cache_state SET meta=json_remove(meta,'$.initialized'), row_version=row_version+1"#;
+        let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
+        assert_eq!(changed.unwrap(), 1);
+        assert!(store.load_meta(SESSION).is_err());
+        bind_list(&handler, &turn, &project, &[], is_native);
+        for boundary in [Value::Null, json!({ "mid": "r1", "sequence": 99 })] {
+            let mut request = turn.request(1, 1_000);
+            request["boundary"] = boundary;
+            let asked = handler.handle_transform_for_test(test_route(7), request);
+            let _refused = asked.await;
+            settled(&handler).await;
+        }
+        assert_eq!(
+            found_below(dir.path(), &turn.needles()),
+            BTreeSet::new(),
+            "{is_native}"
+        );
     }
 }
 

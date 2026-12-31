@@ -559,6 +559,20 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired behind the harness's own compaction, and the answer is to a command of the person's too",
+            ["opencode", "m4"],
+            "compacted | summary | line | ran | step, say",
+            &stored(&[
+                ["m6", "tool_call", "a digest"],
+                ["m6", "tool_result", "transient, unread"],
+                ["m7", "opaque", "transient, unread"],
+                ["m7", "text", "transient, unread"],
+            ]),
+            None,
+            "m7#0 m7#1",
+            false,
+        ),
+        (
             "the list was repaired, and names the tool whose answer made a to-do list",
             ["pi", "m0"],
             "call vault | result vault | call todowrite | result todowrite | say",
