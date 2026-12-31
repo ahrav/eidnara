@@ -146,10 +146,16 @@ pub(super) fn next((key, revision): &Pair) -> Pair {
     (key.clone(), revision + 1)
 }
 
-/// The kernel's store of the running daemon, for a change beside the kernel's own writes.
+/// The kernel's store of the running daemon, to read what a write left there.
 fn store(daemon: &Daemon) -> rusqlite::Connection {
-    let path = "eidnara/context/kernel/kernel.sqlite";
-    let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
+    let only_reads = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    rusqlite::Connection::open_with_flags(daemon.kernel_file(), only_reads).unwrap()
+}
+
+/// That store for a change beside the kernel's own writes. A store that does not stand there is made by no open.
+fn store_to_change(daemon: &Daemon) -> rusqlite::Connection {
+    let existing = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+    let store = rusqlite::Connection::open_with_flags(daemon.kernel_file(), existing).unwrap();
     // The triggers of `object_registry` take no change of a source kind.
     let triggers = DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
     assert!(!store.set_db_config(triggers, false).unwrap());
@@ -187,14 +193,19 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
 /// Sets a column of the one row of a table that `at` names by the object id `id`.
 fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str) {
     let update = format!("UPDATE {table} SET {column} = ?1 WHERE {at} = ?2");
-    assert_eq!(store(daemon).execute(&update, [value, id]).unwrap(), 1);
+    assert_eq!(
+        store_to_change(daemon)
+            .execute(&update, [value, id])
+            .unwrap(),
+        1
+    );
 }
 
 /// Protects the record of the object `id` as an accepted statement protects one, by the class of its admission.
 pub(super) fn protect(daemon: &Daemon, id: &str) {
     let set = "UPDATE admission_decisions SET source_class = 'explicit_user', taint_class = 'user_explicit' \
                WHERE subject_object_id = ?1";
-    assert_eq!(store(daemon).execute(set, [id]).unwrap(), 1);
+    assert_eq!(store_to_change(daemon).execute(set, [id]).unwrap(), 1);
 }
 
 /// The object id of the one live memory whose summary is `summary`, whoever may read it.
@@ -357,7 +368,8 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
         assert_eq!(daemon.tip().await, tip, "a write sent again wrote");
     }
 
-    daemon = restarted(daemon).await;
+    daemon.fixture.kill();
+    let daemon = Daemon::start_over(daemon._state).await;
     let tip = daemon.tip().await;
     let writer = Writer::bound(&daemon, "p-1", "s-2").await;
     for (write_id, form, pair) in &sends {
@@ -371,20 +383,6 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
     assert_ne!(theirs.0, first.0);
     assert_eq!(writer.found("velvet").await, [&*theirs.0]);
     assert_eq!(daemon.tip().await, tip + 1);
-}
-
-/// Another daemon on the state that a killed one left.
-async fn restarted(daemon: Daemon) -> Daemon {
-    let Daemon {
-        mut fixture,
-        client,
-        _state: state,
-        ..
-    } = daemon;
-    client.close().await.expect("client closes");
-    fixture.kill();
-    drop(fixture);
-    Daemon::start_over(state).await
 }
 
 /// A write that took effect is answered so also once its record is protected, where a new change of the pair is refused
@@ -775,9 +773,7 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     let names = pair_of(&writer.write("names", put("a wax kite")).await);
     let payload =
         json!({"summary": "a wax kite", "rationale": "", "author": "p-1", "applies_to": "p-2"});
-    let set = "UPDATE decisions SET decision_payload = CAST(?1 AS BLOB) WHERE object_id = ?2";
-    let planted = store(&daemon).execute(set, [&payload.to_string(), &names.0]);
-    assert_eq!(planted.unwrap(), 1);
+    super::own::plant(&daemon, &names.0, &payload.to_string());
     // The review round's C18: a principal's own record that names nobody to apply to, or another than the binding's
     // principal, whom the commit would write in that name's place.
     let (nobodys, anothers) = (own_named("nobody's").await, own_named("another's").await);
@@ -786,8 +782,7 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
         if let Some(name) = applies_to {
             payload["applies_to"] = json!(name);
         }
-        let planted = store(&daemon).execute(set, [&payload.to_string(), &pair.0]);
-        assert_eq!(planted.unwrap(), 1);
+        super::own::plant(&daemon, &pair.0, &payload.to_string());
     }
     let unkept = [
         ("at-the-last".to_owned(), last),
@@ -890,7 +885,7 @@ async fn a_put_alone_creates_the_memory_of_an_unmapped_workspace() {
     assert_eq!(reader.read(&unwritten).await, said("missing"));
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     for form in [correct(&unwritten, "a velvet quay"), retire(&unwritten)] {
-        assert_ne!(writer.write("new", form).await["outcome"], "written");
+        assert_eq!(writer.write("new", form).await, said("missing"));
     }
     assert_eq!(commits(&daemon), 0);
     let (key, _) = pair_of(&writer.write("new", put("a velvet harbor")).await);
@@ -999,6 +994,7 @@ async fn a_write_whose_answer_was_lost_with_its_gateway_is_written_once() {
     lost.signal(Signal::KILL);
     lost.wait_for_exit("the gateway was killed");
     let moved = daemon.tip().await;
+    assert_eq!(moved, tip + 1, "the first send alone is committed");
 
     let mut again = started(&daemon, &[]).await;
     let handle = gateway_process::handle_of(&again.exchange(&bind), "b-1");

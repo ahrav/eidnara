@@ -513,7 +513,7 @@ async fn a_memory_in_a_name_that_holds_a_secret_is_refused() {
 }
 
 /// Stores `payload` as the decision's of the object `id`, beside the kernel's write.
-fn plant(daemon: &Daemon, id: &str, payload: &str) {
+pub(super) fn plant(daemon: &Daemon, id: &str, payload: &str) {
     let path = "eidnara/context/kernel/kernel.sqlite";
     let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
     let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";

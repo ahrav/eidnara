@@ -188,6 +188,10 @@ impl Seam for Unhurried {
         self.0.open_beside(first, root, session, principal).await
     }
 
+    async fn close_beside(&self, route: &Route) -> bool {
+        self.0.close_beside(route).await
+    }
+
     async fn read(&self, on: &Route, rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
         self.0.read(on, rows, WAIT).await
     }

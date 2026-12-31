@@ -37,6 +37,8 @@ enum Act {
     Lose(CallFailed),
     /// The call is not made, and the daemon answers this.
     Answer(Value),
+    /// The call waits until the test lets it go on, is not made, and the daemon answers this.
+    Held(Value),
 }
 
 /// The fixture daemon's seam with one [`Act`] at the call `at`, counted from 0, of each gateway on it.
@@ -75,6 +77,11 @@ impl Script {
             Act::Fail(failed) => Err(*failed),
             Act::Lose(failed) => made.await.and(Err(*failed)),
             Act::Answer(answer) => Ok(answer.to_string().into_bytes()),
+            Act::Held(answer) => {
+                self.turns.waits.notify_one();
+                self.turns.goes_on.notified().await;
+                Ok(answer.to_string().into_bytes())
+            }
         }
     }
 }
@@ -163,10 +170,20 @@ async fn chain(daemon: &Daemon, key: &str) -> Value {
 async fn overtaken<T>(
     daemon: &Daemon,
     at: usize,
+    sent: (&str, Value),
+    landing: impl Future<Output = T>,
+) -> (Value, Option<T>) {
+    held(daemon, (at, Act::Wait), sent, landing).await
+}
+
+/// [`overtaken`] for a call that meets `act`, which waits.
+async fn held<T>(
+    daemon: &Daemon,
+    (at, act): (usize, Act),
     (id, form): (&str, Value),
     landing: impl Future<Output = T>,
 ) -> (Value, Option<T>) {
-    let (writer, turns) = scripted(daemon, at, Act::Wait).await;
+    let (writer, turns) = scripted(daemon, at, act).await;
     let mut write = std::pin::pin!(writer.write(id, form));
     tokio::select! {
         answer = &mut write => return (answer, None),
@@ -297,20 +314,26 @@ async fn an_archive_that_lands_within_a_write_leaves_it_unavailable() {
 }
 
 /// Two gateways send their own correction of one head at one moment, with no order between their calls: one is
-/// `written`, the other is told the winner's pair.
+/// `written`, the other is told the winner's pair, and the record has one head at that pair. The two are of two
+/// principals under one `write_id` in the even rounds, and of one principal under two `write_id`s in the odd ones.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn of_two_corrections_at_once_one_is_written() {
     let daemon = Daemon::start().await;
     let one = Writer::bound(&daemon, "p-1", "s-1").await;
     let two = Writer::bound(&daemon, "p-2", "s-2").await;
-    for round in 0..16 {
+    let three = Writer::bound(&daemon, "p-1", "s-3").await;
+    // Two principals under one `write_id`, and two gateways of one principal under two.
+    for (round, (other, suffix)) in
+        (0..32).zip([(&two, ""), (&three, " of the other")].iter().cycle())
+    {
         let first = pair_of(&one.write(&format!("{round}"), put("a velvet harbor")).await);
         let tip = daemon.tip().await;
         let id = format!("correct {round}");
         let texts = [format!("quay {round}"), format!("pier {round}")];
+        let their_id = format!("{id}{suffix}");
         let (a, b) = tokio::join!(
             one.write(&id, correct(&first, &texts[0])),
-            two.write(&id, correct(&first, &texts[1])),
+            other.write(&their_id, correct(&first, &texts[1])),
         );
         let pair = next(&first);
         let (written, changed) = (named("written", &pair), named("changed", &pair));
@@ -319,6 +342,12 @@ async fn of_two_corrections_at_once_one_is_written() {
         assert_eq!(answers[won], written, "{round}");
         assert_eq!(answers[1 - won], changed, "{round}");
         assert_eq!(daemon.tip().await, tip + 1, "{round}");
+        let head = chain(&daemon, &first.0).await;
+        assert_eq!(
+            (&head["head_revision"], &head["head_live"]),
+            (&json!(pair.1), &json!(true)),
+            "{head}"
+        );
         let content = one.read(&pair).await["content"]["summary"].clone();
         assert_eq!(content, texts[won], "{round}");
     }
@@ -344,6 +373,7 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
     let acts = [
         Act::Fail(CallFailed::Answered),
+        Act::Fail(CallFailed::InvalidParams),
         Act::Fail(CallFailed::Unanswered),
         Act::Lose(CallFailed::Answered),
         Act::Lose(CallFailed::RouteEnded),
@@ -394,6 +424,12 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
                 Act::Fail(CallFailed::Unanswered) | Act::Lose(CallFailed::RouteEnded)
             );
             assert_eq!(writer.gateway.lost(), is_lost, "{name}");
+            // Behind the failed send one commit stands only where the call that was made and lost was the commit of a
+            // write that the resend then knows as written: a first send that never landed is told from one that did.
+            let commit = if form == PUT { 1 } else { COMMIT };
+            let is_made = matches!(acts[act], Act::Lose(_));
+            let landed = i64::from(is_made && settled == "written" && at == commit);
+            assert_eq!(daemon.tip().await, tip + landed, "{name}");
             let again = other.write_within(&name, sent, 2500).await;
             assert_eq!(word(&again), Some(json!(settled)), "{name}");
             let commits = i64::from(settled == "written");
@@ -749,13 +785,13 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
         assert_eq!(answer["outcome"], "unavailable");
     }
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(
-        sent[0]["method"], "kernel.project.show",
-        "behind Bind's open"
-    );
-    let (asked, sent): (Vec<Value>, Vec<Value>) =
-        (sent.into_iter().skip(1)).partition(|body| body["method"] == "kernel.read");
-    assert_eq!(asked.len(), 3, "each asks for the switch");
+    let on_route = |method: &str| json!({"method": method, "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT});
+    // Each write asks for the switch ahead of its commit: no object at snapshot 1, on its binding's route.
+    let mut switch = on_route("kernel.read");
+    switch["surface"] = json!("explicit_search");
+    switch["gated"] = json!(false);
+    switch["object_ids"] = json!([]);
+    switch["as_of"] = json!(1);
     let commit = |digest: &str, tokens: Value, operation: Value, left: u32| {
         json!({"method": "kernel.commit", "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT,
             "intent": {"producer": "plugin", "operation_key": KEY, "request_digest": digest,
@@ -774,9 +810,14 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
     let of_put = "a80e22283e66488dfee8325dbf286091f3e07cac1346afd989690abae54085aa";
     let of_kite = "36b4f1587812ccdc6f1035c91e9acc2e3b8dfc2911254315d48efe9634d53e1e";
     let of_lamp = "63d9511348d6a73cd150b9b665bf4c13011d64a969e6395105e6692833e019a8";
+    // The whole trace in its order, behind the read that follows Bind's open.
     let expected = [
+        on_route("kernel.project.show"),
+        switch.clone(),
         commit(of_put, json!([]), insert, 3766),
+        switch.clone(),
         look_up(of_kite, &pairs[0], 2766),
+        switch,
         look_up(of_lamp, &pairs[1], 1266),
     ];
     assert_eq!(sent, expected);
@@ -830,4 +871,65 @@ async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
     let in_time = wire.commit(&route, commit(padded), Duration::from_secs(1));
     assert!(in_time.await.is_ok());
     assert_eq!(commits(), 1);
+}
+
+/// The review round's C55. The daemon refuses a `correct`'s commit with `revision_not_advanced`, or with `not_found`,
+/// because another gateway's write took the head while that commit waited: the pair is judged again, and the answer is
+/// `changed` with the winner's pair, or `missing` where the winner retired the record. An arm that read either word as
+/// no answer gave `unavailable`.
+#[tokio::test]
+async fn a_commit_refused_behind_a_moved_head_names_what_stands_there() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    for reason in ["revision_not_advanced", "not_found"] {
+        for winner in [1, RETIRE] {
+            let name = format!("{reason} {winner}");
+            let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
+            let (winning, _) = forms(&first, "a paper lantern")[winner].clone();
+            let refused = json!({"state": {"kind": "invalid", "reason": reason}});
+            let winners = format!("winner {name}");
+            let landing = other.write(&winners, winning);
+            let sent = (&*name, correct(&first, "a velvet harbor"));
+            let (answer, landed) = held(&daemon, (COMMIT, Act::Held(refused)), sent, landing).await;
+            pair_of(&landed.expect("the commit was reached"));
+            let expected = match winner {
+                RETIRE => said("missing"),
+                _ => named("changed", &next(&first)),
+            };
+            assert_eq!(answer, expected, "{name}");
+        }
+    }
+}
+
+/// The review round's C52. A call that the daemon refuses with `invalid_params` leaves a `correct` `unavailable`
+/// wherever it falls. The log names another build once where the refused call is the read of the pair's head, the
+/// request that a Read sends too, and not where it is the question for the memory switch or the commit.
+#[tokio::test]
+async fn a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_alone() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("put", put("a kite")).await);
+    for (at, names_it) in [(0, false), (3, true), (COMMIT, false)] {
+        let act = Act::Fail(CallFailed::InvalidParams);
+        let (mut writer, _) = scripted(&daemon, at, act).await;
+        let form = correct(&first, "a velvet harbor");
+        let request = write_request(&writer.handle, &format!("at {at}"), form, 5000);
+        let line = json!(Request::Write(request)).to_string().into_bytes();
+        let arrival = Arrival {
+            line: Some(line),
+            at: start(),
+        };
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        let served =
+            serve_arrivals(&mut writer.gateway, [Ok(arrival)], &mut output, &mut log).await;
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(decoded(&output)["outcome"], "unavailable", "{at}");
+        let log = super::scripted::json_lines(log);
+        let named = |line: &&Value| line["event"] == "another_build";
+        assert_eq!(
+            log.iter().filter(named).count(),
+            usize::from(names_it),
+            "{at}: {log:?}"
+        );
+    }
 }
