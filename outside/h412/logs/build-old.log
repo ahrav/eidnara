@@ -1,0 +1,20 @@
+   Compiling tokenizer v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/tokenizer)
+   Compiling lease v0.3.0 (/data/tsw/tmp/h412.3Lvk/old/crates/lease)
+   Compiling storage-types v0.1.1 (/data/tsw/tmp/h412.3Lvk/old/crates/storage-types)
+   Compiling portable-contract v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/portable-contract)
+   Compiling cache-stability v0.2.0 (/data/tsw/tmp/h412.3Lvk/old/crates/cache-stability)
+   Compiling secret-scanner v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/secret-scanner)
+   Compiling shm-transport v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/shm-transport)
+   Compiling storage v0.3.2 (/data/tsw/tmp/h412.3Lvk/old/crates/storage)
+   Compiling host-runtime v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/host-runtime)
+   Compiling context-core v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/context-core)
+   Compiling kernel v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/memory-store)
+   Compiling retrieval v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/retrieval)
+   Compiling portable-gateway v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/tmp/h412.3Lvk/old/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 03s
+== old built in 64 s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+== all built 06:07:31, 64 s

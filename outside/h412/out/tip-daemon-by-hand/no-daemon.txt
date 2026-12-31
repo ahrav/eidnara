@@ -1,0 +1,28 @@
+# By hand, 31 December 2026: the tip's real daemon over a development payload (as the lane portable_build starts it), one seeded record in /data/tsw/tmp/h412.3Lvk/t/proj; the tip's example (resumed_task of 3e3647d13c) and this branch's eidnara-host.
+--- host stop, then the second start
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":1022,"wait_us":825,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"input_ended"}
+resumed_task: the Bind was refused; see the gateway's log
+[status 1]
+--- host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass",
+--- host start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+--- the daemon's process, by host-lifecycle.json and ps: 147651: eidnara-host serve
+killed
+--- the second start behind the kill
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"dial_failed","duration_us":1281,"wait_us":728,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"input_ended"}
+resumed_task: the Bind was refused; see the gateway's log
+[status 1]
+--- host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publ
+--- host start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.curre
+--- the second start again
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":8805,"wait_us":728,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":4785,"wait_us":67}
+{"event":"input_ended"}
+{"content":{"category":"FACT","rationale":"","summary":"Temporary files in this project use the prefix kw83."},"key":"mem_4694f6c52d01ad0f2de447052f64ca89","label":"inferred","revision":1,"source":"memory","told":"content"}
+[status 0]

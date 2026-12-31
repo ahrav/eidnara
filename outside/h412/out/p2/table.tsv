@@ -1,0 +1,132 @@
+OpenCode first, at a checkout's root	a0 as the first start	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	a1 cwd /	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	a2 cron's environment, with the data root's variable	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	b1 directory with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	b2 directory with `/./`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	b3 directory with `..`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	b4 directory through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	b5 a directory below it	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	b6 directory as `.`	2	usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]		-
+OpenCode first, at a checkout's root	b7 a directory that does not stand	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+OpenCode first, at a checkout's root	b8 another directory of the same kind beside it	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+OpenCode first, at a checkout's root	b8x another directory that holds the same decision	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+OpenCode first, at a checkout's root	b9 HOME is the directory	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+OpenCode first, at a checkout's root	c1 no XDG_DATA_HOME	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+OpenCode first, at a checkout's root	c2 XDG_DATA_HOME with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	c3 XDG_DATA_HOME through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	c4 XDG_DATA_HOME relative	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+OpenCode first, at a checkout's root	c5 XDG_DATA_HOME names an empty directory	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+OpenCode first, at a checkout's root	c6 XDG_DATA_HOME empty	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+OpenCode first, at a checkout's root	c7 no XDG_DATA_HOME, a daemon under the default root	1	resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result	bound missing	named
+OpenCode first, at a checkout's root	d1 relative state file, cwd /	1	resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+OpenCode first, at a checkout's root	d2 relative state file, cwd the directory	0	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5g1op88h3/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5g1op88h3/work/task-rel.json`	bound complete content	named
+OpenCode first, at a checkout's root	d3 relative state file, cwd the home	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	d4 state file named with `~`	1	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5g1op88h3/~/task.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+OpenCode first, at a checkout's root	d5 state file of mode 000	1	resumed_task: the state file was not read		-
+OpenCode first, at a checkout's root	e1 gateway by its bare name	1	resumed_task: the gateway did not start		-
+OpenCode first, at a checkout's root	e2 gateway with no `gateway` word	1	usage: eidnara-host <command> / resumed_task: the Bind got no usable answer		-
+OpenCode first, at a checkout's root	e3 gateway of release 1's pinned build	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	-
+OpenCode first, at a checkout's root	g1 another query than the first start's	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, at a checkout's root	f1 the daemon ended by SIGTERM	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+OpenCode first, at a checkout's root	f2 the daemon ended with no teardown	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(dial_failed)	named
+OpenCode first, at a checkout's root	f3 the daemon started this instant	0	the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]	bound unavailable changed content	named
+OpenCode first, at a checkout's root	f4 as the first start, the daemon up again	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	a0 as the first start	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	a1 cwd /	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	a2 cron's environment, with the data root's variable	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	b1 directory with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	b2 directory with `/./`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	b3 directory with `..`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	b4 directory through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	b5 a directory below it	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+OpenCode first, in a directory with no repository	b6 directory as `.`	2	usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]		-
+OpenCode first, in a directory with no repository	b7 a directory that does not stand	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+OpenCode first, in a directory with no repository	b8 another directory of the same kind beside it	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+OpenCode first, in a directory with no repository	b8x another directory that holds the same decision	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+OpenCode first, in a directory with no repository	b9 HOME is the directory	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+OpenCode first, in a directory with no repository	c1 no XDG_DATA_HOME	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+OpenCode first, in a directory with no repository	c2 XDG_DATA_HOME with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	c3 XDG_DATA_HOME through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	c4 XDG_DATA_HOME relative	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+OpenCode first, in a directory with no repository	c5 XDG_DATA_HOME names an empty directory	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+OpenCode first, in a directory with no repository	c6 XDG_DATA_HOME empty	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+OpenCode first, in a directory with no repository	c7 no XDG_DATA_HOME, a daemon under the default root	1	resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result	bound missing	named
+OpenCode first, in a directory with no repository	d1 relative state file, cwd /	1	resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+OpenCode first, in a directory with no repository	d2 relative state file, cwd the directory	0	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5gu0vtt9a/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5gu0vtt9a/work/task-rel.json`	bound complete content	named
+OpenCode first, in a directory with no repository	d3 relative state file, cwd the home	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	d4 state file named with `~`	1	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5gu0vtt9a/~/task.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+OpenCode first, in a directory with no repository	d5 state file of mode 000	1	resumed_task: the state file was not read		-
+OpenCode first, in a directory with no repository	e1 gateway by its bare name	1	resumed_task: the gateway did not start		-
+OpenCode first, in a directory with no repository	e2 gateway with no `gateway` word	1	usage: eidnara-host <command> / resumed_task: the Bind got no usable answer		-
+OpenCode first, in a directory with no repository	e3 gateway of release 1's pinned build	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	-
+OpenCode first, in a directory with no repository	g1 another query than the first start's	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+OpenCode first, in a directory with no repository	f1 the daemon ended by SIGTERM	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+OpenCode first, in a directory with no repository	f2 the daemon ended with no teardown	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(dial_failed)	named
+OpenCode first, in a directory with no repository	f3 the daemon started this instant	0	the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]	bound unavailable changed content	named
+OpenCode first, in a directory with no repository	f4 as the first start, the daemon up again	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	a0 as the first start	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	a1 cwd /	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	a2 cron's environment, with the data root's variable	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	b1 directory with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	b2 directory with `/./`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	b3 directory with `..`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	b4 directory through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	b5 a directory below it	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	b6 directory as `.`	2	usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]		-
+Pi first, at a checkout's root	b7 a directory that does not stand	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+Pi first, at a checkout's root	b8 another directory of the same kind beside it	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+Pi first, at a checkout's root	b8x another directory that holds the same decision	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+Pi first, at a checkout's root	b9 HOME is the directory	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+Pi first, at a checkout's root	c1 no XDG_DATA_HOME	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+Pi first, at a checkout's root	c2 XDG_DATA_HOME with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	c3 XDG_DATA_HOME through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	c4 XDG_DATA_HOME relative	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+Pi first, at a checkout's root	c5 XDG_DATA_HOME names an empty directory	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+Pi first, at a checkout's root	c6 XDG_DATA_HOME empty	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+Pi first, at a checkout's root	c7 no XDG_DATA_HOME, a daemon under the default root	1	resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result	bound missing	named
+Pi first, at a checkout's root	d1 relative state file, cwd /	1	resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+Pi first, at a checkout's root	d2 relative state file, cwd the directory	0	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5fqbg00e8/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5fqbg00e8/work/task-rel.json`	bound complete content	named
+Pi first, at a checkout's root	d3 relative state file, cwd the home	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	d4 state file named with `~`	1	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5fqbg00e8/~/task.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+Pi first, at a checkout's root	d5 state file of mode 000	1	resumed_task: the state file was not read		-
+Pi first, at a checkout's root	e1 gateway by its bare name	1	resumed_task: the gateway did not start		-
+Pi first, at a checkout's root	e2 gateway with no `gateway` word	1	usage: eidnara-host <command> / resumed_task: the Bind got no usable answer		-
+Pi first, at a checkout's root	e3 gateway of release 1's pinned build	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	-
+Pi first, at a checkout's root	g1 another query than the first start's	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, at a checkout's root	f1 the daemon ended by SIGTERM	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+Pi first, at a checkout's root	f2 the daemon ended with no teardown	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(dial_failed)	named
+Pi first, at a checkout's root	f3 the daemon started this instant	0	the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]	bound unavailable changed content	named
+Pi first, at a checkout's root	f4 as the first start, the daemon up again	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	a0 as the first start	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	a1 cwd /	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	a2 cron's environment, with the data root's variable	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	b1 directory with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	b2 directory with `/./`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	b3 directory with `..`	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	b4 directory through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	b5 a directory below it	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+Pi first, in a directory with no repository	b6 directory as `.`	2	usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]		-
+Pi first, in a directory with no repository	b7 a directory that does not stand	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+Pi first, in a directory with no repository	b8 another directory of the same kind beside it	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+Pi first, in a directory with no repository	b8x another directory that holds the same decision	1	resumed_task: the record reads `missing` under another directory than the first start's; no result	bound missing	named
+Pi first, in a directory with no repository	b9 HOME is the directory	1	resumed_task: the Bind was refused; see the gateway's log	directory_unresolved	-
+Pi first, in a directory with no repository	c1 no XDG_DATA_HOME	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+Pi first, in a directory with no repository	c2 XDG_DATA_HOME with a trailing slash	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	c3 XDG_DATA_HOME through a link	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	c4 XDG_DATA_HOME relative	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+Pi first, in a directory with no repository	c5 XDG_DATA_HOME names an empty directory	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+Pi first, in a directory with no repository	c6 XDG_DATA_HOME empty	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	-
+Pi first, in a directory with no repository	c7 no XDG_DATA_HOME, a daemon under the default root	1	resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result	bound missing	named
+Pi first, in a directory with no repository	d1 relative state file, cwd /	1	resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+Pi first, in a directory with no repository	d2 relative state file, cwd the directory	0	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5girfw2wt/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5girfw2wt/work/task-rel.json`	bound complete content	named
+Pi first, in a directory with no repository	d3 relative state file, cwd the home	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	d4 state file named with `~`	1	resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-Q42mlf/opencode-e2e-myb5girfw2wt/~/task.json`; beginning the task / resumed_task: the state file was not written	bound complete content	named
+Pi first, in a directory with no repository	d5 state file of mode 000	1	resumed_task: the state file was not read		-
+Pi first, in a directory with no repository	e1 gateway by its bare name	1	resumed_task: the gateway did not start		-
+Pi first, in a directory with no repository	e2 gateway with no `gateway` word	1	usage: eidnara-host <command> / resumed_task: the Bind got no usable answer		-
+Pi first, in a directory with no repository	e3 gateway of release 1's pinned build	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	-
+Pi first, in a directory with no repository	g1 another query than the first start's	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named
+Pi first, in a directory with no repository	f1 the daemon ended by SIGTERM	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(discovery_failed)	named
+Pi first, in a directory with no repository	f2 the daemon ended with no teardown	1	resumed_task: the Bind was refused; see the gateway's log	daemon_unreachable(dial_failed)	named
+Pi first, in a directory with no repository	f3 the daemon started this instant	0	the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]	bound unavailable changed content	named
+Pi first, in a directory with no repository	f4 as the first start, the daemon up again	0	the correction, told `changed` [resumed_task: the record changed; reading its current revision]	bound changed content	named

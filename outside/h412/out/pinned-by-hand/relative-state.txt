@@ -1,0 +1,18 @@
+--- the person: cd ~; resumed_task task-rel.json <proj> ...
+resumed_task: half way; the state is in `task-rel.json`
+[status 0]
+--- the unit, WorkingDirectory=<proj>: the same line, first time
+resumed_task: half way; the state is in `task-rel.json`
+[status 0]
+--- files named task-rel.json now:
+-rw-------. 1 tsw tsw 110 Dec 31 05:37 home/task-rel.json
+-rw-------. 1 tsw tsw 110 Dec 31 05:37 proj/task-rel.json
+--- the unit again
+{"content":{"category":"FACT","rationale":"","summary":"Temporary files in this project use the prefix kw83."},"key":"mem_70095f17c686fb9947c5a96beaa6b79f","label":"inferred","revision":1,"source":"memory","told":"content"}
+[status 0]
+--- the unit with WorkingDirectory=/ (the default of a system unit)
+resumed_task: the state file was not written
+[status 1]
+--- the unit with ~/task.json unexpanded
+resumed_task: the state file was not written
+[status 1]

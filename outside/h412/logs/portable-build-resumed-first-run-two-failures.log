@@ -1,0 +1,37 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.96s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 5 tests
+test resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding ... ok
+test resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project ... ok
+test resumed::a_task_reaches_a_persons_own_record_under_her_name_alone ... FAILED
+test resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text ... ok
+test resumed::behind_a_scripted_gateway_each_end_says_its_line ... FAILED
+
+failures:
+
+---- resumed::a_task_reaches_a_persons_own_record_under_her_name_alone stdout ----
+
+thread 'resumed::a_task_reaches_a_persons_own_record_under_her_name_alone' (79841) panicked at crates/daemon/tests/portable_build/resumed.rs:185:9:
+assertion `left == right` failed: Some("bob")
+  left: (1, [], ["resumed_task: no state at `/data/tsw/tmp/.tmpE45Oxq/his`; beginning the task", "resumed_task: the Find named no result"])
+ right: (1, [], ["resumed_task: the Find named no result"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- resumed::behind_a_scripted_gateway_each_end_says_its_line stdout ----
+
+thread 'resumed::behind_a_scripted_gateway_each_end_says_its_line' (79843) panicked at crates/daemon/tests/portable_build/resumed.rs:376:9:
+assertion `left == right` failed: ["{\"request_id\":\"c2\",\"results\":[{\"key\":\"k\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"sampled\",\"source\":\"memory\"}]}", "{\"content\":{\"category\":\"FACT\",\"rationale\":\"\",\"summary\":\"heliotrope\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"l\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"c3\",\"revision\":1}"]
+  left: (1, [], ["resumed_task: no state at `/data/tsw/tmp/.tmp4AKWA1/fresh`; beginning the task", "resumed_task: the Find answered `unavailable`; sending it again", "resumed_task: the Find was not served; see the gateway's log"])
+ right: (1, [], ["resumed_task: no state at `/data/tsw/tmp/.tmp4AKWA1/fresh`; beginning the task", "resumed_task: the Find was not served; see the gateway's log"])
+
+
+failures:
+    resumed::a_task_reaches_a_persons_own_record_under_her_name_alone
+    resumed::behind_a_scripted_gateway_each_end_says_its_line
+
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 53 filtered out; finished in 6.05s
+
+error: test failed, to rerun pass `-p daemon --test portable_build`
+exit 101

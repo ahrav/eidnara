@@ -1,0 +1,145 @@
+Pi first, at a checkout's root | a0 as the first start | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | a1 cwd / | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | a2 cron's environment, with the data root's variable | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | b1 directory with a trailing slash | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | b2 directory with `/./` | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | b3 directory with `..` | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | b4 directory through a link | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | b5 a directory below it | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | b6 directory as `.` | status 2 | 2 ms | usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]
+Pi first, at a checkout's root | b7 a directory that does not stand | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | b8 another directory of the same kind beside it | status 1 | 23 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+Pi first, at a checkout's root | b8x another directory that holds the same decision | status 1 | 22 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+Pi first, at a checkout's root | b9 HOME is the directory | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | c1 no XDG_DATA_HOME | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | c2 XDG_DATA_HOME with a trailing slash | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | c3 XDG_DATA_HOME through a link | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | c4 XDG_DATA_HOME relative | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | c5 XDG_DATA_HOME names an empty directory | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | c6 XDG_DATA_HOME empty | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | c7 no XDG_DATA_HOME, a daemon under the default root | status 1 | 22 ms | resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result
+Pi first, at a checkout's root | d1 relative state file, cwd / | status 1 | 32 ms | resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written
+Pi first, at a checkout's root | d2 relative state file, cwd the directory | status 0 | 28 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb5zjjfem1v/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb5zjjfem1v/work/task-rel.json`
+Pi first, at a checkout's root | d3 relative state file, cwd the home | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | d4 state file named with `~` | status 1 | 27 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb5zjjfem1v/~/task.json`; beginning the task / resumed_task: the state file was not written
+Pi first, at a checkout's root | d5 state file of mode 000 | status 1 | 1 ms | resumed_task: the state file was not read
+Pi first, at a checkout's root | e1 gateway by its bare name | status 1 | 2 ms | resumed_task: the gateway did not start
+Pi first, at a checkout's root | e2 gateway with no `gateway` word | status 1 | 8 ms | usage: eidnara-host <command> / resumed_task: the Bind got no usable answer
+Pi first, at a checkout's root | e3 gateway of release 1's pinned build | status 0 | 16 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | e4 gateway of an earlier release of this source | status 1 | 18 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | g1 another query than the first start's | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | f1 the daemon ended by SIGTERM | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | f2 the daemon ended with no teardown | status 1 | 13 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, at a checkout's root | f3 the daemon started this instant | status 0 | 333 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | f3 the daemon started this instant | 0 starts ended otherwise than 0 in 0 ms before the last one
+Pi first, at a checkout's root | f3 the daemon started this instant | status 0 | 333 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+Pi first, at a checkout's root | f4 as the first start, the daemon up again | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | a0 as the first start | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | a1 cwd / | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | a2 cron's environment, with the data root's variable | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | b1 directory with a trailing slash | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | b2 directory with `/./` | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | b3 directory with `..` | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | b4 directory through a link | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | b5 a directory below it | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | b6 directory as `.` | status 2 | 1 ms | usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]
+OpenCode first, at a checkout's root | b7 a directory that does not stand | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | b8 another directory of the same kind beside it | status 1 | 21 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+OpenCode first, at a checkout's root | b8x another directory that holds the same decision | status 1 | 22 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+OpenCode first, at a checkout's root | b9 HOME is the directory | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | c1 no XDG_DATA_HOME | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | c2 XDG_DATA_HOME with a trailing slash | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | c3 XDG_DATA_HOME through a link | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | c4 XDG_DATA_HOME relative | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | c5 XDG_DATA_HOME names an empty directory | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | c6 XDG_DATA_HOME empty | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | c7 no XDG_DATA_HOME, a daemon under the default root | status 1 | 22 ms | resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result
+OpenCode first, at a checkout's root | d1 relative state file, cwd / | status 1 | 32 ms | resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written
+OpenCode first, at a checkout's root | d2 relative state file, cwd the directory | status 0 | 28 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb5zv0zret1/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb5zv0zret1/work/task-rel.json`
+OpenCode first, at a checkout's root | d3 relative state file, cwd the home | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | d4 state file named with `~` | status 1 | 28 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb5zv0zret1/~/task.json`; beginning the task / resumed_task: the state file was not written
+OpenCode first, at a checkout's root | d5 state file of mode 000 | status 1 | 2 ms | resumed_task: the state file was not read
+OpenCode first, at a checkout's root | e1 gateway by its bare name | status 1 | 2 ms | resumed_task: the gateway did not start
+OpenCode first, at a checkout's root | e2 gateway with no `gateway` word | status 1 | 8 ms | usage: eidnara-host <command> / resumed_task: the Bind got no usable answer
+OpenCode first, at a checkout's root | e3 gateway of release 1's pinned build | status 0 | 16 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | e4 gateway of an earlier release of this source | status 1 | 18 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | g1 another query than the first start's | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | f1 the daemon ended by SIGTERM | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | f2 the daemon ended with no teardown | status 1 | 13 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, at a checkout's root | f3 the daemon started this instant | status 0 | 331 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | f3 the daemon started this instant | 0 starts ended otherwise than 0 in 0 ms before the last one
+OpenCode first, at a checkout's root | f3 the daemon started this instant | status 0 | 331 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+OpenCode first, at a checkout's root | f4 as the first start, the daemon up again | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | a0 as the first start | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | a1 cwd / | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | a2 cron's environment, with the data root's variable | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | b1 directory with a trailing slash | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | b2 directory with `/./` | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | b3 directory with `..` | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | b4 directory through a link | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | b5 a directory below it | status 1 | 21 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+Pi first, in a directory with no repository | b6 directory as `.` | status 2 | 2 ms | usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]
+Pi first, in a directory with no repository | b7 a directory that does not stand | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | b8 another directory of the same kind beside it | status 1 | 22 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+Pi first, in a directory with no repository | b8x another directory that holds the same decision | status 1 | 20 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+Pi first, in a directory with no repository | b9 HOME is the directory | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | c1 no XDG_DATA_HOME | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | c2 XDG_DATA_HOME with a trailing slash | status 0 | 32 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | c3 XDG_DATA_HOME through a link | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | c4 XDG_DATA_HOME relative | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | c5 XDG_DATA_HOME names an empty directory | status 1 | 13 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | c6 XDG_DATA_HOME empty | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | c7 no XDG_DATA_HOME, a daemon under the default root | status 1 | 22 ms | resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result
+Pi first, in a directory with no repository | d1 relative state file, cwd / | status 1 | 33 ms | resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written
+Pi first, in a directory with no repository | d2 relative state file, cwd the directory | status 0 | 29 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb60c7rqzau/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb60c7rqzau/work/task-rel.json`
+Pi first, in a directory with no repository | d3 relative state file, cwd the home | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | d4 state file named with `~` | status 1 | 28 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb60c7rqzau/~/task.json`; beginning the task / resumed_task: the state file was not written
+Pi first, in a directory with no repository | d5 state file of mode 000 | status 1 | 1 ms | resumed_task: the state file was not read
+Pi first, in a directory with no repository | e1 gateway by its bare name | status 1 | 2 ms | resumed_task: the gateway did not start
+Pi first, in a directory with no repository | e2 gateway with no `gateway` word | status 1 | 8 ms | usage: eidnara-host <command> / resumed_task: the Bind got no usable answer
+Pi first, in a directory with no repository | e3 gateway of release 1's pinned build | status 0 | 16 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | e4 gateway of an earlier release of this source | status 1 | 18 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | g1 another query than the first start's | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | f1 the daemon ended by SIGTERM | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | f2 the daemon ended with no teardown | status 1 | 13 ms | resumed_task: the Bind was refused; see the gateway's log
+Pi first, in a directory with no repository | f3 the daemon started this instant | status 0 | 331 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | f3 the daemon started this instant | 0 starts ended otherwise than 0 in 0 ms before the last one
+Pi first, in a directory with no repository | f3 the daemon started this instant | status 0 | 331 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+Pi first, in a directory with no repository | f4 as the first start, the daemon up again | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | a0 as the first start | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | a1 cwd / | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | a2 cron's environment, with the data root's variable | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | b1 directory with a trailing slash | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | b2 directory with `/./` | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | b3 directory with `..` | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | b4 directory through a link | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | b5 a directory below it | status 1 | 21 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+OpenCode first, in a directory with no repository | b6 directory as `.` | status 2 | 1 ms | usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]
+OpenCode first, in a directory with no repository | b7 a directory that does not stand | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | b8 another directory of the same kind beside it | status 1 | 21 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+OpenCode first, in a directory with no repository | b8x another directory that holds the same decision | status 1 | 21 ms | resumed_task: the record reads `missing` under another directory than the first start's; no result
+OpenCode first, in a directory with no repository | b9 HOME is the directory | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | c1 no XDG_DATA_HOME | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | c2 XDG_DATA_HOME with a trailing slash | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | c3 XDG_DATA_HOME through a link | status 0 | 25 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | c4 XDG_DATA_HOME relative | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | c5 XDG_DATA_HOME names an empty directory | status 1 | 10 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | c6 XDG_DATA_HOME empty | status 1 | 11 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | c7 no XDG_DATA_HOME, a daemon under the default root | status 1 | 22 ms | resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result
+OpenCode first, in a directory with no repository | d1 relative state file, cwd / | status 1 | 32 ms | resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written
+OpenCode first, in a directory with no repository | d2 relative state file, cwd the directory | status 0 | 28 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb60nk1cll4/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb60nk1cll4/work/task-rel.json`
+OpenCode first, in a directory with no repository | d3 relative state file, cwd the home | status 0 | 26 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | d4 state file named with `~` | status 1 | 27 ms | resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-0XPbB8/opencode-e2e-myb60nk1cll4/~/task.json`; beginning the task / resumed_task: the state file was not written
+OpenCode first, in a directory with no repository | d5 state file of mode 000 | status 1 | 2 ms | resumed_task: the state file was not read
+OpenCode first, in a directory with no repository | e1 gateway by its bare name | status 1 | 2 ms | resumed_task: the gateway did not start
+OpenCode first, in a directory with no repository | e2 gateway with no `gateway` word | status 1 | 7 ms | usage: eidnara-host <command> / resumed_task: the Bind got no usable answer
+OpenCode first, in a directory with no repository | e3 gateway of release 1's pinned build | status 0 | 16 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | e4 gateway of an earlier release of this source | status 1 | 18 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | g1 another query than the first start's | status 0 | 27 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | f1 the daemon ended by SIGTERM | status 1 | 13 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | f2 the daemon ended with no teardown | status 1 | 12 ms | resumed_task: the Bind was refused; see the gateway's log
+OpenCode first, in a directory with no repository | f3 the daemon started this instant | status 0 | 330 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | f3 the daemon started this instant | 0 starts ended otherwise than 0 in 0 ms before the last one
+OpenCode first, in a directory with no repository | f3 the daemon started this instant | status 0 | 330 ms | the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]
+OpenCode first, in a directory with no repository | f4 as the first start, the daemon up again | status 0 | 28 ms | the correction, told `changed` [resumed_task: the record changed; reading its current revision]
+4 of 4 tellings walked to their end

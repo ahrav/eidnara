@@ -1,0 +1,22 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.97s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+
+running 11 tests
+test data_root::a_bind_that_reaches_no_daemon_names_the_root_it_looked_under ... ok
+test process::the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root ... ok
+test process::no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause ... ok
+test data_root::a_root_that_is_no_plain_text_leaves_the_line_whole_and_no_root_is_no_member ... ok
+test process::a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log ... ok
+test resumed::the_reference_client_prints_a_stale_record_as_current ... ok
+test resumed::under_another_directory_than_its_first_starts_the_task_takes_no_record ... ok
+test process::a_publication_of_another_data_root_binds_no_gateway ... ok
+test resumed::behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record ... ok
+test data_root::the_line_of_a_bound_bind_and_of_a_tool_launch_names_the_launchs_own_root ... ok
+test bytes_in_common::two_projects_on_one_data_root_are_held_against_a_data_root_each ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 365 filtered out; finished in 1.64s
+
+exit 0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s

@@ -1,0 +1,11 @@
+# The state file's two forms, each read by the other build of the example (the tip's real daemon, 31 December 2026).
+--- the prototype's state:
+{"first":{"data_home":"/data/tsw/tmp/h412.3Lvk/t/data","directory":"/data/tsw/tmp/h412.3Lvk/t/proj"},"key":"mem_4694f6c52d01ad0f2de447052f64ca89","query":"temporary files prefix","revision":1,"source":"memory"}
+--- read by the tip's example:
+{"content":{"category":"FACT","rationale":"","summary":"Temporary files in this project use the prefix kw83."},"key":"mem_4694f6c52d01ad0f2de447052f64ca89","label":"inferred","revision":1,"source":"memory","told":"content"}
+[status 0]
+--- the tip's state:
+{"key":"mem_4694f6c52d01ad0f2de447052f64ca89","query":"temporary files prefix","revision":1,"source":"memory"}
+--- read by the prototype's example:
+{"content":{"category":"FACT","rationale":"","summary":"Temporary files in this project use the prefix kw83."},"key":"mem_4694f6c52d01ad0f2de447052f64ca89","label":"inferred","revision":1,"source":"memory","told":"content"}
+[status 0]

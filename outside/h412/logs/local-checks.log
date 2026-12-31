@@ -1,0 +1,32 @@
+== check-doc-anchors origin/main
+::notice file=docs/properties/shm-transport/evidence/traceability-pointers-resolve.md,line=63::...shm-frame-channel.test.ts#omits_unsupported_and_non-qualified_profiles_without_registration names no single tracked file
+::notice file=docs/properties/shm-transport/evidence/traceability-pointers-resolve.md,line=69::...test-support/frame-channel-contract.ts#underfill_overflow_and_abort_return_reservations_without_publication names no single tracked file
+doc anchors: no citation fails (4 notices)
+status 0
+== e2e typecheck
+status 0
+== e2e lint
+Checked 326 files in 136ms. No fixes applied.
+Found 28 warnings.
+== typed-walk unit tests
+ 42 pass
+ 0 fail
+ 207 expect() calls
+Ran 42 tests across 1 file. [1.94s]
+== fmt
+ok
+== markers
+ok
+== cargo test -p portable-conformance
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.83s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.91s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.72s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.70s
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.66s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+test a_failed_case_names_the_rule_or_the_bound_its_provider_broke ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.95s

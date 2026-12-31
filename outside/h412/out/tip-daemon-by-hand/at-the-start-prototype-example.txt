@@ -1,0 +1,3 @@
+round 1 start 1 at 282 ms status 0: "outcome":"daemon_unreachable","cause":"discovery_failed" "outcome":"bound" "outcome":"content"  resumed_task: the Bind found no daemon ready; sending it again 
+round 2 start 1 at 282 ms status 0: "outcome":"daemon_unreachable","cause":"discovery_failed" "outcome":"bound" "outcome":"content"  resumed_task: the Bind found no daemon ready; sending it again 
+round 3 start 1 at 282 ms status 0: "outcome":"daemon_unreachable","cause":"discovery_failed" "outcome":"bound" "outcome":"content"  resumed_task: the Bind found no daemon ready; sending it again 

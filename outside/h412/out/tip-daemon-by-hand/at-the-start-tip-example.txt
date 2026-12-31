@@ -1,0 +1,24 @@
+round 1 start 1 at 17 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 1 start 2 at 36 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 1 start 3 at 54 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 1 start 4 at 73 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 1 start 5 at 91 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 1 start 6 at 109 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 1 start 7 at 136 ms status 1: "outcome":"bound" "outcome":"unavailable"  resumed_task: the Read was not served; see the gateway's log 
+round 1 start 8 at 205 ms status 0: "outcome":"bound" "outcome":"content"  
+round 2 start 1 at 16 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 2 start 2 at 36 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 2 start 3 at 54 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 2 start 4 at 73 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 2 start 5 at 90 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 2 start 6 at 109 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 2 start 7 at 136 ms status 1: "outcome":"bound" "outcome":"unavailable"  resumed_task: the Read was not served; see the gateway's log 
+round 2 start 8 at 205 ms status 0: "outcome":"bound" "outcome":"content"  
+round 3 start 1 at 17 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 3 start 2 at 35 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 3 start 3 at 54 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 3 start 4 at 72 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 3 start 5 at 90 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 3 start 6 at 108 ms status 1: "outcome":"daemon_unreachable","cause":"discovery_failed"  resumed_task: the Bind was refused; see the gateway's log 
+round 3 start 7 at 136 ms status 1: "outcome":"bound" "outcome":"unavailable"  resumed_task: the Read was not served; see the gateway's log 
+round 3 start 8 at 204 ms status 0: "outcome":"bound" "outcome":"content"  

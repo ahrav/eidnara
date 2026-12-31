@@ -1,0 +1,760 @@
+{
+ "telling": "OpenCode first, at a checkout's root",
+ "paths": {
+  "home": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+  "dataDir": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data",
+  "place": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+  "workdir": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work"
+ },
+ "story": [
+  "the decision",
+  "the correction",
+  "the correction"
+ ],
+ "first": {
+  "name": "first start, relative state file",
+  "what": "the person's shell in the home, the state file named `task-rel.json`",
+  "argv": [
+   "task-rel.json",
+   "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+   "temporary file prefix",
+   "/data/tsw/checkout/target/debug/eidnara-host",
+   "gateway"
+  ],
+  "env": {
+   "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+  },
+  "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+  "status": 0,
+  "signal": null,
+  "ms": 27,
+  "stdout": "",
+  "stderr": "resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task-rel.json`; beginning the task\n{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8070,\"wait_us\":1046,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":4968,\"wait_us\":49}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2286,\"wait_us\":19}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task-rel.json`\n",
+  "read": "resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task-rel.json`"
+ },
+ "starts": [
+  {
+   "name": "a0 as the first start",
+   "what": "nothing",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 27,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8596,\"wait_us\":1029,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3595,\"wait_us\":56}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":3326,\"wait_us\":11}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "a1 cwd /",
+   "what": "the working directory is `/`",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/",
+   "status": 0,
+   "signal": null,
+   "ms": 27,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8304,\"wait_us\":1007,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3571,\"wait_us\":58}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2736,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "a2 cron's environment, with the data root's variable",
+   "what": "HOME, LOGNAME, PATH=/usr/bin:/bin, SHELL, the working directory is the home",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh",
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 0,
+   "signal": null,
+   "ms": 25,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8241,\"wait_us\":734,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3055,\"wait_us\":53}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2797,\"wait_us\":18}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "b1 directory with a trailing slash",
+   "what": "`<directory>/`",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 25,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8022,\"wait_us\":1027,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":2899,\"wait_us\":44}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2629,\"wait_us\":11}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "b2 directory with `/./`",
+   "what": "`<parent>/./<name>`",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/./work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 25,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8358,\"wait_us\":958,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3105,\"wait_us\":51}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2709,\"wait_us\":18}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "b3 directory with `..`",
+   "what": "`<directory>/../<name>`",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/../work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 25,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7888,\"wait_us\":963,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":2877,\"wait_us\":55}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2664,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "b4 directory through a link",
+   "what": "a symbolic link to the directory",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/lnk",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 26,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8189,\"wait_us\":1014,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3115,\"wait_us\":51}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2615,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "b5 a directory below it",
+   "what": "`<directory>/docs/plans`, made behind the story",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/docs/plans",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 26,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8194,\"wait_us\":1066,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3119,\"wait_us\":56}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2631,\"wait_us\":19}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "b6 directory as `.`",
+   "what": "`.`, from the directory itself",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    ".",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+   "status": 2,
+   "signal": null,
+   "ms": 1,
+   "stdout": "",
+   "stderr": "usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]\n",
+   "read": "usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]"
+  },
+  {
+   "name": "b7 a directory that does not stand",
+   "what": "`<directory>-gone`",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work-gone",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 11,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"directory_unresolved\",\"duration_us\":358,\"wait_us\":1047}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "b8 another directory of the same kind beside it",
+   "what": "a second, empty checkout",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work-empty",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 21,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8382,\"wait_us\":978,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"missing\",\"duration_us\":1159,\"wait_us\":52}\n{\"event\":\"input_ended\"}\nresumed_task: the record reads `missing` under another directory than the first start's; no result\n",
+   "read": "resumed_task: the record reads `missing` under another directory than the first start's; no result"
+  },
+  {
+   "name": "b8x another directory that holds the same decision",
+   "what": "a second checkout in which the person typed the decision too, and no correction",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work-beside",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 20,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7998,\"wait_us\":1040,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"missing\",\"duration_us\":1128,\"wait_us\":56}\n{\"event\":\"input_ended\"}\nresumed_task: the record reads `missing` under another directory than the first start's; no result\n",
+   "read": "resumed_task: the record reads `missing` under another directory than the first start's; no result"
+  },
+  {
+   "name": "b9 HOME is the directory",
+   "what": "an account whose home is the workspace",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data",
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 11,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"directory_unresolved\",\"duration_us\":397,\"wait_us\":766}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "c1 no XDG_DATA_HOME",
+   "what": "cron's environment with the person's HOME and no variable for the data root",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 1,
+   "signal": null,
+   "ms": 11,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":700,\"wait_us\":668,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/.local/share\"}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "c2 XDG_DATA_HOME with a trailing slash",
+   "what": "`<data root>/`",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data/"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 26,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8403,\"wait_us\":939,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data/\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3773,\"wait_us\":53}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":3245,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "c3 XDG_DATA_HOME through a link",
+   "what": "a symbolic link to the data root",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data-lnk"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 26,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8095,\"wait_us\":1067,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3194,\"wait_us\":57}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2849,\"wait_us\":18}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "c4 XDG_DATA_HOME relative",
+   "what": "`data`, from the home, which holds the data root under that name",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh",
+    "XDG_DATA_HOME": "data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 1,
+   "signal": null,
+   "ms": 11,
+   "stdout": "",
+   "stderr": "eidnara-host gateway: no data directory (XDG_DATA_HOME=\"data\" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable\n{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":689,\"wait_us\":42}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "c5 XDG_DATA_HOME names an empty directory",
+   "what": "another data root, where no daemon ran",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh",
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/other-data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 11,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":863,\"wait_us\":779,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/other-data\"}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "c6 XDG_DATA_HOME empty",
+   "what": "the variable set to nothing, with the person's HOME",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh",
+    "XDG_DATA_HOME": ""
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 1,
+   "signal": null,
+   "ms": 10,
+   "stdout": "",
+   "stderr": "eidnara-host gateway: no data directory (XDG_DATA_HOME=\"\" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable\n{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":790,\"wait_us\":34}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "c7 no XDG_DATA_HOME, a daemon under the default root",
+   "what": "cron's environment, while a second daemon serves the root that HOME gives",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 1,
+   "signal": null,
+   "ms": 21,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8238,\"wait_us\":806,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/.local/share\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"missing\",\"duration_us\":1308,\"wait_us\":65}\n{\"event\":\"input_ended\"}\nresumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result\n",
+   "read": "resumed_task: the record reads `missing` under another `XDG_DATA_HOME` than the first start's; no result"
+  },
+  {
+   "name": "d1 relative state file, cwd /",
+   "what": "the state file named `task-rel.json` as at its first start in the home, from `/`",
+   "argv": [
+    "task-rel.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/",
+   "status": 1,
+   "signal": null,
+   "ms": 30,
+   "stdout": "",
+   "stderr": "resumed_task: no state at `/task-rel.json`; beginning the task\n{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8392,\"wait_us\":1070,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":7260,\"wait_us\":62}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2774,\"wait_us\":23}\n{\"event\":\"input_ended\"}\nresumed_task: the state file was not written\n",
+   "read": "resumed_task: no state at `/task-rel.json`; beginning the task / resumed_task: the state file was not written"
+  },
+  {
+   "name": "d2 relative state file, cwd the directory",
+   "what": "the state file named `task-rel.json` as at its first start in the home, from the directory",
+   "argv": [
+    "task-rel.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+   "status": 0,
+   "signal": null,
+   "ms": 28,
+   "stdout": "",
+   "stderr": "resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/task-rel.json`; beginning the task\n{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8052,\"wait_us\":1028,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":4886,\"wait_us\":55}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2370,\"wait_us\":18}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/task-rel.json`\n",
+   "read": "resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/task-rel.json`; beginning the task / resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work/task-rel.json`"
+  },
+  {
+   "name": "d3 relative state file, cwd the home",
+   "what": "the same name from the home, where the first start left it",
+   "argv": [
+    "task-rel.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 0,
+   "signal": null,
+   "ms": 25,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8201,\"wait_us\":1050,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3231,\"wait_us\":53}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2771,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "d4 state file named with `~`",
+   "what": "`~/task.json`, which no shell expands in a unit file or behind `env`",
+   "argv": [
+    "~/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh",
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 1,
+   "signal": null,
+   "ms": 27,
+   "stdout": "",
+   "stderr": "resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/~/task.json`; beginning the task\n{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7697,\"wait_us\":709,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":4822,\"wait_us\":53}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2440,\"wait_us\":22}\n{\"event\":\"input_ended\"}\nresumed_task: the state file was not written\n",
+   "read": "resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/~/task.json`; beginning the task / resumed_task: the state file was not written"
+  },
+  {
+   "name": "d5 state file of mode 000",
+   "what": "a state file that this start may not read",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 1,
+   "stdout": "",
+   "stderr": "resumed_task: the state file was not read\n",
+   "read": "resumed_task: the state file was not read"
+  },
+  {
+   "name": "e1 gateway by its bare name",
+   "what": "`eidnara-host`, which cron's PATH does not hold",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+    "LOGNAME": "walker",
+    "PATH": "/usr/bin:/bin",
+    "SHELL": "/bin/sh",
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf",
+   "status": 1,
+   "signal": null,
+   "ms": 2,
+   "stdout": "",
+   "stderr": "resumed_task: the gateway did not start\n",
+   "read": "resumed_task: the gateway did not start"
+  },
+  {
+   "name": "e2 gateway with no `gateway` word",
+   "what": "the program alone",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 7,
+   "stdout": "",
+   "stderr": "eidnara-host: missing command\nusage: eidnara-host <command>\n\n  serve\n      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)\n  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]\n  stop\n  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]\n      (start and restart: a release build takes --payload-dir only with the digest)\n  status\n      (the lifecycle observation; also asks a running daemon's host.status once)\n  probe [--payload-manifest-digest <sha256>]\n      (the lifecycle observation alone; with the digest, a daemon of another payload is named)\n  release-info\n  input-lock-digest\n  build-profile\n  install-search-admission <runtime-manifest.json> <campaign-evidence.json>\n  search <status|rebuild|disable>\n  search recover --authorization <ref>\n  search abandon --operator <id> --reason <text>\n  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]\n      (erases one memory's text; --directory names an existing project, which is then meant)\n      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)\n      (prints a line only where the erase is applied, and exits 0 only where that line says done)\n  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>\n      (erases every memory of one workspace; --directory names an existing project, which is then meant)\n      (prints a line only where the delete has begun, and exits 0 only where that line says done)\n  workspace show --workspace <id> [--directory <dir>]\n      (prints how many memories one workspace holds and how many of them are kept for one person)\n      (writes nothing)\n  workspace archive --workspace <id> [--directory <dir>] --operator <id>\n      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,\n       but a mark of theirs is refused as well)\n  workspace restore --workspace <id> [--directory <dir>] --operator <id>\n      (ends the archive; the workspace is served the memory that it holds)\n  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>\n      (writes one archived workspace's memories to a file with their keys and revisions)\n      (changes nothing in the store)\n  gateway [--scan-bound <rows>]\n  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]\n      (the options in this order)\n  gateway --seed <statement-json> [--seed <rest of it>]...\n      (the parts joined as given, with nothing between them)\n  --version\n  --help | -h (also behind gateway)\nresumed_task: the Bind got no usable answer\n",
+   "read": "usage: eidnara-host <command> / resumed_task: the Bind got no usable answer"
+  },
+  {
+   "name": "e3 gateway of release 1's pinned build",
+   "what": "the program of another build than the daemon's",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/tmp/h412.3Lvk/pinned/build/payload/bin/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 16,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":3504,\"wait_us\":593}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":2778,\"wait_us\":23}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2474,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "g1 another query than the first start's",
+   "what": "a unit whose query was changed while its state file stands",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "release checklist owner",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 25,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8395,\"wait_us\":1034,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3079,\"wait_us\":37}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2665,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "f1 the daemon ended by SIGTERM",
+   "what": "no daemon runs; it was ended in order",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 12,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":950,\"wait_us\":1017,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "f2 the daemon ended with no teardown",
+   "what": "no daemon runs; it was killed",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 1,
+   "signal": null,
+   "ms": 12,
+   "stdout": "",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"dial_failed\",\"duration_us\":1246,\"wait_us\":1033,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"input_ended\"}\nresumed_task: the Bind was refused; see the gateway's log\n",
+   "read": "resumed_task: the Bind was refused; see the gateway's log"
+  },
+  {
+   "name": "f3 the daemon started this instant",
+   "what": "the task starts as the daemon does, with no wait for its store",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 330,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":9641,\"wait_us\":993,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"unavailable\",\"duration_us\":984,\"wait_us\":65}\nresumed_task: the Read answered `unavailable`; sending it again\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"changed\",\"duration_us\":52477,\"wait_us\":42}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c4\",\"outcome\":\"content\",\"duration_us\":3881,\"wait_us\":21}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the Read answered `unavailable`; sending it again / resumed_task: the record changed; reading its current revision]"
+  },
+  {
+   "name": "f4 as the first start, the daemon up again",
+   "what": "nothing",
+   "argv": [
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/task.json",
+    "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/work",
+    "temporary file prefix",
+    "/data/tsw/checkout/target/debug/eidnara-host",
+    "gateway"
+   ],
+   "env": {
+    "XDG_DATA_HOME": "/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data"
+   },
+   "cwd": "/data/tsw/checkout/packages/e2e-tests",
+   "status": 0,
+   "signal": null,
+   "ms": 26,
+   "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_54a8d2f7a70711ca2c4329eda4b06a02\",\"revision\":2,\"source\":\"memory\",\"told\":\"changed\"}\n",
+   "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8022,\"wait_us\":1105,\"data_root\":\"/data/tsw/tmp/h412.3Lvk/w/tw-3zLgoP/opencode-e2e-myb5egc6uwcf/data\"}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"changed\",\"duration_us\":3030,\"wait_us\":55}\nresumed_task: the record changed; reading its current revision\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":3211,\"wait_us\":12}\n{\"event\":\"input_ended\"}\n",
+   "read": "the correction, told `changed` [resumed_task: the record changed; reading its current revision]"
+  }
+ ]
+}
