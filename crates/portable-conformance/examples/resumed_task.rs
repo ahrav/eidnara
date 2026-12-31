@@ -1,8 +1,8 @@
 //! A host's task that is stopped half way and, started again, goes on from the record it used: it asks the memory what
 //! that record says now, and never answers from a text it kept.
 //!
-//! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
-//! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
+//! `resumed_task [--listing] [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]`
+//! starts the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
 //! Both starts of one task have to name the same store, the same project behind the directory and the same principal. The
 //! task does not check that: under another binding the saved pair can read `missing` though its record stands.
@@ -19,6 +19,22 @@
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
+//!
+//! With `--listing` (a prototype of outside seat h399), the first half also writes the keys that its Find named to the
+//! state file, as a build system records a directory's listing beside the files that a step read. A second start whose
+//! state file holds that listing asks the saved query again, also where the saved pair reads `content`, and its result
+//! holds one member more, `named_since`: each record that the query names now and did not name then, in the query's order,
+//! with its `source`, `key`, `revision`, `content` and `label`, and with `ahead`, which is true where the query names it
+//! ahead of the record that the task used, or names that record no longer: a clean run of the task would look at such a
+//! record first. With `alike`, the hundredths of the words of the two summaries that both hold, it also says how near the
+//! record's wording is to that of the record that the task used: a statement that changes one value of the other reads
+//! high, and a record on another subject low. The member is left out where there is none. A record that was stated beside
+//! the one that the task used, and not under its key, stands there. Where that Find is not served, the task says so on
+//! standard error and prints the record alone. A listing that would take the state file to 32 KiB is not saved, which the
+//! first half says on standard error, and neither is one of a Find that is not complete or that names as many results as
+//! its limit: Find is no enumeration, and only a complete answer below the limit is every record that matches. Where the
+//! second start's own Find is cut so and names a record since, the result says `"named_since_cut": true`: that record
+//! can have matched all along.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -60,7 +76,8 @@ const NAME: &str = "resumed-task";
 /// How long the task waits for its gateway to exit behind the end of the gateway's input, past which it kills it.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 
-/// More than the longest state that the task writes: a key and a query at the contract's bounds, each byte escaped.
+/// More than the longest state that the task writes without a listing: a key and a query at the contract's bounds, each
+/// byte escaped. A listing that would take the state past it is not saved.
 const MAX_STATE_BYTES: u64 = 32 * 1024;
 
 /// What the first half leaves for the second.
@@ -70,9 +87,53 @@ struct Saved {
     key: String,
     revision: u64,
     query: String,
+    /// The keys that the query named at the first half, in its order, where the task was started with `--listing`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    named: Option<Vec<String>>,
 }
 
 /// The task's result, as it is printed.
+#[derive(Serialize)]
+struct Printed {
+    #[serde(flatten)]
+    used: Used,
+    /// The records that the saved query names now and did not name at the first half.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    named_since: Vec<Since>,
+    /// Whether a record named since can have matched all along: the query's answer now is not every record that matches.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    named_since_cut: bool,
+}
+
+/// A record that the saved query names now and did not name at the first half.
+#[derive(Serialize)]
+struct Since {
+    /// Whether the query names it ahead of the record that the task used, or names that record no longer.
+    ahead: bool,
+    /// Of the words that its summary or that of the record that the task used holds, the hundredths that both hold.
+    alike: u8,
+    #[serde(flatten)]
+    record: Used,
+}
+
+/// The words of a text, lowered: its runs of letters and digits.
+fn words(text: &str) -> std::collections::BTreeSet<String> {
+    let lowered = text.to_lowercase();
+    let pieces = lowered.split(|c: char| !c.is_alphanumeric());
+    (pieces.filter(|piece| !piece.is_empty()))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Of the words that either text holds, the hundredths that both hold; none where neither holds a word.
+fn alike(one: &str, other: &str) -> u8 {
+    let (one, other) = (words(one), words(other));
+    let either = one.union(&other).count();
+    let both = one.intersection(&other).count();
+    u8::try_from(both * 100 / either.max(1)).unwrap_or(100)
+}
+
+/// A record as the task's result holds it.
 #[derive(Serialize)]
 struct Used {
     told: &'static str,
@@ -105,7 +166,7 @@ fn main() -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(task) = Task::of(&args) else {
-        let usage = "usage: resumed_task [--principal <name>] <state file> <directory> <query> \
+        let usage = "usage: resumed_task [--listing] [--principal <name>] <state file> <directory> <query> \
                      <gateway program> [<gateway argument>...]";
         let _ = writeln!(std::io::stderr(), "{usage}");
         return ExitCode::from(2);
@@ -121,6 +182,7 @@ fn main() -> ExitCode {
 
 /// The task as its arguments state it.
 struct Task<'a> {
+    listing: bool,
     principal: Option<&'a str>,
     state_file: &'a Path,
     directory: &'a str,
@@ -130,10 +192,14 @@ struct Task<'a> {
 }
 
 impl<'a> Task<'a> {
-    /// `None` for a usage error: an option other than a leading `--principal <name>`, an argument that is missing, a
-    /// directory that is no absolute path, or one, a name or a query that is not UTF-8. A state file whose own name opens
-    /// with `--` is named by a path, as in `./--state`.
+    /// `None` for a usage error: an option other than a leading `--listing` and a `--principal <name>` behind it, an
+    /// argument that is missing, a directory that is no absolute path, or one, a name or a query that is not UTF-8. A
+    /// state file whose own name opens with `--` is named by a path, as in `./--state`.
     fn of(args: &'a [OsString]) -> Option<Self> {
+        let (listing, args) = match args {
+            [flag, args @ ..] if flag == "--listing" => (true, args),
+            args => (false, args),
+        };
         let (principal, args) = match args {
             [flag, name, args @ ..] if flag == "--principal" => (Some(name.to_str()?), args),
             args => (None, args),
@@ -145,6 +211,7 @@ impl<'a> Task<'a> {
             return None;
         }
         Some(Self {
+            listing,
             principal,
             state_file: Path::new(state_file),
             directory: directory.to_str().filter(|path| path.starts_with('/'))?,
@@ -170,7 +237,7 @@ impl<'a> Task<'a> {
         };
         let mut gateway = self.bound()?;
         let Some(saved) = saved else {
-            let first = gateway.first(self.query);
+            let first = gateway.first(self.query, self.listing);
             let _ = gateway.client.close(EXIT_WAIT);
             self.save(&first?)
                 .map_err(|_| "the state file was not written")?;
@@ -240,30 +307,95 @@ struct Gateway {
 
 impl Gateway {
     /// The first half: the pair of the query's first result with no label or, where each has one, of the first, as a Read
-    /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated.
-    fn first(&mut self, query: &str) -> Result<Saved, Fault> {
-        let results = self.find(query)?;
+    /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated. With
+    /// `listing`, the keys that the query named stand beside the pair.
+    fn first(&mut self, query: &str, listing: bool) -> Result<Saved, Fault> {
+        let (results, whole) = self.find(query)?;
         let unmarked = results.iter().find(|result| result.label.is_none());
         let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
         let (_, used) = self.read(&found.source, &found.key, found.revision)?;
         let used = used.ok_or("the record that the Find named is gone")?;
-        Ok(Saved {
+        // A listing is what the query named where that is every record that matches it.
+        let named =
+            (listing && whole).then(|| results.iter().map(|result| result.key.clone()).collect());
+        if listing && !whole {
+            say("the query's answer is cut or not complete; the state holds no listing");
+        }
+        let mut saved = Saved {
             source: used.source,
             key: used.key,
             revision: used.revision,
             query: query.to_owned(),
-        })
+            named,
+        };
+        // The second start takes no longer state, so keys at the contract's bounds can leave a task without its listing.
+        if saved.named.is_some()
+            && serde_json::json!(saved).to_string().len() as u64 >= MAX_STATE_BYTES
+        {
+            say("the listing is too long for the state file; the state holds none");
+            saved.named = None;
+        }
+        Ok(saved)
     }
 
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
-    /// no label.
-    fn resumed(&mut self, saved: &Saved) -> Result<Used, Fault> {
-        let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
-        if let Some(used) = used.filter(|used| used.label != Some(Label::Outdated)) {
-            return Ok(used);
+    /// no label; and, where the first half saved what the query named, each record that the query names beside it now.
+    fn resumed(&mut self, saved: &Saved) -> Result<Printed, Fault> {
+        let (told, read) = self.read(&saved.source, &saved.key, saved.revision)?;
+        let (used, found) = match read.filter(|used| used.label != Some(Label::Outdated)) {
+            Some(used) => (used, None),
+            None => {
+                say("the record is gone or marked outdated; finding again");
+                let (results, whole) = self.find(&saved.query)?;
+                (self.unmarked(told, &results)?, Some((results, whole)))
+            }
+        };
+        let (mut named_since, mut cut) = (Vec::new(), false);
+        if let Some(named) = &saved.named {
+            // The record that the task used stands, so a Find that is not served takes nothing from its result.
+            let results = found.map_or_else(|| self.find(&saved.query), Ok);
+            let (results, whole) = results.unwrap_or_else(|_| {
+                say("the saved query was not asked again: the Find was not served");
+                (Vec::new(), true)
+            });
+            // Where the query no longer names the record that the task used, each of its results stands ahead of it.
+            let place = results.iter().position(|found| found.key == used.key);
+            let place = place.unwrap_or(results.len());
+            for (at, found) in results.iter().enumerate() {
+                if named.contains(&found.key) {
+                    continue;
+                }
+                // A key that the first half did not see can lead to the record that the task used. A Read that is not
+                // served takes nothing from the task's result either.
+                let Ok((_, record)) = self.read(&found.source, &found.key, found.revision) else {
+                    say("a record that the saved query names since was not read");
+                    continue;
+                };
+                if let Some(record) = record.filter(|record| record.key != used.key) {
+                    let ahead = at < place;
+                    let alike = alike(&used.content.summary, &record.content.summary);
+                    named_since.push(Since {
+                        ahead,
+                        alike,
+                        record,
+                    });
+                }
+            }
+            if !named_since.is_empty() {
+                say("the saved query names records that it did not name at the first half");
+                // Below a cut, a record can have matched all along and come up as others left.
+                cut = !whole;
+            }
         }
-        say("the record is gone or marked outdated; finding again");
-        let results = self.find(&saved.query)?;
+        Ok(Printed {
+            used,
+            named_since,
+            named_since_cut: cut,
+        })
+    }
+
+    /// The first of `results` that reads with no label, under the word `told` that the saved pair's Read answered.
+    fn unmarked(&mut self, told: &'static str, results: &[FindResult]) -> Result<Used, Fault> {
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
             // The record may have been marked since the Find, or be gone.
@@ -281,7 +413,9 @@ impl Gateway {
         })
     }
 
-    fn find(&mut self, query: &str) -> Result<Vec<FindResult>, Fault> {
+    /// The query's results, and whether they are every record that matches it: a complete answer of fewer results than
+    /// the limit, as the contract's coverage rule gives.
+    fn find(&mut self, query: &str) -> Result<(Vec<FindResult>, bool), Fault> {
         let find = FindRequest {
             request_id: String::new(),
             handle: self.handle.clone(),
@@ -293,13 +427,13 @@ impl Gateway {
         };
         if let Reply::Answer(answer) = self.client.find(find)
             && let FindBody::Found { results, sources } = answer.body
-            && match sources[0].coverage {
-                Coverage::Complete { .. } => true,
-                Coverage::Partial { .. } => !results.is_empty(),
-                _ => false,
-            }
         {
-            return Ok(results);
+            let complete = matches!(sources[0].coverage, Coverage::Complete { .. });
+            let partial = matches!(sources[0].coverage, Coverage::Partial { .. });
+            if complete || (partial && !results.is_empty()) {
+                let whole = complete && results.len() < LIMIT.1 as usize;
+                return Ok((results, whole));
+            }
         }
         Err("the Find was not served; see the gateway's log".into())
     }

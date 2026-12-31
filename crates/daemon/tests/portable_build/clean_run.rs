@@ -1,0 +1,891 @@
+//! The host's resumed task held against a clean run of itself, on a real build (outside seat h399, explore, fields): the
+//! instruments of a measurement, each run by name, and one test of the prototype that they measure.
+//!
+//! A build system holds an incremental rebuild to one rule: what it makes is what a clean build makes. It keeps the rule
+//! by recording each question a step asked together with its answer, a directory listing beside the files that the step
+//! read, so that a file that appears later under the listing rebuilds the step. The example `resumed_task` saves the pair
+//! that it read and its query, and at its second start it reads the pair again; it asks the query again only where the
+//! pair reads `missing` or `outdated`. Each history here states a decision in a project of its own, stops the task at its
+//! half-way line, plays its changes through the build's seeding mode and the operator's erase, and then runs three tasks
+//! to their ends: the stopped one, started again; one that was begun and is started again with the prototype's option
+//! `--listing`, which saves what its query named and asks the query again; and a clean one with a state file of its own.
+//! One line a history says what each printed, and what a person who made the changes expects to stand.
+//!
+//! This build serves each record that its seeding writes as `inferred`, so no history here holds a record with no label:
+//! the first half takes the first result, and a second start that finds again takes none.
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::Instant;
+
+use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, StoreState, Stored};
+use portable_contract::MemoryContent;
+use serde_json::{Value, json};
+
+use super::resumed_task::{Task, ended, is_of_the_log};
+use super::{BIN, Build, example};
+
+const QUERY: &str = "kiln glaze";
+const DECISION: &str = "fire each kiln glaze at the amber mark";
+const INTERIM: &str = "fire each kiln glaze at the ochre mark";
+const CORRECTION: &str = "fire each kiln glaze at the cobalt mark";
+/// A correction that holds one of the query's two words.
+const ONE_WORD: &str = "every glaze firing goes to the cobalt mark from now on";
+/// A correction that holds neither of the query's words.
+const NO_WORD: &str = "the cobalt mark is where each firing stops from now on";
+/// A record on another subject that holds both of the query's words.
+const UNRELATED: &str = "keep the kiln glaze buckets on the lower shelf";
+const RATIONALE: &str = "the shelves warp beyond it";
+
+/// One change between the task's two starts.
+#[derive(Clone, Copy)]
+enum Act {
+    /// A correction of the decision's record, which keeps its key.
+    Correct(&'static str),
+    /// A record of its own beside the decision's, on the decision's subject.
+    Restate(&'static str),
+    /// A record of its own on another subject.
+    Other(&'static str),
+    /// The retirement of the decision's record.
+    Retire,
+    /// An operator's erase of the decision's record.
+    Erase,
+}
+
+/// The kinds of history, each with its name in the table.
+const KINDS: &[(&str, &[Act])] = &[
+    ("nothing changed", &[]),
+    ("corrected, the key kept", &[Act::Correct(CORRECTION)]),
+    (
+        "corrected twice, the key kept",
+        &[Act::Correct(INTERIM), Act::Correct(CORRECTION)],
+    ),
+    (
+        "corrected under its key in words that hold one of the query's two",
+        &[Act::Correct(ONE_WORD)],
+    ),
+    (
+        "corrected under its key in words that hold none of the query's",
+        &[Act::Correct(NO_WORD)],
+    ),
+    (
+        "the correction is a record of its own beside the decision",
+        &[Act::Restate(CORRECTION)],
+    ),
+    (
+        "the correction is a record of its own, in words that hold one of the query's two",
+        &[Act::Restate(ONE_WORD)],
+    ),
+    (
+        "the correction is a record of its own, in words that hold none of the query's",
+        &[Act::Restate(NO_WORD)],
+    ),
+    (
+        "a record on another subject holds the query's words",
+        &[Act::Other(UNRELATED)],
+    ),
+    (
+        "corrected under its key, and a record on another subject holds the query's words",
+        &[Act::Correct(CORRECTION), Act::Other(UNRELATED)],
+    ),
+    ("retired", &[Act::Retire]),
+    (
+        "retired, then the correction stated as a new record",
+        &[Act::Retire, Act::Restate(CORRECTION)],
+    ),
+    (
+        "the correction stated as a new record, then the decision retired",
+        &[Act::Restate(CORRECTION), Act::Retire],
+    ),
+    (
+        "retired, and a record on another subject holds the query's words",
+        &[Act::Retire, Act::Other(UNRELATED)],
+    ),
+    ("erased", &[Act::Erase]),
+    (
+        "erased, then the correction stated as a new record",
+        &[Act::Erase, Act::Restate(CORRECTION)],
+    ),
+];
+
+/// What one start of a task left: its status, the record that it printed, and what it said beside its gateway's log.
+struct Ended {
+    code: i32,
+    printed: Option<Value>,
+    said: Vec<String>,
+    /// How long the start that printed took, or the one that failed.
+    millis: u128,
+}
+
+impl Ended {
+    /// The summary that the task printed, or what it said where it printed none.
+    fn shows(&self) -> String {
+        match &self.printed {
+            Some(printed) => printed["content"]["summary"]
+                .as_str()
+                .expect("a summary")
+                .to_owned(),
+            None => format!("no result ({})", self.said.join("; ")),
+        }
+    }
+
+    fn told(&self) -> &str {
+        (self.printed.as_ref())
+            .and_then(|printed| printed["told"].as_str())
+            .unwrap_or("-")
+    }
+
+    /// The pair and the label that the task printed.
+    fn record(&self) -> Value {
+        match &self.printed {
+            Some(printed) => {
+                json!([printed["key"], printed["revision"], printed["label"]])
+            }
+            None => Value::Null,
+        }
+    }
+
+    /// The summaries of the records that the saved query names since the first half, as the prototype prints them:
+    /// each of them, or those alone that it names ahead of the record that the task used.
+    fn since(&self, ahead_alone: bool) -> Vec<String> {
+        let since = (self.printed.as_ref()).and_then(|printed| printed["named_since"].as_array());
+        (since.into_iter().flatten())
+            .filter(|record| !ahead_alone || record["ahead"] == true)
+            .map(|record| {
+                record["content"]["summary"]
+                    .as_str()
+                    .expect("a summary")
+                    .to_owned()
+            })
+            .collect()
+    }
+    /// How near each record that the saved query names since is to the task's record, in the hundredths that the
+    /// prototype prints, in the order of [`Ended::since`].
+    fn alike(&self) -> Vec<u64> {
+        let since = (self.printed.as_ref()).and_then(|printed| printed["named_since"].as_array());
+        (since.into_iter().flatten())
+            .map(|record| record["alike"].as_u64().expect("hundredths"))
+            .collect()
+    }
+}
+
+fn command(task: &Task, listing: bool) -> Command {
+    let mut command = Command::new(task.program);
+    if listing {
+        command.arg("--listing");
+    }
+    if let Some(principal) = task.principal {
+        command.args(["--principal", principal]);
+    }
+    command
+        .args([task.state_file, task.directory])
+        .args([task.query, BIN, "gateway"])
+        .env_clear()
+        .env("XDG_DATA_HOME", task.data_root);
+    command
+}
+
+/// Starts the task again, or for the first time behind a first half that ended, to its end.
+fn second_start(task: &Task, listing: bool) -> Ended {
+    let began = Instant::now();
+    let (code, mut printed, mut said) = ended(command(task, listing));
+    let millis = began.elapsed().as_millis();
+    said.retain(|line| !is_of_the_log(line));
+    assert!(printed.len() <= 1, "{printed:?}");
+    Ended {
+        code,
+        printed: printed.pop(),
+        said,
+        millis,
+    }
+}
+
+/// Runs the first half of a task to its half-way line, where it is killed. Where the first half ends by itself, as it
+/// does where its Find names no result, that end is the task's.
+fn first_half(task: &Task, listing: bool) -> Result<(), Ended> {
+    let began = Instant::now();
+    let mut child = command(task, listing)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the task starts");
+    let mut errors = BufReader::new(child.stderr.take().expect("standard error"));
+    let mut said = Vec::new();
+    let half_way = loop {
+        let mut line = String::new();
+        if errors.read_line(&mut line).expect("standard error reads") == 0 {
+            break false;
+        }
+        if line.starts_with("resumed_task: half way;") {
+            break true;
+        }
+        said.push(line.trim_end().to_owned());
+    };
+    if !half_way {
+        let status = child.wait().expect("the task's status");
+        said.retain(|line| !is_of_the_log(line));
+        return Err(Ended {
+            code: status.code().expect("an exit code"),
+            printed: None,
+            said,
+            millis: began.elapsed().as_millis(),
+        });
+    }
+    let input = child.stdin.as_mut().expect("standard input");
+    input
+        .write_all(&[b'\n'; 1 << 17])
+        .expect("the task reads its input");
+    child.kill().expect("the task takes the signal");
+    child.wait().expect("the task's status");
+    Ok(())
+}
+
+/// Runs a task from its start to the end of its second start.
+fn clean_run(task: &Task) -> Ended {
+    match first_half(task, false) {
+        Ok(()) => second_start(task, false),
+        Err(ended) => ended,
+    }
+}
+
+/// States a memory of the project `name`.
+fn put(provider: &mut BuildProvider, name: &str, summary: &str) -> Stored {
+    put_with(provider, name, summary, RATIONALE)
+}
+
+/// States a memory of the project `name` with this rationale.
+fn put_with(provider: &mut BuildProvider, name: &str, summary: &str, rationale: &str) -> Stored {
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".to_owned(),
+            summary: summary.to_owned(),
+            rationale: rationale.to_owned(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+        author: None,
+        own: false,
+    };
+    let workspace = name.to_owned();
+    let stored = provider.seed(&Statement::Put { workspace, memory });
+    stored.expect("the memory is seeded").expect("a pair")
+}
+
+/// Plays `acts` on the decision's record `head` and returns the text that a person who made them expects to stand, the
+/// last statement on the subject whose record was not taken out, and whether it stands in the decision's own record.
+fn play(
+    provider: &mut BuildProvider,
+    name: &str,
+    mut head: Stored,
+    acts: &[Act],
+) -> Option<(&'static str, bool)> {
+    // Each statement on the subject, in the order of stating, with whether it stands in the decision's own record.
+    let mut stated: Vec<(&'static str, bool)> = vec![(DECISION, true)];
+    for act in acts {
+        match *act {
+            Act::Correct(summary) => {
+                let correct = Statement::Correct {
+                    key: head.key.clone(),
+                    revision: head.revision,
+                    summary: summary.to_owned(),
+                    rationale: RATIONALE.to_owned(),
+                };
+                let corrected = provider.seed(&correct).expect("the memory is corrected");
+                head = corrected.expect("a pair");
+                stated.push((summary, true));
+            }
+            Act::Restate(summary) => {
+                put(provider, name, summary);
+                stated.push((summary, false));
+            }
+            Act::Other(summary) => {
+                put(provider, name, summary);
+            }
+            Act::Retire | Act::Erase => {
+                let Stored { key, revision } = head.clone();
+                let gone = match act {
+                    Act::Retire => Statement::Retire { key, revision },
+                    _ => Statement::Erase { key, revision },
+                };
+                provider.seed(&gone).expect("the memory is taken out");
+                stated.retain(|(_, of_the_decision)| !of_the_decision);
+            }
+        }
+    }
+    stated.last().copied()
+}
+
+/// A real build under a data root of its own, in which each history has a project of its own.
+struct World {
+    /// Ahead of the build, so that a history that fails stops its daemon while the data root still stands.
+    provider: BuildProvider,
+    build: Build,
+    root: String,
+    program: std::path::PathBuf,
+    lines: Vec<String>,
+}
+
+impl World {
+    fn open() -> Self {
+        let build = Build::new();
+        let mut provider = build.provider();
+        let root = provider.open(None).expect("the build starts").root;
+        let program = example("resumed_task");
+        Self {
+            provider,
+            build,
+            root,
+            program,
+            lines: Vec::new(),
+        }
+    }
+
+    /// States the project `name` and the decision in it, and returns the project's directory and the decision's pair.
+    fn decided(&mut self, name: &str, has_repository: bool) -> (String, Stored) {
+        let directory = format!("{}/{name}", self.root);
+        let stated = Statement::Workspace {
+            workspace: name.to_owned(),
+            directory: Some(directory.clone()),
+            existing_project: true,
+            resolves: true,
+            has_repository,
+        };
+        self.provider.seed(&stated).expect("the project is stated");
+        let head = put(&mut self.provider, name, DECISION);
+        (directory, head)
+    }
+
+    /// Plays one history in the project `name` and prints its line: the decision, the first halves of the task and of
+    /// the task with the listing, `acts`, a restart of the daemon where `restarts`, and the three ends.
+    fn history(
+        &mut self,
+        name: &str,
+        named: &str,
+        acts: &[Act],
+        has_repository: bool,
+        restarts: bool,
+    ) {
+        let (directory, head) = self.decided(name, has_repository);
+        let data_root = self.build.data_root();
+        let scratch = self.build.scratch.path().to_owned();
+        let [state_file, listing_state, clean_state] =
+            ["state", "listing", "clean"].map(|kind| scratch.join(format!("{name}.{kind}")));
+        let task = Task {
+            program: &self.program,
+            principal: None,
+            state_file: &state_file,
+            directory: Path::new(&directory),
+            query: QUERY,
+            data_root: &data_root,
+        };
+        let listing = Task {
+            state_file: &listing_state,
+            ..task
+        };
+        task.stopped_half_way();
+        let begun = first_half(&listing, true);
+        assert!(begun.is_ok(), "{name}: the first half with the listing");
+        let state_bytes = [&state_file, &listing_state]
+            .map(|file| std::fs::metadata(file).expect("a state file").len());
+        let stands = play(&mut self.provider, name, head, acts);
+        if restarts {
+            let restarted = self.provider.set_store(&StoreState::Restarted);
+            restarted.expect("the daemon is restarted");
+        }
+        let resumed = second_start(&task, false);
+        let listed = second_start(&listing, true);
+        let clean = clean_run(&Task {
+            state_file: &clean_state,
+            ..task
+        });
+        let expected = stands.map_or("no result".to_owned(), |(text, _)| text.to_owned());
+        let stands_in = match stands {
+            None => "no record",
+            Some((_, true)) => "the decision's record",
+            Some((_, false)) => "a record of its own",
+        };
+        // How many of the query's words the statement that stands holds.
+        let words = stands.map(|(text, _)| {
+            (QUERY.split_whitespace())
+                .filter(|word| text.contains(word))
+                .count()
+        });
+        let met = |ended: &Ended| match &ended.printed {
+            Some(_) => ended.shows() == expected,
+            None => expected == "no result",
+        };
+        let (since, since_ahead) = (listed.since(false), listed.since(true));
+        // The prototype's result holds what the person expects, in its record or among those named since.
+        let holds = met(&listed) || since.contains(&expected);
+        let holds_ahead = met(&listed) || since_ahead.contains(&expected);
+        let same = resumed.code == clean.code
+            && resumed.record() == clean.record()
+            && resumed.printed.as_ref().map(|it| &it["content"])
+                == clean.printed.as_ref().map(|it| &it["content"]);
+        let line = json!({
+            "kind": named, "place": if has_repository { "checkout" } else { "folder" }, "restarted": restarts,
+            "expected": expected, "stands_in": stands_in, "words": words, "state_bytes": state_bytes,
+            "resumed": {"code": resumed.code, "told": resumed.told(), "shows": resumed.shows(),
+                "record": resumed.record(), "ms": resumed.millis, "meets": met(&resumed)},
+            "listed": {"code": listed.code, "told": listed.told(), "shows": listed.shows(),
+                "record": listed.record(), "ms": listed.millis, "meets": met(&listed),
+                "since": since, "holds": holds, "since_ahead": since_ahead, "holds_ahead": holds_ahead,
+                "alike": listed.alike(), "said": listed.said},
+            "clean": {"code": clean.code, "shows": clean.shows(), "record": clean.record(),
+                "ms": clean.millis, "meets": met(&clean)},
+            "same": same,
+        });
+        println!("H399 {line}");
+        self.lines.push(line.to_string());
+    }
+
+    /// Stops the daemon and, with `H399_RECORDS` set, writes the lines to that file as well.
+    fn close(mut self) {
+        self.provider.stop().expect("the daemon stops");
+        if let Some(records) = std::env::var_os("H399_RECORDS") {
+            std::fs::write(records, self.lines.join("\n") + "\n").expect("the records are written");
+        }
+    }
+}
+
+/// Every kind of history in a checkout and in a folder with no repository, each with the daemon restarted behind its
+/// changes and without.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn a_resumed_task_beside_a_clean_run_of_itself() {
+    let mut world = World::open();
+    for (kind, (named, acts)) in KINDS.iter().enumerate() {
+        for has_repository in [true, false] {
+            for restarts in [false, true] {
+                let name = format!("k{kind}-{has_repository}-{restarts}");
+                world.history(&name, named, acts, has_repository, restarts);
+            }
+        }
+    }
+    world.close();
+}
+
+/// The marks that the statements of a generated history name, one a step, so that no two of its texts are equal.
+const MARKS: [&str; 3] = ["cobalt", "ochre", "umber"];
+
+/// The acts that a generated history draws from, each by its name and the text of its step's mark. An erase is left
+/// out: it reads as a retirement here, and it takes seconds.
+fn drawn(act: usize, step: usize) -> (&'static str, Act) {
+    let mark = MARKS[step];
+    let text = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    let both = || text(format!("fire each kiln glaze at the {mark} mark"));
+    let one = || {
+        text(format!(
+            "every glaze firing goes to the {mark} mark from now on"
+        ))
+    };
+    let none = || {
+        text(format!(
+            "the {mark} mark is where each firing stops from now on"
+        ))
+    };
+    match act {
+        0 => ("corrected", Act::Correct(both())),
+        1 => ("corrected in one of the query's words", Act::Correct(one())),
+        2 => (
+            "corrected in none of the query's words",
+            Act::Correct(none()),
+        ),
+        3 => ("restated", Act::Restate(both())),
+        4 => ("restated in one of the query's words", Act::Restate(one())),
+        5 => (
+            "restated in none of the query's words",
+            Act::Restate(none()),
+        ),
+        6 => (
+            "another subject",
+            Act::Other(text(format!(
+                "keep the kiln glaze buckets beside the {mark} shelf"
+            ))),
+        ),
+        _ => ("retired", Act::Retire),
+    }
+}
+
+/// How many acts [`drawn`] knows; the last is the retirement, behind which the decision's record takes no act.
+const DRAWN: usize = 8;
+
+/// Every history of one and of two acts, and `H399_THREES` (40 where unset) of three that a fixed sequence draws, in a
+/// checkout and a folder by turns, each fourth with the daemon restarted.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn generated_histories_of_a_resumed_task_beside_a_clean_run() {
+    let allowed = |acts: &[usize]| {
+        let retired = acts.iter().position(|act| *act == DRAWN - 1);
+        // Behind its retirement the decision's record is neither corrected nor retired again.
+        retired.is_none_or(|at| acts[at + 1..].iter().all(|act| (3..=6).contains(act)))
+    };
+    let mut histories: Vec<Vec<usize>> = (0..DRAWN).map(|act| vec![act]).collect();
+    for first in 0..DRAWN {
+        histories.extend((0..DRAWN).map(|second| vec![first, second]));
+    }
+    let threes = std::env::var("H399_THREES").map_or(40, |count| count.parse().expect("a count"));
+    // A linear congruential sequence with the constants of Knuth's MMIX, so that every run draws the same histories.
+    let mut state = 399_u64;
+    let mut draw = || {
+        state =
+            (state.wrapping_mul(6_364_136_223_846_793_005)).wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(state >> 33).expect("31 bits") % DRAWN
+    };
+    let mut drawn_threes = 0;
+    while drawn_threes < threes {
+        let three = vec![draw(), draw(), draw()];
+        if allowed(&three) && !histories.contains(&three) {
+            histories.push(three);
+            drawn_threes += 1;
+        }
+    }
+    histories.retain(|acts| allowed(acts));
+    let mut world = World::open();
+    for (at, history) in histories.iter().enumerate() {
+        let steps: Vec<(&str, Act)> = (history.iter().enumerate())
+            .map(|(step, act)| drawn(*act, step))
+            .collect();
+        let named: Vec<&str> = steps.iter().map(|(named, _)| *named).collect();
+        let acts: Vec<Act> = steps.iter().map(|(_, act)| *act).collect();
+        world.history(
+            &format!("g{at}"),
+            &named.join(", then "),
+            &acts,
+            at % 2 == 0,
+            at % 4 == 3,
+        );
+    }
+    world.close();
+}
+
+/// What a second start costs with the listing and without, in a project that holds `H399_FILL` records (1,000 where
+/// unset) beside the decision, none of which holds a word of the query: the two second starts by turns, `H399_TURNS`
+/// times (20 where unset), and the same once a correction stands beside the decision as a record of its own.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn the_listing_s_cost_in_a_project_of_many_records() {
+    let count = |name: &str, unset: usize| {
+        std::env::var(name).map_or(unset, |count| count.parse().expect("a count"))
+    };
+    let (fill, turns) = (count("H399_FILL", 1_000), count("H399_TURNS", 20));
+    let mut world = World::open();
+    let (directory, _) = world.decided("many", true);
+    let filled = Instant::now();
+    for record in 0..fill {
+        let summary = format!(
+            "ledger entry {record} files the invoice under drawer {}",
+            record % 97
+        );
+        put(&mut world.provider, "many", &summary);
+    }
+    let fill_millis = filled.elapsed().as_millis();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    let [state_file, listing_state] =
+        ["state", "listing"].map(|kind| scratch.join(format!("many.{kind}")));
+    let program = world.program.clone();
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &state_file,
+        directory: Path::new(&directory),
+        query: QUERY,
+        data_root: &data_root,
+    };
+    let listing = Task {
+        state_file: &listing_state,
+        ..task
+    };
+    task.stopped_half_way();
+    assert!(
+        first_half(&listing, true).is_ok(),
+        "the first half with the listing"
+    );
+    let timed = |stage: &str| {
+        let (mut plain, mut listed) = (Vec::new(), Vec::new());
+        for _ in 0..turns {
+            plain.push(second_start(&task, false).millis);
+            listed.push(second_start(&listing, true).millis);
+        }
+        let line = json!({"cost": stage, "records": fill + 1, "fill_ms": fill_millis, "turns": turns,
+            "plain_ms": plain, "listed_ms": listed});
+        println!("H399 {line}");
+        line.to_string()
+    };
+    let unchanged = timed("nothing changed");
+    put(&mut world.provider, "many", CORRECTION);
+    let beside = timed("the correction is a record of its own beside the decision");
+    world.lines.extend([unchanged, beside]);
+    world.close();
+}
+
+/// The memories and the questions of the repository's paraphrase set, read from the test that owns them: each question
+/// with the index of the memory that answers it.
+fn paraphrase_set() -> (Vec<String>, Vec<(String, usize)>) {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/e2e-tests/tests/fixture-production-search.test.ts");
+    let text = std::fs::read_to_string(file).expect("the paraphrase set");
+    // The entries of the array that `opens` declares, one a line, each without its comma.
+    let entries = |opens: &str| -> Vec<&str> {
+        let rest = &text[text.find(opens).expect("the array")..];
+        let body = &rest[..rest.find("\n];").expect("the array's end")];
+        (body.lines().skip(1))
+            .map(|line| line.trim().trim_end_matches(','))
+            .collect()
+    };
+    let memories = (entries("const MEMORIES").into_iter())
+        .map(|entry| serde_json::from_str(entry).expect("a memory"))
+        .collect();
+    let questions = (entries("const QUESTIONS").into_iter())
+        .map(|entry| serde_json::from_str(entry).expect("a question and its memory"))
+        .collect();
+    (memories, questions)
+}
+
+/// What the listing names where nothing was corrected: the repository's sixty memories of one web service and its 24
+/// questions in other words. In a project that holds the first 12, 24, 36 or 48 memories, a task with the listing is begun
+/// for each question whose memory is among them; the other memories are stated; and each task is started again. Every
+/// record that a task names since is one that no correction made. With `H399_KEYWORDS` set, each task asks the two
+/// longest words of its question's memory in the question's place, as a host that keeps a short query would.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn the_listing_on_the_repository_s_paraphrase_set() {
+    let (memories, mut questions) = paraphrase_set();
+    assert_eq!((memories.len(), questions.len()), (60, 24));
+    if std::env::var_os("H399_KEYWORDS").is_some() {
+        for (asks, answer) in &mut questions {
+            let mut words: Vec<&str> = (memories[*answer].split(|c: char| !c.is_alphanumeric()))
+                .filter(|word| word.len() >= 4)
+                .collect();
+            // The longest first, and of two of one length the one that stands first.
+            words.sort_by_key(|word| std::cmp::Reverse(word.len()));
+            words.dedup();
+            *asks = words[..2].join(" ");
+        }
+    }
+    let mut world = World::open();
+    let program = world.program.clone();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    for held in [12, 24, 36, 48] {
+        let name = format!("p{held}");
+        let directory = format!("{}/{name}", world.root);
+        let stated = Statement::Workspace {
+            workspace: name.clone(),
+            directory: Some(directory.clone()),
+            existing_project: true,
+            resolves: true,
+            has_repository: true,
+        };
+        world.provider.seed(&stated).expect("the project is stated");
+        for memory in &memories[..held] {
+            put_with(&mut world.provider, &name, memory, "");
+        }
+        let state_of = |question: usize| scratch.join(format!("{name}-q{question}.listing"));
+        // The first half of a question's task with the listing, whose own end is returned, or its second start.
+        let half = |question: usize, second: bool| -> Option<Ended> {
+            let state_file = state_of(question);
+            let task = Task {
+                program: &program,
+                principal: None,
+                state_file: &state_file,
+                directory: Path::new(&directory),
+                query: &questions[question].0,
+                data_root: &data_root,
+            };
+            match second {
+                true => Some(second_start(&task, true)),
+                false => first_half(&task, true).err(),
+            }
+        };
+        // A question whose Find names no result among the memories that the project holds begins no task.
+        let asked: Vec<usize> = (0..questions.len())
+            .filter(|question| questions[*question].1 < held)
+            .filter(|question| {
+                let ended = half(*question, false).map(|ended| ended.said);
+                if let Some(said) = &ended {
+                    let asks = &questions[*question].0;
+                    let line = json!({"paraphrase": asks, "held": held, "first_half_said": said});
+                    println!("H399 {line}");
+                }
+                ended.is_none()
+            })
+            .collect();
+        for memory in &memories[held..] {
+            put_with(&mut world.provider, &name, memory, "");
+        }
+        for question in asked {
+            let state_file = state_of(question);
+            let saved = std::fs::read_to_string(&state_file).expect("the state file");
+            let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+            let ended = half(question, true).expect("a second start");
+            let (asks, answer) = &questions[question];
+            let line = json!({
+                "paraphrase": asks, "held": held, "added": memories.len() - held,
+                "listing_keys": saved["named"].as_array().map(Vec::len), "state_bytes": state_file.metadata().expect("the state file").len(),
+                "used_answers": ended.shows() == memories[*answer], "told": ended.told(), "code": ended.code,
+                "named_since": ended.since(false).len(), "ahead": ended.since(true).len(), "ms": ended.millis,
+                "alike": ended.alike(),
+            });
+            println!("H399 {line}");
+            world.lines.push(line.to_string());
+        }
+    }
+    world.close();
+}
+
+/// The prototype by itself: a task with the listing saves the keys that its query named beside its pair; started again
+/// behind a statement that is a record of its own, it prints the record that it used, told `content`, and names the new
+/// record since, ahead of its record and 77 hundredths alike (7 of the 9 words that either summary holds); behind a
+/// correction under its key it prints the correction, told `changed`, and the new record stands behind it. A task that
+/// asks its query again only behind `missing`, one that names a record that the first half's query named, one that
+/// prints the newer record in the place of the one it used, and one that calls every record ahead each fail here.
+#[test]
+fn a_task_with_the_listing_names_the_record_that_was_stated_beside_the_one_it_used() {
+    let mut world = World::open();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    let program = world.program.clone();
+    let (directory, head) = world.decided("beside", true);
+    let unrelated = put(&mut world.provider, "beside", UNRELATED);
+    let state_file = scratch.join("beside.listing");
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &state_file,
+        directory: Path::new(&directory),
+        query: QUERY,
+        data_root: &data_root,
+    };
+    assert!(first_half(&task, true).is_ok());
+    let saved = std::fs::read_to_string(&state_file).expect("the state file");
+    let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+    // The newer record stands first, and the first half read it: each record here has a label.
+    let state = json!({"source": "memory", "key": unrelated.key, "revision": 1, "query": QUERY,
+        "named": [unrelated.key, head.key]});
+    assert_eq!(saved, state);
+    let record = |told: &str, key: &str, revision: u64, summary: &str| {
+        json!({"told": told, "source": "memory", "key": key, "revision": revision, "label": "inferred",
+            "content": {"category": "DECISION", "summary": summary, "rationale": RATIONALE}})
+    };
+    let ended = second_start(&task, true);
+    let unchanged = record("content", &unrelated.key, 1, UNRELATED);
+    assert_eq!((ended.code, ended.printed), (0, Some(unchanged.clone())));
+
+    let restated = put(
+        &mut world.provider,
+        "beside",
+        "keep the kiln glaze buckets on the upper shelf",
+    );
+    let ended = second_start(&task, true);
+    let mut since = record(
+        "content",
+        &restated.key,
+        1,
+        "keep the kiln glaze buckets on the upper shelf",
+    );
+    since["ahead"] = true.into();
+    since["alike"] = 77.into();
+    let mut beside = unchanged;
+    beside["named_since"] = json!([since]);
+    assert_eq!((ended.code, ended.printed), (0, Some(beside)));
+    let said = "resumed_task: the saved query names records that it did not name at the first half";
+    assert_eq!(ended.said, [said]);
+
+    let correct = Statement::Correct {
+        key: unrelated.key.clone(),
+        revision: unrelated.revision,
+        summary: "keep the kiln glaze buckets in the dry store".to_owned(),
+        rationale: RATIONALE.to_owned(),
+    };
+    (world.provider.seed(&correct)).expect("the memory is corrected");
+    let ended = second_start(&task, true);
+    let printed = ended.printed.expect("a result");
+    assert_eq!(printed["told"], "changed");
+    assert_eq!(
+        printed["content"]["summary"],
+        "keep the kiln glaze buckets in the dry store"
+    );
+    // The restated record stands behind the corrected one now, which is the newer of the two.
+    assert_eq!(printed["named_since"][0]["key"], restated.key.as_str());
+    assert_eq!(printed["named_since"][0]["ahead"], false);
+    assert_eq!(printed["named_since"].as_array().map(Vec::len), Some(1));
+    world.close();
+}
+
+/// A third road by which a correction is a record of its own (seat h386's): the decision is the project's, and the
+/// correction is stated under a person's name, which keeps it for her alone and leaves the project's record as it is. In
+/// a checkout and in a folder, the three tasks are run under her name, where version 2 reaches her record, and under
+/// none, where nothing does.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn a_correction_kept_under_a_name_beside_the_project_s_decision() {
+    let mut world = World::open();
+    let program = world.program.clone();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    for has_repository in [true, false] {
+        for principal in [Some("alice"), None] {
+            let name = format!("n-{has_repository}-{}", principal.is_some());
+            let (directory, _) = world.decided(&name, has_repository);
+            let [state_file, listing_state, clean_state] =
+                ["state", "listing", "clean"].map(|kind| scratch.join(format!("{name}.{kind}")));
+            let task = Task {
+                program: &program,
+                principal,
+                state_file: &state_file,
+                directory: Path::new(&directory),
+                query: QUERY,
+                data_root: &data_root,
+            };
+            let listing = Task {
+                state_file: &listing_state,
+                ..task
+            };
+            for (begun, with_listing) in [(&task, false), (&listing, true)] {
+                let ended = first_half(begun, with_listing)
+                    .err()
+                    .map(|ended| ended.said);
+                assert_eq!(ended, None, "{name}: a first half");
+            }
+            let own = Memory {
+                content: MemoryContent {
+                    category: "DECISION".to_owned(),
+                    summary: CORRECTION.to_owned(),
+                    rationale: RATIONALE.to_owned(),
+                },
+                writer: "assistant".to_owned(),
+                lineage: "test".to_owned(),
+                author: Some("alice".to_owned()),
+                own: true,
+            };
+            let workspace = name.clone();
+            let stated = world.provider.seed(&Statement::Put {
+                workspace,
+                memory: own,
+            });
+            stated.expect("her correction is seeded");
+            let resumed = second_start(&task, false);
+            let listed = second_start(&listing, true);
+            let clean = clean_run(&Task {
+                state_file: &clean_state,
+                ..task
+            });
+            let line = json!({
+                "road": "the correction is kept under a name beside the project's decision",
+                "place": if has_repository { "checkout" } else { "folder" },
+                "task_under": principal.unwrap_or("no name"),
+                "resumed": {"code": resumed.code, "told": resumed.told(), "shows": resumed.shows()},
+                "listed": {"code": listed.code, "told": listed.told(), "shows": listed.shows(),
+                    "since": listed.since(false), "since_ahead": listed.since(true), "alike": listed.alike()},
+                "clean": {"code": clean.code, "shows": clean.shows()},
+            });
+            println!("H399 {line}");
+            world.lines.push(line.to_string());
+        }
+    }
+    world.close();
+}
