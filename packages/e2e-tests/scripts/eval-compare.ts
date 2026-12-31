@@ -344,9 +344,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
         release_direct_host_fixture: releaseFixture,
     }).filter(([, path]) => path);
     named.unshift(...harnesses.flatMap(programsOf));
-    // What the registration fixed and what the scores are read under is stated and held as each binary is.
+    // What the registration fixed and what the scores are read under is stated and held as each binary is. These
+    // stand ahead of the binaries: a small read behind the large ones frees their buffers inside the step.
     if (registered)
-        named.push(
+        named.unshift(
             ...Object.entries({ labels, thresholds: thresholds ?? "", workflow: asked.workflow }),
             ["registration", registered],
         );
@@ -401,8 +402,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
     lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
-    const isThere = [...binaries.values()].every((path) => existsSync(path));
-    const now = kind && isThere ? digests() : [];
+    // A file that is gone has no digest, and a trial reads none again.
+    const read = ([name, path]: [string, string]) =>
+        existsSync(path) && { name, digest: driver.binaryDigest(path) };
+    const now = kind ? [...binaries].map(read) : [];
     const moved = stated.find((at, place) => !isDeepStrictEqual(now[place], at))?.name;
     if (kind && moved) changed = FIXED_FILES.includes(moved) ? `the ${moved}` : "a binary";
     if (kind && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";

@@ -480,18 +480,18 @@ describe("eval:compare", () => {
         });
         expect(heard).toEqual(["the run has no gate object"]);
         const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
-        // Behind the binaries stand the files that the registration fixed, each as it stood at the start.
+        // Ahead of the binaries stand the files that the registration fixed, each as it stood at the start.
         const present = (name: string, path: string) => ({
             name,
             digest: { kind: "present", sha256: digestOf(path) },
         });
-        expect(manifest.binaries.slice(-5)).toEqual([
-            present("payload_manifest", given.files.payload),
+        expect(manifest.binaries.slice(0, 4)).toEqual([
             present("labels", given.files.labels),
             present("thresholds", given.files.thresholds),
             present("workflow", given.files.workflow),
             present("registration", join(given.repo, "packages/e2e-tests/registration.json")),
         ]);
+        expect(manifest.binaries.at(-1)).toEqual(present("payload_manifest", given.files.payload));
         // Each launch keeps of the run its own arm's root alone.
         const keptOf = (isInRun: boolean) =>
             launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
