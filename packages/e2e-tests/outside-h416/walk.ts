@@ -246,7 +246,8 @@ try {
             const lines = pad(16 * 1024 * 1024 - Number(process.env.H416_ROTATE_MARGIN ?? 12 * 1024) - sizeOf(logPath));
             marks.push({ what: `the rig appended ${lines} lines of free text under another session's tag`, log_bytes: sizeOf(logPath) });
         }
-        const session = await open(name, name === "undone" ? [env.pluginDir, undoDir] : undefined);
+        // `undone`: the second package stands behind Eidnara's in the settings; `undone-first`: ahead of it.
+        const session = await open(name, name === "undone" ? [env.pluginDir, undoDir] : name === "undone-first" ? [undoDir, env.pluginDir] : undefined);
         const probe = async (what: string): Promise<void> => {
             try {
                 const status = (await host.contextRequest({ project_root: env.workdir, harness: "pi", session: session.id }, { method: "session.status", session_id: session.id, include_history_segments_after_seq: -1 })) as Json;
@@ -313,7 +314,7 @@ try {
             const ran = await session.command("bash", { command: `sleep 1; echo "${pass}" >> ${file}; echo "${refused}" >> ${file}; echo wrote` });
             marks.push({ what: "a tool's command appended two lines to the log", answer: JSON.stringify(ran).slice(0, 200) });
             await turns(5, 6);
-        } else if (name === "undone") {
+        } else if (name === "undone" || name === "undone-first") {
             // A second package, loaded behind Eidnara's, puts Pi's own messages back into each request.
             await turns(1, TURNS);
         } else if (name === "long") {

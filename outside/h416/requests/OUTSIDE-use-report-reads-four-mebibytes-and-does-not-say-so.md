@@ -34,6 +34,19 @@ Beside it, one thing that held and reads oddly: where the plugin had set the log
 
 **Where it stands in the code.** `readTail` of `log-tail.ts` knows whether it began behind the file's start (`start > 0`) and gives that to nobody; `logSection` of `packages/cli/src/lib/report-log.ts` writes the size of `eidnara.log` alone.
 
-**What I would change.** `readLogTailLines` says whether older lines stand ahead of what it read, and the Log section then holds one more line of its own words, such as "- older lines stand ahead of these and were not read", and gives the size of both files where it read both. A report on one session that finds no line of it says so in a line as well. The cell `neighbor` is the test: the report must hold one of those lines. No prototype stands behind this request.
+**What I would change.** `readLogTailLines` says whether older lines stand ahead of what it read, and the Log section then holds one more line of its own words, such as "- older lines stand ahead of these and were not read", and gives the size of both files where it read both. A report on one session that finds no line of it says so in a line as well. The cell `neighbor` is the test: the report must hold one of those lines.
+
+**The change, as a prototype** (added at 09:17 UTC, behind the lead's answer "taken" of 09:11). Commit "Prototype (outside seat h416): the report says what it did not read" on the branch; as a file, `~/research/outside/h416-report-says-what-it-did-not-read.patch`. `hasLinesAhead` in `log-tail.ts` (the sizes of the log and of the one set aside against the 4 MiB), two lines of the Log section in `report-log.ts`, one argument more in the two callers; 45 added and 4 changed lines in four files of `packages/cli`, comments among them. The test of `logSection` fails at the tip for want of the two lines; the test that already reads on into the log set aside holds `hasLinesAhead` to the bytes of its two files; one existing test of the Pi report, whose log holds no line of its session, got the new line in its expected list. With the change the same cell reads, three runs alike (`outside/h416/proto/np1` to `np3`):
+
+```
+## Log
+- a file of 5166 KB
+- lines read from its end: 11069
+- older lines stand ahead of these in the log and were not read
+- 0 lines of free text, as each line of an earlier version is, are not in this report
+- no line of the session of this report stands among those that were read
+```
+
+Checks with it: `bun run typecheck` of `packages/cli` exit 0, `bun run lint` with the one warning that the tip has, `bun run test` 1051 pass, 3 skip, 0 fail (`outside/h416/proto/checks-3.txt`). The size of both files in the first line I left as it is.
 
 **Limits.** The 5 MiB were written by the rig in one piece, as lines of the plugin's form with another session's tag; a real second session would bring its `fact` lines among them, which changes nothing for the first session. Pi's flow alone. How many passes a day of work writes on a person's machine I did not measure: 2.8 KB a pass is the figure of these short scripted turns (73 KB for 26 passes in `records/u1`), by which the 4 MiB hold some 1,500 passes of all sessions of one harness.

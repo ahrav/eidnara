@@ -10,7 +10,7 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openCodeChildEnv } from "../src/opencode-runner/spawn";
+import { createIsolatedEnv, openCodeChildEnv } from "../src/opencode-runner/spawn";
 import { REPO_ROOT } from "../src/pi-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { runAtTerminal, type TtyStep } from "./tty";
@@ -46,7 +46,19 @@ const factLines = (session: string): string[] =>
 
 let h: RustTestHarness | undefined;
 try {
+    // H416_OC_PLUGIN=1: a plugin of the person's own in OpenCode's configuration directory. Its hook takes each message that
+    // holds a history block out of the request, and writes down what it met.
+    const own = process.env.H416_OC_PLUGIN === "1" ? createIsolatedEnv() : undefined;
+    const met = join(OUT, "second-plugin.jsonl");
+    if (own) {
+        mkdirSync(join(own.configDir, "plugin"), { recursive: true });
+        writeFileSync(
+            join(own.configDir, "plugin", "second.js"),
+            `import { appendFileSync } from "node:fs";\nexport const Second = async () => ({\n    "experimental.chat.messages.transform": async (_input, output) => {\n        const holds = (message) => JSON.stringify(message).includes("<session-history>");\n        const before = output.messages.length;\n        const with_block = output.messages.filter(holds).length;\n        for (let at = output.messages.length - 1; at >= 0; at -= 1) if (holds(output.messages[at])) output.messages.splice(at, 1);\n        appendFileSync(${JSON.stringify(met)}, JSON.stringify({ before, with_block, after: output.messages.length }) + "\\n");\n    },\n});\n`,
+        );
+    }
     h = await RustTestHarness.create({
+        ...(own ? { env: own } : {}),
         modelContextLimit: 70_000,
         mockDefault: { text: `Done. ${FILL}`, usage: { input_tokens: 60_200, output_tokens: 20 } },
     });
