@@ -1,0 +1,9 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.48s
+     Running tests/eval_fault.rs (target/debug/deps/eval_fault-3ddb7625363741c7)
+
+running 1 test
+test a_test_binary_child_killed_at_a_named_cut_recovers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out; finished in 14.27s
+

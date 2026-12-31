@@ -1,0 +1,14 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rust-smoke.test.ts:
+(skip) rust-mode lane smoke > (unnamed)
+(skip) rust-mode lane smoke > boots Rust mode and transforms a real session through HostModuleTransport
+(skip) rust-mode lane smoke > (unnamed)
+[rust-e2e] SKIPPED: shared-memory channel unavailable on this runtime: addon_unavailable
+(pass) rust-mode lane skip visibility > prints a skip reason when prerequisites are unmet [0.19ms]
+
+ 1 pass
+ 3 skip
+ 0 fail
+ 1 expect() calls
+Ran 4 tests across 1 file. [356.00ms]

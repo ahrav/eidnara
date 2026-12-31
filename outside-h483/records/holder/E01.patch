@@ -1,0 +1,13 @@
+diff --git a/crates/portable-contract/tests/transport.rs b/crates/portable-contract/tests/transport.rs
+index 70f07e071d..9dedad3851 100644
+--- a/crates/portable-contract/tests/transport.rs
++++ b/crates/portable-contract/tests/transport.rs
+@@ -321,7 +321,7 @@ fn a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone() {
+ }
+ 
+ #[test]
+-fn an_answer_behind_a_cancel_is_dropped() {
++fn a_late_answer_behind_a_cancel_is_dropped() {
+     let (mut client, peer) = connect(|mut peer, canceller| {
+         let cancelled = peer.request_id();
+         // The request is pending once its line is read.

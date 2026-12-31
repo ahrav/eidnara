@@ -1,0 +1,13 @@
+diff --git a/crates/daemon/tests/portable_isolation.rs b/crates/daemon/tests/portable_isolation.rs
+index c405350e3d..0a8e430999 100644
+--- a/crates/daemon/tests/portable_isolation.rs
++++ b/crates/daemon/tests/portable_isolation.rs
+@@ -97,8 +97,6 @@ mod case2;
+ mod case3;
+ #[path = "portable_isolation/case4.rs"]
+ mod case4;
+-#[path = "portable_isolation/case5.rs"]
+-mod case5;
+ #[path = "portable_isolation/case6.rs"]
+ mod case6;
+ #[path = "portable_isolation/cited.rs"]

@@ -1,0 +1,15 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/standing-rules-older-store.test.ts:
+[standing-rules-older-store] NOT READ: EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN name no built release
+(skip) a rule in a store that an earlier release filled > (unnamed)
+(skip) a rule in a store that an earlier release filled > was the user's own statement to the release, and the sentence behind a question was not
+(skip) a rule in a store that an earlier release filled > stands in the first request behind the update, and nobody said it again
+(skip) a rule in a store that an earlier release filled > leaves for the search what was for the search alone
+(skip) a rule in a store that an earlier release filled > (unnamed)
+(skip) a store that an earlier release filled: prerequisites > are present when EIDNARA_E2E_REQUIRE_RELEASE=1
+
+ 0 pass
+ 6 skip
+ 0 fail
+Ran 6 tests across 1 file. [696.00ms]

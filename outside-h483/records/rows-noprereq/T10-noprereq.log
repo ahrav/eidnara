@@ -1,0 +1,9 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rust-smoke.test.ts:
+(skip) rust-mode lane smoke > boots Rust mode and transforms a real session through HostModuleTransport
+
+ 0 pass
+ 1 skip
+ 0 fail
+Ran 1 test across 1 file. [413.00ms]

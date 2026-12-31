@@ -1,0 +1,27 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/pi-smoke.test.ts:
+(skip) pi smoke > (unnamed)
+(skip) pi smoke > loads the built extension, completes one mock turn, and leaves no storage file
+(skip) pi smoke > (unnamed)
+ 97 | describe.skipIf(prereqs.ok || !PI_REQUIRED)("pi smoke prerequisites", () => {
+ 98 |     it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+ 99 |         expect(
+100 |             prereqs.ok,
+101 |             `EIDNARA_E2E_REQUIRE_PI=1 refuses to skip: ${prereqs.skipReason ?? "unknown reason"}`,
+102 |         ).toBe(true);
+                ^
+error: EIDNARA_E2E_REQUIRE_PI=1 refuses to skip: shared-memory channel unavailable on this runtime: addon_unavailable
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/pi-smoke.test.ts:102:11)
+(fail) pi smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1 [0.20ms]
+(skip) pi smoke skip visibility > prints a skip reason when prerequisites are unmet
+
+ 0 pass
+ 4 skip
+ 1 fail
+ 1 expect() calls
+Ran 5 tests across 1 file. [407.00ms]

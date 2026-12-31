@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/kernel_read_lifetime.rs (target/debug/deps/kernel_read_lifetime-73c6b616eee4752c)
+
+running 1 test
+2026-12-31T22:25:10Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T22:25:10Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T22:25:10Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_page_read_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.48s
+

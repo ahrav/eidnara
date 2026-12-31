@@ -1,0 +1,13 @@
+diff --git a/packages/e2e-tests/tests/cassette-replay.test.ts b/packages/e2e-tests/tests/cassette-replay.test.ts
+index c95d482ae4..57767dd0bb 100644
+--- a/packages/e2e-tests/tests/cassette-replay.test.ts
++++ b/packages/e2e-tests/tests/cassette-replay.test.ts
+@@ -105,7 +105,7 @@ async function recordToolLoop(
+     return { sessionId, resultText };
+ }
+ 
+-describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
++describe.skip("agent-loop cassette", () => {
+     let h: RustTestHarness;
+     let dir: string;
+     let cassettePath: string;

@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/portable_release_root.rs (target/debug/deps/portable_release_root-f5a2a728df5bb400)
+
+running 1 test
+test a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 3.46s
+

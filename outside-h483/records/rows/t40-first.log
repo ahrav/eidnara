@@ -1,0 +1,12 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/pi-smoke.test.ts:
+(pass) pi smoke > loads the built extension, completes one mock turn, and leaves no storage file [1969.49ms]
+(skip) pi smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+(skip) pi smoke skip visibility > prints a skip reason when prerequisites are unmet
+
+ 1 pass
+ 2 skip
+ 0 fail
+ 15 expect() calls
+Ran 3 tests across 1 file. [2.90s]

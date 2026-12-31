@@ -1,0 +1,28 @@
+bun test v1.3.14 (0d9b296a)
+
+scripts/fault-cases.test.ts:
+153 |     return [...ofRows, ...ofCases];
+154 | }
+155 | 
+156 | test("the registry of the fault cases names what stands in the tree", () => {
+157 |     const findings = read("crates/daemon/tests/portable_isolation/findings.tsv");
+158 |     expect(faults(read("crates/eval-core/fault-cases.tsv"), findings)).toEqual([]);
+                                                                             ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   "replay    crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped    gates    An invented row.    -    - undefined: the row is not six filled fields with a known case and a known run",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/data/tsw/checkout/scripts/fault-cases.test.ts:158:72)
+(fail) the registry of the fault cases names what stands in the tree [100.17ms]
+
+ 0 pass
+ 43 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [558.00ms]

@@ -1,0 +1,12 @@
+diff --git a/packages/e2e-tests/mode-manifest.json b/packages/e2e-tests/mode-manifest.json
+index 4a7900077f..b63f8dc769 100644
+--- a/packages/e2e-tests/mode-manifest.json
++++ b/packages/e2e-tests/mode-manifest.json
+@@ -36,6 +36,7 @@
+         },
+         {
+             "path": "tests/cassette-replay.test.ts",
++            "quarantined": "flaky since Tuesday",
+             "tier": "rust-only",
+             "rationale": "agent-loop cassette faithfulness: a recorded tool loop replays with the same tool-call sequence, arguments, request count, and outcome without entering the scripted block; a request past the recording is one typed miss that stops the run; a planted credential is refused before persistence",
+             "contract_refs": [

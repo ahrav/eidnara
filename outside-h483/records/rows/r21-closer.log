@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running unittests src/lib.rs (target/debug/deps/daemon-adc856fbba6e143d)
+
+running 1 test
+test tests::source_capture_tests::a_pass_takes_the_files_that_a_stopped_delete_left ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5220 filtered out; finished in 0.20s
+

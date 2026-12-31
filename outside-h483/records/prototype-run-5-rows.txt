@@ -1,0 +1,20 @@
+row 5 crossed-identities crates/portable-conformance/fixtures/denied.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+  $ cargo test --locked -p daemon --test portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  the build's report reads "pass" for the case of crates/portable-conformance/fixtures/denied.json
+  ran in 23.6 s
+row 10 access-revoked-during-retrieval crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.13
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-KmnPGi cargo test --locked -p daemon --test portable_isolation case5_a_revoked_membership
+  probe 5.13 reported "same" on the fixture daemon
+  ran in 1.8 s
+row 17 crashes crates/daemon/tests/eval_fault.rs::a_test_binary_child_killed_at_a_named_cut_recovers
+  $ EIDNARA_EVAL_S0_BUDGET_MS=1800000 cargo test --locked -p daemon --test eval_fault a_test_binary_child_killed_at_a_named_cut_recovers -- --ignored
+  ran in 14.5 s
+row 24 cancellation crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped
+  $ cargo test --locked -p portable-contract --test transport an_answer_behind_a_cancel_is_dropped
+  ran in 0.1 s
+row 41 adapters-and-old-stores packages/e2e-tests/tests/rust-smoke.test.ts::boots Rust mode and transforms a real session through HostModuleTransport
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/rust-smoke.test.ts -t 'boots Rust mode and transforms a real session through HostModuleTransport')
+  ran in 7.7 s
+5 of 5 rows ran

@@ -1,0 +1,11 @@
+T10-noprereq	0	0.4	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=1,fail=0	bun test tests/rust-smoke.test.ts -t boots Rust mode and transforms a real session through HostModuleTransport
+T1-noprereq	0	0.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=5,fail=0	bun test tests/daemon-restart-pi.test.ts -t gives the next session the last statement where the daemon ran throughout
+T2-noprereq	0	1.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=24,fail=0	bun test tests/compare-scripted.test.ts -t answers with the corrected value where a fact was stated and corrected in an earlier session
+T3-noprereq	0	0.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=5,fail=0	bun test tests/daemon-restart-pi.test.ts -t queues each typed statement once, the one typed while no daemon ran among them
+T4-noprereq	0	0.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=5,fail=0	bun test tests/daemon-restart-pi.test.ts -t gives the next session the last statement where the daemon was away for the second
+T5-noprereq	0	0.8	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=24,fail=0	bun test tests/compare-scripted.test.ts -t stops a turn at its deadline, records it as censored and keeps it in the latency count
+T6-noprereq	0	0.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=3,fail=0	bun test tests/cassette-replay.test.ts -t records a tool loop, replays it faithfully, and stops at the first miss
+T7-noprereq	0	0.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=13,fail=0	bun test tests/opencode-own-compaction.test.ts -t with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary
+T8-noprereq	0	0.9	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=24,fail=0	bun test tests/compare-scripted.test.ts -t answers and calls the model with memory turned off as the harness alone does
+T9-noprereq	0	0.3	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=2,fail=0	bun test tests/pi-smoke.test.ts -t loads the built extension, completes one mock turn, and leaves no storage file
+T11-noprereq	0	0.6	cargo:passed=0,failed=0,ignored=0	bun:pass=0,skip=4,fail=0	bun test tests/standing-rules-older-store.test.ts -t stands in the first request behind the update, and nobody said it again

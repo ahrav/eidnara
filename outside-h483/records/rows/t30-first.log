@@ -1,0 +1,31 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/cassette-replay.test.ts:
+killed 3 dangling processes
+(fail) agent-loop cassette > records a tool loop, replays it faithfully, and stops at the first miss [5001.53ms]
+  ^ this test timed out after 5000ms.
+
+# Unhandled error between tests
+-------------------------------
+547 |         }
+548 |         if (override.kind === "file") return override.path;
+549 |         const binary = workspaceExampleBinary(REPO_ROOT, example);
+550 |         const result = await runCargo(cargoBuildExampleArgs(example));
+551 |         if (!result.ok || !existsSync(binary)) {
+552 |             throw new Error(`${example.example} example build failed\n${result.stderr}`);
+                            ^
+error: eval_runner example build failed
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/rust-runner/hermetic-host.ts:552:23)
+      at async start (/data/tsw/checkout/packages/e2e-tests/src/mock-provider/cassette-oracle.ts:126:27)
+      at async startOracle (/data/tsw/checkout/packages/e2e-tests/tests/cassette-replay.test.ts:62:41)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/cassette-replay.test.ts:131:32)
+-------------------------------
+
+
+ 0 pass
+ 2 filtered out
+ 1 fail
+ 1 error
+Ran 1 test across 1 file. [8.55s]

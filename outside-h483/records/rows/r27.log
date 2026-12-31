@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-18960049c16a347f)
+
+running 1 test
+test scripted::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.00s
+

@@ -1,0 +1,36 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/compare-scripted.test.ts:
+(skip) a scripted comparison of memory means in OpenCode > (unnamed)
+(skip) a scripted comparison of memory means in OpenCode > leaves a record for each means and age beside one manifest
+(skip) a scripted comparison of memory means in OpenCode > scores each means and age as worked out ahead of the run
+(skip) a scripted comparison of memory means in OpenCode > holds the five inputs and each prompt equal across the records of a cell
+(skip) a scripted comparison of memory means in OpenCode > tells the model in no request which age or which means its arm lives
+(skip) a scripted comparison of memory means in OpenCode > says in each record's head what its arm lived
+(skip) a scripted comparison of memory means in OpenCode > answers with the corrected value where a fact was stated and corrected in an earlier session
+(skip) a scripted comparison of memory means in OpenCode > keys a tool call by its name and its arguments
+(skip) a scripted comparison of memory means in OpenCode > reads the upkeep of the index, of the log and of none
+(skip) a scripted comparison of memory means in OpenCode > answers and calls the model with memory turned off as the harness alone does
+(skip) a scripted comparison of memory means in OpenCode > stops a turn at its deadline, records it as censored and keeps it in the latency count
+(skip) a scripted comparison of memory means in OpenCode > ends at the first task where an arm offers another tool than its inputs state
+(skip) a scripted comparison of memory means in OpenCode > ends at the first turn whose request is past the context window that its inputs stated at the start
+(skip) a scripted comparison of memory means in OpenCode > waits for the production route's index behind each turn that it stored, once more behind a pause, and ends where that wait does
+(skip) a scripted comparison of memory means in OpenCode > leaves none of the processes that it started
+(skip) a scripted comparison of memory means in OpenCode > tells its caller the tasks with no answer and whether an arm with Eidnara stored a memory
+(skip) a scripted comparison of memory means in OpenCode > (unnamed)
+(skip) the misses of an arm, scored > stand at retrieval where no block takes the memory, and at selection where one has no room
+(skip) the misses of an arm, scored > stand at retrieval also for a value that is an everyday word
+(skip) the misses of an arm, scored > stand at retrieval where a search's answer repeats the value from the query alone
+(skip) the misses of an arm, scored > stand at retrieval for a name or a fixed value of capture's record behind a found memory, and at the answer for what its quotation says
+(skip) the misses of an arm, scored > stand at the answer where a found memory's own line of JSON runs past the bound at which the search cuts a text
+(skip) the misses of an arm, scored > read a memory by its id as it is stored, and nothing of what the answer says beside it
+(skip) the misses of an arm, scored > stand at one stage for either means where a read of memory gave the value
+(skip) the harness of an arm > (unnamed)
+(skip) the harness of an arm > starts OpenCode with npm offline, and Pi with no word of its own on that
+(skip) the harness of an arm > (unnamed)
+(skip) a scripted comparison in OpenCode: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 0 pass
+ 28 skip
+ 0 fail
+Ran 28 tests across 1 file. [942.00ms]

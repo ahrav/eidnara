@@ -1,0 +1,15 @@
+E01	1	renamed the Rust test an_answer_behind_a_cancel_is_dropped in transport.rs	cancellation crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped: the file declares no such test|
+E02	1	took one comma out of the TypeScript title in cassette-replay.test.ts	replay packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss: the file holds no such title|
+E03	1	deleted the fixture denied.json	crossed-identities crates/portable-conformance/fixtures/denied.json: the file is absent|
+E04	1	took probe 5.13 out of NAMES in case5.rs	access-revoked-during-retrieval crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.13: its case file has no probe 5.13|
+E05	1	added a row under a ninth case word, timeouts	timeouts crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped: the row is not six filled fields with a known case and a known run|
+E06	1	added a row with spaces between its fields	replay    crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped    gates    An invented row.    -    - undefined: the row is not six filled fields with a known case and a known run|
+E07	1	marked the gates test an_answer_behind_a_cancel_is_dropped #[ignore]	cancellation crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped: the test is ignored for a reason without the budget of its step|
+E08	1	removed the four rows of the case disabled	disabled no row: none of it is gates, budget, scripted+build|
+E09	1	turned the TypeScript test into it.skip in cassette-replay.test.ts	replay packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss: the file holds no such title|
+E10	0	turned the suite of the row into describe.skip in cassette-replay.test.ts	<the holder said nothing>
+E11	0	put #[cfg(target_os = "macos")] on the gates test in transport.rs	<the holder said nothing>
+E12	0	took mod case5 out of tests/portable_isolation.rs (the file case5.rs stays)	<the holder said nothing>
+E13	0	made the gates test return at its first line unless RUN_SLOW is set	<the holder said nothing>
+E14	0	wrote scripted+build in the row of find-stale.json, which the build leaves not served	<the holder said nothing>
+E15	1	quarantined cassette-replay.test.ts in the mode manifest	replay packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss: the mode manifest quarantines the file|

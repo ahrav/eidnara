@@ -1,0 +1,164 @@
+row 15 stale-updates packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/daemon-restart-pi.test.ts -t 'gives the next session the last statement where the daemon ran throughout')
+  not run in 0.4 s: the test was skipped
+
+tests/daemon-restart-pi.test.ts:
+(skip) a Pi session whose daemon ends and comes back > queues each typed statement once, the one typed while no daemon ran among them
+(skip) a Pi session whose daemon ends and comes back > queues the statements in the order the user typed them
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon ran throughout
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second
+
+ 0 pass
+ 4 skip
+ 0 fail
+Ran 4 tests across 1 file. [355.00ms]
+
+row 16 stale-updates packages/e2e-tests/tests/compare-scripted.test.ts::answers with the corrected value where a fact was stated and corrected in an earlier session
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/compare-scripted.test.ts -t 'answers with the corrected value where a fact was stated and corrected in an earlier session')
+  not run in 1.0 s: the test was skipped
+(skip) the misses of an arm, scored > stand at retrieval where a search's answer repeats the value from the query alone
+(skip) the misses of an arm, scored > stand at retrieval for a name or a fixed value of capture's record behind a found memory, and at the answer for what its quotation says
+(skip) the misses of an arm, scored > stand at the answer where a found memory's own line of JSON runs past the bound at which the search cuts a text
+(skip) the misses of an arm, scored > read a memory by its id as it is stored, and nothing of what the answer says beside it
+(skip) the misses of an arm, scored > stand at one stage for either means where a read of memory gave the value
+(skip) the harness of an arm > starts OpenCode with npm offline, and Pi with no word of its own on that
+
+ 0 pass
+ 23 skip
+ 0 fail
+Ran 23 tests across 1 file. [971.00ms]
+
+row 19 crashes packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/daemon-restart-pi.test.ts -t 'queues each typed statement once, the one typed while no daemon ran among them')
+  not run in 0.4 s: the test was skipped
+
+tests/daemon-restart-pi.test.ts:
+(skip) a Pi session whose daemon ends and comes back > queues each typed statement once, the one typed while no daemon ran among them
+(skip) a Pi session whose daemon ends and comes back > queues the statements in the order the user typed them
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon ran throughout
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second
+
+ 0 pass
+ 4 skip
+ 0 fail
+Ran 4 tests across 1 file. [377.00ms]
+
+row 20 crashes packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/daemon-restart-pi.test.ts -t 'gives the next session the last statement where the daemon was away for the second')
+  not run in 0.4 s: the test was skipped
+
+tests/daemon-restart-pi.test.ts:
+(skip) a Pi session whose daemon ends and comes back > queues each typed statement once, the one typed while no daemon ran among them
+(skip) a Pi session whose daemon ends and comes back > queues the statements in the order the user typed them
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon ran throughout
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second
+
+ 0 pass
+ 4 skip
+ 0 fail
+Ran 4 tests across 1 file. [375.00ms]
+
+row 28 cancellation packages/e2e-tests/tests/compare-scripted.test.ts::stops a turn at its deadline, records it as censored and keeps it in the latency count
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/compare-scripted.test.ts -t 'stops a turn at its deadline, records it as censored and keeps it in the latency count')
+  not run in 1.0 s: the test was skipped
+(skip) the misses of an arm, scored > stand at retrieval where a search's answer repeats the value from the query alone
+(skip) the misses of an arm, scored > stand at retrieval for a name or a fixed value of capture's record behind a found memory, and at the answer for what its quotation says
+(skip) the misses of an arm, scored > stand at the answer where a found memory's own line of JSON runs past the bound at which the search cuts a text
+(skip) the misses of an arm, scored > read a memory by its id as it is stored, and nothing of what the answer says beside it
+(skip) the misses of an arm, scored > stand at one stage for either means where a read of memory gave the value
+(skip) the harness of an arm > starts OpenCode with npm offline, and Pi with no word of its own on that
+
+ 0 pass
+ 23 skip
+ 0 fail
+Ran 23 tests across 1 file. [991.00ms]
+
+row 30 replay packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/cassette-replay.test.ts -t 'records a tool loop, replays it faithfully, and stops at the first miss')
+  not run in 0.3 s: the test was skipped
+bun test v1.3.14 (0d9b296a)
+
+tests/cassette-replay.test.ts:
+(skip) agent-loop cassette > records a tool loop, replays it faithfully, and stops at the first miss
+(skip) agent-loop cassette > a changed tool result is a ToolResultDrift miss
+(skip) agent-loop cassette > refuses to persist a planted credential and writes no cassette
+
+ 0 pass
+ 3 skip
+ 0 fail
+Ran 3 tests across 1 file. [330.00ms]
+
+row 38 disabled packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/opencode-own-compaction.test.ts -t 'with Eidnara disabled, OpenCode'\''s requests behind its own compaction hold its summary')
+  not run in 0.4 s: the test was skipped
+(skip) opencode's own compaction inside a session Eidnara serves > with no summarizer named at the daemon or the plugin, keeps OpenCode's own summary in the requests behind its compaction
+(skip) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length
+(skip) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on
+(skip) opencode's own compaction inside a session Eidnara serves > with the fold kept through two compactions of OpenCode's own, holds the fold and neither summary in the requests behind the second
+(skip) opencode's own compaction inside a session Eidnara serves > under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in eight turns, and leaves a compaction that the user asks for to OpenCode
+(skip) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, writes the first fold behind OpenCode's own compaction over its summary
+
+ 0 pass
+ 13 skip
+ 0 fail
+Ran 13 tests across 1 file. [360.00ms]
+
+row 39 disabled packages/e2e-tests/tests/compare-scripted.test.ts::answers and calls the model with memory turned off as the harness alone does
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/compare-scripted.test.ts -t 'answers and calls the model with memory turned off as the harness alone does')
+  not run in 1.1 s: the test was skipped
+(skip) the misses of an arm, scored > stand at retrieval where a search's answer repeats the value from the query alone
+(skip) the misses of an arm, scored > stand at retrieval for a name or a fixed value of capture's record behind a found memory, and at the answer for what its quotation says
+(skip) the misses of an arm, scored > stand at the answer where a found memory's own line of JSON runs past the bound at which the search cuts a text
+(skip) the misses of an arm, scored > read a memory by its id as it is stored, and nothing of what the answer says beside it
+(skip) the misses of an arm, scored > stand at one stage for either means where a read of memory gave the value
+(skip) the harness of an arm > starts OpenCode with npm offline, and Pi with no word of its own on that
+
+ 0 pass
+ 23 skip
+ 0 fail
+Ran 23 tests across 1 file. [1107.00ms]
+
+row 40 adapters-and-old-stores packages/e2e-tests/tests/pi-smoke.test.ts::loads the built extension, completes one mock turn, and leaves no storage file
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/pi-smoke.test.ts -t 'loads the built extension, completes one mock turn, and leaves no storage file')
+  not run in 0.4 s: the test was skipped
+bun test v1.3.14 (0d9b296a)
+
+tests/pi-smoke.test.ts:
+(skip) pi smoke > loads the built extension, completes one mock turn, and leaves no storage file
+(skip) pi smoke skip visibility > prints a skip reason when prerequisites are unmet
+
+ 0 pass
+ 2 skip
+ 0 fail
+Ran 2 tests across 1 file. [425.00ms]
+
+row 41 adapters-and-old-stores packages/e2e-tests/tests/rust-smoke.test.ts::boots Rust mode and transforms a real session through HostModuleTransport
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/rust-smoke.test.ts -t 'boots Rust mode and transforms a real session through HostModuleTransport')
+  not run in 0.4 s: the test was skipped
+bun test v1.3.14 (0d9b296a)
+
+tests/rust-smoke.test.ts:
+(skip) rust-mode lane smoke > boots Rust mode and transforms a real session through HostModuleTransport
+
+ 0 pass
+ 1 skip
+ 0 fail
+Ran 1 test across 1 file. [377.00ms]
+
+row 45 adapters-and-old-stores packages/e2e-tests/tests/standing-rules-older-store.test.ts::stands in the first request behind the update, and nobody said it again
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/standing-rules-older-store.test.ts -t 'stands in the first request behind the update, and nobody said it again')
+  not run in 0.7 s: the test was skipped
+
+tests/standing-rules-older-store.test.ts:
+(skip) a rule in a store that an earlier release filled > was the user's own statement to the release, and the sentence behind a question was not
+(skip) a rule in a store that an earlier release filled > stands in the first request behind the update, and nobody said it again
+(skip) a rule in a store that an earlier release filled > leaves for the search what was for the search alone
+(skip) a store that an earlier release filled: prerequisites > are present when EIDNARA_E2E_REQUIRE_RELEASE=1
+
+ 0 pass
+ 4 skip
+ 0 fail
+Ran 4 tests across 1 file. [672.00ms]
+
+0 of 11 rows ran
+not run: 15, 16, 19, 20, 28, 30, 38, 39, 40, 41, 45

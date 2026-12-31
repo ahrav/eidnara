@@ -1,0 +1,10 @@
+bun test v1.3.14 (0d9b296a)
+
+scripts/fault-cases.test.ts:
+(pass) the registry of the fault cases names what stands in the tree [99.71ms]
+
+ 1 pass
+ 43 filtered out
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [512.00ms]

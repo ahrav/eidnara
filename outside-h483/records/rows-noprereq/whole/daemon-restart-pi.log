@@ -1,0 +1,13 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/daemon-restart-pi.test.ts:
+(skip) a Pi session whose daemon ends and comes back > queues each typed statement once, the one typed while no daemon ran among them
+(skip) a Pi session whose daemon ends and comes back > queues the statements in the order the user typed them
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon ran throughout
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second
+(skip) Pi daemon-restart prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 0 pass
+ 5 skip
+ 0 fail
+Ran 5 tests across 1 file. [368.00ms]

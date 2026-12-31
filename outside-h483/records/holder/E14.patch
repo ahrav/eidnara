@@ -1,0 +1,13 @@
+diff --git a/crates/eval-core/fault-cases.tsv b/crates/eval-core/fault-cases.tsv
+index 42f0d37ba0..303013d319 100644
+--- a/crates/eval-core/fault-cases.tsv
++++ b/crates/eval-core/fault-cases.tsv
+@@ -31,7 +31,7 @@ access-revoked-during-retrieval	crates/daemon/tests/portable_isolation/case5.rs:
+ access-revoked-during-retrieval	crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.13	gates	Cancels a member's Find that is held with a note in her gateway, then ends the note's source, and in a second walk her binding: the late answer names the note, her Find is `unavailable`, and her next Find and Read of it are `denied`.	-	-
+ stale-updates	crates/portable-conformance/fixtures/read-changed.json	scripted+build	Corrects a memory between two Reads: its earlier revision reads `changed`, and a Find matches the new text alone.	-	-
+ stale-updates	crates/portable-conformance/fixtures/changed-after-two-corrections.json	scripted+build	Corrects a memory twice: its first revision reads `changed` and its latest `content`.	-	-
+-stale-updates	crates/portable-conformance/fixtures/find-stale.json	scripted	Writes to a workspace while a derived source is behind: the source answers `stale` once it lacks a visible memory.	-	-
++stale-updates	crates/portable-conformance/fixtures/find-stale.json	scripted+build	Writes to a workspace while a derived source is behind: the source answers `stale` once it lacks a visible memory.	-	-
+ stale-updates	crates/portable-conformance/fixtures/find-stale-corrected.json	scripted	Corrects a memory while the derived source that copied it is behind: the source serves the copy as `stale`.	-	-
+ stale-updates	packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout	gates	Corrects a rule twice in a Pi session: the memory block of the next session's first request holds the last statement, not the second.	-	-
+ stale-updates	packages/e2e-tests/tests/compare-scripted.test.ts::answers with the corrected value where a fact was stated and corrected in an earlier session	gates	Corrects a value in an OpenCode session: the correction reaches the later session's request, and the scripted model answers with it.	-	-

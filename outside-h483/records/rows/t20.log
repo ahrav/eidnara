@@ -1,0 +1,11 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/daemon-restart-pi.test.ts:
+(pass) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second [10750.29ms]
+(skip) Pi daemon-restart prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 1 pass
+ 1 skip
+ 0 fail
+ 7 expect() calls
+Ran 2 tests across 1 file. [11.05s]

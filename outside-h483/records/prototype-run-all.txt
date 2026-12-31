@@ -1,0 +1,172 @@
+row 1 crossed-identities crates/daemon/tests/portable_isolation/case1.rs::case1_two_users
+  $ cargo test --locked -p daemon --test portable_isolation case1_two_users
+  ran in 3.6 s
+row 2 crossed-identities crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.12
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-fjhhcd cargo test --locked -p daemon --test portable_isolation case1_two_users
+  probe 1.12 reported "same" on the fixture daemon
+  ran in 3.6 s
+row 3 crossed-identities crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names
+  $ cargo test --locked -p daemon --test portable_isolation case6_identical_names
+  ran in 6.3 s
+row 4 crossed-identities crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.11
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-PkRqwP cargo test --locked -p daemon --test portable_isolation case6_identical_names
+  probe 6.11 reported "same" on the fixture daemon
+  ran in 6.3 s
+row 5 crossed-identities crates/portable-conformance/fixtures/denied.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+  $ cargo test --locked -p daemon --test portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  the build's report reads "pass" for the case of crates/portable-conformance/fixtures/denied.json
+  ran in 23.6 s
+row 6 crossed-identities crates/portable-conformance/fixtures/rebind-to-another-workspace.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+  $ cargo test --locked -p daemon --test portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  the build's report reads "pass" for the case of crates/portable-conformance/fixtures/rebind-to-another-workspace.json
+  ran in 23.5 s
+row 7 crossed-identities crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names
+  $ cargo test --locked -p daemon --test portable_isolation case6_identical_names
+  ran in 6.3 s
+row 8 access-revoked-during-retrieval crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.2
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-jfIaXM cargo test --locked -p daemon --test portable_isolation case5_a_revoked_membership
+  probe 5.2 reported "same" on the fixture daemon
+  ran in 1.8 s
+row 9 access-revoked-during-retrieval crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.1
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-Hn8mco cargo test --locked -p daemon --test portable_isolation case5_a_revoked_membership
+  probe 5.1 reported "same" on the fixture daemon
+  ran in 1.8 s
+row 10 access-revoked-during-retrieval crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.13
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-xjsfQe cargo test --locked -p daemon --test portable_isolation case5_a_revoked_membership
+  probe 5.13 reported "same" on the fixture daemon
+  ran in 1.8 s
+row 11 stale-updates crates/portable-conformance/fixtures/read-changed.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+  $ cargo test --locked -p daemon --test portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  the build's report reads "pass" for the case of crates/portable-conformance/fixtures/read-changed.json
+  ran in 23.6 s
+row 12 stale-updates crates/portable-conformance/fixtures/changed-after-two-corrections.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+  $ cargo test --locked -p daemon --test portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  the build's report reads "pass" for the case of crates/portable-conformance/fixtures/changed-after-two-corrections.json
+  ran in 23.5 s
+row 13 stale-updates crates/portable-conformance/fixtures/find-stale.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+row 14 stale-updates crates/portable-conformance/fixtures/find-stale-corrected.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+row 15 stale-updates packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/daemon-restart-pi.test.ts -t 'gives the next session the last statement where the daemon ran throughout')
+  ran in 6.1 s
+row 16 stale-updates packages/e2e-tests/tests/compare-scripted.test.ts::answers with the corrected value where a fact was stated and corrected in an earlier session
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/compare-scripted.test.ts -t 'answers with the corrected value where a fact was stated and corrected in an earlier session')
+  ran in 234.0 s
+row 17 crashes crates/daemon/tests/eval_fault.rs::a_test_binary_child_killed_at_a_named_cut_recovers
+  $ EIDNARA_EVAL_S0_BUDGET_MS=1800000 cargo test --locked -p daemon --test eval_fault a_test_binary_child_killed_at_a_named_cut_recovers -- --ignored
+  ran in 14.6 s
+row 18 crashes crates/daemon/tests/eval_fault.rs::a_lost_reply_stays_unknown_until_readback_at_after_recovery
+  $ EIDNARA_EVAL_S0_BUDGET_MS=1800000 cargo test --locked -p daemon --test eval_fault a_lost_reply_stays_unknown_until_readback_at_after_recovery -- --ignored
+  ran in 14.5 s
+row 19 crashes packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/daemon-restart-pi.test.ts -t 'queues each typed statement once, the one typed while no daemon ran among them')
+  ran in 4.0 s
+row 20 crashes packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/daemon-restart-pi.test.ts -t 'gives the next session the last statement where the daemon was away for the second')
+  ran in 11.1 s
+row 21 crashes crates/daemon/src/source_capture_tests.rs::session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores
+  $ cargo test --locked -p daemon --lib session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores
+  ran in 0.7 s
+row 22 crashes crates/daemon/tests/derived_state_crash_cut.rs::a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state
+  $ cargo test --locked -p daemon --test derived_state_crash_cut a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state
+  ran in 0.9 s
+row 23 cancellation crates/portable-contract/tests/transport.rs::a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone
+  $ cargo test --locked -p portable-contract --test transport a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone
+  ran in 0.1 s
+row 24 cancellation crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped
+  $ cargo test --locked -p portable-contract --test transport an_answer_behind_a_cancel_is_dropped
+  ran in 0.1 s
+row 25 cancellation crates/portable-contract/src/client.rs::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer
+  $ cargo test --locked -p portable-contract --lib a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer
+  ran in 0.1 s
+row 26 cancellation crates/portable-contract/src/client.rs::an_answer_decoded_behind_a_cancel_is_dropped
+  $ cargo test --locked -p portable-contract --lib an_answer_decoded_behind_a_cancel_is_dropped
+  ran in 0.1 s
+row 27 cancellation crates/daemon/tests/portable_gateway/scripted.rs::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call
+  $ cargo test --locked -p daemon --test portable_gateway a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call
+  ran in 0.3 s
+row 28 cancellation packages/e2e-tests/tests/compare-scripted.test.ts::stops a turn at its deadline, records it as censored and keeps it in the latency count
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/compare-scripted.test.ts -t 'stops a turn at its deadline, records it as censored and keeps it in the latency count')
+  ran in 234.3 s
+row 29 cancellation crates/daemon/tests/kernel_read_lifetime.rs::a_page_read_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal
+  $ cargo test --locked -p daemon --test kernel_read_lifetime a_page_read_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal
+  ran in 0.8 s
+row 30 replay packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/cassette-replay.test.ts -t 'records a tool loop, replays it faithfully, and stops at the first miss')
+  ran in 8.2 s
+row 31 replay crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.3
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-5IRIGj cargo test --locked -p daemon --test portable_isolation case6_identical_names
+  probe 6.3 reported "same" on the fixture daemon
+  ran in 6.3 s
+row 32 replay crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.7
+  $ PORTABLE_ISOLATION_RECORD=/data/tsw/tmp/h483.Ha0oPa/t/fault-case-7Cq93S cargo test --locked -p daemon --test portable_isolation case1_two_users
+  probe 1.7 reported "same" on the fixture daemon
+  ran in 3.6 s
+row 33 replay crates/daemon/tests/portable_gateway/write_effects.rs::a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record
+  $ cargo test --locked -p daemon --test portable_gateway a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record
+  ran in 1.0 s
+row 34 replay crates/daemon/tests/portable_gateway/write_effects.rs::a_write_whose_answer_was_lost_with_its_gateway_is_written_once
+  $ cargo test --locked -p daemon --test portable_gateway a_write_whose_answer_was_lost_with_its_gateway_is_written_once
+  ran in 0.8 s
+row 35 replay crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json
+  $ cargo test --locked -p portable-conformance --test scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+  ran in 0.6 s
+  $ cargo test --locked -p daemon --test portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  the build's report reads "pass" for the case of crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json
+  ran in 23.7 s
+row 36 disabled crates/daemon/tests/portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off
+  $ cargo test --locked -p daemon --test portable_gateway a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off
+  ran in 0.8 s
+row 37 disabled crates/daemon/tests/portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
+  $ cargo test --locked -p daemon --test portable_gateway with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
+  ran in 1.1 s
+row 38 disabled packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/opencode-own-compaction.test.ts -t 'with Eidnara disabled, OpenCode'\''s requests behind its own compaction hold its summary')
+  ran in 9.5 s
+row 39 disabled packages/e2e-tests/tests/compare-scripted.test.ts::answers and calls the model with memory turned off as the harness alone does
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/compare-scripted.test.ts -t 'answers and calls the model with memory turned off as the harness alone does')
+  ran in 234.3 s
+row 40 adapters-and-old-stores packages/e2e-tests/tests/pi-smoke.test.ts::loads the built extension, completes one mock turn, and leaves no storage file
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/pi-smoke.test.ts -t 'loads the built extension, completes one mock turn, and leaves no storage file')
+  ran in 1.9 s
+row 41 adapters-and-old-stores packages/e2e-tests/tests/rust-smoke.test.ts::boots Rust mode and transforms a real session through HostModuleTransport
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/rust-smoke.test.ts -t 'boots Rust mode and transforms a real session through HostModuleTransport')
+  ran in 7.3 s
+row 42 adapters-and-old-stores crates/memory-store/tests/baseline.rs::this_build_opens_the_stores_that_earlier_builds_laid_down
+  $ cargo test --locked -p memory-store --test baseline this_build_opens_the_stores_that_earlier_builds_laid_down
+  ran in 0.1 s
+row 43 adapters-and-old-stores crates/daemon/tests/lifecycle_cli.rs::status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote
+  $ cargo test --locked -p daemon --test lifecycle_cli status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote
+  ran in 0.9 s
+row 44 adapters-and-old-stores crates/daemon/tests/portable_release_root.rs::a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one
+  $ cargo test --locked -p daemon --test portable_release_root a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one
+  ran in 3.7 s
+row 45 adapters-and-old-stores packages/e2e-tests/tests/standing-rules-older-store.test.ts::stands in the first request behind the update, and nobody said it again
+  $ (cd packages/e2e-tests; EIDNARA_E2E_REQUIRE_PI=1 bun test --timeout 600000 tests/standing-rules-older-store.test.ts -t 'stands in the first request behind the update, and nobody said it again')
+  not run in 0.8 s: the test was skipped
+
+tests/standing-rules-older-store.test.ts:
+(skip) a rule in a store that an earlier release filled > was the user's own statement to the release, and the sentence behind a question was not
+(skip) a rule in a store that an earlier release filled > stands in the first request behind the update, and nobody said it again
+(skip) a rule in a store that an earlier release filled > leaves for the search what was for the search alone
+(skip) a store that an earlier release filled: prerequisites > are present when EIDNARA_E2E_REQUIRE_RELEASE=1
+
+ 0 pass
+ 4 skip
+ 0 fail
+Ran 4 tests across 1 file. [773.00ms]
+
+44 of 45 rows ran
+not run: 45
+PROTOTYPE_EXIT=1
