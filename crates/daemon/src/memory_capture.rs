@@ -3139,7 +3139,8 @@ impl HandlerCore {
     /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"refused"`,
     /// with a look or without, where the store keeps a capture identity of the session that keeps its messages out here: under
     /// another project where the store holds transform lineage of the session on that other project or holds no transform
-    /// lineage row for the session, under a principal the route does not name, or under none where the route names one. It
+    /// lineage row for the session, under a principal the route does not name, unless the store holds the mark of the route's
+    /// person there and none of that one, or under none where the route names one. It
     /// is nothing where the store does not answer that. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither. A session with other keys than the daemon's, or whose

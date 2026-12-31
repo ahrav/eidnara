@@ -2211,18 +2211,112 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     assert_eq!(rig.rows_of(RULE), []);
 }
 
+/// Two people opened one session id in one project, and bob's first words were handed in ahead of any pass. Alice's pass is
+/// the one that is accepted. Ahead of it her message is refused for his row; behind it her status says that capture is on,
+/// and her message gets a job. His own next message is refused for hers. Her delete takes her rows and leaves his words
+/// waiting under his name: his route is handed them as capture work. A second delete of hers takes nothing more. Fails for
+/// a queue in which any row of another name refuses her, and for a delete that takes his row in either of its two writes.
+#[tokio::test]
+async fn a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers() {
+    let rig = Rig::new().await;
+    let bob = (44, ALICE.1, BOB.2);
+    rig.open(bob);
+    let refused = [json!("refused"), json!("refused")];
+    let on = [Value::Null, json!("on")];
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    assert_eq!(rig.offer(bob, "his", RULE).await["state"], "accepted");
+    assert_eq!(rig.offer(ALICE, "early", PNPM).await, mismatch);
+    assert_eq!(capture_said(&rig.handler, ALICE).await, refused);
+
+    let served = serve(&rig.handler, ALICE.0, ALICE.1).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    assert_eq!(capture_said(&rig.handler, ALICE).await, on);
+    // Refused ahead of her pass and offered again behind it, as a harness does with a turn's messages.
+    for id in ["early", "hers"] {
+        let taken = rig.offer(ALICE, id, PNPM).await;
+        assert_eq!(taken["state"], "accepted", "{id}: {taken}");
+        assert_eq!(
+            taken["jobs"].as_array().map(Vec::len),
+            Some(1),
+            "{id}: {taken}"
+        );
+        assert_eq!(rig.stored::<String>(ALICE, id, "text"), PNPM, "{id}");
+    }
+    assert_eq!(rig.offer(bob, "later", PNPM).await, mismatch);
+
+    let delete = json!({"method": "session.delete", "session_id": ALICE.1});
+    for is_again in [false, true] {
+        let answer = answer_on(&rig.handler, ALICE.0, delete.clone()).await;
+        let answer: Value = serde_json::from_str(&answer).expect(&answer);
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert_eq!(answer["deleted_rows"] == 0, is_again, "{answer}");
+        assert_eq!(rig.status(ALICE)["pending"], 0);
+        assert_eq!(rig.stored::<String>(bob, "his", "text"), RULE, "{is_again}");
+    }
+    assert_eq!(rig.status(bob)["pending"], 1);
+    let (_, prompt) = issue(&rig.handler, bob.0, bob.1).await;
+    assert_eq!(prompt_texts(&prompt), [RULE]);
+}
+
+/// A session that alice's queue holds refuses what a route of it under another name hands in: bob's, who is another person
+/// on her session's id, and her own once she has changed her name, which the daemon cannot tell apart. So it does behind
+/// her accepted pass and with no pass of either. Fails for a queue in which no name refuses another, and for one that asks
+/// for the mark of the person whose rows stand.
+#[tokio::test]
+async fn a_person_with_no_mark_is_refused_in_a_session_that_another_name_captured() {
+    for is_marked in [false, true] {
+        let rig = Rig::new().await;
+        if is_marked {
+            let served = serve(&rig.handler, ALICE.0, ALICE.1).await;
+            assert_eq!(served["status"], "ok", "{served}");
+        }
+        assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+        for (at, name) in [(44, "bob"), (45, "alice-renamed")] {
+            let other = (at, ALICE.1, Some(name));
+            rig.open(other);
+            let answer = rig.offer(other, "m2", PNPM).await;
+            let mismatch = json!({"state": "project_mismatch", "accepted": []});
+            assert_eq!(answer, mismatch, "{name}, marked: {is_marked}");
+        }
+    }
+}
+
+/// A delete on a route that names nobody takes every row of the session, whoever typed it, and counts none of a person's.
+/// Fails for a delete that leaves each row of another name than its route's.
+#[tokio::test]
+async fn a_delete_that_names_nobody_takes_what_each_person_typed() {
+    let rig = Rig::new().await;
+    let (nobody, bob) = ((43, ALICE.1, None), (44, ALICE.1, BOB.2));
+    rig.open(nobody);
+    rig.open(bob);
+    assert_eq!(rig.offer(bob, "his", RULE).await["state"], "accepted");
+    let served = serve(&rig.handler, ALICE.0, ALICE.1).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    assert_eq!(rig.offer(ALICE, "hers", PNPM).await["state"], "accepted");
+    let messages = "SELECT count(*) FROM memory_capture_jobs WHERE message_id<>''";
+    let messages = || {
+        let read = |conn: &storage::GuardedConn<'_>| conn.query_row(messages, [], |row| row.get(0));
+        rig.store.with_conn_for_test::<i64>(read).unwrap()
+    };
+    assert_eq!(messages(), 2);
+    let delete = json!({"method": "session.delete", "session_id": ALICE.1});
+    let answer = answer_on(&rig.handler, nobody.0, delete).await;
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+    assert_eq!(messages(), 0);
+}
+
 /// Behind the delete of alice's route a message of the session that was said ahead of it is passed over where she offers it,
-/// or a route that names nobody, and gets its job where bob does, whose own it is: also where the delete took a row of his,
-/// as it does where the session is proven on the project. Fails for a mark that goes by the id or by the project alone.
+/// or a route that names nobody, and gets its job where bob does, whose own it is: also where the session is proven on the
+/// project. What he had queued stays either way. Fails for a mark that goes by the id or by the project alone.
 #[tokio::test]
 async fn a_delete_of_hers_keeps_no_earlier_message_of_his_out() {
-    for takes_his in [false, true] {
+    for is_proven in [false, true] {
         let rig = Rig::new().await;
         let (nobody, bob) = ((43, ALICE.1, None), (44, ALICE.1, BOB.2));
         rig.open(nobody);
         rig.open(bob);
         rig.queued_at(&rig.reader(bob).reader_key(), ALICE.1, "his", 1);
-        if takes_his {
+        if is_proven {
             let core = CoreState::empty();
             let passed = rig
                 .store
@@ -2247,7 +2341,7 @@ async fn a_delete_of_hers_keeps_no_earlier_message_of_his_out() {
                 .memory_capture_status(&rig.reader(bob).reader_key());
             his.unwrap().pending
         };
-        assert_eq!(waits(), i64::from(!takes_his));
+        assert_eq!(waits(), 1);
         let hers = [rig.reader(ALICE).reader_key()];
         let marked = rig
             .store
@@ -2263,9 +2357,9 @@ async fn a_delete_of_hers_keeps_no_earlier_message_of_his_out() {
             let answer = body(answer.await);
             assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
             let named = answer["jobs"].as_array().map(Vec::len);
-            assert_eq!(named, Some(jobs), "{route:?}, takes his: {takes_his}");
+            assert_eq!(named, Some(jobs), "{route:?}, proven: {is_proven}");
         }
-        assert_eq!(waits(), 1 + i64::from(!takes_his));
+        assert_eq!(waits(), 2);
     }
 }
 

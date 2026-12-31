@@ -12,9 +12,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 24] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -148,6 +148,7 @@ async fn case1_two_users() {
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
     offered_twice(&site, &mut table).await;
+    delete_beside_his_words(&site, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
@@ -357,6 +358,38 @@ async fn offered_twice(site: &Site, table: &mut Table) {
          with the session's model beside it",
         "one job, the same both times, and the session's queue holds the message once",
         "one offered message",
+    );
+}
+
+/// Row 1.24. Bob types a rule in a session that alice has open under the same id, and her pass is the one that is served.
+/// Her own rule is then taken beside his, and her delete takes hers alone. Rejects a queue in which his row refuses her,
+/// and a delete that goes by the session's id alone.
+async fn delete_beside_his_words(site: &Site, table: &mut Table) {
+    let project = site.project("mooring-app");
+    let alice = Session::open(site, &project, PI, "1.24", Some("alice")).await;
+    let bob = Session::open(site, &project, PI, "1.24", Some("bob")).await;
+    let [his, hers] = [
+        ("b-1", RULE),
+        ("a-1", "Sign my commits with the harbor key."),
+    ];
+    let typed = |(id, text): (&str, &str)| (id.to_owned(), text.to_owned());
+    bob.taken(his).await;
+    alice.say(&[hers]).await;
+    alice.taken(hers).await;
+    assert_eq!(alice.queued(), [typed(hers), typed(his)], "1.24");
+    let deleted = alice.call("session.delete", json!({})).await;
+    assert_eq!(deleted.expect("1.24: an answer")["ok"], true, "1.24");
+    assert_eq!(bob.queued(), [typed(his)], "1.24");
+    // A real build's daemon has no model here, so it gives no work.
+    if !real_build() {
+        bob.take_text(RULE).await;
+    }
+    table.same(
+        "1.24",
+        "alice's route and bob's stand on one project root under one session id; bob offers the rule he typed to capture, \
+         alice's pass is served, she offers a rule of hers, and her route sends `session.delete`",
+        "her rule is taken beside his; behind her delete the queue holds his rule alone, with its text",
+        "one person's delete takes nothing that another person typed",
     );
 }
 

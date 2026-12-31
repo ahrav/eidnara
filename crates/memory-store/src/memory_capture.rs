@@ -923,8 +923,11 @@ pub(crate) fn refuses_deletion(
 }
 
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
-/// the same project under another principal, or none, does. One of another project does where the session has lineage on
-/// that project, or on none: then nothing shows that the two are not one conversation. The mark of a deletion keeps none out.
+/// the same project under another principal, or none, does. The exception is a row of another person where the session
+/// holds the mark of `key`'s person and not of the row's: the session is then of the person whose pass was accepted, and
+/// the two share its id alone. A key that names nobody has no mark. One of another project does where the session has
+/// lineage on that project, or on none: then nothing shows that the two are not one conversation. The mark of a deletion
+/// keeps none out.
 fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusqlite::Result<bool> {
     let mut statement = tx.prepare_cached(&format!(
         "SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}"
@@ -935,8 +938,16 @@ fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusql
         return Ok(false);
     }
     let lineage = lineage_projects(tx, session_id)?;
-    let mut others = others.iter().map(|other| queue_project(other));
-    Ok(others.any(|p| p == queue_project(key) || lineage.is_empty() || lineage.contains(p)))
+    let marks = lineage_marks(tx, session_id)?;
+    let has_no_mark = marks.iter().all(|mark| mark != key);
+    Ok(others.iter().any(|other| {
+        let project = queue_project(other);
+        if project == queue_project(key) {
+            has_no_mark || other == project || marks.contains(other)
+        } else {
+            lineage.is_empty() || lineage.contains(project)
+        }
+    }))
 }
 
 /// What a deletion of a session takes from the queue.
@@ -952,7 +963,8 @@ pub(crate) struct DeletedCaptures {
 
 /// The one rule of which rows of the queue a deletion of `session_id` takes, sent on a route whose queues are `own`. Where
 /// the host's lineage rule has proven the session on the route's project, `is_proven`, and the store still holds its
-/// lineage, it is every row of the session but the marks of deletions. Another deletion can have taken the lineage since the host asked. Else
+/// lineage, it is every row of the session but the marks of deletions and, where the route names a person, what another
+/// person queued in the route's own project. Another deletion can have taken the lineage since the host asked. Else
 /// nothing shows that the route's session is the one of another project's rows, and it is the rows of `own`, with those
 /// of the same project that name nobody, which the route's person can have queued ahead of their name.
 /// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
@@ -972,7 +984,12 @@ pub(crate) fn captures_of_deletion(
         .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
-    rows.retain(|row| !projects.is_empty() || is_own(row));
+    // Asked of a row that is not the route's own: the route names a person, and the row is another one's in its project.
+    let is_anothers = |(queue, ..): &(String, String, bool)| {
+        let mut own = own.iter().map(|key| (key, queue_project(key)));
+        own.any(|(key, project)| key != project && project == queue_project(queue))
+    };
+    rows.retain(|row| is_own(row) || (!projects.is_empty() && !is_anothers(row)));
     let own_rows = rows.iter().filter(|row| is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
@@ -7785,6 +7802,15 @@ mod tests {
         (dir, store)
     }
 
+    /// Marks the session `session` on `root` for the person `name`, as an accepted pass of theirs does.
+    fn marks_for(store: &MemoryStore, root: &str, name: &str) {
+        let mark = format!(
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+             VALUES ('session','{root}'||char(0)||'principal:{name}',0);"
+        );
+        store.execute_tag_sql_for_test(&mark).unwrap();
+    }
+
     /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then
     /// changes nothing. Fails for a rule that takes a mark for a root, one that counts a mark without its root's row or on
     /// another root, one that holds a mark against a route that names nobody, one that passes over what was asked, one
@@ -7837,11 +7863,7 @@ mod tests {
                 format!("lineage on {roots:?}, marks {marks:?}, a route of {own:?}, {asked:?}");
             let (_dir, store) = session_of(roots, &[(own.last().unwrap(), true)]);
             for (root, name) in marks {
-                let mark = format!(
-                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
-                     VALUES ('session','{root}'||char(0)||'principal:{name}',0);"
-                );
-                store.execute_tag_sql_for_test(&mark).unwrap();
+                marks_for(&store, root, name);
             }
             let (is_proven, is_marked) = asked;
             let asked = AskedLineage {
@@ -7931,11 +7953,57 @@ mod tests {
     /// alone at the first case, one that takes a row for its whole key's project at those that name a principal, and one
     /// that asks the waiting rows alone at the finished one. A refusal leaves a record on each queue of the source's own
     /// project that holds the session and on no other: a record at every refusal fails at the rows of another project.
+    ///
+    /// A row of another person in the same project goes by the marks. It is passed over where the session is marked there
+    /// for the source's person and not for the row's. A rule that needs the row's mark to refuse fails with no mark, one
+    /// that asks for the source's alone with both, one that takes a mark on another root for one here at that case, and one
+    /// that passes over the rows of nobody at those.
     #[test]
     fn a_row_of_another_project_refuses_by_the_sessions_lineage() {
         let [alice, bob] = ["principal:alice", "principal:bob"];
         let (acme_alice, acme_bob) = (format!("{ACME}:{alice}"), format!("{ACME}:{bob}"));
-        let globex_bob = format!("{GLOBEX}:{bob}");
+        let (globex_bob, acme_carol) =
+            (format!("{GLOBEX}:{bob}"), format!("{ACME}:principal:carol"));
+        let check = |roots: &[&str],
+                     marks: &[(&str, &str)],
+                     held: &[(&str, bool)],
+                     offered: &str,
+                     records: Option<&[&str]>| {
+            let case = format!(
+                "lineage on {roots:?}, marks {marks:?}, rows of {held:?}, a source of {offered}"
+            );
+            let (_dir, store) = session_of(roots, held);
+            for (root, name) in marks {
+                marks_for(&store, root, name);
+            }
+            let refuses = store.refuses_capture_of("session", offered);
+            assert_eq!(refuses.unwrap(), records.is_some(), "{case}: a status");
+            let offer = CaptureSource {
+                project: offered,
+                ..source("Run the linter before each commit.")
+            };
+            let answer = store.enqueue_memory_capture(offer, 2).unwrap();
+            match answer {
+                CaptureEnqueue::Accepted { replayed, .. } => {
+                    assert!(records.is_none() && !replayed, "{case}")
+                }
+                refused => {
+                    assert_eq!(
+                        (refused, records.is_some()),
+                        (CaptureEnqueue::ProjectMismatch, true),
+                        "{case}"
+                    );
+                }
+            }
+            let mut queues: Vec<&str> = held.iter().map(|(key, _)| *key).collect();
+            queues.extend(records.unwrap_or(&[offered]));
+            queues.sort();
+            assert_eq!(
+                queues_of(&store),
+                queues,
+                "{case}: the rows behind the offer"
+            );
+        };
         // The last member is `None` where the source is taken, and else the queues that keep a record of it.
         for (roots, held, offered, records) in [
             (&["/acme"][..], &[(GLOBEX, true)][..], ACME, None),
@@ -7975,33 +8043,87 @@ mod tests {
             ),
             (&["/acme"], &[(ACME, true)], ACME, None),
         ] {
-            let case = format!("lineage on {roots:?}, rows of {held:?}, a source of {offered}");
-            let (_dir, store) = session_of(roots, held);
-            let offer = CaptureSource {
-                project: offered,
-                ..source("Run the linter before each commit.")
-            };
-            let answer = store.enqueue_memory_capture(offer, 2).unwrap();
-            match answer {
-                CaptureEnqueue::Accepted { replayed, .. } => {
-                    assert!(records.is_none() && !replayed, "{case}")
-                }
-                refused => {
-                    assert_eq!(
-                        (refused, records.is_some()),
-                        (CaptureEnqueue::ProjectMismatch, true),
-                        "{case}"
-                    );
-                }
-            }
-            let mut queues: Vec<&str> = held.iter().map(|(key, _)| *key).collect();
-            queues.extend(records.unwrap_or(&[offered]));
-            queues.sort();
-            assert_eq!(
-                queues_of(&store),
-                queues,
-                "{case}: the rows behind the offer"
-            );
+            check(roots, &[], held, offered, records);
+        }
+        // The rows of another person of the same project, by whose pass was accepted there.
+        let (hers, his) = (("/acme", "alice"), ("/acme", "bob"));
+        let his_row = (acme_bob.as_str(), true);
+        for (roots, marks, held, offered, records) in [
+            (
+                &["/acme"][..],
+                &[hers][..],
+                &[his_row][..],
+                &acme_alice,
+                None,
+            ),
+            (
+                &["/acme"],
+                &[hers],
+                &[(&acme_bob, false)],
+                &acme_alice,
+                None,
+            ),
+            (
+                &["/acme"],
+                &[his],
+                &[his_row],
+                &acme_alice,
+                Some(&[acme_bob.as_str()][..]),
+            ),
+            (
+                &["/acme"],
+                &[hers, his],
+                &[his_row],
+                &acme_alice,
+                Some(&[&acme_bob]),
+            ),
+            (
+                &["/acme", "/globex"],
+                &[("/globex", "alice")],
+                &[his_row],
+                &acme_alice,
+                Some(&[&acme_bob]),
+            ),
+            // A person whom no mark names, beside the rows of the one whom it names and of another.
+            (
+                &["/acme"],
+                &[hers],
+                &[(&acme_alice, true)],
+                &acme_bob,
+                Some(&[&acme_alice]),
+            ),
+            (
+                &["/acme"],
+                &[hers],
+                &[his_row],
+                &acme_carol,
+                Some(&[&acme_bob]),
+            ),
+            // Nobody's rows refuse her, and each person's row refuses a route that names nobody.
+            (
+                &["/acme"],
+                &[hers],
+                &[(ACME, true), his_row],
+                &acme_alice,
+                Some(&[ACME, &acme_bob]),
+            ),
+            (
+                &["/acme"],
+                &[hers],
+                &[his_row],
+                &ACME.to_owned(),
+                Some(&[&acme_bob]),
+            ),
+            // Her mark lifts nothing of another project's rows.
+            (
+                &["/acme", "/globex"],
+                &[hers],
+                &[(&globex_bob, true)],
+                &acme_alice,
+                Some(&[]),
+            ),
+        ] {
+            check(roots, marks, held, offered, records);
         }
     }
 
@@ -8496,13 +8618,13 @@ mod tests {
     }
 
     /// Behind the delete of alice's route a mark stands for her and for nobody in each project that the deletion was for,
-    /// the one of the earlier write among them, and for bob in none, though his row went. Fails for a mark in each queue that
+    /// the one of the earlier write among them, and for bob in none, though his row of one of them went. Fails for a mark in each queue that
     /// lost a row, for one under nobody alone, behind which her own messages in a further project come back, and for a deletion that leaves out what the earlier write ended.
     #[test]
     fn a_deletion_marks_its_own_persons_queues_and_nobodys_and_no_other_persons() {
         let of = |project: &str, name: &str| format!("{project}:principal:{name}");
         let own = [of(ACME, "alice")];
-        let bobs = of(ACME, "bob");
+        let bobs = of(GLOBEX, "bob");
         let (_dir, store) = session_of(&["/acme", "/globex"], &[(&own[0], true), (&bobs, true)]);
         let ended_for = BTreeSet::from([INITECH.to_owned()]);
         let asked = AskedLineage {
@@ -8758,7 +8880,8 @@ mod tests {
         assert_eq!(offer(INITECH, "another"), CaptureEnqueue::Full);
     }
 
-    /// A deletion on a route where the session is proven takes every row of it, and one where it is not its route's own
+    /// A deletion on a route where the session is proven takes every row of it but, where the route names a person, those
+    /// that another person queued in the route's own project, and one where it is not its route's own
     /// rows, with those of the project that name nobody where the route names a person. It counts these alone, also where
     /// it takes others. The first is for its own project, each of the lineage and each whose waiting source it took, and
     /// the row of `/initech` is finished; the second is for its own project alone, also where a first pass there has given
@@ -8810,7 +8933,14 @@ mod tests {
                 &[ACME],
             ),
             (&["/acme"], true, ACME, 1, &[], &[ACME, GLOBEX]),
-            (&["/acme"], true, &acme_alice, 2, &[], &[ACME, GLOBEX]),
+            (
+                &["/acme"],
+                true,
+                &acme_alice,
+                2,
+                &[&acme_bob],
+                &[ACME, GLOBEX],
+            ),
             (
                 &["/acme", "/initech"],
                 true,
@@ -8851,17 +8981,27 @@ mod tests {
         }
     }
 
-    /// Behind a pass on the project a delete of alice's route takes each row of the session. Her own is counted, and so is
-    /// one that names nobody, which can be hers of before she took a name. Bob's goes and is not told.
+    /// Behind a pass on the project a delete of alice's route counts her own row, and one that names nobody, which can be
+    /// hers of before she took a name. Bob's row of her project stays with its text, and so it is not counted. One of his in
+    /// another project goes and is not told. Fails for a deletion that takes what bob typed beside her, and for one that
+    /// leaves each row of his.
     #[test]
     fn a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons() {
         let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
-        for (held, counted) in [(alice.as_str(), 1), (ACME, 1), (bob.as_str(), 0)] {
+        let elsewhere = format!("{GLOBEX}:principal:bob");
+        for (held, counted, is_taken) in [
+            (alice.as_str(), 1, true),
+            (ACME, 1, true),
+            (&bob, 0, false),
+            (&elsewhere, 0, true),
+        ] {
             let (_dir, store) = session_of(&["/acme"], &[(held, true)]);
             let deleted = deletes(&store, std::slice::from_ref(&alice), true, 5).unwrap();
             assert_eq!(deleted.rows, 1 + counted, "the lineage's row beside {held}");
             let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
-            assert_eq!(overview.ended_since_open, 1, "{held} is taken");
+            let ended = (overview.waiting, overview.ended_since_open);
+            let expected = if is_taken { (0, 1) } else { (1, 0) };
+            assert_eq!(ended, expected, "{held}");
         }
     }
 

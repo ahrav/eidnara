@@ -561,14 +561,15 @@ async fn assert_the_spared_go_on(handler: &Handler, store: &MemoryStore, theirs:
 
 /// Alice deletes a session of which she has no mark, so bob's first pass can still have her refused behind the Kernel's
 /// step. Where it does, the write ahead of that step has ended her message and nobody's, and bob's and the other
-/// project's go on. With no pass those two stand until the store's delete, which then takes all four and counts each
-/// once, and one that is handed out between the two writes stores nothing. Fails for a write that takes what only the
-/// store's delete may, and for a served delete that forgets the project of a message that the write spared.
+/// project's go on. With no pass the other project's stands until the store's delete, which then takes it and counts each
+/// message that went once, and bob's stays: it is handed out behind the delete, and where it was handed out between the two
+/// writes, its answer is stored. Fails for a write that takes what only the store's delete may, for one that takes what
+/// bob typed, and for a served delete that forgets the project of a message that the write spared.
 #[test]
 fn a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone() {
     for beside in ["his pass", "nothing", "his claim"] {
         let runtime = a_runtime();
-        let (handler, store, _dir, [_, theirs]) = runtime.block_on(four_messages_wait(false));
+        let (handler, store, _dir, [his, theirs]) = runtime.block_on(four_messages_wait(false));
         let messages = || super::super::source_capture_tests::queued_messages(&store);
         let ended = || {
             let overview = store.memory_capture_overview(now_ms(), &HashSet::new());
@@ -598,54 +599,59 @@ fn a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone(
         assert_eq!(answer["ok"], json!(true), "{beside}: {answer}");
         assert_eq!(
             (messages_left(&store), ended() - ended_before),
-            (0, 4),
+            (1, 3),
             "{beside}"
         );
         let later = [("u2", "user", TUESDAY)];
         let later = runtime.block_on(enqueue(&handler, OTHER_PROJECTS, "ses", &later));
         assert_eq!(later, [""; 0], "{beside}");
-        if let Some(work) = claimed {
-            let kernel = handler.kernel.kernel_store().unwrap();
-            let tip = kernel.tip().unwrap();
-            let fact = json!({"category": "PROJECT_RULES", "content": THURSDAY, "quote": THURSDAY, "speaker": "user"});
-            let decision = json!({"message_id": "source_1", "memories": [fact]});
-            let output = json!({"version": 1, "decisions": [decision]}).to_string();
-            let submission = json!({"method": "memory.capture.submit", "session_id": "ses",
-                "lease": work["lease"], "model": work["model"], "output": output});
-            let submitted = handler.handle_native_capture_submit(test_route(HIS), &submission);
-            runtime.block_on(submitted);
-            assert_eq!(kernel.tip().unwrap(), tip, "the answer stores nothing");
-        }
+        let Some(work) = claimed else {
+            let (_, prompt) = runtime.block_on(issue(&handler, HIS, "ses"));
+            assert_eq!(prompt_texts(&prompt), [THURSDAY], "{beside}");
+            continue;
+        };
+        let fact = json!({"category": "PROJECT_RULES", "content": THURSDAY, "quote": THURSDAY, "speaker": "user"});
+        let decision = json!({"message_id": "source_1", "memories": [fact]});
+        let output = json!({"version": 1, "decisions": [decision]}).to_string();
+        let submission = json!({"method": "memory.capture.submit", "session_id": "ses",
+            "lease": work["lease"], "model": work["model"], "output": output});
+        let submitted = handler.handle_native_capture_submit(test_route(HIS), &submission);
+        assert_eq!(body(runtime.block_on(submitted))["state"], "processed");
+        let status = store.memory_capture_status(&his).unwrap();
+        assert_eq!((status.pending, status.completed), (0, 1), "{beside}");
     }
 }
 
 /// A delete that is cut between the stores leaves waiting what only the store's delete may take, where another person's
 /// pass could still have it refused: bob's message is handed out and the other project's plan is published. The delete
-/// sent again takes what is left of them. Where alice's own mark stands, nobody can have her refused, and the cut delete
-/// has ended all four. Fails for a write that goes by the proof of the root alone, and for one that always spares them.
+/// sent again takes the other project's and leaves bob's. Where alice's own mark stands, nobody can have her refused, and
+/// the cut delete has ended all but bob's, which waits with its text. Fails for a write that goes by the proof of the root
+/// alone, for one that always spares them, and for one of the delete's two writes that takes what bob typed.
 #[tokio::test]
 async fn a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused() {
     for (is_hers, go_on) in [(false, true), (false, false), (true, false)] {
-        let (handler, store, _dir, [_, theirs]) = four_messages_wait(is_hers).await;
+        let (handler, store, _dir, [his, theirs]) = four_messages_wait(is_hers).await;
         let messages = || super::super::source_capture_tests::queued_messages(&store);
         let stop = &handler.source_capture.stop_after_retirement;
         stop.store(true, Ordering::Release);
         let stopped = answer_on(&handler, HERS, delete_ses()).await;
         assert!(stopped.starts_with("injected_stop"), "{stopped}");
         if is_hers {
-            let ended =
-                ["hers", "nobodys", "his", "theirs"].map(|id| format!("{id}|||dropped_by_user"));
-            assert_eq!(messages(), ended.join("\n"));
-            continue;
+            let [hers, nobodys, theirs] =
+                ["hers", "nobodys", "theirs"].map(|id| format!("{id}|||dropped_by_user"));
+            let his = format!("his|{THURSDAY}||waits");
+            assert_eq!(messages(), [hers, nobodys, his, theirs].join("\n"));
+        } else {
+            assert_eq!(messages(), two_are_spared());
         }
-        assert_eq!(messages(), two_are_spared());
         if go_on {
             assert_the_spared_go_on(&handler, &store, &theirs).await;
             continue;
         }
         let again = answer_on(&handler, HERS, delete_ses()).await;
         assert!(again.contains("\"ok\":true"), "{again}");
-        assert_eq!(messages_left(&store), 0);
+        assert_eq!(messages_left(&store), 1);
+        assert_eq!(waiting(&store, &his), [THURSDAY]);
     }
 }
 

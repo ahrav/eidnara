@@ -610,7 +610,8 @@ tests cover another project's first pass at the gate and behind the Kernel step,
 and another person's first pass at the gate and ahead of the Memory Store's
 delete with no Kernel, and two more a delete that another delete overtook; two
 cover what the write ahead of the Kernel step spares, at a refusal for another
-person's pass and at a stop between the stores; one
+person's pass and at a stop between the stores, and another person's message that
+both of the delete's writes leave; one
 lays a proof with no stored row behind it, one a live use-outcome record, and one
 a lineage read that fails at the gate and in the Memory Store's delete; the
 use-outcome step runs in the same Kernel step. Four more reach what the
@@ -628,7 +629,9 @@ first, with one exception: where the route names a person and the proof carried
 into the deletion did not establish an accepted transform of theirs on the
 route's root, that write ends only the messages of the route's own project and
 person and those of that project that name nobody, and the others that the
-deletion takes go with the Memory Store rows. It then retires the session's Kernel sources in pages, each source with its
+deletion takes go with the Memory Store rows. Where the route names a person, a
+message that another person queued in the route's own project is none of those
+that the deletion takes: it waits on with its text. It then retires the session's Kernel sources in pages, each source with its
 evidence where no other live row cites it, then the uncited evidence of sources
 that ended earlier, then marks the use-outcome records, then deletes the Memory
 Store rows. A Kernel that is not Ready and an inventory read that fails, each
@@ -648,7 +651,8 @@ names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 session's memory rows are in place, those of its waiting messages untouched where
 the refusal came ahead of the first page and of the mark, and else ended with no
-text and no prepared answer, under the same exception. After a stop between the stores no session is handed
+text and no prepared answer, under the same exception, less a message that the
+deletion does not take. After a stop between the stores no session is handed
 a message that the write ahead of the Kernel step ended, no answer
 that was out stores anything of such a message, one that it spared can still be
 handed out and stored, and another session's own

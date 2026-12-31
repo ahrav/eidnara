@@ -2427,6 +2427,42 @@ async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() 
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 
+/// A deletion on alice's route empties what her routes and those that name nobody hold of the session, and leaves what
+/// bob's route holds under the same id: behind it the pass that shows his answer durable queues it under his name. One on a
+/// route that names nobody empties his as well. Fails for a deletion that empties each hold of its project, behind which
+/// his answer is stored nowhere, and for one that empties its own person's alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_of_one_person_leaves_what_another_ones_route_holds() {
+    for (deleting, held_of_his) in [(7, &["m0"][..]), (9, &[])] {
+        let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        for (route, person) in [(7, Some("alice")), (8, Some("bob")), (9, None)] {
+            let mut binding = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+            binding.config = keeping(listed(&[VAULT]));
+            binding.principal = person.map(str::to_owned);
+            handler.bind_route(test_route(route), binding);
+            let mut said = assistant("m0", "say");
+            said["created_at_ms"] = json!(1);
+            assert_eq!(offer_on(&handler, route, json!([said])).await, 0);
+            assert_eq!(held(&handler, route), ["m0"]);
+        }
+        let delete = json!({ "method": "session.delete", "session_id": SESSION });
+        let deleted = tool_body(handler.dispatch_value(test_route(deleting), delete).await);
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        let left = [7, 8, 9].map(|route| held(&handler, route));
+        assert_eq!(left, [vec![], held_of_his.to_vec(), vec![]], "{deleting}");
+
+        let shown = shown_as(
+            "opencode",
+            &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
+        );
+        source_capture_tests::pass_on(&handler, test_route(8), shown).await;
+        settled(&handler).await;
+        let mut messages = queued(&dir);
+        messages.retain(|id| !id.is_empty());
+        assert_eq!(messages, held_of_his, "{deleting}");
+    }
+}
+
 /// A deletion that one project's route sent for a session with no lineage takes what that project's routes hold of it and
 /// no more: a fragment that a route of another project held under the same id ahead of it still waits, and the pass that
 /// shows its message durable queues it, with no hold left on the checkpoints' memo. Fails for a deletion that empties each

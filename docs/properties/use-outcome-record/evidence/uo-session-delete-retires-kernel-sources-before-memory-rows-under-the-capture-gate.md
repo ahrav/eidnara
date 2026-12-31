@@ -69,8 +69,12 @@ which resolve in the current tree.
   also where the session has neither a source nor a live record, and the first
   call alone writes. It is
   `crates/memory-store/src/memory_capture.rs#abandon_captures_of_session`: each
-  message of the session that waits to become a memory ends, with its text and
-  its prepared answer cleared. The daemon's list of deleted sessions stands in
+  message of the session that the deletion takes and that waits to become a memory
+  ends, with its text and its prepared answer cleared. Both this write and the
+  Memory Store's delete choose their rows by
+  `crates/memory-store/src/memory_capture.rs#captures_of_deletion`, which since
+  [#2488](https://github.com/ahrav/eidnara/issues/2488) leaves, where the route
+  names a person, what another person queued in the route's own project. The daemon's list of deleted sessions stands in
   memory alone. The mark that the store keeps of a delete
   (`crates/memory-store/src/memory_capture.rs#lay_marks`) holds the session's id
   and the time, and keeps out behind a restart what is offered again and bears a
