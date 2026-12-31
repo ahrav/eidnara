@@ -480,9 +480,10 @@ Open questions:
   (#2491), and none of its text
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
-  id, which call the summary names it with. Where a pass under a list that names
-  its tool anew, or under an empty one, takes the message in between the fire and
-  the commit, the two sides differ and the commit is rejected. The guarantee holds
+  id, which call the summary names it with. Where a pass between the fire and the
+  commit changes the entry between a digest and the fixed word, as under a list
+  that newly takes a result that was kept, or under an empty one, the two sides
+  differ and the commit is rejected. The guarantee holds
   for every other block.
 - Update, 2026-12-29 (#2073): neither does the fence see an edit of a transient
   answer, the model's first answer to such a result
@@ -494,16 +495,21 @@ Open questions:
   user ran in Pi where the list takes `bash`: its one block has the fixed word
   (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,
   how it ended and the output's size, so an edit can make these stale.
-- Update, 2026-12-31 (#2396): nor of the result of a call that names the file to
-  which the harness saved a transient result that it shortened, whatever its tool
-  (`crates/daemon/src/transient.rs#TransientAnswers`), nor of the result by which
-  OpenCode's `task` brings a subagent's answer to a transient result: each has the
+- Update, 2026-12-31 (#2396): nor of the result of a call that names the file
+  that the row of an earlier transient result in the window names as that of its
+  whole output, whatever its tool
+  (`crates/daemon/src/transient_tests.rs#a_read_of_the_saved_copy_of_a_listed_result_is_stored_in_no_row`), nor of the result by which
+  OpenCode's `task` brings a subagent's answer to a transient result
+  (`crates/daemon/src/transient_answer_tests.rs#a_stored_report_keeps_its_class_when_its_subagent_goes_on`): each has the
   fixed word, and the summarizer is shown it as it is shown a listed tool's result,
   so an edit can make the same stale. A result that a pass has withheld has the word
   under a changed list too, as long as that names a tool
   (`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`),
   so the two sides stay equal over such a change and the commit is no longer
-  rejected for it. No test fires a run between two lists.
+  rejected for it. A shell line that the user ran in Pi goes by the list alone
+  (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`),
+  so its entry changes where `bash` leaves a list that names another tool. No test
+  fires a run between two lists.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

@@ -1663,7 +1663,7 @@ repository.
   the harness's own array, and one that fits waits for nothing. Where the count passes the model's limit and no run of
   the summarizer is alive, the plugin gives it to the daemon as the usage and asks once more. By that the daemon does
   what it does at 95 percent: it drops old tool output and begins a run. The run leaves out the newest answer of a turn
-  that is under way: the daemon keeps no identity of it, but for a transient answer's, and refuses a summary that was made of a message without one.
+  that is under way: the daemon keeps no identity of it, but for one that holds something withheld, and refuses a summary that was made of a message without one.
   While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
   is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
