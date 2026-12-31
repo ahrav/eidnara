@@ -23,7 +23,8 @@ sessions, and a long session keeps working inside its context window where the h
   window itself and `compaction.edits` is not set, an open session keeps its block while every line in it still
   stands: what another session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
-  is written once more then. When the block is over its budget it tries the file and document lines first, then the
+  is written once more then. When the block is over its budget it tries the file and document lines first (the lines
+  that name files and changed documents, not your rules), then the
   lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
   among them, and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it
   leaves out a standing rule or open work and room remains for a notice, it ends with a notice that `eidnara_search`
@@ -355,6 +356,24 @@ sessions, and a long session keeps working inside its context window where the h
   left behind a colon and in a URL, and behind `=` where dots join the words, and a number behind `key=` and `token:`. A
   bare key of a form that it does not know, such as a client secret of Google or a webhook secret of Stripe, is stored
   word for word and can be given to later sessions.
+
+### A rule file beside memory
+
+Your harness has a rule file of its own for a project, such as `AGENTS.md`. It is the project's: it is in the
+repository, and it is the same for everyone who works there. Eidnara makes no memory of a line only because the file
+holds it or because you name the file.
+
+Memory is kept under your login on this machine for this checkout: it is not in the repository, and a second clone at another path has
+none of it. Rules that hold for everyone who works on this repository belong in a file of the repository. A colleague's
+rules that you paste inside a code fence are kept for search at most and are not given to the agent as your own
+statements, where the message has at most 16 KiB and your fence is longer than any in the paste.
+
+A rule that stands in the rule file and in memory can reach the model from both, since Eidnara does not compare the two:
+keep it in one place. After you change the file, `/eidnara-memory-mark list WORDS` finds memories that hold those words,
+and `/eidnara-memory-mark mark_stale <object_id>` takes one out of the block. Several plain sentences in one message can
+be stored as several rules. Where a rule of yours and a file of the project disagree, the agent is told to name the
+disagreement to you before it acts on either. A memory that you rejected is normally kept out when the agent reads the
+same line in a file again and reports it in the same words; a report in other words is stored as a new one.
 
 ## Supported harnesses and platform
 
@@ -2019,7 +2038,9 @@ it names the prompt from which on the model has them: tell it what it needs from
 A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
 next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
-harness process restarts, at its next composition. A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes can lie on the disk for some weeks more, as those of a deleted session can. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session of the project that names no person, and turn it off once that message is answered. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. Sessions that are open when you turn it off go on storing until their harness starts anew. A text that an earlier release left behind stays.
+harness process restarts, at its next composition. Do not list your harness's rule file there: a listed file is given
+as reference material, whatever its name, and an instruction inside it carries no authority from the user.
+A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes can lie on the disk for some weeks more, as those of a deleted session can. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session of the project that names no person, and turn it off once that message is answered. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. Sessions that are open when you turn it off go on storing until their harness starts anew. A text that an earlier release left behind stays.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a
