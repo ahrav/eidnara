@@ -1823,6 +1823,55 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         return (error as Error).message;
     };
 
+    // Rejects an answer that goes by what the store holds now, as the probes gave that rebuilt the first delivery's bytes from the row it wrote: "Nothing was written. To change it, revise <newer id>" behind another call's revise, "memory not found or not visible" behind its archive, and "The operation key was already used." for a rejected approach created without an expiry.
+    test("a write delivered again behind another call's change of what it wrote answers from its receipt", async () => {
+        const again = (h: ReturnType<typeof harness>, action: EidnaraMemoryAction, args: object) =>
+            run(h.client, action, args as EidnaraMemoryArgs, "call-first");
+        for (const [action, args] of [
+            ["revise", { objectId: id("1"), content: "Reworded" }],
+            ["merge", { objectIds: [id("1"), id("4")], content: "Both" }],
+            ["create", { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY }],
+        ] as const) {
+            for (const other of ["revise", "archive"] as const) {
+                const h = harness();
+                h.kernel.seedDecision(seed("1"));
+                h.kernel.seedDecision(seed("4"));
+                try {
+                    setSystemTime(new Date("2026-03-01T12:00:00Z"));
+                    const first = JSON.parse(await again(h, action, args)) as CommitReply;
+                    expect(first.outcome).toBe("applied");
+                    const change =
+                        action === "create"
+                            ? { antiMemory: { ...ANTI_MEMORY, trigger: "another cache" } }
+                            : { content: "Another call's words" };
+                    const moved = JSON.parse(
+                        await run(
+                            h.client,
+                            other,
+                            { objectId: first.objectId, ...(other === "revise" ? change : {}) },
+                            "call-other",
+                        ),
+                    ) as CommitReply;
+                    expect(moved.outcome).toBe("applied");
+                    // The expiry that the tool gives a rejected approach has moved on by then.
+                    setSystemTime(new Date("2026-03-03T12:00:00Z"));
+                    const stored = JSON.stringify([...h.kernel.objects]);
+                    const replay = JSON.parse(await again(h, action, args)) as CommitReply;
+                    expect(replay).toMatchObject({
+                        action,
+                        outcome: "already applied",
+                        commitSeq: first.commitSeq,
+                        objectId: first.objectId,
+                        objects: first.objects,
+                    });
+                    expect(JSON.stringify([...h.kernel.objects])).toBe(stored);
+                } finally {
+                    setSystemTime();
+                }
+            }
+        }
+    });
+
     const FINDING = { decision_kind: "FINDING", rationale: "a run" };
     const REJECTED = {
         decision_kind: "REJECTED_APPROACH",
