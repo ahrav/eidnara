@@ -1877,12 +1877,19 @@ session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statemen
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
 space behind it, is another person. A name read with `{file:}` loses the white space at both ends of the file, and a
-file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
+file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. Write
+such a token whole, as `{env:NAME}` or `{file:path}`: a name in the form of another token, such as `$NAME`, `${NAME}`,
+`%NAME%`, `<your name>` or `{ENV:NAME}`, is refused as a name that cannot be read is, since it would be one name for
+everyone who writes it. What
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it still belongs to the
 project. What the agent creates with `eidnara_memory` in a session that names you is kept for you alone, unless its call
 says that it is for the project; one that it revises or merges stays with whom it was kept for; the tool's answer says
-which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking
+which. A project's `.eidnara/eidnara.jsonc` cannot set it. Where that file writes a name, or an `eidnara.json` beside
+your `eidnara.jsonc`, or the file under `$HOME/.config` while `XDG_CONFIG_HOME` names another directory, and no name is
+in force, a warning names the file: Pi shows it when a session starts, and the plugin's log and `eidnara doctor` hold
+it for both harnesses. What you state is stored as the project's until the name stands in the file that is read. An
+open route keeps the name it was opened with, so taking
 the name out of the file changes nothing by itself. A session goes by the name read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With

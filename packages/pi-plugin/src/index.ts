@@ -39,6 +39,7 @@ import {
     shownFilePath,
     shownPlainText,
 } from "@eidnara/opencode/config/schema/eidnara";
+import { isNameWarning, NO_NAME_IN_FORCE } from "@eidnara/opencode/config/unread-name";
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
@@ -811,6 +812,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         admission: ConfigAdmission;
         unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
         withholdsResults: boolean;
+        /** The warnings of the load that are about the name, which a session says at its start. */
+        nameWarnings: readonly string[];
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -832,7 +835,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission, unreadTransientTools, withholdsResults }: LoadPiConfigResult,
+        {
+            config: cfg,
+            admission,
+            unreadTransientTools,
+            withholdsResults,
+            warnings,
+        }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
@@ -841,6 +850,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             admission,
             unreadTransientTools,
             withholdsResults,
+            nameWarnings: cfg.principal === undefined ? warnings.filter(isNameWarning) : [],
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -1243,6 +1253,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             refusalsShown.add(admission.reason);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
+        }
+    });
+    const nameWarningsShown = new Set<string>();
+    // A name that was written and is not in force: without a word here its person's statements become the project's.
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            for (const warning of resolveCurrentProjectDeps(ctx).nameWarnings) {
+                if (nameWarningsShown.has(warning)) continue;
+                const said = warning.includes(NO_NAME_IN_FORCE)
+                    ? warning
+                    : `${warning} ${NO_NAME_IN_FORCE}`;
+                ctx.ui.notify(
+                    `Eidnara config warning: ${shownPlainText(said, MAX_SHOWN_REFUSAL_CHARS)}`,
+                    "warning",
+                );
+                nameWarningsShown.add(warning);
+            }
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "name notice not shown:", error);
         }
     });
     const unreadShownIn = new Set<string>();
