@@ -822,6 +822,25 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     }
 }
 
+/// Under the data root that an import wrote to, a delete of what it stored takes the keys as well: the same command stops at
+/// the file's first memory, says that nothing is stored and changes no row. It rejects an import that brings a deleted
+/// text back from the file.
+#[tokio::test]
+async fn a_delete_behind_an_import_leaves_the_same_file_refused_there() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let lines = ["one", "two"].map(|id| line(id, 1, "", "live", ""));
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    let import = || import_in(&roots.to, &roots.file, &[]);
+    assert_eq!(import(), done([2, 2, 0], 0));
+    set(&roots.to, "delete-memory", &NAMED);
+    let before = stored(&roots.to);
+    assert_eq!(import(), held(2, 0));
+    assert_eq!(stored(&roots.to), before);
+    assert_eq!(payload(&roots.to, "one"), marker());
+    daemon.shutdown();
+}
+
 /// A signal that comes behind the first stored lines of a file ends the import in its line, with nothing on standard output
 /// and some of the lines stored. The same command then stores the others, and the store holds as many memories as the file
 /// has lines. It rejects an import that sends a stored line under a new key or stores it under another id, and one that
