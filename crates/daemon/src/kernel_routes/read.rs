@@ -107,7 +107,7 @@ pub(crate) struct ReadRequest {
     block_room: bool,
     /// A mark: the page serves, newest first, the decisions of one domain that were made behind the commit that made
     /// this revision of a record, and walks the project's decisions no further down than that commit. It stands on a
-    /// first page at the tip or at a snapshot, beside no `object_ids`, no `before`, no `matching`, no `gated: true` and
+    /// first page at the tip, beside no `as_of`, no `object_ids`, no `before`, no `matching`, no `gated: true` and
     /// no `block_room`. A prototype of the outside seat h447: no client of the product sends it.
     #[serde(default)]
     since: Option<SinceMark>,
@@ -187,7 +187,8 @@ impl ReadRequest {
     /// Whether `since` stands beside a member that it does not go with.
     fn misplaces_since(&self) -> bool {
         self.since.is_some()
-            && (self.object_ids.is_some()
+            && (self.as_of.is_some()
+                || self.object_ids.is_some()
                 || self.before.is_some()
                 || self.matching.is_some()
                 || self.gated
@@ -297,7 +298,7 @@ fn mark_commit(
     Ok(found.1)
 }
 
-/// The page of a mark: the rows that the project's surface serves, at the tip or at `as_of`, of the decision objects
+/// The page of a mark: the rows that the project's surface serves at the tip of the decision objects
 /// of the domain `domain_id` that a commit behind `behind` made, in serving order, the newest first, at most `most`.
 ///
 /// The kernel walks the project's decisions, newest commit first, as a matching page's walk does, and keeps each;
@@ -308,21 +309,16 @@ fn mark_commit(
 /// and the decisions made since, and not the project's size, and no row of another kind, as an observation, is read or
 /// served. The page is truncated where it ends ahead of the mark: at `most` rows, or where the rows' text passes the
 /// page's byte budget. It answers no position to read on from.
-#[allow(clippy::too_many_arguments)] // The page's mark travels with its route's lists and its budget.
 fn since_page(
     store: &KernelStore,
     project: &ProjectBinding,
     surface: Surface,
-    as_of: Option<i64>,
     (behind, most): (i64, usize),
     domain_id: &str,
     lists: &ScopeListSlot,
     budget: &EvalBudget,
 ) -> Result<Page, KernelError> {
-    let requested = match as_of {
-        Some(as_of) => as_of,
-        None => store.snapshot_tip_within_budget(budget)?,
-    };
+    let requested = store.snapshot_tip_within_budget(budget)?;
     let page_budget = MAX_READ_ROW_BYTES as u64;
     let mut rows: PageRows = Vec::new();
     let mut text_bytes: u64 = 0;
@@ -2271,9 +2267,7 @@ impl HandlerCore {
                     .and_then(|commit| match commit {
                         Some(behind) => {
                             let (domain, mark) = (&mark.decisions_of, (behind, most));
-                            since_page(
-                                &store, &project, surface, as_of, mark, domain, &lists, budget,
-                            )
+                            since_page(&store, &project, surface, mark, domain, &lists, budget)
                         }
                         None => Ok(Page {
                             known_as_of: 0,
@@ -2282,7 +2276,7 @@ impl HandlerCore {
                             truncated: false,
                         }),
                     })
-                    .map(|page| encode(&page, Pager::plain(gated), &stopped)),
+                    .map(|page| encode(&page, Pager::plain(false), &stopped)),
                 (None, None, None) => {
                     let page = newest_page(&store, &project, surface, as_of, before, budget);
                     page.map(|page| {
