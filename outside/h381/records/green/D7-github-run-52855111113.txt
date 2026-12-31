@@ -1,0 +1,16 @@
+# GitHub's run 52855111113 of the workflow ci, a push to the default branch at 33bded449b, conclusion success (read 00:10 UTC on 31 December).
+# gh api repos/ahrav/eidnara/actions/runs/52855111113/artifacts --jq '{total_count, names: [.artifacts[].name]}'
+{"names":[],"total_count":0}
+# The job 163638689354, eval campaign (S0, budgeted), whose step Tests runs the test binaries named l to r: gh run view 52855111113 --job 163638689354 --log, colour codes taken out; 2,677 lines.
+# Its lines on the joint lanes:
+        PASS [  15.172s] ( 536/2087) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [   5.450s] ( 549/2087) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  57.359s] ( 553/2087) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+# Counts of lines in that log:
+its report:: 0
+portable-build-report: 0
+host_revision: 0
+contract_version: 0
+daemon-crate-conformance-test: 0
+     Summary [ 145.699s] 117 tests run: 117 passed (3 slow), 0 skipped
+     Summary [ 940.897s] 2087 tests run: 2087 passed (5 slow), 42 skipped
