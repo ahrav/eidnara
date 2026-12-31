@@ -121,6 +121,11 @@ fn query(draw: &mut Draw, words: &[String]) -> Vec<String> {
 /// One place of an answer: the source, the key and the revision.
 type Hit = (String, String, u64);
 
+/// What the oracle orders a list entry by, the lesser first: the terms held taken from the most (so more stand first),
+/// 0 for a memory and 1 for a candidate, the memory's place of writing taken from the most (so the newer stands first),
+/// and the key's bytes.
+type Order<'a> = (usize, u8, usize, &'a [u8]);
+
 /// How many of `terms` one of the record's fields holds; no term is found across two fields.
 fn held(record: &Record, terms: &[String]) -> usize {
     let holds = |term: &&String| {
@@ -144,8 +149,7 @@ struct Kept {
 
 /// The oracle: the one ranked list that the document's sentence gives for `set` beside `memories`, cut at `limit`.
 fn oracle(set: &[&Record], memories: &[Kept], terms: &[String], limit: usize) -> Vec<Hit> {
-    // The order of a list entry: the terms held (more first), a memory ahead of a candidate, the newer memory, the key.
-    let mut list: Vec<((usize, u8, usize, &[u8]), Hit)> = Vec::new();
+    let mut list: Vec<(Order<'_>, Hit)> = Vec::new();
     for memory in memories {
         let count = terms
             .iter()
@@ -297,6 +301,48 @@ impl Host {
     fn spent(&mut self) -> Cost {
         std::mem::take(&mut self.cost)
     }
+}
+
+/// The tournament over several gateways at once: a round's batches are dealt to `hosts` in turn, each host asks its
+/// batches one behind another on a thread of its own, and the first host asks the round that fits one request over
+/// `last`. The answer is [`Host::ranked`]'s: a batch's results do not depend on which gateway ranked it.
+fn ranked_by(
+    hosts: &mut [Host],
+    terms: &[String],
+    limit: usize,
+    set: &[&Record],
+    last: &[&str],
+) -> Vec<Hit> {
+    let mut round: Vec<&Record> = set.to_vec();
+    while round.len() > MAX_CANDIDATES {
+        let by_key: HashMap<&str, &Record> = round
+            .iter()
+            .map(|record| (record.key.as_str(), *record))
+            .collect();
+        let batches: Vec<&[&Record]> = round.chunks(MAX_CANDIDATES).collect();
+        let (dealt, batches) = (hosts.len(), &batches);
+        let mut won: Vec<(usize, Vec<Hit>)> = std::thread::scope(|scope| {
+            let asked: Vec<_> = (hosts.iter_mut().enumerate())
+                .map(|(first, host)| {
+                    scope.spawn(move || {
+                        let own = (first..batches.len()).step_by(dealt);
+                        own.map(|at| (at, host.find(terms, limit, &[HOSTED], batches[at])))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            let joined = asked
+                .into_iter()
+                .map(|thread| thread.join().expect("a host's thread"));
+            joined.flatten().collect()
+        });
+        won.sort_by_key(|(at, _)| *at);
+        let keys = won
+            .iter()
+            .flat_map(|(_, hits)| hits.iter().map(|(_, key, _)| key));
+        round = keys.map(|key| by_key[key.as_str()]).collect();
+    }
+    hosts[0].find(terms, limit, last, &round)
 }
 
 /// A second principal of the binding's workspace, and a second workspace: what they keep is hidden from the binding.
@@ -545,6 +591,7 @@ const SECOND: &str = "tournament, second run";
 const BESIDE_ONE: &str = "one Find of the whole set beside memory";
 const BESIDE: &str = "tournament beside memory";
 const HELD: &str = "tournament of the records that hold a word of the query";
+const SPREAD: &str = "tournament over 8 gateways at once";
 
 /// The law at sizes above one request, alone and beside the binding's memory. Each case is one generated query over one
 /// generated set. The tournament's answer is the oracle's in every case, twice, and so is the answer of one Find where
@@ -557,6 +604,10 @@ fn a_permitted_set_above_one_request_ranks_as_one_ranking_of_it_does() {
     let build = Build::new();
     let mut draw = Draw(475);
     let (mut provider, mut host, memories) = hosted(&build, "ws-union", 48, &mut draw, &words);
+    // Eight more gateways of the same binding, for the tournament that asks its batches at once.
+    let mut gateways: Vec<Host> = (0..8)
+        .map(|_| bound(&build, "ws-union", "p-1", 1))
+        .collect();
     let mut table = Table::default();
     for (count, heavy) in sizes() {
         let made = Instant::now();
@@ -605,15 +656,27 @@ fn a_permitted_set_above_one_request_ranks_as_one_ranking_of_it_does() {
                     .collect();
                 host.ranked(&terms, LIMIT, &holding, &[HOSTED], MAX_CANDIDATES)
             });
+            if count > MAX_CANDIDATES {
+                let began = Instant::now();
+                let got = ranked_by(&mut gateways, &terms, LIMIT, &set, &[HOSTED]);
+                let took = began.elapsed();
+                let mut cost = Cost::default();
+                for spent in gateways.iter_mut().map(Host::spent) {
+                    cost.finds += spent.finds;
+                    cost.bytes += spent.bytes;
+                    cost.short += spent.short;
+                }
+                table.row(&size, SPREAD).add(&got, &wanted, cost, took);
+            }
         }
     }
     table.print(
         "A permitted set above one request (limit 32; 48 memories in the binding, 96 hidden from it)",
     );
-    drop(host);
+    drop((host, gateways));
     provider.stop().expect("the daemon stops");
     assert_eq!(
-        table.differing(&[ONE, BESIDE_ONE, FIRST, SECOND, BESIDE, HELD]),
+        table.differing(&[ONE, BESIDE_ONE, FIRST, SECOND, BESIDE, HELD, SPREAD]),
         0,
         "a road parts from the oracle"
     );
@@ -776,12 +839,18 @@ fn one_find_and_a_tournament_of_small_batches_answer_alike() {
     const JOINT_ORDER: &str = "one Find against the document's order, beside memory";
     const SEEN: &str =
         "control: the same Find for the second principal against the first one, beside memory";
+    const LATER_ORDER: &str =
+        "one Find under version 2 against the one under version 1, beside memory";
+    const LATER: &str =
+        "tournament of batches of 100 against one Find, under version 2, beside memory";
     let words = vocabulary();
     let build = Build::new();
     let mut draw = Draw(47_500_000);
     let (mut provider, mut host, memories) = hosted(&build, "ws-law", 48, &mut draw, &words);
     // The control of the hidden records: the second principal, under version 2, sees its own 48 beside the shared ones.
     let mut second = bound(&build, "ws-law", OTHER_PRINCIPAL, 2);
+    // The first principal under version 2 of the contract: the same records are visible to it.
+    let mut newer = bound(&build, "ws-law", "p-1", 2);
     let mut table = Table::default();
     for count in [300, 1000] {
         let owned = records(&mut draw, count, &words, false);
@@ -810,6 +879,15 @@ fn one_find_and_a_tournament_of_small_batches_answer_alike() {
                     table
                         .row(&size, SEEN)
                         .add(&seen, &one, second.spent(), Duration::ZERO);
+                    let later = newer.find(&terms, LIMIT, sources, &set);
+                    table
+                        .row(&size, LATER_ORDER)
+                        .add(&later, &one, newer.spent(), Duration::ZERO);
+                    let began = Instant::now();
+                    let played = newer.ranked(&terms, LIMIT, &set, sources, 100);
+                    table
+                        .row(&size, LATER)
+                        .add(&played, &later, newer.spent(), began.elapsed());
                 }
             }
         }
@@ -817,14 +895,14 @@ fn one_find_and_a_tournament_of_small_batches_answer_alike() {
     table.print(
         "One Find against a tournament of small batches (limit 32; 48 memories in the binding, 96 hidden from it)",
     );
-    drop((host, second));
+    drop((host, second, newer));
     provider.stop().expect("the daemon stops");
     assert!(
         table.differing(&[SEEN]) > 0,
         "the records hidden from the binding would move no answer if it saw them"
     );
     assert_eq!(
-        table.differing(&[ALONE, JOINT]),
+        table.differing(&[ALONE, JOINT, LATER, LATER_ORDER]),
         0,
         "the tournament parts from the one Find"
     );
