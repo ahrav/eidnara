@@ -1391,11 +1391,12 @@ usage: eidnara-host <command>
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
-  workspace show --workspace <id> [--directory <dir>] [--kept <store>:<position>:<chain>] [--kept-own <store>:<count>:<chain>] [--principal <name>]
+  workspace show --workspace <id> [--directory <dir>] [--principal <name>]
+      [--kept <store>:<position>:<chain>] [--kept-own <store>:<count>:<chain>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
-      (a prototype of the seat h458: also the store's id, position and chain and the workspace's own count and
-       chain, as the reader that --principal names is given them, and with --kept or --kept-own what a position
-       kept from an earlier read is to what stands: continues, behind, diverged or other_store)
+      (a prototype of the seat h458: also the store's id, position and chain and the workspace's own count
+       and chain, as the reader that --principal names is given them, and with --kept or --kept-own what a
+       position kept from an earlier read is to what stands: continues, behind, diverged or other_store)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
