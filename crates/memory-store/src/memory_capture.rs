@@ -486,7 +486,7 @@ pub enum CaptureEnqueue {
     },
     Full,
     /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, but
-    /// for another person's where the session's accepted passes here are of this one alone, or
+    /// for another person's where the store holds an accepted pass here for this person and none for that one, or
     /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
     /// switched conversation then copies no new text into this project's memory. Under each other key of this project
     /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
@@ -9041,6 +9041,10 @@ mod tests {
             [ACME, &alice, &bob],
             "her marks and his row"
         );
+        let left = "SELECT last_error FROM memory_capture_jobs WHERE project=?1";
+        let left = store
+            .with_conn_for_test(|conn| conn.query_row(left, [&bob], |row| row.get::<_, String>(0)));
+        assert_eq!(left.unwrap(), "dropped_by_user", "what he dropped");
         let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
         assert_eq!((overview.waiting, overview.ended_since_open), (0, 0));
 

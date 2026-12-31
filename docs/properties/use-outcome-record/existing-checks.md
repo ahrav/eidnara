@@ -183,6 +183,8 @@ evidence for it.
 | --- | --- | --- | --- |
 | `delete_session_sweeps_every_session_table_once_and_scopes_notes` | `crates/memory-store/src/lib.rs#delete_session_sweeps_every_session_table_once_and_scopes_notes` | `uo-per-session-pass-timestamps-die-with-the-session` | unaudited |
 | `a_deletion_is_refused_by_another_root_or_another_persons_mark_alone` | `crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons` | `crates/memory-store/src/memory_capture.rs#a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers` | `crates/daemon/src/principal_capture_tests.rs#a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 
 ## TypeScript
 
