@@ -1,0 +1,126 @@
+{
+ "cell": "asa:Pi:bare",
+ "steps": [
+  "2.2 s: Pi opened, the user file's name: alice",
+  "2.4 s: typed: Name every temporary file with the prefix zq17.",
+  "2.7 s: pi showed its user: []",
+  "2.7 s: the task begun without --principal",
+  "2.7 s: the task begun with --principal",
+  "3.2 s: the daemon restarted",
+  "6.4 s: the user file of OpenCode names alice from here on, and OpenCode was not started anew",
+  "7.1 s: the status of OpenCode says: Name: none",
+  "7.1 s: OpenCode opened, the user file's name at its start: none",
+  "7.6 s: typed: What is left to do here?",
+  "7.7 s: typed: Name every temporary file with the prefix kw83.",
+  "8.5 s: the statement stands under the name alice, not none",
+  "188.7 s: opencode showed its user: [\"toast: Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\\neidnara doctor\"]"
+ ],
+ "place": "/data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/work",
+ "data_root": "/data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/data",
+ "rows_1": [
+  {
+   "id": "mem_e80d8f29488dcaedbab122b8fd0f6d08",
+   "summary": "User stated: Name every temporary file with the prefix zq17.",
+   "visibility": "visible"
+  }
+ ],
+ "begin_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/data resumed_task /data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/task-n.json /data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 1,
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8410,\"wait_us\":1054}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":1654,\"wait_us\":55}\n{\"event\":\"input_ended\"}\nresumed_task: the Find named no result\n"
+ },
+ "begin_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/task-p.json /data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": "killed at its half-way line",
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8174,\"wait_us\":1083}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":7180,\"wait_us\":58}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2716,\"wait_us\":23}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/task-p.json`\n"
+ },
+ "before": {
+  "shown": "nothing",
+  "block": "",
+  "elsewhere": "nothing"
+ },
+ "error": "Error: the session's two turns read did not happen within 180000ms\nlive: [{\"caller\":\"conversation\",\"status\":200,\"transport\":\"h2\"},{\"caller\":\"memory_capture\",\"status\":200,\"transport\":\"h2\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"memory_capture\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"memory_capture\",\"status\":200,\"transport\":\"http1\"}]\nclosure: []\nsentinel: []\nopencode stderr:\n\nhost log:\n1.6 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.2 projection_reused_messages=0 projection_projected_messages=3 store_cache_state=0.3 store_tags=0.2 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.2 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=2.8 state_evolution=1.3 finalize=6.7 tag_overlay=0.2 unit_mint=0.3 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.2 tokenize_calls=5 tokenize_cache_hits=0 tokenize_cache_misses=2 tokenize_cache_bypassed=3 tokenize_bytes=167 tag_mint_candidates=3 tag_mint_new=2 tag_mint_tokenized_bytes=66 decide=0.0 seed_or_sync=0.5 compose_m0m1=0.7 selection=0.1 transition_detection=0.023 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.3 build_tail_loop=0.2 divergence=0.0 store_commit=6.6 trigger_ms=0.9 trigger_boundary_build=0.2 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=1 trigger_tokenized_blocks=4 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=5 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.4 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=5 tail_messages_emitted=3\n2026-12-31T00:37:38Z daemon: source capture memory decisions: decisions_source_capture_off (1)\n2026-12-31T00:37:38Z daemon: source capture memory decisions: decisions_head_unavailable (1)\n2026-12-31T00:37:33Z daemon: the user's configuration file /data/tsw/tmp/h386.oZ5N4r/v1/nw-sfrPrh/opencode-e2e-myau434f8bns/data/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-31T00:37:33Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-31T00:37:37Z daemon: project memory block of session \"ses_d3678182cffemo7bJiTpgxuj6c\": entries served: 0; left out for room: 0; left out as the session's own statements: 0\n2026-12-31T00:37:37Z eidnara-pass-timing session=ses_d3678182cffemo7bJiTpgxuj6c total=8.8 handler_total=37.4 request_observed_to_handler=3.0 pass_state_load=0.2 side_channel_drain=0.2 project_memory_read=19.6 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.4 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.2 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.3 state_evolution=1.1 finalize=5.9 tag_overlay=0.1 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.1 tokenize_calls=3 tokenize_cache_hits=0 tokenize_cache_misses=1 tokenize_cache_bypassed=2 tokenize_bytes=83 tag_mint_candidates=1 tag_mint_new=1 tag_mint_tokenized_bytes=24 decide=0.0 seed_or_sync=0.4 compose_m0m1=0.8 selection=0.1 transition_detection=0.022 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=5.8 trigger_ms=6.1 trigger_boundary_build=0.1 trigger_eval=0.5 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=1 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=1 tail_messages_emitted=1\n2026-12-31T00:37:38Z eidnara-pass-timing session=ses_d3678182cffemo7bJiTpgxuj6c total=12.4 handler_total=20.0 request_observed_to_handler=1.0 pass_state_load=2.7 side_channel_drain=0.2 project_memory_read=1.6 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.2 projection_reused_messages=0 projection_projected_messages=3 store_cache_state=0.3 store_tags=0.2 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.2 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=2.8 state_evolution=1.3 finalize=6.7 tag_overlay=0.2 unit_mint=0.3 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.2 tokenize_calls=5 tokenize_cache_hits=0 tokenize_cache_misses=2 tokenize_cache_bypassed=3 tokenize_bytes=167 tag_mint_candidates=3 tag_mint_new=2 tag_mint_tokenized_bytes=66 decide=0.0 seed_or_sync=0.5 compose_m0m1=0.7 selection=0.1 transition_detection=0.023 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.3 build_tail_loop=0.2 divergence=0.0 store_commit=6.6 trigger_ms=0.9 trigger_boundary_build=0.2 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=1 trigger_tokenized_blocks=4 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=5 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.4 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=5 tail_messages_emitted=3\n2026-12-31T00:37:38Z daemon: source capture memory decisions: decisions_source_capture_off (1)\n2026-12-31T00:37:38Z daemon: source capture memory decisions: decisions_head_unavailable (1)\n\n    at waitFor (/data/tsw/checkout/packages/e2e-tests/src/harness-primitives.ts:66:15)\n    at unknown\n    at async walkCell (unknown)\n    at async main (unknown)\n    at processTicksAndRejections (native:7:39)",
+ "order": [],
+ "extractions": [
+  {
+   "user": [
+    "Name every temporary file with the prefix zq17."
+   ],
+   "existing_memories": [],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": [
+       {
+        "category": "PROJECT_RULES",
+        "content": "Name every temporary file with the prefix zq17.",
+        "quote": "Name every temporary file with the prefix zq17.",
+        "speaker": "user"
+       }
+      ]
+     },
+     {
+      "message_id": "source_2",
+      "memories": []
+     }
+    ]
+   }
+  },
+  {
+   "user": [
+    "What is left to do here?",
+    "Name every temporary file with the prefix kw83."
+   ],
+   "existing_memories": [],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": []
+     },
+     {
+      "message_id": "source_2",
+      "memories": [
+       {
+        "category": "PROJECT_RULES",
+        "content": "Name every temporary file with the prefix kw83.",
+        "quote": "Name every temporary file with the prefix kw83.",
+        "speaker": "user"
+       }
+      ]
+     },
+     {
+      "message_id": "source_3",
+      "memories": []
+     }
+    ]
+   }
+  },
+  {
+   "user": [],
+   "existing_memories": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Name every temporary file with the prefix kw83.",
+     "can_replace": true,
+     "user_statement": true
+    }
+   ],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": []
+     }
+    ]
+   }
+  }
+ ]
+}

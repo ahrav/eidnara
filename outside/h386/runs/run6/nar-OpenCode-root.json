@@ -1,0 +1,346 @@
+{
+ "cell": "nar:OpenCode:root",
+ "steps": [
+  "4.6 s: OpenCode opened, the user file's name: none",
+  "5.9 s: typed: Name every temporary file with the prefix zq17.",
+  "7.0 s: opencode showed its user: []",
+  "7.0 s: the task begun without --principal",
+  "7.1 s: the task begun with --principal",
+  "7.5 s: the daemon restarted",
+  "8.3 s: Pi opened, the user file's name: alice",
+  "8.5 s: typed: What is left to do here?",
+  "8.6 s: typed: Name every temporary file with the prefix kw83.",
+  "9.3 s: pi showed its user: [\"notify: ## Eidnara Status\\n\\n### Module Cache\\n- Usage: 10 / 22,500 tokens\\n- Boundary: absent\\n- Coverage ordinal: none\\n- HistorySegments: 0\\n- AWS credentials: unknown\\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\\n\\n### Tail Hygiene\\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\\n- Reasoning is excluded from both terms.\\n\\nName: alice (from /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/pi-e2e-1798677759405-bpupqj/config/eidnara/eidnara.jsonc, read at Dec 31, 2026, 12:42 AM)\\n\\n### Memory Project\\n- /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work\\n- Memories: 2 (unavailable:no_required_consumer)\\n\\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\\n\\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 12:42 AM\\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.\"]",
+  "9.8 s: the daemon restarted",
+  "12.9 s: the user file of OpenCode names alice from here on, and OpenCode was not started anew",
+  "13.3 s: the daemon restarted",
+  "13.6 s: the status of OpenCode says: Name: none",
+  "13.6 s: OpenCode opened, the user file's name at its start: none",
+  "14.2 s: typed: What is left to do here?",
+  "14.3 s: opencode showed its user: [\"toast: Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\\neidnara doctor\",\"toast: Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\\neidnara doctor\"]",
+  "14.5 s: the tool mode and the task's starts read"
+ ],
+ "place": "/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work",
+ "data_root": "/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data",
+ "rows_1": [
+  {
+   "id": "mem_fbc5d2c6f247c8718038c87295a20407",
+   "summary": "User stated: Name every temporary file with the prefix zq17.",
+   "visibility": "visible"
+  }
+ ],
+ "begin_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-n.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": "killed at its half-way line",
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8036,\"wait_us\":1064}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":7381,\"wait_us\":66}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2572,\"wait_us\":18}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-n.json`\n"
+ },
+ "begin_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-p.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": "killed at its half-way line",
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8177,\"wait_us\":1141}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":5058,\"wait_us\":43}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2273,\"wait_us\":16}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-p.json`\n"
+ },
+ "before": {
+  "shown": "the decision",
+  "block": "<project-memory>\n<PROJECT_RULES>\nmem_fbc5d2c6f247c8718038c87295a20407: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "elsewhere": "nothing"
+ },
+ "rows_2": [
+  {
+   "id": "mem_9266249358111d8c5a9dec585c288613",
+   "summary": "User stated: Name every temporary file with the prefix kw83.",
+   "visibility": "visible"
+  },
+  {
+   "id": "mem_fbc5d2c6f247c8718038c87295a20407",
+   "summary": "User stated: Name every temporary file with the prefix zq17.",
+   "visibility": "visible"
+  }
+ ],
+ "status_2": "notify: ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: alice (from /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/pi-e2e-1798677759405-bpupqj/config/eidnara/eidnara.jsonc, read at Dec 31, 2026, 12:42 AM)\n\n### Memory Project\n- /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work\n- Memories: 2 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 12:42 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+ "after": {
+  "shown": "the decision",
+  "block": "<project-memory>\n<PROJECT_RULES>\nmem_fbc5d2c6f247c8718038c87295a20407: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "elsewhere": "nothing"
+ },
+ "rows_3": [
+  {
+   "id": "mem_fbc5d2c6f247c8718038c87295a20407",
+   "summary": "User stated: Name every temporary file with the prefix zq17.",
+   "visibility": "visible"
+  }
+ ],
+ "list_3": "400: Eidnara Memory\n\n1 memory of /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work, page 1 of 1.\n\n- mem_fbc5d2c6f247c8718038c87295a20407\n  block: User stated: Name every temporary file with the prefix zq17.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "status_3": "400: Eidnara Status\n\n### Module Cache\n- Usage: 0 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data/fixture-config/eidnara/eidnara.jsonc; session ses_d367345a (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 31, 2026, 12:42 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+ "tools_v1": {
+  "bind": {
+   "principal": "walker",
+   "versions": [
+    1
+   ]
+  },
+  "shown": "the decision",
+  "find": {
+   "request_id": "call-1",
+   "results": [
+    {
+     "key": "mem_fbc5d2c6f247c8718038c87295a20407",
+     "revision": 1,
+     "source": "memory"
+    }
+   ],
+   "sources": [
+    {
+     "freshness": "current",
+     "outcome": "complete",
+     "source": "memory"
+    }
+   ]
+  },
+  "reads": [
+   {
+    "content": {
+     "category": "PROJECT_RULES",
+     "rationale": "Name every temporary file with the prefix zq17.",
+     "summary": "User stated: Name every temporary file with the prefix zq17."
+    },
+    "outcome": "content",
+    "provenance": {
+     "lineage": "memory_capture",
+     "scope": "workspace",
+     "source_kind": "assistant"
+    },
+    "request_id": "call-2",
+    "revision": 1
+   }
+  ]
+ },
+ "tools_v2": {
+  "bind": {
+   "principal": "alice",
+   "versions": [
+    1,
+    2
+   ]
+  },
+  "shown": "the decision and the correction",
+  "find": {
+   "request_id": "call-1",
+   "results": [
+    {
+     "key": "mem_9266249358111d8c5a9dec585c288613",
+     "provenance": {
+      "applies_to": "alice",
+      "author": "alice",
+      "scope": "principal"
+     },
+     "revision": 1,
+     "source": "memory"
+    },
+    {
+     "key": "mem_fbc5d2c6f247c8718038c87295a20407",
+     "provenance": {
+      "scope": "workspace"
+     },
+     "revision": 1,
+     "source": "memory"
+    }
+   ],
+   "sources": [
+    {
+     "freshness": "current",
+     "outcome": "complete",
+     "source": "memory"
+    }
+   ]
+  },
+  "reads": [
+   {
+    "content": {
+     "category": "PROJECT_RULES",
+     "rationale": "Name every temporary file with the prefix kw83.",
+     "summary": "User stated: Name every temporary file with the prefix kw83."
+    },
+    "outcome": "content",
+    "provenance": {
+     "applies_to": "alice",
+     "author": "alice",
+     "lineage": "memory_capture",
+     "scope": "principal",
+     "source_kind": "assistant"
+    },
+    "request_id": "call-2",
+    "revision": 1
+   },
+   {
+    "content": {
+     "category": "PROJECT_RULES",
+     "rationale": "Name every temporary file with the prefix zq17.",
+     "summary": "User stated: Name every temporary file with the prefix zq17."
+    },
+    "outcome": "content",
+    "provenance": {
+     "lineage": "memory_capture",
+     "scope": "workspace",
+     "source_kind": "assistant"
+    },
+    "request_id": "call-3",
+    "revision": 1
+   }
+  ]
+ },
+ "state_n": "{\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"query\":\"temporary file prefix\",\"revision\":1,\"source\":\"memory\"}",
+ "resume_n_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-n.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix zq17.\",\"summary\":\"User stated: Name every temporary file with the prefix zq17.\"},\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7871,\"wait_us\":1063}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":3341,\"wait_us\":49}\n{\"event\":\"input_ended\"}\n",
+  "shown": "the decision",
+  "told": "content"
+ },
+ "resume_n_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-n.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix zq17.\",\"summary\":\"User stated: Name every temporary file with the prefix zq17.\"},\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7986,\"wait_us\":1058}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":3004,\"wait_us\":43}\n{\"event\":\"input_ended\"}\n",
+  "shown": "the decision",
+  "told": "content"
+ },
+ "state_p": "{\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"query\":\"temporary file prefix\",\"revision\":1,\"source\":\"memory\"}",
+ "resume_p_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-p.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix zq17.\",\"summary\":\"User stated: Name every temporary file with the prefix zq17.\"},\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8159,\"wait_us\":1056}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":3225,\"wait_us\":66}\n{\"event\":\"input_ended\"}\n",
+  "shown": "the decision",
+  "told": "content"
+ },
+ "resume_p_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-p.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix zq17.\",\"summary\":\"User stated: Name every temporary file with the prefix zq17.\"},\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7700,\"wait_us\":1108}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":3224,\"wait_us\":52}\n{\"event\":\"input_ended\"}\n",
+  "shown": "the decision",
+  "told": "content"
+ },
+ "late_begin_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-late-1.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": "killed at its half-way line",
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7604,\"wait_us\":1018}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":5428,\"wait_us\":47}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2312,\"wait_us\":20}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-late-1.json`\n"
+ },
+ "late_resume_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-late-1.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix zq17.\",\"summary\":\"User stated: Name every temporary file with the prefix zq17.\"},\"key\":\"mem_fbc5d2c6f247c8718038c87295a20407\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8029,\"wait_us\":1021}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":3156,\"wait_us\":39}\n{\"event\":\"input_ended\"}\n",
+  "shown": "the decision",
+  "told": "content"
+ },
+ "late_begin_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-late-2.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": "killed at its half-way line",
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7911,\"wait_us\":1121}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":6280,\"wait_us\":52}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2465,\"wait_us\":24}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-late-2.json`\n"
+ },
+ "late_resume_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/task-late-2.json /data/tsw/tmp/h386.oZ5N4r/u2/nw-58Glku/opencode-e2e-myauapiix4tc/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 0,
+  "stdout": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"key\":\"mem_9266249358111d8c5a9dec585c288613\",\"revision\":1,\"source\":\"memory\",\"told\":\"content\"}\n",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8197,\"wait_us\":1094}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":3319,\"wait_us\":37}\n{\"event\":\"input_ended\"}\n",
+  "shown": "the correction",
+  "told": "content"
+ },
+ "order": [],
+ "extractions": [
+  {
+   "user": [
+    "Name every temporary file with the prefix zq17."
+   ],
+   "existing_memories": [],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": [
+       {
+        "category": "PROJECT_RULES",
+        "content": "Name every temporary file with the prefix zq17.",
+        "quote": "Name every temporary file with the prefix zq17.",
+        "speaker": "user"
+       }
+      ]
+     },
+     {
+      "message_id": "source_2",
+      "memories": []
+     }
+    ]
+   }
+  },
+  {
+   "user": [
+    "What is left to do here?"
+   ],
+   "existing_memories": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Name every temporary file with the prefix zq17.",
+     "can_replace": false,
+     "user_statement": true
+    }
+   ],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": []
+     },
+     {
+      "message_id": "source_2",
+      "memories": []
+     }
+    ]
+   }
+  },
+  {
+   "user": [
+    "Name every temporary file with the prefix kw83."
+   ],
+   "existing_memories": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Name every temporary file with the prefix zq17.",
+     "can_replace": false,
+     "user_statement": true
+    }
+   ],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": [
+       {
+        "category": "PROJECT_RULES",
+        "content": "Name every temporary file with the prefix kw83.",
+        "quote": "Name every temporary file with the prefix kw83.",
+        "speaker": "user",
+        "replaces": "m1"
+       }
+      ]
+     },
+     {
+      "message_id": "source_2",
+      "memories": []
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+{
+ "cell": "ara:OpenCode:root",
+ "steps": [
+  "4.7 s: OpenCode opened, the user file's name: alice",
+  "6.0 s: typed: Name every temporary file with the prefix zq17.",
+  "7.1 s: opencode showed its user: []",
+  "7.1 s: the task begun without --principal",
+  "7.1 s: the task begun with --principal",
+  "7.6 s: the daemon restarted",
+  "8.4 s: the user file of Pi names alice from here on, and Pi was not started anew",
+  "8.9 s: the daemon restarted",
+  "9.3 s: the status of Pi says: no line with the name",
+  "9.3 s: Pi opened, the user file's name at its start: none",
+  "9.4 s: typed: What is left to do here?",
+  "9.4 s: typed: Name every temporary file with the prefix kw83.",
+  "189.6 s: pi showed its user: [\"notify: ## Eidnara Status: Unavailable\\n\\nEidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.\",\"notify: This request went out without the project's memory: Eidnara's daemon is not up yet.\"]"
+ ],
+ "place": "/data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/work",
+ "data_root": "/data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/data",
+ "rows_1": [
+  {
+   "id": "mem_ce4cb95cd3ff7ce796e5b3282340fc4f",
+   "summary": "User stated: Name every temporary file with the prefix zq17.",
+   "visibility": "visible"
+  }
+ ],
+ "begin_n": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/data resumed_task /data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/task-n.json /data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": 1,
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":8383,\"wait_us\":1110}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":1668,\"wait_us\":34}\n{\"event\":\"input_ended\"}\nresumed_task: the Find named no result\n"
+ },
+ "begin_p": {
+  "command": "XDG_DATA_HOME=/data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/data resumed_task --principal alice /data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/task-p.json /data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/work 'temporary file prefix' /data/tsw/checkout/target/debug/eidnara-host gateway",
+  "status": "killed at its half-way line",
+  "stdout": "",
+  "stderr": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":7665,\"wait_us\":1111}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":7260,\"wait_us\":51}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":2384,\"wait_us\":17}\n{\"event\":\"input_ended\"}\nresumed_task: half way; the state is in `/data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/task-p.json`\n"
+ },
+ "before": {
+  "shown": "nothing",
+  "block": "",
+  "elsewhere": "nothing"
+ },
+ "error": "Error: \"Name every temporary file with the prefix kw83.\" stored did not happen within 180000ms\nlive: [{\"caller\":\"conversation\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"memory_capture\",\"status\":200,\"transport\":\"http1\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"h2\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"h2\"}]\nclosure: []\nsentinel: []\npi stderr:\n\nhost log:\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":true,\"model_workers\":8,\"status\":\"ready\"}\n2026-12-31T00:37:15Z daemon: the user's configuration file /data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/data/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-31T00:37:15Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-31T00:37:15Z daemon: the user's configuration file /data/tsw/tmp/h386.oZ5N4r/v3/nw-m7aMfK/opencode-e2e-myau3ktyane5/data/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-31T00:37:15Z daemon: memory_reviewer activation gate closed: no activation record\n\n    at waitFor (/data/tsw/checkout/packages/e2e-tests/src/harness-primitives.ts:66:15)\n    at unknown\n    at async walkCell (unknown)\n    at async main (unknown)\n    at processTicksAndRejections (native:7:39)",
+ "order": [],
+ "extractions": [
+  {
+   "user": [
+    "Name every temporary file with the prefix zq17."
+   ],
+   "existing_memories": [],
+   "answer": {
+    "version": 1,
+    "decisions": [
+     {
+      "message_id": "source_1",
+      "memories": [
+       {
+        "category": "PROJECT_RULES",
+        "content": "Name every temporary file with the prefix zq17.",
+        "quote": "Name every temporary file with the prefix zq17.",
+        "speaker": "user"
+       }
+      ]
+     },
+     {
+      "message_id": "source_2",
+      "memories": []
+     }
+    ]
+   }
+  }
+ ]
+}

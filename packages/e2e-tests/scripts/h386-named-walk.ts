@@ -44,7 +44,12 @@ import { startBedrockProduct } from "../src/bedrock-peer/product";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scenario";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
 import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
-import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-runner/spawn";
+import {
+    createIsolatedEnv,
+    spawnOpencode,
+    stopChild,
+    userEidnaraConfigPath,
+} from "../src/opencode-runner/spawn";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
@@ -88,6 +93,22 @@ const nameOf = ({ sched, first, place, restates }: Cell): string =>
 /** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
 const nameAt = (sched: Schedule, stage: 1 | 2 | 3): string | undefined =>
     sched[stage - 1] === "a" ? NAME : undefined;
+/**
+ * The letter `s`: the harness was started with no name in the user file, and the name is written while it runs. The
+ * letter `r`: the same, and the daemon is restarted behind the writing.
+ */
+const staleAt = (sched: Schedule, stage: 1 | 2 | 3): "s" | "r" | undefined => {
+    const letter = sched[stage - 1];
+    return letter === "s" || letter === "r" ? letter : undefined;
+};
+
+/** Puts `principal` into the user file at `file`, and keeps the rest of it. */
+function rename(file: string, principal: string): void {
+    writeFileSync(
+        file,
+        JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), principal }, null, 2),
+    );
+}
 
 const CELLS: Cell[] = ["nnn", "aaa", "naa", "nna", "ann", "aan", "ana", "nan"].flatMap((sched) =>
     (["Pi", "OpenCode"] as const).flatMap((first) =>
@@ -270,13 +291,18 @@ async function runTask(
 interface Started {
     readonly talk: Talk;
     readonly project: string;
-    readonly name: string | undefined;
+    /** The name that the session's route goes by, as far as the walk knows. */
+    name: string | undefined;
+    /** The user file was given the name while the harness ran. */
+    stale?: boolean;
     /** What the harness showed its user, each line as it came: Pi's requests to its screen, OpenCode's toasts. */
     readonly told: string[];
     /** Begins to listen, once the session is open. */
     listen(): Promise<void>;
     /** What `/eidnara-memory-mark` with `words` shows the person. */
-    command(words: string): Promise<string>;
+    command(words: string, name?: string): Promise<string>;
+    /** Writes `name` as the principal into the user file that this harness reads, as a person's editor would. */
+    names(name: string): void;
     end(): Promise<void>;
 }
 
@@ -347,18 +373,32 @@ async function walkCell(
                         told.push(`${method}: ${title ? `${title}: ` : ""}${message ?? ""}`);
                     });
                 };
-                const command = async (words: string): Promise<string> => {
+                const command = async (
+                    words: string,
+                    name = "eidnara-memory-mark",
+                ): Promise<string> => {
                     const seen = told.length;
                     void talk
                         .client()
-                        .sendCommand("prompt", { message: `/eidnara-memory-mark ${words}` })
+                        .sendCommand("prompt", { message: `/${name} ${words}`.trim() })
                         .catch(() => undefined);
                     for (let waited = 0; waited < 8_000 && told.length === seen; waited += 100)
                         await Bun.sleep(100);
                     await Bun.sleep(300);
                     return told.slice(seen).join("\n---\n") || "(nothing was shown within 8 s)";
                 };
-                return { talk, project: env.workdir, name, told, listen, command, end: talk.close };
+                const names = (principal: string) =>
+                    rename(join(pi.configDir, "eidnara", "eidnara.jsonc"), principal);
+                return {
+                    talk,
+                    project: env.workdir,
+                    name,
+                    told,
+                    listen,
+                    command,
+                    names,
+                    end: talk.close,
+                };
             }
             const opencode = await spawnOpencode({
                 mockProviderURL: sentinel.http1Url,
@@ -405,11 +445,14 @@ async function walkCell(
                     }>;
                 };
             };
-            const command = async (words: string): Promise<string> => {
+            const command = async (
+                words: string,
+                name = "eidnara-memory-mark",
+            ): Promise<string> => {
                 const { error, response } = await client.session.command({
                     path: { id },
                     body: {
-                        command: "eidnara-memory-mark",
+                        command: name,
                         arguments: words,
                         model: `amazon-bedrock/${MODEL}`,
                     },
@@ -439,7 +482,9 @@ async function walkCell(
                 ended.abort();
                 await opencode.kill();
             };
-            return { talk, project: place, name, told, listen, command, end: close };
+            const names = (principal: string) =>
+                rename(userEidnaraConfigPath(opencode.env), principal);
+            return { talk, project: place, name, told, listen, command, names, end: close };
         };
 
         let session: Started | undefined;
@@ -479,15 +524,53 @@ async function walkCell(
         };
         const rows = () => storedRows(host, identity());
         const stored = (rule: Rule) =>
-            until(`"${rule.quote}" stored`, async () =>
-                (await rows()).some(({ summary }) => summary === shownAs(rule)),
-            );
-        const open = async (harness: Harness, name: string | undefined) => {
+            until(`"${rule.quote}" stored`, async () => {
+                const has = async () =>
+                    (await rows().catch(() => [])).some(({ summary }) => summary === shownAs(rule));
+                if (await has()) return true;
+                const open = running();
+                if (!open.stale) return false;
+                // A session whose harness has not read the name anew: the walk looks under the other name too.
+                const before = open.name;
+                open.name = before === undefined ? NAME : undefined;
+                if (await has()) {
+                    step(
+                        `the statement stands under the name ${open.name ?? "none"}, not ${before ?? "none"}`,
+                    );
+                    return true;
+                }
+                open.name = before;
+                return false;
+            });
+        const open = async (harness: Harness, name: string | undefined, stale?: "s" | "r") => {
             stop.throwIfAborted();
             session = await start(harness, name);
             id = await session.talk.open();
             await session.listen();
-            step(`${harness} opened, the user file's name: ${name ?? "none"}`);
+            if (stale) {
+                // The harness runs, and its user's editor writes the name. With `r` the daemon is then restarted, which
+                // opens the session's route anew. OpenCode's user then begins a new session in the server that runs; Pi's
+                // goes on in the session that is open. The status says which name the session goes by.
+                session.stale = true;
+                session.names(NAME);
+                step(
+                    `the user file of ${harness} names ${NAME} from here on, and ${harness} was not started anew`,
+                );
+                if (stale === "r") await restart();
+                if (harness === "OpenCode") id = await session.talk.open();
+                let status = await session.command("", "eidnara-status");
+                // Behind a restart the harness joins the daemon within some seconds, and says until then that it is not up.
+                for (let asks = 0; asks < 30 && !/^Name: /m.test(status); asks += 1) {
+                    await Bun.sleep(1_000);
+                    status = await session.command("", "eidnara-status");
+                }
+                const line = /^Name: .*$/m.exec(status)?.[0] ?? "no line with the name";
+                session.name = line.startsWith(`Name: ${NAME}`) ? NAME : undefined;
+                step(`the status of ${harness} says: ${line}`);
+            }
+            step(
+                `${harness} opened, the user file's name${stale ? " at its start" : ""}: ${stale ? "none" : (name ?? "none")}`,
+            );
         };
         const say = async (text: string): Promise<CapturedBedrockRequest> => {
             const { talk } = running();
@@ -523,7 +606,7 @@ async function walkCell(
         await restart();
 
         // The second harness: asked, then corrected.
-        await open(other(cell.first), nameAt(cell.sched, 2));
+        await open(other(cell.first), nameAt(cell.sched, 2), staleAt(cell.sched, 2));
         const { pending, completed } = await queue();
         log.before = firstRequest(await say(QUESTION));
         await say(CORRECTION.typed);
@@ -533,14 +616,16 @@ async function walkCell(
             return now.pending <= pending && now.completed >= completed + 4;
         });
         log.rows_2 = await rows();
+        log.status_2 = await running().command("", "eidnara-status");
         await end();
         await restart();
 
         // The first harness again.
-        await open(cell.first, nameAt(cell.sched, 3));
+        await open(cell.first, nameAt(cell.sched, 3), staleAt(cell.sched, 3));
         log.after = firstRequest(await say(QUESTION));
         log.rows_3 = await rows();
         log.list_3 = await running().command("list");
+        log.status_3 = await running().command("", "eidnara-status");
         await end();
 
         let starts = 0;
@@ -689,13 +774,24 @@ async function main(): Promise<number> {
     if (!out) throw new Error("H386_OUT must name a directory for the records");
     mkdirSync(out, { recursive: true });
     const wanted = process.argv.slice(2);
-    const cells = [
-        ...CELLS,
+    const extra: Cell[] = [
         ...CELLS.filter(({ sched }) => sched === "naa" || sched === "nan").map((cell) => ({
             ...cell,
             restates: true as const,
         })),
-    ].filter((cell) => (wanted.length === 0 ? !cell.restates : wanted.includes(nameOf(cell))));
+        // A name that a harness has not read: it ran when the name was written, and was not started anew.
+        ...(["root", "bare"] as const).flatMap((place): Cell[] =>
+            (["Pi", "OpenCode"] as const).flatMap((first): Cell[] => [
+                { sched: "asa", first, place },
+                { sched: "nas", first, place },
+                { sched: "ara", first, place },
+                { sched: "nar", first, place },
+            ]),
+        ),
+    ];
+    const cells = [...CELLS, ...extra].filter((cell) =>
+        wanted.length === 0 ? CELLS.includes(cell) : wanted.includes(nameOf(cell)),
+    );
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "nw-"))));
     process.env.TMPDIR = own;
     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
