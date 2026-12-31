@@ -1,0 +1,249 @@
+1798738071649904	364486	kernel	mark	0	store_open	log_bytes_left=0
+1798738077224174	364486	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798738077227659	364486	daemon	invoke	1	transform.boundary	route=1.1 digest=70cd8767781bbdd6 bytes=77
+1798738077228290	364486	daemon	complete	1	transform.boundary	outcome=ok
+1798738077242925	364486	daemon	invoke	2	transform	route=1.1 digest=d763ec7b888c18c7 bytes=5817
+1798738077330809	364486	daemon	complete	2	transform	outcome=ok
+1798738077745560	364486	daemon	invoke	3	guidance.get	route=1.1 digest=0b3b646b630eda69 bytes=380
+1798738077747122	364486	daemon	complete	3	guidance.get	outcome=ok
+1798738077822160	364486	daemon	invoke	4	transform	route=1.1 digest=50576cd2adf45563 bytes=11641
+1798738077843784	364486	daemon	complete	4	transform	outcome=ok
+1798738077902255	364486	daemon	invoke	5	transform	route=1.1 digest=baab3d65901b51cf bytes=17213
+1798738077919094	364486	daemon	complete	5	transform	outcome=ok
+1798738077958924	364486	daemon	invoke	6	transform	route=1.1 digest=8da729dd0366c7c3 bytes=22785
+1798738077981297	364486	daemon	complete	6	transform	outcome=ok
+1798738078039361	364486	daemon	invoke	7	transform	route=1.1 digest=0d66341a0c75d538 bytes=28357
+1798738078062063	364486	daemon	complete	7	transform	outcome=ok
+1798738078135508	364486	daemon	invoke	8	transform	route=1.1 digest=0e962d9f25eade22 bytes=33929
+1798738078159246	364486	daemon	complete	8	transform	outcome=ok
+1798738078219369	364486	daemon	invoke	9	transform	route=1.1 digest=e4e2ab71e9add930 bytes=39501
+1798738078241728	364486	daemon	complete	9	transform	outcome=ok
+1798738078284089	364486	daemon	invoke	10	transform	route=1.1 digest=24de8afa72e2d748 bytes=45073
+1798738078320144	364486	daemon	complete	10	transform	outcome=ok
+1798738078379681	364486	daemon	invoke	11	transform	route=1.1 digest=2160c305600b5273 bytes=50645
+1798738078401790	364486	daemon	complete	11	transform	outcome=ok
+1798738078446058	364486	daemon	invoke	12	transform	route=1.1 digest=75b8d7730a7e28ae bytes=56218
+1798738078468626	364486	daemon	complete	12	transform	outcome=ok
+1798738078506974	364486	daemon	invoke	13	transform	route=1.1 digest=ca3a85393085000c bytes=61792
+1798738081540096	364486	daemon	complete	13	transform	outcome=ok
+1798738081545814	364486	daemon	invoke	14	session.status	route=1.1 digest=a372fb0bfeb428ea bytes=73
+1798738081548739	364486	daemon	complete	14	session.status	outcome=ok
+1798738082551791	364486	daemon	invoke	15	session.status	route=1.1 digest=a372fb0bfeb428ea bytes=73
+1798738082554600	364486	daemon	complete	15	session.status	outcome=ok
+1798738083557955	364486	daemon	invoke	16	session.status	route=1.1 digest=a372fb0bfeb428ea bytes=73
+1798738083560930	364486	daemon	complete	16	session.status	outcome=ok
+1798738083567857	364486	daemon	invoke	17	transform	route=1.1 digest=325428b94da2e49c bytes=50697
+1798738085922962	364486	daemon	complete	17	transform	outcome=ok
+1798738085952170	364486	daemon	mark	0	route_bound	route=8.1 memory_on=true harness=opencode
+1798738085954288	364486	daemon	invoke	18	session.status	route=8.1 digest=a372fb0bfeb428ea bytes=73
+1798738085957094	364486	daemon	complete	18	session.status	outcome=ok
+1798738085958583	364486	daemon	mark	0	route_gone	route=8.1
+1798738085965827	364486	daemon	invoke	19	session.status	route=1.1 digest=7d80cc255e4ebaaa bytes=86
+1798738085971146	364486	daemon	complete	19	session.status	outcome=ok
+1798738086039148	364486	daemon	mark	0	route_gone	route=1.1
+1798738087142719	366003	kernel	mark	0	store_open	log_bytes_left=0
+1798738092684204	366003	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798738092686808	366003	daemon	invoke	1	transform.boundary	route=1.1 digest=1b75bb42bc720246 bytes=77
+1798738092687453	366003	daemon	complete	1	transform.boundary	outcome=ok
+1798738092699899	366003	daemon	invoke	2	transform	route=1.1 digest=b987c7dc1c837dcb bytes=5817
+1798738092787069	366003	daemon	complete	2	transform	outcome=ok
+1798738093209721	366003	daemon	invoke	3	guidance.get	route=1.1 digest=5c846f00b2f41449 bytes=380
+1798738093211262	366003	daemon	complete	3	guidance.get	outcome=ok
+1798738093284136	366003	daemon	invoke	4	transform	route=1.1 digest=8f454ea7b8faa621 bytes=11641
+1798738093310127	366003	daemon	complete	4	transform	outcome=ok
+1798738093357378	366003	daemon	invoke	5	transform	route=1.1 digest=fb5d31a4b02a4ba7 bytes=17213
+1798738093374334	366003	daemon	complete	5	transform	outcome=ok
+1798738093426807	366003	daemon	invoke	6	transform	route=1.1 digest=b953a333c7701b79 bytes=22785
+1798738093448813	366003	daemon	complete	6	transform	outcome=ok
+1798738093486415	366003	daemon	invoke	7	transform	route=1.1 digest=72febe55b9becbe6 bytes=28357
+1798738093504899	366003	daemon	complete	7	transform	outcome=ok
+1798738093557090	366003	daemon	invoke	8	transform	route=1.1 digest=6b84c9e65ff87628 bytes=33929
+1798738093580965	366003	daemon	complete	8	transform	outcome=ok
+1798738093624761	366003	daemon	invoke	9	transform	route=1.1 digest=97d037918ebeb769 bytes=39501
+1798738093647004	366003	daemon	complete	9	transform	outcome=ok
+1798738093688747	366003	daemon	invoke	10	transform	route=1.1 digest=7a677f16e73b644d bytes=45073
+1798738093728150	366003	daemon	complete	10	transform	outcome=ok
+1798738093790129	366003	daemon	invoke	11	transform	route=1.1 digest=2ac239258c29a52b bytes=50645
+1798738093813001	366003	daemon	complete	11	transform	outcome=ok
+1798738093854430	366003	daemon	invoke	12	transform	route=1.1 digest=3a3453253a3821ab bytes=56218
+1798738093877259	366003	daemon	complete	12	transform	outcome=ok
+1798738093916416	366003	daemon	invoke	13	transform	route=1.1 digest=36cae462c4ea04b3 bytes=61792
+1798738096300744	366977	kernel	mark	0	store_open	log_bytes_left=4152
+1798738099858291	366977	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798738099861503	366977	daemon	invoke	1	transform.boundary	route=1.1 digest=1b75bb42bc720246 bytes=77
+1798738099862235	366977	daemon	complete	1	transform.boundary	outcome=ok
+1798738099881107	366977	daemon	invoke	2	transform	route=1.1 digest=a59a7d59dac7d396 bytes=63100
+1798738099984532	366977	daemon	complete	2	transform	outcome=ok
+1798738100403161	366977	daemon	invoke	3	guidance.get	route=1.1 digest=5c846f00b2f41449 bytes=380
+1798738100404799	366977	daemon	complete	3	guidance.get	outcome=ok
+1798738161466102	366977	daemon	invoke	4	transform.boundary	route=1.1 digest=1b75bb42bc720246 bytes=77
+1798738161466614	366977	daemon	complete	4	transform.boundary	outcome=ok
+1798738161481518	366977	daemon	invoke	5	transform	route=1.1 digest=d6ddcc7987f327a7 bytes=68865
+1798738161698713	366977	daemon	complete	5	transform	outcome=ok
+1798738161736178	366977	daemon	invoke	6	session.status	route=1.1 digest=8ae41d6a3feea9aa bytes=86
+1798738161741444	366977	daemon	complete	6	session.status	outcome=ok
+1798738161798395	366977	daemon	mark	0	route_gone	route=1.1
+1798738226281740	366977	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=opencode
+1798738226284302	366977	daemon	invoke	7	transform.boundary	route=4.1 digest=1b75bb42bc720246 bytes=77
+1798738226284667	366977	daemon	complete	7	transform.boundary	outcome=ok
+1798738226305358	366977	daemon	invoke	8	transform	route=4.1 digest=90850d34f45194a5 bytes=74244
+1798738228784256	366977	daemon	complete	8	transform	outcome=ok
+1798738229217631	366977	daemon	invoke	9	guidance.get	route=4.1 digest=5c846f00b2f41449 bytes=380
+1798738229219279	366977	daemon	complete	9	guidance.get	outcome=ok
+1798738229327684	366977	daemon	mark	0	route_gone	route=4.1
+1798738230436409	378974	kernel	mark	0	store_open	log_bytes_left=0
+1798738235897929	378974	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798738235919643	378974	daemon	invoke	1	memory.capture.next	route=1.1 digest=634cfa07c50b294d bytes=158
+1798738235919902	378974	daemon	invoke	3	memory.capture	route=1.1 digest=ef97760b347ea383 bytes=333
+1798738235919899	378974	daemon	invoke	2	transform.boundary	route=1.1 digest=b9eb6ffc3a97fc2b bytes=77
+1798738235920671	378974	daemon	complete	2	transform.boundary	outcome=ok
+1798738235923246	378974	daemon	complete	1	memory.capture.next	outcome=ok
+1798738235963225	378974	daemon	invoke	4	transform	route=1.1 digest=de0ce726b308df94 bytes=1838
+1798738235968850	378974	daemon	complete	3	memory.capture	outcome=ok
+1798738236009832	378974	daemon	complete	4	transform	outcome=ok
+1798738236455083	378974	daemon	invoke	5	guidance.get	route=1.1 digest=7d69d0dc33c47bda bytes=380
+1798738236456607	378974	daemon	complete	5	guidance.get	outcome=ok
+1798738236490291	378974	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798738236491326	378974	daemon	invoke	6	memory.capture.status	route=2.1 digest=7263b643880ea3f0 bytes=80
+1798738236491693	378974	daemon	complete	6	memory.capture.status	outcome=ok
+1798738236492277	378974	daemon	mark	0	route_gone	route=2.1
+1798738236519007	378974	daemon	invoke	7	memory.capture	route=1.1 digest=c24ab2b00af3a74d bytes=286
+1798738236523637	378974	daemon	complete	7	memory.capture	outcome=ok
+1798738236525794	378974	daemon	invoke	8	memory.capture.next	route=1.1 digest=f5db8a0f56803422 bytes=195
+1798738236530695	378974	daemon	complete	8	memory.capture.next	outcome=ok
+1798738237439609	378974	daemon	invoke	9	memory.capture.submit	route=1.1 digest=da5c08ac2f41a70a bytes=471
+1798738237462606	378974	kernel	invoke	10	commit	
+1798738237470667	378974	kernel	complete	10	commit	outcome=committed
+1798738237477157	378974	kernel	invoke	11	commit	
+1798738237479763	378974	kernel	complete	11	commit	outcome=committed
+1798738237483249	378974	daemon	complete	9	memory.capture.submit	outcome=ok
+1798738237484980	378974	daemon	invoke	12	memory.capture.next	route=1.1 digest=f5db8a0f56803422 bytes=195
+1798738237487686	378974	daemon	complete	12	memory.capture.next	outcome=ok
+1798738237590082	378974	daemon	mark	0	route_gone	route=1.1
+1798738238684896	379573	kernel	mark	0	store_open	log_bytes_left=0
+1798738244146761	379573	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798738244175834	379573	daemon	invoke	1	memory.capture.next	route=1.1 digest=5783957165fa1aa8 bytes=158
+1798738244176163	379573	daemon	invoke	2	transform.boundary	route=1.1 digest=a90eb90f899e356f bytes=77
+1798738244176418	379573	daemon	invoke	3	memory.capture	route=1.1 digest=f54bcb298ebc3075 bytes=4313
+1798738244176884	379573	daemon	complete	2	transform.boundary	outcome=ok
+1798738244177606	379573	daemon	complete	1	memory.capture.next	outcome=ok
+1798738244178394	379573	daemon	complete	3	memory.capture	outcome=ok
+1798738244227703	379573	daemon	invoke	4	transform	route=1.1 digest=ba8aeaa4b2e8f2ab bytes=5818
+1798738244315113	379573	daemon	complete	4	transform	outcome=ok
+1798738244715036	379573	daemon	invoke	5	guidance.get	route=1.1 digest=f4756885b33ecffe bytes=380
+1798738244716536	379573	daemon	complete	5	guidance.get	outcome=ok
+1798738244773564	379573	daemon	invoke	6	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738244776625	379573	daemon	complete	6	session.status	outcome=ok
+1798738244789525	379573	daemon	invoke	7	memory.capture	route=1.1 digest=bacc59eca625d4d4 bytes=4414
+1798738244790977	379573	daemon	complete	7	memory.capture	outcome=ok
+1798738244797030	379573	daemon	invoke	8	memory.capture	route=1.1 digest=76de6c970ae788ba bytes=4313
+1798738244798159	379573	daemon	complete	8	memory.capture	outcome=ok
+1798738244798485	379573	daemon	invoke	9	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738244799953	379573	daemon	complete	9	memory.capture.next	outcome=ok
+1798738244811637	379573	daemon	invoke	10	transform	route=1.1 digest=3b99d1481991597d bytes=11641
+1798738244834354	379573	daemon	complete	10	transform	outcome=ok
+1798738244867023	379573	daemon	invoke	11	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738244869752	379573	daemon	complete	11	session.status	outcome=ok
+1798738244871370	379573	daemon	invoke	12	memory.capture	route=1.1 digest=c7d65d3995f911dd bytes=8643
+1798738244872269	379573	daemon	complete	12	memory.capture	outcome=ok
+1798738244877075	379573	daemon	invoke	13	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738244878378	379573	daemon	complete	13	memory.capture.next	outcome=ok
+1798738244889003	379573	daemon	invoke	14	memory.capture	route=1.1 digest=2dc91213814a37e7 bytes=4313
+1798738244890075	379573	daemon	complete	14	memory.capture	outcome=ok
+1798738244933326	379573	daemon	invoke	15	transform	route=1.1 digest=dff219acf8d066c8 bytes=17213
+1798738244949320	379573	daemon	complete	15	transform	outcome=ok
+1798738244976388	379573	daemon	invoke	16	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738244979156	379573	daemon	complete	16	session.status	outcome=ok
+1798738244979939	379573	daemon	invoke	17	memory.capture	route=1.1 digest=14d067234b752a85 bytes=12872
+1798738244981414	379573	daemon	complete	17	memory.capture	outcome=ok
+1798738244984807	379573	daemon	invoke	18	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738244985635	379573	daemon	complete	18	memory.capture.next	outcome=ok
+1798738244991954	379573	daemon	invoke	19	memory.capture	route=1.1 digest=f5a3ae17f0a7b2ca bytes=4313
+1798738244992872	379573	daemon	complete	19	memory.capture	outcome=ok
+1798738245005730	379573	daemon	invoke	20	transform	route=1.1 digest=84c9265e8ca7703e bytes=22785
+1798738245028680	379573	daemon	complete	20	transform	outcome=ok
+1798738245076719	379573	daemon	invoke	21	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245079696	379573	daemon	complete	21	session.status	outcome=ok
+1798738245080251	379573	daemon	invoke	22	memory.capture	route=1.1 digest=b123556b803637b4 bytes=17101
+1798738245081743	379573	daemon	complete	22	memory.capture	outcome=ok
+1798738245085142	379573	daemon	invoke	23	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245085949	379573	daemon	complete	23	memory.capture.next	outcome=ok
+1798738245092947	379573	daemon	invoke	24	memory.capture	route=1.1 digest=058688f3d82ac2f5 bytes=4313
+1798738245093951	379573	daemon	complete	24	memory.capture	outcome=ok
+1798738245105427	379573	daemon	invoke	25	transform	route=1.1 digest=fd6f90944446ef3e bytes=28357
+1798738245123268	379573	daemon	complete	25	transform	outcome=ok
+1798738245148492	379573	daemon	invoke	26	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245151089	379573	daemon	complete	26	session.status	outcome=ok
+1798738245152546	379573	daemon	invoke	27	memory.capture	route=1.1 digest=85fee1400b8e61e2 bytes=21330
+1798738245153605	379573	daemon	complete	27	memory.capture	outcome=ok
+1798738245157090	379573	daemon	invoke	28	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245158201	379573	daemon	complete	28	memory.capture.next	outcome=ok
+1798738245164163	379573	daemon	invoke	29	memory.capture	route=1.1 digest=de7a5beb8905250a bytes=4313
+1798738245165332	379573	daemon	complete	29	memory.capture	outcome=ok
+1798738245190977	379573	daemon	invoke	30	transform	route=1.1 digest=3a1ad325ac8c586f bytes=33929
+1798738245219149	379573	daemon	complete	30	transform	outcome=ok
+1798738245243843	379573	daemon	invoke	31	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245246884	379573	daemon	complete	31	session.status	outcome=ok
+1798738245247559	379573	daemon	invoke	32	memory.capture	route=1.1 digest=9b166fa4e76ff91c bytes=25559
+1798738245248960	379573	daemon	complete	32	memory.capture	outcome=ok
+1798738245252094	379573	daemon	invoke	33	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245253189	379573	daemon	complete	33	memory.capture.next	outcome=ok
+1798738245258108	379573	daemon	invoke	34	memory.capture	route=1.1 digest=40218b1dfd803ed9 bytes=4313
+1798738245259216	379573	daemon	complete	34	memory.capture	outcome=ok
+1798738245272127	379573	daemon	invoke	35	transform	route=1.1 digest=f8be81d21aee5ef5 bytes=39501
+1798738245292672	379573	daemon	complete	35	transform	outcome=ok
+1798738245317442	379573	daemon	invoke	36	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245320145	379573	daemon	complete	36	session.status	outcome=ok
+1798738245321281	379573	daemon	invoke	37	memory.capture	route=1.1 digest=be58112b6aafe3dc bytes=29788
+1798738245322760	379573	daemon	complete	37	memory.capture	outcome=ok
+1798738245325225	379573	daemon	invoke	38	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245326032	379573	daemon	complete	38	memory.capture.next	outcome=ok
+1798738245330977	379573	daemon	invoke	39	memory.capture	route=1.1 digest=b67d5f1b78362d2e bytes=4313
+1798738245331885	379573	daemon	complete	39	memory.capture	outcome=ok
+1798738245344496	379573	daemon	invoke	40	transform	route=1.1 digest=b5224914392c2edb bytes=45073
+1798738245376725	379573	daemon	complete	40	transform	outcome=ok
+1798738245401422	379573	daemon	invoke	41	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245404081	379573	daemon	complete	41	session.status	outcome=ok
+1798738245405826	379573	daemon	invoke	42	memory.capture	route=1.1 digest=58afff8280e4b276 bytes=34017
+1798738245407434	379573	daemon	complete	42	memory.capture	outcome=ok
+1798738245409469	379573	daemon	invoke	43	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245410381	379573	daemon	complete	43	memory.capture.next	outcome=ok
+1798738245427115	379573	daemon	invoke	44	memory.capture	route=1.1 digest=93a028b9d540fe99 bytes=4313
+1798738245428125	379573	daemon	complete	44	memory.capture	outcome=ok
+1798738245443304	379573	daemon	invoke	45	transform	route=1.1 digest=f76345fb9849f3e0 bytes=50645
+1798738245466279	379573	daemon	complete	45	transform	outcome=ok
+1798738245489562	379573	daemon	invoke	46	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245492514	379573	daemon	complete	46	session.status	outcome=ok
+1798738245493733	379573	daemon	invoke	47	memory.capture	route=1.1 digest=3e43b0180096b4c9 bytes=38246
+1798738245495376	379573	daemon	complete	47	memory.capture	outcome=ok
+1798738245497409	379573	daemon	invoke	48	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245498568	379573	daemon	complete	48	memory.capture.next	outcome=ok
+1798738245502743	379573	daemon	invoke	49	memory.capture	route=1.1 digest=6f23c684dd242366 bytes=4314
+1798738245503900	379573	daemon	complete	49	memory.capture	outcome=ok
+1798738245516692	379573	daemon	invoke	50	transform	route=1.1 digest=f17c0624957db755 bytes=56218
+1798738245559123	379573	daemon	complete	50	transform	outcome=ok
+1798738245597060	379573	daemon	invoke	51	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245600081	379573	daemon	complete	51	session.status	outcome=ok
+1798738245602471	379573	daemon	invoke	52	memory.capture	route=1.1 digest=9c267d3bfcaf228f bytes=42476
+1798738245603756	379573	daemon	complete	52	memory.capture	outcome=ok
+1798738245606383	379573	daemon	invoke	53	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245607535	379573	daemon	complete	53	memory.capture.next	outcome=ok
+1798738245608773	379573	daemon	invoke	54	session.status	route=1.1 digest=2df8895a6731d755 bytes=86
+1798738245610684	379573	daemon	complete	54	session.status	outcome=ok
+1798738245619706	379573	daemon	invoke	55	memory.capture	route=1.1 digest=836269083fc4bc07 bytes=316
+1798738245620541	379573	daemon	complete	55	memory.capture	outcome=ok
+1798738245633275	379573	daemon	invoke	56	transform	route=1.1 digest=03a3320bc2c6ca67 bytes=57794
+1798738245656808	379573	daemon	complete	56	transform	outcome=ok
+1798738245682585	379573	daemon	invoke	57	memory.capture	route=1.1 digest=891779d1341ebaf5 bytes=42708
+1798738245684441	379573	daemon	complete	57	memory.capture	outcome=ok
+1798738245685672	379573	daemon	invoke	58	memory.capture.next	route=1.1 digest=163cd8c2e9d98419 bytes=195
+1798738245686828	379573	daemon	complete	58	memory.capture.next	outcome=ok
+1798738247679243	379573	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
+1798738247680024	379573	daemon	invoke	59	memory.capture.status	route=3.1 digest=1c9bc6743094c474 bytes=80
+1798738247680372	379573	daemon	complete	59	memory.capture.status	outcome=ok
+1798738247680816	379573	daemon	mark	0	route_gone	route=3.1
+1798738247681793	379573	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=opencode
+1798738247682204	379573	daemon	invoke	60	session.status	route=4.1 digest=7cfb0f5dac5888f3 bytes=73
+1798738247684048	379573	daemon	complete	60	session.status	outcome=ok
+1798738247684851	379573	daemon	mark	0	route_gone	route=4.1
+1798738247732523	379573	daemon	mark	0	route_gone	route=1.1
