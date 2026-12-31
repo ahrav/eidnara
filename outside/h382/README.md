@@ -81,3 +81,4 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 | `nextest-h382-9.log` | the seat's five tests on the prototype with those two windows in the test of every leaf: five pass |
 | `census-at-eidnara-2026.12.29.log` | `run.sh` at the newest release's tag (`64398ec5ba`): 382 reads, 122 functions, 11 that name the mark, 31 places that ask it, 5 of the 12 doors not there yet |
 | `census-at-head.log` | `run.sh` at `7f9d1aafd3` of this branch: 390 reads, 125 functions, 22, 60 |
+| `nextest-head.log` | the daemon's whole in-process run on the tree of `833daf9eb4`: 4869 passed |

@@ -1,0 +1,6 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 39.96s
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+     Summary [ 108.488s] 4869 tests run: 4869 passed (3 slow), 19 skipped
+exit=0
