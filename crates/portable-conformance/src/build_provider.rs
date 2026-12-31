@@ -12,17 +12,17 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
-    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    CONTRACT_VERSION_2, Capability, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage,
+    DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
     HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
+    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::{Grant, ReachEntry, of_contract};
+use crate::case::{Grant, ReachEntry, of_contract, takes_form};
 use crate::decoded::{StandIn, Unkept, compared};
 use crate::provider::{
     DELETES_NO_PROJECT, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
@@ -1031,13 +1031,19 @@ impl Provider for BuildProvider {
             let answering = self.store.gateways.get_mut(gateway).expect("called");
             let held = answering.grant.is_some();
             if let BindBody::Bound {
-                handle, version, ..
+                handle,
+                version,
+                capabilities,
+                ..
             } = &answer.body
                 && echoed
                 && !held
             {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
+                let writes = |it: &&Capability| it.operations.contains(&Operation::Write);
+                let written = capabilities.iter().filter(writes);
+                answering.written = written.map(|it| it.source.clone()).collect();
                 answering.is_version_1_alone = *version == CONTRACT_VERSION
                     && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
@@ -1127,7 +1133,21 @@ impl Provider for BuildProvider {
     ) -> Result<WriteAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
-        answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))?;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
+        let answering = self.store.gateways.get_mut(gateway).expect("called");
+        let request = &request.request;
+        let grant = answering.grant(&request.handle);
+        // A `write` that the binding does not allow is `denied` with no call, so it finds no daemon lost; nor does one of
+        // a source for which the build's Bind listed no `write`, or of a form that the source does not take.
+        let lost = may_find_a_loss
+            && grant.is_some_and(|grant| grant.allows(&request.source, Operation::Write))
+            && answering.written.contains(&request.source)
+            && takes_form(&request.source, &request.form)
+            && answer.request_id.as_deref() == Some(request.request_id.as_str())
+            && answer.body == WriteBody::Answered(WriteOutcome::Unavailable);
+        answering.may_end |= lost;
+        Ok(answer)
     }
 
     fn capture(
@@ -1241,13 +1261,15 @@ struct Gateway {
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down or behind a restart of
     /// the daemon that the gateway's binding stood through, may have found the daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
-    /// denied, a Read or a `capture` answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// denied, a Read, a `capture` or a `write` that the binding allows answered unavailable (a `write` only of a source for which the build's Bind listed `write`, in a form that the source takes), a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost.
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
     grant: Option<(String, Grant)>,
+    /// The sources for which the answer to that Bind listed `write`.
+    written: Vec<String>,
     /// The Bind it accepted offered version 2 and it bound version 1: its build serves version 1 alone, which defines no
     /// `reach`.
     is_version_1_alone: bool,
@@ -1279,6 +1301,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             grant: None,
+            written: Vec::new(),
             is_version_1_alone: false,
         };
         spawn(move || {

@@ -1579,47 +1579,6 @@ mod tests {
         assert_eq!(hit.title.as_deref(), Some(shown.as_str()));
     }
 
-    /// `cargo test -p daemon --release --lib -- --ignored --nocapture the_time_of_a_question`
-    #[test]
-    #[ignore = "a measurement: it prints milliseconds and asserts none"]
-    fn the_time_of_a_question_over_three_thousand_summaries() {
-        let words = [
-            "parquet", "writer", "gateway", "export", "format", "harbour", "ledger", "window",
-        ];
-        let rows: Vec<(String, String)> = (0..3_000)
-            .map(|row| {
-                let line = |part: usize| {
-                    let (one, other) = (words[(row + part) % 8], words[row * part % 7]);
-                    format!("{row}.{part} The {one} of the {other} was read, and it is kept so. ")
-                };
-                let content: String = (0..64).map(line).collect();
-                (format!("Work {row}"), content)
-            })
-            .collect();
-        let bytes: usize = rows.iter().map(|(_, content)| content.len()).sum();
-        let rows: Vec<_> = rows
-            .iter()
-            .map(|(title, content)| (title.as_str(), content.as_str(), &content[..1_000]))
-            .collect();
-        let (_dir, store) = store_of("memory-tool-time", &rows);
-        for search in ["first", "second"] {
-            let began = std::time::Instant::now();
-            let (hits, _) = answer(search_history_segments_by_words(
-                &store,
-                "session",
-                &words.join(" "),
-                3,
-            ));
-            assert_eq!(hits.unwrap().len(), 3);
-            println!(
-                "{search} search of {} summaries, {} bytes each: {} ms",
-                rows.len(),
-                bytes / rows.len(),
-                began.elapsed().as_millis()
-            );
-        }
-    }
-
     /// Two tiers show one text, whether the secrets behind it are equal or not.
     #[test]
     fn a_body_tells_not_whether_two_masked_secrets_are_equal() {

@@ -57,15 +57,16 @@ use gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
 };
 use portable_conformance::{
-    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
-    Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture, Statement, Step,
-    StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
+    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseReport, CaseResult, Caution, Lacked,
+    Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
+    Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, comparison, fixtures_dir,
+    fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
-    Coverage, DEADLINE_MS, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, FindResult,
-    Freshness, MemoryContent, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, ReferForm, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
 };
 use sequences::sent;
 use serde_json::{Map, Value};
@@ -286,7 +287,9 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let mismatched: Vec<String> = (report.cases.iter())
         .filter(|case| {
             let expected = match lacking(&case.name) {
-                Some(capability) => CaseResult::NotServed { capability },
+                Some(capability) => CaseResult::NotServed {
+                    capability: Lacked::Capability(capability),
+                },
                 None => CaseResult::Pass,
             };
             case.result != expected
@@ -317,7 +320,7 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
     let mut real = build.provider();
     let began = Instant::now();
     for seed in 0..sequences::SEQUENCES {
-        let mut scripted = ScriptedProvider::memory_only().with_version_2();
+        let mut scripted = ScriptedProvider::memory_only().with_write();
         if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
             panic!(
                 "{difference}\na rerun of the lane repeats its seeds from 0, in order, on one real build"
@@ -1474,8 +1477,11 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
-/// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
+/// 1.5 s after it reads it (`slow`), answers one Read, `capture` or `write` `unavailable` for another request id and ends
+/// with status 1
+/// (`stray`), answers one Read, `capture` or `write` `unavailable` and ends with status 1 at once (`away`), does the same
+/// behind a Bind whose answer lists no `write` (`unlisted`), answers one
+/// `capture` or `write`
 /// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
 /// with status 1 at once (`ends`), refuses one `reach` `daemon_unreachable` and ends with status 1 at once (`bars`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
 /// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
@@ -1535,6 +1541,7 @@ case "$1" in
       [ "$GATEWAY" = exit3 ] && exit 3
       bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
+      case "$line" in *'"write"'*'"versions":[2]'*) bound=$(echo "$bound" | sed 's/"version":1/"version":2/; s/"find","read"/"find","read","write"/') ;; esac
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
         partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
@@ -1560,6 +1567,7 @@ case "$1" in
           case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
           found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        unlisted) echo "$bound" | sed 's/,"write"//'; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         denies) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"denied"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
@@ -2745,14 +2753,15 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         })
     };
     let find = move || find_by("kilo", 1000);
-    let bound = |gateway: &str| {
+    let bound_by = |gateway: &str, bind: BindRequest| {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
         provider.open(None).expect("the launcher starts");
-        let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+        let answer = provider.bind("g", &sent(bind)).expect("the Bind");
         assert!(matches!(answer.body, BindBody::Bound { .. }), "{answer:?}");
         (recorded, provider)
     };
+    let bound = move |gateway: &str| bound_by(gateway, bind_ws());
     // Each row runs on a thread of its own beside the checks below, since a gateway that stays past the probe for its
     // exit (`lost1`, `lost3`, `shut`, `slow`) costs its next call that probe's whole bound of 6 s.
     let rows = [
@@ -2941,39 +2950,94 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             "{source:?}, {state:?}: {next:?}"
         );
     }
-    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down or
-    // behind a restart. One with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
-    let unavailable = || CaptureOutcome::Unavailable;
+    // A `capture` and a `write` give leave to end where they are answered `unavailable` under their own request id with the
+    // store down or behind a restart. One with the store up gives none, nor does one answered under another id (`stray`) or
+    // `denied` (`denies`), nor a `write` that the binding, here of version 1, does not allow, nor one of a source for which
+    // the build's Bind listed no `write` (`unlisted`), nor a `refer` of `memory`, a form that the source does not take:
+    // the gateway owes each of these its answer with no call to the daemon.
     let down = Some(StoreState::Unavailable);
-    for (gateway, state, outcome, leave) in [
-        ("away", &down, unavailable(), true),
-        ("away", &Some(StoreState::Restarted), unavailable(), true),
-        ("away", &None, unavailable(), false),
-        ("stray", &down, unavailable(), false),
-        ("denies", &down, CaptureOutcome::Denied, false),
-    ] {
-        let (_recorded, mut provider) = bound(gateway);
+    let leaves = [
+        ("away", &down, "unavailable", true),
+        ("away", &Some(StoreState::Restarted), "unavailable", true),
+        ("away", &None, "unavailable", false),
+        ("stray", &down, "unavailable", false),
+        ("denies", &down, "denied", false),
+    ];
+    let writing = BindRequest {
+        versions: vec![2],
+        operations: vec!["find".to_owned(), "write".to_owned()],
+        ..bind_ws()
+    };
+    let of_version_1 = BindRequest {
+        versions: vec![1],
+        ..writing.clone()
+    };
+    let of_version_1 = (true, of_version_1, ("away", &down, "unavailable", false));
+    let unlisted = (
+        true,
+        writing.clone(),
+        ("unlisted", &down, "unavailable", false),
+    );
+    let of_a_refer = (
+        true,
+        writing.clone(),
+        ("refers", &down, "unavailable", false),
+    );
+    let allowing = [(false, bind_ws()), (true, writing)]
+        .into_iter()
+        .flat_map(|(is_write, bind)| leaves.map(|row| (is_write, bind.clone(), row)));
+    let others = [of_version_1, unlisted, of_a_refer];
+    for (is_write, bind, (gateway, state, outcome, leave)) in allowing.chain(others) {
+        let is_refer = gateway == "refers";
+        let gateway = if is_refer { "away" } else { gateway };
+        let (_recorded, mut provider) = bound_by(gateway, bind);
         if let Some(state) = state {
             provider.set_store(state).expect("the state applies");
         }
-        let form = Map::from_iter([("offer".to_owned(), serde_json::json!({"parts": []}))]);
-        let capture = SentCapture {
-            request_id: "r".to_owned(),
-            handle: "h-1".to_owned(),
-            deadline_ms: 1000,
-            form,
+        let answer = if is_write {
+            let (key, revision) = ("a-key".to_owned(), 1);
+            let refer = ReferForm {
+                key: key.clone(),
+                revision,
+                order: 1,
+                fields: vec![],
+            };
+            let pair = RetireForm { key, revision };
+            let form = match is_refer {
+                true => WriteForm::Refer(refer),
+                false => WriteForm::Retire(pair),
+            };
+            let write = sent(WriteRequest {
+                request_id: "r".to_owned(),
+                handle: "h-1".to_owned(),
+                source: "memory".to_owned(),
+                write_id: "a-lamp".to_owned(),
+                deadline_ms: 1000,
+                form,
+            });
+            serde_json::to_value(provider.write("g", &write).expect("the gateway answers"))
+        } else {
+            let form = Map::from_iter([("offer".to_owned(), serde_json::json!({"parts": []}))]);
+            let capture = SentCapture {
+                request_id: "r".to_owned(),
+                handle: "h-1".to_owned(),
+                deadline_ms: 1000,
+                form,
+            };
+            serde_json::to_value(
+                provider
+                    .capture("g", &capture)
+                    .expect("the gateway answers"),
+            )
         };
-        let answer = provider
-            .capture("g", &capture)
-            .expect("the gateway answers");
-        assert_eq!(answer.body, CaptureBody::Answered(outcome));
+        assert_eq!(answer.expect("an answer encodes")["outcome"], outcome);
         let next = provider.find("g", &find());
         let refused =
             (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
         assert_eq!(
             (next.is_ok(), refused),
             (leave, !leave),
-            "{gateway}, {state:?}: {next:?}"
+            "{gateway}, {state:?}, a write: {is_write}: {next:?}"
         );
     }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
@@ -3934,8 +3998,8 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists no `write` and none of `capture`,
-/// `select`, `summarize` and `edit`, so the cases that need one are not served.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
+/// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();
@@ -3944,6 +4008,51 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// Version 2's cases through a program on this build: `env` in the client's place hands every line on unchanged, and
+/// each case has the result of the run at the interface, those among them that this build does not serve. Rejects a road
+/// that refuses a request which the build answers or denies.
+///
+/// Three files are left out. Each sends a Find or a Read directly behind an answer that may have found the daemon lost.
+/// There the provider waits up to 6 s for its gateway's exit, and the road 3.25 s for the answer, with no client in `env`
+/// that answers in between, so a slow exit would fail them with no defect present. `reach-refused-sets-nothing.json`
+/// stays: ahead of its Find a second `reach` takes that wait of 6 s, within the 120 s that the road gives a `reach`, and
+/// this build's gateway has exited behind it.
+#[test]
+fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
+    let dir = fixtures_version_2_dir();
+    let left_out = [
+        "coverage-of-each-source",
+        "end-of-a-binding",
+        "end-of-an-alias",
+    ];
+    let left_out = left_out.map(|file| {
+        let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+        let case: Case = serde_json::from_str(&text).expect("a case");
+        case.name
+    });
+    let mut cases = load_cases(&dir).expect("the case files load");
+    cases.retain(|case| !left_out.contains(&case.name));
+    let build = Build::new();
+    let mut provider = build.provider();
+    let direct = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(direct.passed, "the run at the interface passes");
+    let build = Build::new();
+    let pipes = build.scratch.path().to_owned();
+    let mut road = ThroughProgram::new(build.provider(), vec!["env".into()], Vec::new(), pipes);
+    let through = run(&mut road, &cases, HOST_REVISION);
+    let mut provider = road.into_inner().expect("each program ends");
+    provider.stop().expect("the daemon stops");
+    let differ = comparison(&direct, &through);
+    let of = |case: &&CaseReport| differ.contains(&case.name);
+    let reports: Vec<_> = through.cases.iter().filter(of).collect();
+    assert_eq!(differ, Vec::<String>::new(), "{reports:#?}");
+    assert_eq!(through.not_served, direct.not_served);
+    assert_eq!(through.bound_versions, direct.bound_versions);
+    assert_eq!(through.passed_over, direct.passed_over);
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
