@@ -58070,10 +58070,17 @@ mod tests {
                     producer.notify.notify_waiters();
                 }
             };
-            let (deleted, ()) = tokio::join!(deleted_ses(&handler), runner);
-            let took = began.elapsed();
+            // The clock and the firing's place are read as the delete answers, so the runner's own wait is in neither.
+            let live = &handler.live_history_summarizer_sessions;
+            let deleted = async {
+                let deleted = deleted_ses(&handler).await;
+                let is_ended = !live.lock().unwrap().contains_key("ses");
+                (deleted, began.elapsed(), is_ended)
+            };
+            let ((deleted, took, is_ended), ()) = tokio::join!(deleted, runner);
             tokio::time::resume();
             assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert_eq!(is_ended, answers_behind.is_some());
             // A timer of Tokio's falls due up to a millisecond or two behind its time.
             let late = took.checked_sub(takes).expect("the delete did not wait");
             assert!(
@@ -58107,6 +58114,31 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
         assert!(producer.cancels.lock().unwrap().is_empty());
         assert_eq!(session_rows(&store), []);
+    }
+
+    /// The firing's token is fired, as by an archive, while its start opens its route, and the session's row stands: the
+    /// token alone holds the first send back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_send_behind_the_token_of_a_session_that_stands_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .unwrap();
+        // The route opens in the turn of the cancel, so the start is asked for its first send with the token fired.
+        handler.core.cancel_history_summarizer_work("ses");
+        producer.block_route.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+            .await
+            .expect("the firing never ended");
+        assert!(store.load("ses").unwrap().row_version.is_some());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
     }
 
     /// The read of the session's row fails at the first send, and no token is fired: nothing shows that the session
@@ -58143,6 +58175,50 @@ mod tests {
         assert!(!live.cancel.is_cancelled());
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
         assert!(producer.cancels.lock().unwrap().is_empty());
+    }
+
+    /// The firing gives an unanswered cancel, and an unanswered start, the bound and no more: on a paused clock it has
+    /// not given up a moment ahead of the bound, and has a moment behind it. It comes to its close behind the cancel, and
+    /// is gone behind the start.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_cancelled_firing_gives_its_cancel_and_its_start_the_bound_alone() {
+        let bound = history_summarizer::CANCELLED_RUN_BOUND;
+        // A timer of Tokio's falls due up to a millisecond or two behind its time.
+        let moment = Duration::from_millis(5);
+        for holds_the_start in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            producer
+                .block_start
+                .store(holds_the_start, Ordering::SeqCst);
+            producer.block_cancel.store(true, Ordering::SeqCst);
+            producer.block_output.store(true, Ordering::SeqCst);
+            let (handler, _store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            call_transform(&handler, big_messages()).await;
+            let reached = if holds_the_start {
+                &producer.starts
+            } else {
+                &producer.await_outputs
+            };
+            wait_for_count(reached, 1).await;
+            let has_given_up = || {
+                let live = &handler.live_history_summarizer_sessions;
+                if holds_the_start {
+                    !live.lock().unwrap().contains_key("ses")
+                } else {
+                    producer.closes.load(Ordering::SeqCst) == 1
+                }
+            };
+            tokio::time::pause();
+            handler.core.cancel_history_summarizer_work("ses");
+            tokio::time::sleep(bound - moment).await;
+            assert!(!has_given_up(), "start held: {holds_the_start}");
+            tokio::time::sleep(moment * 2).await;
+            assert!(has_given_up(), "start held: {holds_the_start}");
+            tokio::time::resume();
+            let cancels = producer.cancels.lock().unwrap().len();
+            assert_eq!(cancels, usize::from(!holds_the_start));
+        }
     }
 
     /// The delete comes while the start opens its route, so nothing of the session is out. Its text is not sent then.
@@ -59597,13 +59673,18 @@ mod tests {
                 answer = &mut waiting => panic!("{answer}"),
                 () = waits => {}
             }
-            tokio::time::advance(into_the_wait).await;
+            // The request is driven up to the delete, so one whose wait had run out by then is answered here.
+            tokio::select! {
+                answer = &mut waiting => panic!("answered ahead of the delete: {answer}"),
+                () = tokio::time::sleep(into_the_wait) => {}
+            }
 
             let delete = json!({ "method": "session.delete", "session_id": session });
             let (core, route) = (&window.handler.core, test_route(FullWindow::CHANNEL));
+            let asked_at = tokio::time::Instant::now();
             let deleted = tool_body(core.handle_session_delete_value(route, &delete).await);
             assert_eq!(deleted["ok"], json!(true), "{session}: {deleted}");
-            assert_eq!(sent_at.elapsed(), into_the_wait, "{session}");
+            assert_eq!(asked_at.elapsed(), Duration::ZERO, "{session}");
             let cancels = || window.producer.cancels.lock().unwrap().clone();
             assert_eq!(cancels(), [first_run(&window.producer)], "{session}");
 

@@ -823,12 +823,22 @@ async fn a_fold_that_moved_behind_the_pass_holds_the_archive_back() {
 }
 
 /// The archive drops the answer of the run that stalled, so that run is cancelled at the producer. Its end writes no
-/// other reason over the archive's.
+/// other reason over the archive's. The pass waits for no end of that run: with the cancel unanswered it is answered
+/// while a paused clock stands, and the firing is still there.
 #[tokio::test(flavor = "current_thread")]
 async fn an_archive_cancels_the_run_of_the_firing_it_ends() {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, messages) = stalled_firing_at_the_cap(&producer).await;
+    producer.block_cancel.store(true, Ordering::SeqCst);
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
     let archiving = pass(&handler, &messages).await;
+    assert_eq!(began.elapsed(), Duration::ZERO);
+    let live = &handler.live_history_summarizer_sessions;
+    assert!(live.lock().unwrap().contains_key("ses"));
+    tokio::time::resume();
+    producer.block_cancel.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
     assert_eq!(
         archiving["history_summarizer"]["no_fire"], "archived",
         "{archiving}"
