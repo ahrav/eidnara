@@ -203,12 +203,28 @@ async function close(run: Omit<Run, "h"> & Partial<Pick<Run, "h">>): Promise<voi
     rmSync(run.env.baseDir, { recursive: true, force: true });
 }
 
+/** The daemon's process ahead of the crash, ahead of the second statement's turn and behind it, and ahead of the third's; `undefined` where none ran. */
+type Daemons = (number | undefined)[];
+
+/** The crash itself: no daemon ran at either end of the second statement's turn, and the third met another than the first. */
+function expectAway([before, typed, answered, behind]: Daemons): void {
+    expect(before).toBeNumber();
+    expect(typed).toBeUndefined();
+    expect(answered).toBeUndefined();
+    expect(behind).toBeNumber();
+    expect(behind).not.toBe(before);
+}
+
 /**
- * Types the three statements, a turn each, and answers the session's id. With `away`, the daemon is
- * ended behind the first turn and started again behind the second. The first statement's source is
- * queued, and with `extracts` stored, before the second is typed.
+ * Types the three statements, a turn each, and answers the session's id and the daemon's
+ * processes. With `away`, the daemon is ended behind the first turn and started again behind the second.
+ * The first statement's source is queued, and with `extracts` stored, before the second is typed.
  */
-async function typeThree(run: Run, away: boolean, extracts: boolean): Promise<string> {
+async function typeThree(
+    run: Run,
+    away: boolean,
+    extracts: boolean,
+): Promise<{ sessionId: string; daemons: Daemons }> {
     const sessionId = (await run.h.getState()).sessionId;
     if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
     await run.h.sendPrompt(BEFORE, { timeoutMs: 120_000 });
@@ -222,26 +238,30 @@ async function typeThree(run: Run, away: boolean, extracts: boolean): Promise<st
         () => JSON.stringify(typedRows(run.dataDir, sessionId)),
     );
     const left = Date.now();
+    const daemons = [run.stack.hostPid()];
     if (away) await run.stack.crashHost();
+    daemons.push(run.stack.hostPid());
     await run.h.sendPrompt(WHILE_AWAY, { timeoutMs: 120_000 });
+    daemons.push(run.stack.hostPid());
     if (away) {
         await run.stack.restartHost();
         await awaitStore(run.stack, run.env.workdir);
         await Bun.sleep(Date.now() - left + PAST_CONNECT_BACKOFF_MS);
     }
+    daemons.push(run.stack.hostPid());
     await run.h.sendPrompt(BEHIND, { timeoutMs: 120_000 });
-    return sessionId;
+    return { sessionId, daemons };
 }
 
 /**
  * The `<project-memory>` block of the first model request of a later Pi session of the project,
  * once the three statements are extracted. A source whose extraction the daemon refused waits for
- * a later drain, which a further turn brings.
+ * a later drain, which a further turn brings. Beside it, the daemon's processes.
  */
-async function laterSessionBlock(away: boolean): Promise<string> {
+async function laterSessionBlock(away: boolean): Promise<{ block: string; daemons: Daemons }> {
     const run = await open(true);
     try {
-        const sessionId = await typeThree(run, away, true);
+        const { sessionId, daemons } = await typeThree(run, away, true);
         const rows = () => typedRows(run.dataDir, sessionId);
         for (let turn = 0; ; turn += 1) {
             await Bun.sleep(3_000);
@@ -259,18 +279,19 @@ async function laterSessionBlock(away: boolean): Promise<string> {
         const sent = JSON.stringify(asked?.body ?? {});
         const block = /<project-memory>[\s\S]*?<\/project-memory>/.exec(sent)?.[0];
         if (block === undefined) throw new Error(`no project-memory block in: ${sent}`);
-        return block;
+        return { block, daemons };
     } finally {
         await close(run);
     }
 }
 
 describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", () => {
-    /** The user's rows once the three statements are queued, in the queue's order. */
+    /** The user's rows once the three statements are queued, in the queue's order, behind a daemon that was away. */
     async function queued(): Promise<string[]> {
         const run = await open(false);
         try {
-            const sessionId = await typeThree(run, true, false);
+            const { sessionId, daemons } = await typeThree(run, true, false);
+            expectAway(daemons);
             const texts = () => typedRows(run.dataDir, sessionId).map((row) => row.text);
             return await waitFor(
                 "the rows of the statements typed while no daemon ran and behind its return",
@@ -297,14 +318,17 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
 
     // The control: with the daemon up throughout, the next session is given the user's last word.
     it("gives the next session the last statement where the daemon ran throughout", async () => {
-        const block = await laterSessionBlock(false);
+        const { block, daemons } = await laterSessionBlock(false);
+        expect(daemons[0]).toBeNumber();
+        expect(new Set(daemons).size).toBe(1);
         expect(block).toContain(`User stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
     }, 600_000);
 
     // The next session is given the last port, and not the one the user corrected.
     it("gives the next session the last statement where the daemon was away for the second", async () => {
-        const block = await laterSessionBlock(true);
+        const { block, daemons } = await laterSessionBlock(true);
+        expectAway(daemons);
         expect(block).toContain(`User stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
     }, 600_000);

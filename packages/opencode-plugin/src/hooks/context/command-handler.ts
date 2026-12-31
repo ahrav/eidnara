@@ -29,6 +29,7 @@ import {
     memoryOffBeside,
     memoryStatusText,
     type sessionMemoryOff,
+    statusOfRoot,
     TYPED_AT,
     unreadCommandLinesText,
 } from "../../shared/memory-capture";
@@ -888,6 +889,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     statusError = error instanceof Error ? error.message : String(error);
                 }
                 statusRead = rustStatus !== undefined;
+                const queue = statusRead ? await deps.moduleClient.captureQueue?.() : undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
                 const liveModel =
@@ -971,6 +973,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const isRootKnown = named === projectRoot;
+                const counted = statusOfRoot(rustStatus, isRootKnown);
                 const noFold =
                     isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
                 const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
@@ -979,10 +983,10 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
+                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const usage = modelUsageLines(rustStatus, named === projectRoot);
+                const usage = modelUsageLines(rustStatus, isRootKnown);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;

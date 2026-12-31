@@ -178,6 +178,15 @@ impl<'a> Identity<'a> {
         self.is_named.then_some(self.principal)
     }
 
+    /// Bind's refusal where the daemon resolved the identity's root to another project than the gateway did: the word
+    /// of a directory that moved, or, for a workspace of its own identity, of something that stands at the reserved path.
+    pub(crate) fn moved(&self) -> Refusal {
+        match self.statement {
+            Statement::Mapped(_) => Refusal::DirectoryUnresolved,
+            Statement::Unmapped => Refusal::ReservedPathPresent,
+        }
+    }
+
     /// The root the daemon's route is opened with, or Bind's refusal for the identity: `reserved_path_present` or
     /// `directory_unresolved`.
     pub(crate) fn resolved(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {

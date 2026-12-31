@@ -2967,13 +2967,19 @@ impl HandlerCore {
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
-            for offered in &offered {
+            let mut rest = offered.iter();
+            while let Some(offered) = rest.next() {
                 match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
                     Ok(CaptureEnqueue::ProjectMismatch) => {
+                        // Each further message goes to the store as well, which keeps a record of what it refuses. What it
+                        // says of one changes nothing in the answer.
+                        for further in rest {
+                            let _ = further.enqueue(&store);
+                        }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
                     Err(_) => {
@@ -3184,6 +3190,21 @@ impl HandlerCore {
             waiting["in_other_sessions"] = json!(others);
         }
         Some(waiting)
+    }
+
+    /// `waiting_under_no_name` of `session.status`, on a route that names a principal: what waits in the queue of its
+    /// project and harness that names none, which no route of the principal leases. `None` on a route that names none,
+    /// where no source waits there without a frozen plan, and where the count cannot be read.
+    pub(crate) fn waiting_under_no_name(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
+        binding.principal.as_ref()?;
+        let project = binding.kernel_project.digest();
+        let queue = store.unprepared_in_queue(project, &binding.harness);
+        let (count, oldest) = queue.ok()?;
+        Some(json!({"count": count, "oldest_at_ms": oldest?}))
     }
 
     fn memory_capture_binding(
@@ -6581,15 +6602,27 @@ struct End {
 /// holds as recorded: the effect, the later user message that has it, and
 /// the row that holds the user's later sentence. The record holds identifiers and no text, so a reader takes the
 /// words from the rows it names.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Change {
     /// `replaced` or `moot`.
     pub(crate) effect: String,
-    /// The row holding the user's later sentence.
+    /// The row holding the user's later sentence. A reader takes a record that names none as one that names no row.
+    #[serde(default)]
     pub(crate) memory: String,
     pub(crate) session: String,
     /// The native id of the user message that has the change.
     pub(crate) message: String,
+}
+
+/// The change that a session review recorded on `decision`, the copy it left of a statement.
+pub(crate) fn recorded_change(decision: &kernel::DecisionRow) -> Option<Change> {
+    #[derive(Deserialize)]
+    struct Recorded {
+        changed_by: Change,
+    }
+    let recorded = serde_json::from_str::<Recorded>(&decision.payload.rationale);
+    let change = recorded.ok()?.changed_by;
+    matches!(&*change.effect, "replaced" | "moot").then_some(change)
 }
 
 /// The commit that first recorded a statement: the one its contest record
@@ -8167,14 +8200,14 @@ fn repeated(
 
 const MAX_STATEMENT_REWRITES: usize = 16;
 
-enum Successor {
+pub(crate) enum Successor {
     Live(String),
     Absent,
     /// `superseded_by` still named a row after [`MAX_STATEMENT_REWRITES`].
     Exhausted,
 }
 
-fn live_successor(
+pub(crate) fn live_successor(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
     memory: &str,

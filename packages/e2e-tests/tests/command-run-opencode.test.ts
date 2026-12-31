@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
+import { createdId } from "../src/memory-tool-results";
 import { openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
@@ -9,6 +10,9 @@ const prereqs = RustTestHarness.detectPrereqs();
 
 /** Far more than a start of OpenCode and one answer of the daemon take. */
 const ENDS_WITHIN_MS = 60_000;
+/** A process that the run left behind can hold its pipes open, so their end is not waited for without a bound. */
+const CLOSES_WITHIN_MS = 5_000;
+// A test of several runs has for its limit what each of them may take by these two, and a minute for the tool call and the rows ahead of them.
 
 describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
     let h: RustTestHarness<HermeticHostStack>;
@@ -37,11 +41,12 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
                 resolve(false);
             });
         });
+        const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
         const ended = await Promise.race([exited, Bun.sleep(ENDS_WITHIN_MS).then(() => false)]);
         const status = child.exitCode;
         await stopChild(child);
         // The last of the output can come behind the exit.
-        await Bun.sleep(100);
+        await Promise.race([closed, Bun.sleep(CLOSES_WITHIN_MS)]);
         child.stdout.destroy();
         child.stderr.destroy();
         const { stdout, stderr } = output;
@@ -101,14 +106,52 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         ]);
     }, 90_000);
 
+    it("the list takes a page in the form of its footer, and `--all` behind the two hyphens", async () => {
+        const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
+            tool: "eidnara_memory",
+            input: { action: "create", content: "Spaces indent.", category: "PROJECT_RULES" },
+            prompt: "Record this convention.",
+        });
+        const anchor = createdId(resultText);
+        h.resetMock();
+        const number = "55007731";
+        const seeded = ["c", "d", "e", "f"].map((digit) => `mem_${digit.repeat(32)}`);
+        for (const id of seeded)
+            await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}: ${number}.`);
+        const list = async (...words: string[]) =>
+            (await runCommand("eidnara-memory-mark", "--", "list", ...words)).stderr;
+        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+
+        const first = await list();
+        const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
+        expect(next, first).toBe("02");
+        // README says it of this version alone. A later one can take a bare number behind `--`, and then its sentence goes.
+        const version = Bun.spawnSync(["opencode", "--version"], {
+            env: openCodeChildEnv(h.env, { fixtureKey: true }),
+        })
+            .stdout.toString()
+            .trim();
+        for (const words of version === "1.19.6" ? [["2"], ["--all", number]] : [])
+            expect(await list(...words)).not.toContain("Eidnara Memory");
+        const second = await list(next);
+        expect(second).toMatch(/, page 2 of \d+\.\n/);
+        const all = idsOf(await list("--all"));
+        expect(all).toEqual(expect.arrayContaining([...seeded, anchor]));
+        expect(all.slice(0, 6)).toEqual([...idsOf(first), ...idsOf(second)]);
+        // A page of two digits passes in the same form.
+        expect(await list("010")).toContain("\nNo page 010: there are ");
+
+        const holding = await runCommand("eidnara-memory-mark", "list", number, "--", "--all");
+        expect(idsOf(holding.stderr)).toEqual([...seeded].reverse());
+    }, 515_000);
+
     it("a mark in the form that its answer gives keeps each flag", async () => {
         const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
             tool: "eidnara_memory",
             input: { action: "create", content: "Tabs indent.", category: "PROJECT_RULES" },
             prompt: "Record this convention.",
         });
-        const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1] ?? "";
-        expect(anchor, resultText).not.toBe("");
+        const anchor = createdId(resultText);
         h.resetMock();
         const [stale, disputed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
         for (const id of [stale, disputed]) {
@@ -135,5 +178,5 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         const unknown = await mark("contradict", stale, "--evidence", "ev-unknown", "--yes");
         expect(unknown).toContain("Error: Eidnara Memory: Preview Refused\n");
         expect(await mark("contradict", stale, "--yes")).toContain("Invalid Arguments");
-    }, 180_000);
+    }, 450_000);
 });

@@ -326,10 +326,15 @@ impl Page {
             })
     }
 
+    /// Whether the page is the whole answer: it is not truncated and names no position to read on from.
+    pub(crate) fn is_whole(&self) -> bool {
+        !self.truncated && self.next.is_none()
+    }
+
     /// Whether the page is whole, holds no row and stands at `seq`. At 0 it is the page of a route whose memory
     /// is off, or of a store ahead of its first commit.
     fn is_empty_at(&self, seq: u64) -> bool {
-        self.known_as_of == seq && self.rows.is_empty() && !self.truncated && self.next.is_none()
+        self.known_as_of == seq && self.rows.is_empty() && self.is_whole()
     }
 
     /// Whether the page continues a scan after the position `after` names: its `known_as_of` equals `after.as_of`,
@@ -663,8 +668,8 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
 /// What the calls of a gateway met of its daemon. Each mark stays once it is set.
 #[derive(Default)]
 pub(crate) struct Met {
-    /// A Find or a Read found the connection or the Bind's own route ended, as [`Budget::lose`] marks it, or a `reach` or
-    /// the close behind an `end` the connection.
+    /// A Find, a Read or a `write` found the connection or the Bind's own route ended, as [`Budget::lose`] marks it, or a
+    /// `reach` or the close behind an `end` the connection.
     pub(crate) lost: AtomicBool,
     /// The daemon is of another build: a Bind read another wire word than this build's, or none, or the daemon did not
     /// take a request for a page, which a daemon of this build always takes.
@@ -673,7 +678,7 @@ pub(crate) struct Met {
     has_commit: AtomicBool,
 }
 
-/// The time a Find or a Read has left at the clock's present instant, and the gateway's marks of its daemon.
+/// The time a Find, a Read or a `write` has left at the clock's present instant, and the gateway's marks of its daemon.
 pub(crate) struct Budget<'a> {
     deadline: Instant,
     clock: &'a Clock,
@@ -719,7 +724,7 @@ impl<'a> Budget<'a> {
     }
 }
 
-/// A source of a Find or a Read, and the route that reaches its memory.
+/// A source of a Find, a Read or a `write`, and the route that reaches its memory.
 pub(crate) struct Source<'a, R> {
     pub(crate) name: &'a str,
     pub(crate) route: &'a R,
@@ -1283,7 +1288,7 @@ async fn scan<D: Daemon>(
     })
 }
 
-/// A Find or Read call detected a closed connection, or an answer read while the budget
+/// A Find, a Read or a `write` call detected a closed connection, or an answer read while the budget
 /// lasted says the daemon refused the route's root. A closed
 /// connection, and the end of the Bind's own route, also mark the gateway lost through [`Budget::lose`]; every other
 /// loss leaves the gateway serving.
@@ -1350,7 +1355,7 @@ pub(crate) async fn page<D: Daemon>(
 /// such a call comes only from the codes of an ended route or connection, so it shows a loss before
 /// the answer. A call that failed while the connection stands, and a body that arrives after the budget ended,
 /// whatever it holds, are no answer and leave the deadline's rule to decide.
-fn decoded<T: DeserializeOwned>(
+pub(crate) fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     is_own: bool,
     answer: Result<Vec<u8>, CallFailed>,
