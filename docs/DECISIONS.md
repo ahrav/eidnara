@@ -2403,6 +2403,9 @@ exception and no precedent.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a result carries the answer in its first text block and no `structuredContent`, since a client may
+  hand its model one form of a result alone; the sentence on the next step and the label's line stand in the blocks
+  beside the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
