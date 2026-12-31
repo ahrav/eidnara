@@ -371,6 +371,9 @@ pub struct Envelope<'tx> {
     pub(super) descriptor_objects: HashMap<String, String>,
     /// The evidence that this envelope's descriptors name.
     pub(super) described_evidence: BTreeSet<String>,
+    /// Whether this envelope overwrote the address of an evidence row, which a served class rests on and no change event
+    /// records. Its commit moves the classification generation.
+    pub(super) forgot_address: bool,
     /// Causality subject to the `claimcauseobj:` row this envelope wrote for it.
     pub(super) causality_objects: HashMap<String, String>,
     /// Capture evidence id to the `localfileobj:` row this envelope wrote for it.
@@ -1614,8 +1617,9 @@ impl KernelStore {
     /// A served list is what [`Self::visible_domain_decisions_as_of_in_scope`] answers, with the terms of its rows'
     /// scopes ([`Self::scope_terms`]); the answer covers no other read. `after` is a commit of the store's present
     /// history. A list ends where a commit behind `after` appended a change event: each commit that writes a column that
-    /// those two reads take appends one. One write of such a column appends none, a replayed ingest that tightens the
-    /// class of evidence rows none of which is live. It moves the generation of the handle that makes it, so a caller
+    /// those two reads take appends one. Two writes of such a column append none: a replayed ingest that tightens the
+    /// class of evidence rows none of which is live, and [`Self::forget_artifact_address`]. Each moves the generation of the
+    /// handle that makes it, so a caller
     /// compares the generation with the one that its list was read at. A handle that no longer owns the writer's fence
     /// cannot see another's generation, and for it each list has ended.
     ///
@@ -2282,6 +2286,7 @@ fn commit_prepared_with_writer(
         admission_latest: HashMap::new(),
         descriptor_objects: HashMap::new(),
         described_evidence: BTreeSet::new(),
+        forgot_address: false,
         causality_objects: HashMap::new(),
         local_file_objects: HashMap::new(),
         accepted_decisions: HashMap::new(),
@@ -2293,6 +2298,8 @@ fn commit_prepared_with_writer(
     if let Some(error) = envelope.poisoned {
         return Err(error);
     }
+    // The window stands until this function returns, behind the commit.
+    let _change = (envelope.forgot_address).then(|| store.begin_classification_change());
     crate::cas::fold_described_evidence(&mut envelope)?;
     envelope.check_descriptor_ownership()?;
     envelope.check_causality_ownership()?;
@@ -3086,6 +3093,7 @@ impl<'tx> Preview<'tx> {
                 admission_latest: HashMap::new(),
                 descriptor_objects: HashMap::new(),
                 described_evidence: BTreeSet::new(),
+                forgot_address: false,
                 causality_objects: HashMap::new(),
                 local_file_objects: HashMap::new(),
                 accepted_decisions: HashMap::new(),

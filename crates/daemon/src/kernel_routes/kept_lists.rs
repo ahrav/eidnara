@@ -5,11 +5,11 @@
 //! A kept list answers the reader, the surface and the domain that it was read for, in the same history of the store
 //! (a restore installs another), at the same classification generation, and only while no commit since has appended a
 //! change event and the store's writer is still this process. A list of [`domain_decisions_in_serving_order`] is a
-//! function of these: each commit that writes a column that it reads appends an event, and the one write of such a
-//! column that appends none, a replayed ingest that tightens the class of evidence none of which is live, moves the
-//! generation of the process that makes it. The record of a serve and an empty commit append none, and end no list. An
-//! event of any kind, of any project and domain, ends every list, so one that source capture publishes a text
-//! in does too.
+//! function of these: each commit that writes a column that it reads appends an event, and the two writes of such a
+//! column that append none move the generation of the process that makes them: a replayed ingest that tightens the class
+//! of evidence none of which is live, and a forget of an evidence address. The record of a serve and an empty commit
+//! append none, and end no list. An event of any kind, of any project and domain, ends every list, so one that source
+//! capture publishes a text in does too.
 //!
 //! The Kernel's writers alone keep that rule: a row changed in the store's file by another hand is outside what a replay
 //! sees.

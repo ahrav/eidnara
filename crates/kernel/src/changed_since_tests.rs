@@ -178,6 +178,33 @@ fn domain(id: &str, revision: i64) -> DomainSpec {
     }
 }
 
+/// The scope of the project.
+fn scope() -> ScopeSpec {
+    let term = ScopeTermSpec {
+        dimension: text("project"),
+        operator: text("exact"),
+        exact_value: Some(text(PROJECT)),
+        set_values: None,
+        range_start: None,
+        range_end: None,
+        version_range: None,
+        git_oid: None,
+        git_start_oid: None,
+        git_end_oid: None,
+        payload: None,
+    };
+    ScopeSpec {
+        scope_id: text("scope"),
+        object_id: text("scope-object"),
+        domain_id: text("memory"),
+        source_kind: text("fixture"),
+        source_id: text("scope"),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+        terms: vec![term],
+    }
+}
+
 /// A decision of the project in the memory domain. `lineage` is what a replacement has in common with its predecessor.
 fn decision(object: &str, lineage: &str, revision: i64, evidence: Option<&str>) -> DecisionSpec {
     DecisionSpec {
@@ -305,30 +332,7 @@ fn history() -> History {
         envelope.retire_domain("spare-next-object")
     });
     history.commit("insert_scope", |envelope| {
-        let term = ScopeTermSpec {
-            dimension: text("project"),
-            operator: text("exact"),
-            exact_value: Some(text(PROJECT)),
-            set_values: None,
-            range_start: None,
-            range_end: None,
-            version_range: None,
-            git_oid: None,
-            git_start_oid: None,
-            git_end_oid: None,
-            payload: None,
-        };
-        let scope = ScopeSpec {
-            scope_id: text("scope"),
-            object_id: text("scope-object"),
-            domain_id: text("memory"),
-            source_kind: text("fixture"),
-            source_id: text("scope"),
-            source_revision: 1,
-            sensitivity: Sensitivity::Normal,
-            terms: vec![term],
-        };
-        envelope.insert_scope(scope).map(drop)
+        envelope.insert_scope(scope()).map(drop)
     });
     history.commit("insert_anchor", |envelope| {
         let anchor = AnchorSpec {
@@ -637,13 +641,12 @@ const TIGHTEN_NO_LIVE: &str = "a replayed ingest that tightens evidence none of 
 /// rule too. A read that names no column of a table is compared by its number of rows. The test rejects a write path that
 /// pushes no change, and a range read that passes over one.
 ///
-/// Two writes append no event. One tightens the class of retired evidence, which the statements read, and moves the
-/// generation. The other overwrites a retired row's address, which they do not read. A staged candidate, a serve, its
-/// deletion and an empty commit write nothing that they read.
+/// Two writes of a column that they read append no event and move the generation: one tightens the class of retired
+/// evidence, and one overwrites a retired row's address. A staged candidate, a serve, its deletion and an empty commit
+/// write nothing that they read.
 ///
-/// Three writes that no step makes append no event, so the test holds that no statement reads their columns: a review
-/// hold moves `evidence_meta.retain_until`, the end of an old staging run empties `admission_decisions.candidate_id`, and
-/// the overwrite of an address rewrites `observations.observation_payload` where a source descriptor cites the row. In a
+/// Two writes that no step makes append no event, so the test holds that no statement reads their columns: a review hold
+/// moves `evidence_meta.retain_until`, and the end of an old staging run empties `admission_decisions.candidate_id`. In a
 /// build for tests alone, `insert_admission_observation_for_test` writes an observation with no event of its own.
 #[test]
 fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event() {
@@ -664,7 +667,6 @@ fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event(
     for (table, column) in [
         ("evidence_meta", "retain_until"),
         ("admission_decisions", "candidate_id"),
-        ("observations", "observation_payload"),
     ] {
         assert!(!read.contains(&(text(table), text(column))), "{column}");
     }
@@ -685,17 +687,13 @@ fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event(
         silent,
         [
             (STAGE, false, false),
-            (FORGET, false, false),
+            (FORGET, true, true),
             (TIGHTEN_NO_LIVE, true, true),
             ("insert_use_outcome", false, false),
             ("mark_use_outcomes_deleted", false, false),
             ("an empty commit", false, false),
         ]
     );
-    let forget = history.steps.iter().find(|step| step.name == FORGET);
-    let address = ["artifact_digest", "artifact_reference", "byte_length"];
-    let address = address.map(|column| (text("evidence_meta"), text(column)));
-    assert!(forget.unwrap().wrote(&address));
 
     // Each table that the statements read is written in some step, so none is compared with itself alone.
     let tables: BTreeSet<&str> = read.iter().map(|(table, _)| table.as_str()).collect();
@@ -806,4 +804,65 @@ fn a_classification_change_inside_the_look_leaves_no_generation() {
     let (now, changed) = store.changed_since(0).unwrap();
     assert_eq!((now.classification_generation, changed), (None, false));
     assert_eq!(store.classification_generation(), Some(before + 2));
+}
+
+/// A project's own class hides a rule that rests on the same bytes. Once the row that gave the class is forgotten, a fresh
+/// read delivers the rule again, so no list that was read ahead of that commit stands: its commit appends no event and
+/// moves the generation. A forget that is rolled back shows nothing.
+#[test]
+fn a_forgotten_address_that_shows_a_hidden_rule_moves_the_generation() {
+    let mut history = History::open();
+    history.commit("domain", |envelope| {
+        envelope.insert_domain(domain("memory", 1))
+    });
+    history.commit("scope", |envelope| envelope.insert_scope(scope()).map(drop));
+    let (store, body) = (Arc::new(history.store), b"made-up bytes of two rows");
+    let unnamed = artifact("unnamed", "unnamed", body, Sensitivity::Normal);
+    store.ingest_artifact(unnamed).unwrap();
+    let commit = |key: &str, write: &dyn Fn(&mut Envelope<'_>) -> Result<(), KernelError>| {
+        store.commit(intent(key, b""), |envelope| {
+            write(envelope).map(|()| String::new())
+        })
+    };
+    let rule = |envelope: &mut Envelope<'_>| {
+        envelope.insert_decision(decision("rule", "rule", 1, Some("unnamed")))?;
+        let adr = admission("rule", EventKind::AcceptedAdr);
+        envelope.record_admission(adr).map(drop)
+    };
+    commit("rule", &rule).unwrap();
+    let is_served = || {
+        let (surface, tip) = (Surface::ExplicitSearch, store.tip().unwrap());
+        let served = store.visible_domain_decisions_as_of_in_scope(surface, tip, "memory", None);
+        !served.unwrap().rows.is_empty()
+    };
+    assert!(is_served());
+    let mut own = artifact("own", "own", body, Sensitivity::Secret);
+    own.intent.operation_key = format!("{PROJECT}:artifact_ingest:own");
+    let project = ProjectScope::new(PROJECT).unwrap();
+    store.ingest_artifact_held_by(own, &project).unwrap();
+    commit("retire", &|envelope| {
+        envelope.retire_evidence("own-object").map(drop)
+    })
+    .unwrap();
+    assert!(!is_served());
+
+    let (after, before) = (
+        store.tip().unwrap(),
+        store.classification_generation().unwrap(),
+    );
+    let forget = |envelope: &mut Envelope<'_>| {
+        assert!(store.forget_artifact_address(envelope, "own-object")?);
+        Ok(())
+    };
+    let undone = |envelope: &mut Envelope<'_>| forget(envelope).and(Err(KernelError::NotFound));
+    assert_eq!(commit("undone", &undone), Err(KernelError::NotFound));
+    assert!(!is_served());
+    commit("forget", &forget).unwrap();
+    assert!(is_served());
+    let (now, changed) = store.changed_since(after).unwrap();
+    assert!(!changed);
+    assert!(
+        now.classification_generation
+            .is_some_and(|now| now > before)
+    );
 }
