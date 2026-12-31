@@ -141,6 +141,18 @@ const USED_BY_BOTH: Reading = [
     ["the correction", "changed", "nothing"],
     "the correction",
 ];
+/**
+ * What the statement asks where the decision is read late, behind the stored correction, and the tasks are begun behind
+ * the correction, since no decision stands before: each task has the correction from its start.
+ */
+const HELD_FROM_THE_START: Reading = [
+    "nothing",
+    "the correction",
+    "the correction",
+    ["the correction", "content"],
+    ["the correction", "content", "nothing"],
+    "the correction",
+];
 /** The clause of the two cells below a root, where Pi and the tool mode go by the checkout and OpenCode does not. */
 const OWN_PROJECT = "below a checkout's root OpenCode keeps another project";
 
@@ -186,6 +198,7 @@ export const LISTING_CELLS: readonly Cell[] = [
     ...inBothOrders({ place: "root", byTool: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "bare", byTool: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "root", expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "root", endsEarly: true, expects: HELD_FROM_THE_START }),
 ];
 
 export const nameOf = ({ first, place, endsEarly, namesNone, byTool }: Cell): string =>
@@ -217,6 +230,7 @@ export interface HostTask {
             readonly content: Memory;
             readonly ahead: boolean;
             readonly alike: number;
+            readonly label?: string;
         }[];
     }>;
 }
@@ -317,8 +331,12 @@ const heldTo = ({ expects, limit }: Cell): Reading => limit?.shows ?? expects;
 async function walk(cell: Cell, world: World): Promise<Reading> {
     await decide(cell, world);
     const [, , , runsTask, runsListing] = heldTo(cell);
-    if (runsTask) await world.task.begin();
-    if (runsListing) await world.listing?.begin();
+    // Where the first session ends early, no decision stands yet, and a task is begun behind the correction.
+    const begin = async (): Promise<void> => {
+        if (runsTask) await world.task.begin();
+        if (runsListing) await world.listing?.begin();
+    };
+    if (!cell.endsEarly) await begin();
     await restart(world);
 
     await world.open(other(cell.first));
@@ -335,6 +353,7 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
         // and what this session would leave, nobody reads later on.
         await world.drained({ pending, completed: completed + 4 });
     }
+    if (cell.endsEarly) await begin();
     await world.end();
     await restart(world);
 
@@ -357,9 +376,10 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     if (!runsListing || !world.listing) return [before, after, read, used];
     const listed = await world.listing.resume();
     const named = listed.named_since ?? [];
-    // Each record's place by the query and its likeness to the task's record stand behind what the records show.
+    // Each record's place by the query, its likeness to the task's record and its label stand behind what the records show.
     const marks = named.map(
-        ({ ahead, alike }) => `${ahead ? "ahead" : "behind"}, ${alike} hundredths alike`,
+        ({ ahead, alike, label }) =>
+            `${ahead ? "ahead" : "behind"}, ${alike} hundredths alike, ${label ? `marked \`${label}\`` : "no label"}`,
     );
     const shows = shownIn(named.map((record) => record.content));
     const since = marks.length > 0 ? `${shows} (${marks.join("; ")})` : shows;
