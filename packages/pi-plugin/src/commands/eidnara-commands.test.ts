@@ -6,6 +6,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
@@ -16,6 +17,9 @@ import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
 import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 /** The harness cwd is not a git checkout, so the route root is its canonical spelling. */
 const CWD = "/tmp/pi";
@@ -640,6 +644,19 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("tells a session with a name in the text what waits under none", async () => {
+        const { pi, run } = harness();
+        const waiting_under_no_name = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, waiting_under_no_name },
+        }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** 1 message from a session here with no name set (",
+        );
+    });
+
     it("says in the text what Eidnara's own calls took, where the daemon counts them", async () => {
         const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
         const row = { kind: "summary", calls: 2, ...tokens };
@@ -740,6 +757,10 @@ describe("Pi /eidnara-status", () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "Eidnara cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const { pi, run } = harness();
@@ -810,11 +831,16 @@ describe("Pi /eidnara-status", () => {
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
+        const refused = "Capture is refused for this session";
+        const unanswered = "cannot tell now whether capture is on";
         // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
         for (const [first, later, shown] of [
             ["on", [undefined, undefined], [on, on, on]],
             ["on", ["off", undefined], [on, off, undefined]],
             ["off", ["off", undefined], [off, off, undefined]],
+            ["refused", [undefined], [refused, undefined]],
+            ["unanswered", [undefined], [unanswered, unanswered]],
+            ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],
         ] as const) {
@@ -825,7 +851,8 @@ describe("Pi /eidnara-status", () => {
                 const said = body.looks === true ? first : answers.shift();
                 if (said === "no answer") throw new Error("the daemon is gone");
                 if (said === "another connection") generation += 1;
-                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                const isWord = said !== undefined && said !== "another connection";
+                const capture = isWord ? { capture: said } : {};
                 return { result: { ...DAEMON_STATUS, ...capture } };
             });
             registerCtxStatusCommand(pi, {
@@ -840,7 +867,7 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const says = () => {
                     const text = dialog.render(100).join("\n");
-                    return [on, off].filter((word) => text.includes(word));
+                    return [on, off, refused, unanswered].filter((word) => text.includes(word));
                 };
                 said.push(says());
                 for (const _answer of later) {

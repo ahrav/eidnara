@@ -586,10 +586,14 @@ describe("Pi eidnara_memory candidates", () => {
         expect(h.tool.parameters.properties).toHaveProperty("after");
         expect(h.tool.parameters.properties).toHaveProperty("limit");
         const result = await h.execute({ action: "candidates", objectId: "mem_rule" }, "");
-        expect(textOf(result)).toStartWith(
-            "Contradiction candidates are off in the daemon for this project.",
-        );
-        expect(textOf(result)).toContain("contradiction_candidates.enabled");
+        expect(textOf(result)).toStartWith("Contradiction candidates are off for this project. ");
+        for (const said of [
+            " only while memory is on, contradiction_candidates.enabled or memory_reviewer.enabled is true ",
+            ", and the memory review has taken up the project, ",
+            " where memory_reviewer.enabled is true, a model is named for it or for the summarizer, and a session has opened.",
+            " contradiction_candidates.enabled alone brings no new candidates: they are written only where source_capture.enabled is true as well, which memory_reviewer.enabled also sets, and served only for a project that the review has taken up. ",
+        ])
+            expect(textOf(result)).toContain(said);
         expect(result.isError).toBeUndefined();
         expect(calls.map((call) => call.method)).toEqual(["review.candidates"]);
     });

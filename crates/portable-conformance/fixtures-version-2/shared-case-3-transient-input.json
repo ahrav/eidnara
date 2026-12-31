@@ -18,7 +18,7 @@
       "includes": ["compost"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"find": {"gateway": "run", "name": "nothing-held", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "expect": {
+    {"find": {"gateway": "run", "name": "nothing-held", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {
       "count": 0,
       "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
     }}},
@@ -30,8 +30,8 @@
     {"close": {"gateway": "run"}},
     {"store": "restarted"},
     {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}},
-    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "nothing-held"}}},
-    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "expect": {
+    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {"equal_to": "nothing-held"}}},
+    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]
     }}},

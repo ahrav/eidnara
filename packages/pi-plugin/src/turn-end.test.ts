@@ -10,6 +10,8 @@ import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
+import * as memoryCapture from "./memory-capture-native";
+import * as subagentRunner from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import * as piTransform from "./transform/pi-transform";
 
@@ -60,7 +62,7 @@ let instances = 0;
  * An instance of the extension of its own, since each announces a refusal once. Its transport is the real one, and the
  * start of its daemon, which each call waits for, is held until `refuseStart`.
  */
-async function openPi() {
+async function openPi(settings: object = {}) {
     const root = mkdtempSync(join(tmpdir(), "eidnara-pi-turn-end-"));
     undo.push(() => rmSync(root, { recursive: true, force: true }));
     process.env.XDG_CONFIG_HOME = join(root, "config");
@@ -69,7 +71,7 @@ async function openPi() {
     mkdirSync(join(root, "config", "eidnara"), { recursive: true });
     writeFileSync(
         join(root, "config", "eidnara", "eidnara.jsonc"),
-        JSON.stringify({ history_summarizer: { model: "fixture/deterministic" } }),
+        JSON.stringify({ history_summarizer: { model: "fixture/deterministic" }, ...settings }),
     );
     const start = Promise.withResolvers<unknown>();
     // As the policy has it, a caller leaves with its signal, and the start hears nothing of that.
@@ -99,7 +101,8 @@ async function openPi() {
 
     const open = async (sessionId: string) => {
         const { pi, allHandlers, commandHandlers } = createCountingPi();
-        await module.default(pi);
+        const sendUserMessage = mock((_text: string) => undefined);
+        await module.default(Object.assign(pi, { sendUserMessage }));
         const branch: Entry[] = [entry("first", "user", "Production uses port 4567.")];
         const notify = mock((_text: string, _level: string) => undefined);
         const setStatus = mock((_key: string, _text: string | undefined) => undefined);
@@ -136,7 +139,7 @@ async function openPi() {
         });
         const footer = () =>
             setStatus.mock.calls.filter(([key]) => key === "eidnara-capture").at(-1);
-        return { branch, commandHandlers, ctx, emit, footer, notify, root };
+        return { branch, commandHandlers, ctx, emit, footer, notify, root, sendUserMessage };
     };
     const { endWait } = module.__test;
     return { ...(await open(SESSION)), demandStart, endWait, open, refuseStart };
@@ -666,6 +669,8 @@ it.each([
     await pi.emit("agent_end");
     await eventually(() => pi.demandStart.mock.calls.length === 1);
     pi.endWait.forMs = 400;
+    const generations = join(process.env.XDG_DATA_HOME ?? "", "eidnara/lifecycle/generations");
+    mkdirSync(join(generations, "9f".repeat(32)), { recursive: true });
     if (reason === "new") await pi.emit("session_before_switch", { reason });
     const closed = pi.emit("session_shutdown", { reason });
     // The turn's call holds the lane that the close's own needs, on the transport's real lanes.
@@ -734,4 +739,102 @@ it("a_refusal_raised_while_a_session_ends_waits_for_the_next", async () => {
     expect(next.notify.mock.calls).toEqual([
         [expect.stringContaining("unsupported_install_layout"), "warning"],
     ]);
+});
+
+it("a_reading_goes_on_behind_a_stopped_turn_and_the_daemon_is_told_nothing_of_the_stop", async () => {
+    const work = {
+        state: "work",
+        lease: "a".repeat(32),
+        model: "provider/model",
+        system: "Extract facts.",
+        prompt: "Production uses port 4567.",
+        max_output_tokens: 100,
+        max_output_bytes: 1_000,
+        max_duration_ms: 60_000,
+    };
+    const begun = Promise.withResolvers<AbortSignal>();
+    const reading = Promise.withResolvers<{ model: string; text: string }>();
+    const executor = spyOn(memoryCapture, "piMemoryCaptureExecutor").mockReturnValue(
+        (_work, signal) => {
+            begun.resolve(signal);
+            return reading.promise;
+        },
+    );
+    undo.push(() => executor.mockRestore());
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    checkpoints.drain.mockReturnValueOnce(work);
+    const { call } = moduleTransport.HostModuleTransport.prototype;
+    const sent = () => (call as ReturnType<typeof mock>).mock.calls.map(([given]) => given);
+    const ended = pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await ended;
+    const signal = await begun.promise;
+
+    await type(pi, "second", false);
+    const stopped = pi.emit("agent_end", {}, { ...pi.ctx, signal: AbortSignal.abort() });
+    await eventually(() => checkpoints.length === 2);
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await stopped;
+    expect(signal.aborted).toBe(false);
+
+    reading.resolve({ model: work.model, text: "{}" });
+    await eventually(() => sent().some(({ method }) => method === "memory.capture.submit"));
+    const submitted = sent().find(({ method }) => method === "memory.capture.submit");
+    expect(submitted?.body).toMatchObject({ lease: work.lease, output: "{}" });
+    expect([...new Set(sent().map(({ method }) => method))].toSorted()).toEqual([
+        "memory.capture",
+        "memory.capture.next",
+        "memory.capture.submit",
+    ]);
+});
+
+it("the_end_of_a_session_ends_its_eidnara_aug_with_no_word_and_sends_nothing", async () => {
+    const run = mock(
+        ({ signal }: { signal: AbortSignal }) =>
+            new Promise((resolve) => {
+                // The answer comes with the end, so its kind keeps nothing back.
+                const found = { ok: true, assistantText: "It is in src/teapot.ts.", durationMs: 1 };
+                signal.addEventListener("abort", () => resolve(found), { once: true });
+            }),
+    );
+    const runner = spyOn(subagentRunner, "PiSubagentRunner").mockImplementation(
+        () => ({ run }) as never,
+    );
+    undo.push(() => runner.mockRestore());
+    const pi = await openPi({ context_researcher: { model: "test/model" } });
+    const checkpoints = heldCheckpoints(false);
+    const onTerminalInput = () => () => undefined;
+    const getBranch = () => pi.branch;
+    const typed = {
+        ...pi.ctx,
+        mode: "tui",
+        ui: { ...pi.ctx.ui, onTerminalInput },
+        sessionManager: { ...pi.ctx.sessionManager, getBranch },
+    };
+    let isReplaced = false;
+    const ctx = new Proxy(typed, {
+        get(target, key, receiver) {
+            if (isReplaced) throw new Error("Pi replaced this context");
+            return Reflect.get(target, key, receiver);
+        },
+    });
+    const done = pi.commandHandlers.get("eidnara-aug")?.("Paint the teapot blue.", ctx);
+    await eventually(() => run.mock.calls.length === 1);
+    const said = pi.notify.mock.calls.length;
+
+    const closed = pi.emit("session_shutdown", { reason: "new" });
+    isReplaced = true;
+    // The end of a session waits for its last checkpoint. An answer that came meanwhile would still send the prompt.
+    await eventually(() => checkpoints.length === 1);
+    expect(run.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    await done;
+    expect(pi.sendUserMessage).not.toHaveBeenCalled();
+    expect(pi.notify.mock.calls).toHaveLength(said);
+    // What the end of the session offers for memory is the session's own message.
+    expect(checkpoints[0]?.texts).toEqual(["Production uses port 4567."]);
+    for (const { end } of checkpoints) end.resolve({ state: "accepted" });
+    pi.refuseStart();
+    await closed;
 });

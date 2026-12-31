@@ -815,6 +815,16 @@ impl Site {
         ids.expect("the memories' ids")
     }
 
+    /// The project that each note with the text `content` is stored under.
+    pub fn note_projects(&self, content: &str) -> Vec<String> {
+        let store = self.store(MEMORY_STORE);
+        let sql = "SELECT project_path FROM notes WHERE content = ?1";
+        let mut statement = store.prepare(sql).expect("a query of the notes");
+        let projects = statement.query_map([content], |row| row.get(0));
+        let projects: rusqlite::Result<_> = projects.expect("the notes").collect();
+        projects.expect("the notes' projects")
+    }
+
     /// The commits of the gateway library's `seed` that the kernel's store holds.
     pub fn seed_commits(&self) -> i64 {
         let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";

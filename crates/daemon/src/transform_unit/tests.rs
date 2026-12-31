@@ -834,7 +834,7 @@ async fn admission_refuses_the_request_past_the_waiter_bound_and_declares_it() {
     assert!(store.load("ses").unwrap().row_version.is_none());
     assert_eq!(
         Handler::new().resources().general_task_hold_bound,
-        TRANSFORM_ADMISSION_PERMITS
+        TRANSFORM_ADMISSION_PERMITS + kernel_routes::OPEN_WAITS
     );
 }
 
