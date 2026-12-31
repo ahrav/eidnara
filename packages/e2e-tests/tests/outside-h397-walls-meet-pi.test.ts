@@ -18,6 +18,7 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
+    rmSync,
     statSync,
     writeFileSync,
 } from "node:fs";
@@ -110,6 +111,7 @@ describe.skipIf(!prereqs.ok || SHARED_TMP === "")(
                 await org.mock.stop();
                 await org.stack.stop();
                 removeFixtureRoot(org.hostRoot);
+                rmSync(org.env.baseDir, { recursive: true, force: true });
             }
             if (RECORD !== "") writeFileSync(RECORD, `${lines.join("\n")}\n`);
         });
