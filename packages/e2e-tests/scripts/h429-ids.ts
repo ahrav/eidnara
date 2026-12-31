@@ -674,6 +674,54 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
     await world.open(cell.first);
     await doors(step, cell.first, copied);
     await world.end();
+    // The third reader: what the tool mode answers a host that was handed an id by a person, and no revision.
+    {
+        const tools = await toolMode(world.dataDir, world.place);
+        const ask = async (door: string, handed: string, name: string, args: object) => {
+            const answer = await tools.call(name, args).then(JSON.stringify, String);
+            note({ step, reader: "tool mode", door, handed, answer });
+        };
+        const read = (key: unknown, revision?: unknown) => ({ source: "memory", key, revision });
+        try {
+            const find = { sources: ["memory"], limit: 8 };
+            await ask("memory_find, the id as its query", "newest", "memory_find", {
+                ...find,
+                query: newest,
+            });
+            await ask("memory_find, the id as its query", "first", "memory_find", {
+                ...find,
+                query: first,
+            });
+            await ask("memory_read, no revision", "newest", "memory_read", read(newest));
+            await ask("memory_read, revision 0", "newest", "memory_read", read(newest, 0));
+            await ask(
+                "memory_read, the revision as a string",
+                "first",
+                "memory_read",
+                read(first, "3"),
+            );
+            await ask(
+                "memory_read, the key in quotes",
+                "first",
+                "memory_read",
+                read(`"${first}"`, 0),
+            );
+            await ask(
+                "memory_read, the key with a period",
+                "newest",
+                "memory_read",
+                read(`${newest}.`, 0),
+            );
+            await ask(
+                "memory_read, the key in capitals",
+                "first",
+                "memory_read",
+                read(first.toUpperCase(), 0),
+            );
+        } finally {
+            await tools.close();
+        }
+    }
 
     step = "8 from a session two levels below the place";
     const below = join(world.place, "docs", "plans");
@@ -703,6 +751,28 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
         }
     }
     await gateway(step, below);
+    // What the operator's command says of the data root's projects, read where the cell holds both folders.
+    const cli = Bun.spawnSync(
+        ["bun", resolve(import.meta.dir, "../../cli/src/index.ts"), "projects"],
+        {
+            env: {
+                PATH: process.env.PATH,
+                XDG_DATA_HOME: world.dataDir,
+                HOME: dirname(world.dataDir),
+            },
+        },
+    );
+    note({
+        step,
+        reader: "operator",
+        door: "eidnara projects",
+        handed: "none",
+        answer: JSON.stringify({
+            status: cli.exitCode,
+            stdout: cli.stdout.toString(),
+            stderr: cli.stderr.toString(),
+        }),
+    });
 
     // The marks are typed in OpenCode, whose answer to a command with `--yes` ends its request. Behind each one the
     // daemon is restarted, both harnesses are asked with no mark, and then the gateway and the host's task.
@@ -765,6 +835,43 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
         });
     await list(step, "Pi");
     await world.end();
+
+    step = "13 the operator's erase, by the README's block, under three words";
+    const erase = (key: string) =>
+        Bun.spawnSync(
+            [
+                HOST_BIN,
+                "workspace",
+                "erase-record",
+                "--workspace",
+                "any",
+                "--directory",
+                world.place,
+                "--key",
+                key,
+                "--operator",
+                "h429",
+            ],
+            { env: { XDG_DATA_HOME: world.dataDir, HOME: dirname(world.dataDir) } },
+        );
+    const words: Record<string, string> = {
+        "the key in the quotes of the task's line": `"${first}"`,
+        "the first twelve characters of the key": first.slice(0, 12),
+        middle: ids.middle as string,
+    };
+    for (const [handed, id] of Object.entries(words)) {
+        const ran = erase(id);
+        const answer = JSON.stringify({
+            status: ran.exitCode,
+            stdout: ran.stdout.toString(),
+            stderr: ran.stderr.toString(),
+        });
+        note({ step, reader: "operator", door: "erase-record --key", handed, id, answer });
+    }
+    await world.open("Pi");
+    await list(step, "Pi");
+    await world.end();
+    await gateway(step);
 }
 
 /** Throws where the cells could not stand below `own`, as the typed walk does. */
