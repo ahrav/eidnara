@@ -296,6 +296,29 @@ describe("data-path", () => {
         }
     });
 
+    test("getEidnaraLogPath keeps the logs of two data homes of one login apart, and the log of a login that names none where it was", () => {
+        const harnessDir = path.join(
+            os.tmpdir(),
+            `eidnara-${process.getuid?.() ?? os.userInfo().username}`,
+            "pi",
+        );
+        expect(getEidnaraLogPath("pi")).toBe(path.join(harnessDir, "eidnara.log"));
+        // The digits are the first twelve of `printf %s <value> | sha256sum`.
+        const homes = [
+            ["/srv/acme/data", "474431a66a6f"],
+            ["/srv/globex/data", "c562920cc83d"],
+        ];
+        for (const [home, digits] of homes) {
+            process.env.XDG_DATA_HOME = home;
+            expect(getEidnaraLogPath("pi"), home).toBe(
+                path.join(harnessDir, `data-home-${digits}`, "eidnara.log"),
+            );
+        }
+        // A relative value names no data home to the daemon, and none here.
+        process.env.XDG_DATA_HOME = "srv/acme/data";
+        expect(getEidnaraLogPath("pi")).toBe(path.join(harnessDir, "eidnara.log"));
+    });
+
     test("getEidnaraLogPath honors a non-blank EIDNARA_LOG_PATH verbatim, including inner whitespace", () => {
         for (const override of ["/tmp/custom/eidnara.log", "/var/log/eidnara.log "]) {
             process.env.EIDNARA_LOG_PATH = override;
