@@ -19,7 +19,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
-import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
+import { LABELED_ROW_NOTE, OWN_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -56,7 +56,9 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
     const readId = hasGet ? readIdOf(result.objectId) : undefined;
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
-    const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
+    const kept = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
+    // Whom the row is kept for goes by its scope, so a ranked row says it too.
+    const labeled = result.forPersonAlone ? `${kept} ${OWN_ROW_NOTE}` : kept;
     if (result.source === "anti_memory") {
         const policy = result.policyLabel
             ? ` status=${boundDynamicField(result.policyLabel)}`

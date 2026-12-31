@@ -26,6 +26,7 @@ import {
     antiMemoryExpired,
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { keptFor } from "../../shared/named-person";
 import { isRecord } from "../../shared/record-type-guard";
 import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
@@ -58,6 +59,8 @@ export interface MemorySearchResult {
     lanes?: readonly string[];
     /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
     sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
+    /** Present where the row is kept for the one person whose name the session's route names, and absent for a row of the project's. */
+    forPersonAlone?: true;
     policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
@@ -102,6 +105,8 @@ export interface AntiMemorySearchResult {
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
     policyLabel?: "labeled" | "stale";
+    /** Present where the row is kept for the one person whose name the session's route names. */
+    forPersonAlone?: true;
     /** The causal class the daemon's route validated a `fused` result's claim under. */
     provenance?: RouteCausality;
 }
@@ -488,6 +493,8 @@ export function memoryResultFromRow(
     policyLabel: KernelMemorySearchResult["policyLabel"] = row.labeled ? "labeled" : undefined,
 ): KernelMemorySearchResult {
     const decision = row.decision;
+    // By the row's scope, as the list reads it: the daemon serves a session no other person's rows.
+    const own = keptFor(row) === "person" ? { forPersonAlone: true as const } : {};
     if (decision?.decision_kind === ANTI_MEMORY_CATEGORY) {
         const payload = antiMemory ?? null;
         // The digest of the served summary stands in for both content hashes.
@@ -508,6 +515,7 @@ export function memoryResultFromRow(
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),
             matchType,
             ...(policyLabel ? { policyLabel } : {}),
+            ...own,
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
@@ -527,6 +535,7 @@ export function memoryResultFromRow(
             ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
             : {}),
         ...(policyLabel ? { policyLabel } : {}),
+        ...own,
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),

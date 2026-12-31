@@ -98,6 +98,8 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         ...(antiMemory ? { antiMemory } : {}),
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         labeled: row.labeled,
+        // In the block's words, where the row is kept for the session's person; a row of the project's says nothing.
+        ...(keptFor(row) === "person" ? { keptFor: "this user alone" } : {}),
         sensitivity: row.object.sensitivity,
         knownAsOf: row.token.known_as_of,
     };

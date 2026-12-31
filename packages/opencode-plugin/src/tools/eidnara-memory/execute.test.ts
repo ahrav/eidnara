@@ -2491,6 +2491,17 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         return { kernel, transport, client, keepForAlice, answer, members };
     }
 
+    // Rejects a get that says of no memory whom it is kept for, and one that says it of a memory of the project's as well.
+    test("a get says of a memory kept for that person that it is, in the block's words, and nothing of one of the project's", async () => {
+        const { client } = route({ own: ["mem_a"] });
+        const { memories } = JSON.parse(
+            await run(client, "get", { objectIds: ["mem_a", "mem_b"] }, "call-1"),
+        ) as { memories: { objectId: string; keptFor?: string }[] };
+        const keptFor = (id: string) =>
+            memories.find(({ objectId }) => objectId === id)?.keptFor ?? "nothing said";
+        expect([keptFor("mem_a"), keptFor("mem_b")]).toEqual(["this user alone", "nothing said"]);
+    });
+
     // Rejects the starting head, which sends no member, the member on every route, and a `forProject` other than `true` read as one.
     test("a create is kept for that person unless the call says that it is for the project", async () => {
         // A generated expiry could fall on two days in the two calls that are compared.

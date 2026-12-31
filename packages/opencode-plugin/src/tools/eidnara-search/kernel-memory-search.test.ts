@@ -63,6 +63,38 @@ function readRow(input: {
 }
 
 describe("memoryResultFromRow", () => {
+    // Rejects a header that says of no row whom it is kept for, one that says it of a row of the project's, and one that says it of a memory and not of a rejected approach.
+    test("a row kept for the session's person says so in its header line, in the words the block has for such a line, and a row of the project's or of no scope says nothing", () => {
+        const project = `project:${"ab".repeat(32)}`;
+        const headerOf = (scopeId: string | null, decisionKind = "NAMING") => {
+            const summary =
+                decisionKind === "NAMING"
+                    ? "Deploys go out."
+                    : JSON.stringify({
+                          trigger: "deploy on Friday",
+                          rejectedStrategy: "push straight to main",
+                          rejectionReason: "it broke the release",
+                      });
+            const row = {
+                ...readRow({ objectId: OBJECT_A, decisionKind, summary }),
+                scope_id: scopeId,
+            };
+            const hit = memoryResultFromRow(row, 1, "lexical");
+            return packSearchResults("q", [hit], "/repo").text.split("\n")[2];
+        };
+        const own = `${project}:principal:${"cd".repeat(32)}`;
+        expect(headerOf(own)).toEndWith(
+            "trust=[labeled] (kept for search; no line of its own in <project-memory>) (for this user alone)",
+        );
+        expect(headerOf(own, "REJECTED_APPROACH")).toEndWith(" (for this user alone)");
+        for (const scope of [project, null]) {
+            expect(headerOf(scope)).toEndWith(
+                "trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+            );
+            expect(headerOf(scope, "REJECTED_APPROACH")).not.toContain("for this user alone");
+        }
+    });
+
     test("a row of the memory tool's lineage names the tool in its header line, whatever its text or rationale opens with, and a row of another lineage names no writer", () => {
         const headerOf = (input: Partial<Parameters<typeof readRow>[0]>) => {
             const row = readRow({
