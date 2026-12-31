@@ -101,5 +101,7 @@ mod case6;
 mod cited;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
+#[path = "portable_isolation/outside_h404.rs"]
+mod outside_h404;
 #[path = "portable_isolation/scan.rs"]
 mod scan;

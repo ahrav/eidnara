@@ -388,6 +388,36 @@ impl Site {
         site
     }
 
+    /// Outside seat h404: the fixture daemon's answer to the control `name`, as `FixtureProcess::control` sends it.
+    pub fn control(&self, id: u64, name: &str) -> Value {
+        let fixture = self.daemon.downcast_ref::<Fixture>();
+        let (process, _) = fixture.expect("h404: the fixture daemon");
+        process.control(id, name)
+    }
+
+    /// Outside seat h404: ends the site's daemon by its own shutdown and starts one anew under the same data root, so
+    /// that nothing of the first's memory stands; the test's client connects anew. `nth` names the restart, once in a
+    /// site. The fixture daemon alone: a real build's daemon is not restarted here.
+    pub async fn restart(&mut self, nth: u32) {
+        assert!(!real_build(), "h404: a restart is of the fixture daemon");
+        let held = std::mem::replace(&mut self.daemon, Box::new(()));
+        let held = held.downcast::<Fixture>();
+        let (process, state) = *held.unwrap_or_else(|_| panic!("h404: no fixture daemon"));
+        process.shutdown();
+        let mut log = std::fs::OpenOptions::new();
+        let log = log.append(true).open(self.root.join("daemon.log"));
+        let log = log.expect("h404: the daemon's log");
+        let launch = Launch::at(self.root.clone()).config_home(&self.config_home);
+        let fixture: Fixture = (launch.stderr(log.into()).start(), state);
+        self.daemon = Box::new(fixture);
+        let client = Client::connect(self.connection_file.clone()).await;
+        self.client = client.expect("h404: the test's client connects anew");
+        let name = format!("readiness-{nth}");
+        let project = self.project(&name);
+        let route = open_route(&self.client, &project, "opencode", &name, None).await;
+        wait_for_store(&self.client, route, &name).await;
+    }
+
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
     /// nothing the probes send calls it. A real build's daemon does not read the tier.
     pub fn name_a_model(&self) {
