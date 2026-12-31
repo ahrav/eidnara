@@ -484,16 +484,18 @@ impl<D: Daemon> Binding<D> {
 
     /// The word an answer gives for the store's state `state` under this binding, a prototype of outside seat h478:
     /// 32 hexadecimal digits, and behind a full stop the instant `until`, in milliseconds since the epoch, at which the
-    /// first of the answer's results expires, where one does. The first 16 digits hold the state under a mask that the
-    /// workspace's root and the principal give, and the last 16 a digest of the three, so that [`Self::state_of`] reads
-    /// the state back and takes no word of another binding. The mask hides the state from a reader of the word alone
-    /// and not from a host that works it out from the root and the principal: a form that ships encrypts the state
-    /// under a key that the store keeps, and names the store with it.
-    fn state_word(&self, state: u64, until: Option<u64>) -> String {
-        let check = self.state_digest(b"check", Some(state));
+    /// first of the answer's results expires, where one does. The first 16 digits hold the state under a mask that
+    /// `store`, the workspace's root and the principal give, and the last 16 a digest of the four, so that
+    /// [`Self::state_of`] reads the state back and takes no word of another binding, or of a gateway that serves another
+    /// data root: `store` is the path that the gateway was started for. A store that takes another's place under one
+    /// path is not told apart. The mask hides the state from a reader of the word alone and not from a host that works
+    /// it out from the root and the principal: a form that ships has the daemon make the word, with the store's own
+    /// identity in it, under a key that the store keeps.
+    fn state_word(&self, state: u64, until: Option<u64>, store: &str) -> String {
+        let check = self.state_digest(b"check", Some(state), store);
         let word = format!(
             "{:016x}{check:016x}",
-            state ^ self.state_digest(b"mask", None)
+            state ^ self.state_digest(b"mask", None, store)
         );
         match until {
             Some(until) => format!("{word}.{until}"),
@@ -503,24 +505,26 @@ impl<D: Daemon> Binding<D> {
 
     /// The state and the instant of expiry that `word` names, where [`Self::state_word`] of this binding gives the word
     /// for them.
-    fn state_of(&self, word: &str) -> Option<(u64, Option<u64>)> {
+    fn state_of(&self, word: &str, store: &str) -> Option<(u64, Option<u64>)> {
         let (head, until) = match word.split_once('.') {
             Some((head, until)) => (head, Some(until.parse::<u64>().ok()?)),
             None => (word, None),
         };
         let masked = u64::from_str_radix(head.get(..16)?, 16).ok()?;
-        let state = masked ^ self.state_digest(b"mask", None);
-        (self.state_word(state, until) == word).then_some((state, until))
+        let state = masked ^ self.state_digest(b"mask", None, store);
+        (self.state_word(state, until, store) == word).then_some((state, until))
     }
 
-    /// Eight bytes of a digest over `tag`, the workspace's root, the principal and `state`.
-    fn state_digest(&self, tag: &[u8], state: Option<u64>) -> u64 {
+    /// Eight bytes of a digest over `tag`, `store`, the workspace's root, the principal and `state`.
+    fn state_digest(&self, tag: &[u8], state: Option<u64>, store: &str) -> u64 {
         use std::os::unix::ffi::OsStrExt as _;
 
         use sha2::{Digest as _, Sha256};
         let mut digest = Sha256::new();
         digest.update(b"eidnara.find.state/prototype\0");
         digest.update(tag);
+        digest.update([0]);
+        digest.update(store.as_bytes());
         digest.update([0]);
         digest.update(self.project_root.as_os_str().as_bytes());
         digest.update([0]);
@@ -1194,7 +1198,9 @@ impl<D: Daemon> Gateway<D> {
         };
         // A word of this binding names the state that its answer searched, and the instant at which a result of that
         // answer expires. Each source is asked on its own route whether its reader may be served another answer now.
-        let named = binding.state_of(expected);
+        // The data root that the gateway serves, where its caller named one: a word of another root's gateway is none here.
+        let store = self.config.data_root.as_deref().unwrap_or_default();
+        let named = binding.state_of(expected, store);
         let named = named.filter(|(_, until)| until.is_none_or(|until| received.unix_ms < until));
         if let (Some((state, until)), false) = (named, memories.is_empty()) {
             let (clock, met, deadline_ms) = (&self.clock, &self.met, request.deadline_ms);
@@ -1216,11 +1222,11 @@ impl<D: Daemon> Gateway<D> {
                 }
             }
             if let Some(now) = now {
-                return Expecting::Unchanged(binding.state_word(now, until));
+                return Expecting::Unchanged(binding.state_word(now, until, store));
             }
         }
         let (answer, snapshot, until) = self.find_at(request, received).await;
-        let state = (snapshot > 0).then(|| binding.state_word(snapshot, until));
+        let state = (snapshot > 0).then(|| binding.state_word(snapshot, until, store));
         Expecting::Found(answer, state)
     }
 
