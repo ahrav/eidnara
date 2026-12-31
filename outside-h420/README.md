@@ -38,6 +38,7 @@ Paths in the scripts are those of the seat's scratch directory.
 | `prof.sh`, `prof2.sh` | the daemon's system calls during a delete, counted and by file |
 | `e2.sh`, `e4.sh` | a delete beside a neighbour's bulk creation; a neighbour's erase beside a delete |
 | `x1.sh` | archive, then delete in runs, `show` and `search status` between two runs, restore, a new memory |
+| `archive-live.ts` | a gateway bound before an archive, asked across the archive and the restore, beside a neighbour's gateway (run `al1`) |
 | `delloop.sh` | `workspace delete-memory` until it says `done`, one line a run |
 | `fsync.ts` | what one `fsync` costs on the file system of a path |
 
