@@ -383,14 +383,19 @@ fn run_client(
     (code, lines, said, log)
 }
 
+/// The reference client's line on standard error behind a Bind that its gateway refused.
+const BIND_REFUSED: &str = "reference_client: the Bind was refused; see the gateway's log";
+
 /// RT1 and O1.4: the reference client, with no harness and no model, binds a workspace the provider seeded, finds
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
 /// with 0; a Find with no result exits with 1 behind the two answers and one line on standard error that says
 /// so, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
 /// answers with no content exit with 1, as does a gateway that ends ahead of its answer to the Bind, the Find or the
-/// Read, binds a version the client did not offer or answers every Read `changed`, and the client says the line of
-/// the empty Find at none of these; a usage error exits with 2. An answer that holds a refusal, gap or scope word
+/// Read, binds a version the client did not offer or answers every Read `changed`, and the client says each of these
+/// ends in one line of its own on standard error, the line of the empty Find at none of them; a request that the
+/// contract crate's client refuses itself is said with its fault, since no gateway's log holds it; a usage error
+/// exits with 2. An answer that holds a refusal, gap or scope word
 /// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
 /// fixed sentence, which does not hold the word. A Bind refused with such a word exits with 1, and a Read's
 /// content under such a scope ends the round trip at 0. A standard output that takes no write, the first or a later
@@ -469,7 +474,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
-    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(said, [BIND_REFUSED]);
     let unknown = r#"read -r line; echo '{"request_id":"c1","refusal":"a_word_of_a_later_build"}'; read -r line"#;
     let output = Command::new(&client)
         .args([workspace, "lantern", "sh", "-c", unknown])
@@ -615,11 +620,15 @@ i=3; while [ $i -le 7 ] && read -r l; do echo "{{\"request_id\":\"c$i\",\"outcom
         6,
         "four Reads: {output:?}"
     );
-    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "reference_client: the record changed at every Read\n"
+    );
     // A Read that answers with no content and a refused Find exit with 1 behind the answers that arrived, and a
     // usage error exits with 2. A gateway that ends ahead of its answer to the Bind, the Find or the Read, and one
-    // that binds a version the Bind did not offer, end the client with 1 too. None of the six is a Find that names no
-    // result, so standard error stays empty: a client that says that line at each end with 1 fails here.
+    // that binds a version the Bind did not offer, end the client with 1 too. Each of the six says its own end in
+    // one line on standard error and nothing else: a client that says the line of the empty Find at each end with
+    // 1 fails here, and so does one that ends with no word.
     let bind_line = bound.lines().next().expect("the Bind's line");
     let missing = format!(
         r#"{bound}
@@ -632,13 +641,13 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
     let unoffered = bind_line.replace(r#""version":1"#, r#""version":2"#) + "\nread -r l";
     let ended_at_find = format!("{bind_line}\nread -r l");
     let ended_at_read = format!("{bound}\nread -r l");
-    for (script, answers) in [
-        (&missing, 3),
-        (&refused, 2),
-        (&"read -r l".to_owned(), 0),
-        (&unoffered, 0),
-        (&ended_at_find, 1),
-        (&ended_at_read, 2),
+    for (script, answers, said) in [
+        (&missing, 3, "the Read gave no content"),
+        (&refused, 2, "the Find was refused; see the gateway's log"),
+        (&"read -r l".to_owned(), 0, "the Bind got no usable answer"),
+        (&unoffered, 0, "the Bind got no usable answer"),
+        (&ended_at_find, 1, "the Find got no answer"),
+        (&ended_at_read, 2, "the Read got no answer"),
     ] {
         let output = Command::new(&client)
             .args([workspace, "lantern", "sh", "-c", script])
@@ -650,7 +659,42 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
             answers,
             "{output:?}"
         );
-        assert!(output.stderr.is_empty(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            format!("reference_client: {said}\n")
+        );
+    }
+    // A workspace and a query outside the contract's bounds, which the contract crate's client refuses itself: it
+    // writes no line, so this gateway's log could name no fault, and the client's own line names the rule and the
+    // member as a gateway's log does, and no value. A client that sends its reader to the gateway's log fails here.
+    let own = |operation: &str, member: &str| {
+        format!(
+            "reference_client: the client refused the {operation} itself and sent nothing: \
+             {{\"what\":\"out_of_range\",\"member\":\"{member}\"}}\n"
+        )
+    };
+    let long_query = "lantern ".repeat(600);
+    for (workspace, query, script, answers, said) in [
+        ("", "lantern", "read -r l", 1, own("Bind", "workspace")),
+        (
+            workspace,
+            long_query.as_str(),
+            ended_at_find.as_str(),
+            2,
+            own("Find", "query"),
+        ),
+    ] {
+        let output = Command::new(&client)
+            .args([workspace, query, "sh", "-c", script])
+            .output()
+            .expect("the reference client runs");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(printed.lines().count(), answers, "{output:?}");
+        let last: Value = serde_json::from_str(printed.lines().last().expect("an answer"))
+            .expect("each line is JSON");
+        assert_eq!(last["refusal"], "malformed_request", "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), said);
     }
     let usage = Command::new(&client)
         .arg(workspace)
@@ -698,7 +742,7 @@ fn the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input() 
         let (code, lines, said, log) =
             run_client(&client, &build.data_root(), "ws-no-daemon", "lantern");
         assert_eq!(code, 1, "run {run}: {lines:?}");
-        assert!(said.is_empty(), "run {run}: {said:?}");
+        assert_eq!(said, [BIND_REFUSED], "run {run}");
         let logged = [["answered", "daemon_unreachable"], ["input_ended", ""]];
         assert_eq!(log, logged, "run {run}");
     }
@@ -726,7 +770,10 @@ fn the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input() {
     let printed: Value = serde_json::from_slice(&output.stdout).expect("one line of JSON");
     let refused = serde_json::json!({"request_id": "c1", "refusal": "daemon_unreachable"});
     assert_eq!(printed, refused);
-    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        format!("{BIND_REFUSED}\n")
+    );
     println!("the client exited after {:.2} s", took.as_secs_f64());
     assert!((2..10).contains(&took.as_secs()), "{took:?}");
     recorded.exited();
