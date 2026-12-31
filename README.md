@@ -1215,9 +1215,11 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
 reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
-host's own gives for one person, and reads each result again before it prints it, and needs a gateway built from this
-checkout's source. Where your configuration names a `principal`, the rules kept under it are read only with that name and
-with version 2 among the Bind's `versions`. For
+host's own gives for one person, and reads each result again before it prints it, and needs a gateway and a daemon built
+from this checkout's source. `cargo build -p portable-conformance --example live_question` builds it, and the comment at
+the head of `crates/portable-conformance/examples/live_question.rs` gives its arguments, the three requests that the
+service must answer and what each of its lines on standard error says. Where your configuration names a `principal`, the
+rules kept under it are read only with that name and with version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
