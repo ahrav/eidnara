@@ -7131,6 +7131,104 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
     assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
 }
 
+/// A link at one place below a data root that no daemon has used, to an empty directory. The host refuses the start at
+/// eight of the lifecycle's twelve places and leaves the directory empty. Behind the three of the stores the daemon
+/// runs and the store does not open: at `eidnara/context` it first makes a lease file and an empty database file behind
+/// the link, and at the Kernel's two nothing. The twelfth, `eidnara/host-bootstrap`, is the plugins' launcher's and no
+/// part of the host.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_behind_it() {
+    use std::os::unix::fs::DirBuilderExt as _;
+    require_debug_build();
+    let start_behind = |place: &str, look: &dyn Fn(&Path, &Path, &CliOutput)| {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let payload = root.path().join("payload");
+        write_payload(&payload);
+        let (at, disk) = (data.join(place), root.path().join("disk"));
+        for directory in [at.parent().expect("a parent"), &disk] {
+            let mut made = std::fs::DirBuilder::new();
+            made.recursive(true).mode(0o700);
+            made.create(directory).expect("a private directory");
+        }
+        std::os::unix::fs::symlink(&disk, &at).expect("the link");
+        let _janitor = DaemonJanitor {
+            root: data.clone(),
+            active: true,
+        };
+        let payload = payload.to_str().expect("payload path");
+        let envelope = serde_json::json!({"schema": 2});
+        let args = ["start", "--payload-dir", payload];
+        look(
+            &data,
+            &disk,
+            &run_with_envelope(&data, &args, Some(&envelope)),
+        );
+    };
+    for (place, state, reason) in [
+        (".eidnara-coordination", "wedged", "wedged"),
+        ("eidnara", "wedged", "wedged"),
+        ("eidnara/run", "wedged", "wedged"),
+        ("eidnara/lifecycle", "wedged", "wedged"),
+        (
+            "eidnara/lifecycle/generations",
+            "stopped",
+            "native_payload_invalid",
+        ),
+        ("eidnara/harness-closures", "stopped", "harness_unavailable"),
+        ("eidnara/model_execution", "stopped", "startup_timeout"),
+        ("eidnara/sqlite-tmp", "stopped", "startup_timeout"),
+    ] {
+        start_behind(place, &|_, disk, out| {
+            let answer = out.json();
+            assert_eq!(
+                (out.code, &answer["state"], &answer["reason"]),
+                (1, &state.into(), &reason.into()),
+                "{place}: {}",
+                out.stderr
+            );
+            let behind = std::fs::read_dir(disk).expect("the disk").count();
+            assert_eq!(behind, 0, "{place}: the start wrote behind the link");
+        });
+    }
+    for (place, attempt, made) in [
+        (
+            "eidnara/context",
+            "daemon: store open attempt failed: ",
+            &["store.db"][..],
+        ),
+        (
+            "eidnara/context/kernel",
+            "daemon: kernel store open attempt failed: ",
+            &[],
+        ),
+        (
+            "eidnara/context/kernel/artifacts",
+            "daemon: kernel store open attempt failed: ",
+            &[],
+        ),
+    ] {
+        start_behind(place, &|data, disk, out| {
+            assert_eq!(out.code, 0, "{place}: {} {}", out.stdout, out.stderr);
+            assert_result(&out.json(), "start", true, "running", "started");
+            wait_for_log_line(data, attempt);
+            end_and_wait(data, |_| {
+                assert_eq!(run(data, &["stop"]).code, 0, "{place}")
+            });
+            let mut behind = Vec::new();
+            for entry in std::fs::read_dir(disk).expect("the disk").flatten() {
+                let name = entry.file_name().into_string().expect("a name");
+                if !name.ends_with(".lease") {
+                    behind.push((name, entry.metadata().expect("a file").len()));
+                }
+            }
+            let made: Vec<_> = made.iter().map(|name| ((*name).to_owned(), 0)).collect();
+            assert_eq!(behind, made, "{place}: a store opened behind the link");
+        });
+    }
+}
+
 /// The order that the lifecycle's text gives a person who left a link at `eidnara/context`: stop the daemon, take the
 /// link away and move the directory back. The daemon behind that opens the store that was moved, and no second one
 /// stands beside it. A daemon that still tried the store as the link went would make a new one there, and the
