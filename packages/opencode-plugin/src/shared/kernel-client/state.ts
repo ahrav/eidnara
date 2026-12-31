@@ -44,6 +44,7 @@ export const INVALID_REASONS = [
     "upload_not_found",
     "ingestion_fail_closed",
     "artifact_unusable",
+    "unsupported_retention",
     "internal",
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
@@ -72,7 +73,9 @@ export type MemoryState =
     /** `withoutRemedy` goes with a `daemon_unconfirmed` whose advice does not reach the daemon. */
     | { kind: "unavailable"; reason: UnavailableReason; withoutRemedy?: true }
     | { kind: "conflict"; reason: ConflictReason }
-    | { kind: "invalid"; reason: InvalidReason }
+    | { kind: "invalid"; reason: Exclude<InvalidReason, "unsupported_retention"> }
+    /** `path` names the daemon's path that refused. */
+    | { kind: "invalid"; reason: "unsupported_retention"; path?: "memory_write" }
     | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
@@ -96,9 +99,13 @@ export interface Guidance {
 
 /**
  * The switch, with each file in which the plugin's own load read its `false`. Of a file that it could not read it says that
- * instead, since nobody wrote the switch there.
+ * instead, since nobody wrote the switch there. `sources` are the files that turned the switch at `key` off. With none it
+ * names the switch alone, so it is asked only where that one is known to be off.
  */
-export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string {
+export function memoryOffCause(
+    sources: readonly MemoryOffSource[] = [],
+    key: "memory.enabled" | "memory.auto_capture" = "memory.enabled",
+): string {
     const files = (isUnread: boolean) =>
         sources
             .filter(({ unread = false }) => unread === isUnread)
@@ -112,7 +119,7 @@ export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string
             ? [`Eidnara cannot read ${unread.join(" and ")}; \`eidnara doctor\` says why`]
             : [];
     if (off.length > 0 || causes.length === 0)
-        causes.push(`memory.enabled = false${off.map((file) => ` in ${file}`).join(" and")}`);
+        causes.push(`${key} = false${off.map((file) => ` in ${file}`).join(" and")}`);
     return causes.join(", and ");
 }
 
@@ -231,6 +238,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "invalid:artifact_unusable": {
         tool: "The artifact is not live or holds a secret the redactor cannot rewrite.",
+    },
+    "invalid:unsupported_retention": {
+        tool: "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
     },
     "invalid:internal": {
         tool: "Memory hit an internal error; see the plugin log.",

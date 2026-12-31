@@ -437,7 +437,7 @@ repository.
   decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
-  prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
+  prose, which a revision by the agent's memory tool left in builds without that tool's refusal to rewrite what capture recorded (ticket #2316), is no such row for an agent's report or a relayed text
   that asks with no lead, unless the reason, white space ahead of it aside, opens with `{` and does not decode as a
   record.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
@@ -633,6 +633,8 @@ repository.
   repeats carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. No
   citation waits for a message of that id. Whoever can post to the user's OpenCode server speaks as the user, for a
   command as for a prompt; README says so.
+- Changed by the pull request that adds this line: what is offered is the words typed behind the command's name, with
+  the name only where section 7.9 of the host wire protocol keeps the whole line. The rest of this entry stands.
 - Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
   not captured, so a rule typed there reached no memory. The hook holds the arguments apart from the command's text
   ahead of the message; OpenCode gives it no message id, also where the caller has named one. OpenCode's
@@ -656,7 +658,7 @@ repository.
   nothing is logged. In every other case the log says that the line is not confirmed, since the daemon may hold all or
   part of it: an answer that did not come, a daemon that could not be reached, a call in the transport that a deletion
   or the time limit ended, sent or not, a store that failed, a refusal that names fragments the daemon had queued, and
-  any ending behind a first request of a line above 64 KiB that the daemon took. A refusal and a missing answer also ask
+  any ending behind a first request of a line above 32 KiB that the daemon took. A refusal and a missing answer also ask
   for the capture warning, which shows once until a drain of the project ends with no work left. The log names an error
   by its kind, code, or class and never by its message, so it holds no word of the line. The id names no stored message,
   so an undo of the message cannot lead to the line, and a session review, which reads stored messages, never reads it.
@@ -919,7 +921,9 @@ repository.
   or `promptAsync` was answered with a client error, which OpenCode gives ahead of taking it. After any other failure
   it is not confirmed, since a user who sends it again can run the turn twice. Of both OpenCode's toast tells at once
   and in every case, also behind an acknowledgement: another terminal of the session can have given that, while the
-  one that asked has cleared its input. The toast points to the prompt history and quotes nothing. A prompt that is
+  one that asked has cleared its input. The toast points to the prompt history and quotes nothing. Since ticket
+  #2388 this does not hold for a prompt that the user took back: the user asked for that, so its answer has the ordinary
+  toast alone, where no terminal shows it. A prompt that is
   sent takes back the reply that gave the same prompt back before.
 - Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
   which makes an undo that still waits final and discards the undone messages. The request does not say which client
@@ -1186,9 +1190,10 @@ repository.
   that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
   opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
   the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
-  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
-  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
-  sends the conversation under those keys itself.
+  tool is the project's, and a review may read it, unless the session names a person and the call leaves `forProject`
+  out, when it is that person's. The rule goes by the keys that a session has while it is open: resumed with the
+  daemon's keys, it offers its earlier messages again and they are learned from, as the harness then sends the
+  conversation under those keys itself.
 - Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
   `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
@@ -1647,7 +1652,7 @@ repository.
   the harness's own array, and one that fits waits for nothing. Where the count passes the model's limit and no run of
   the summarizer is alive, the plugin gives it to the daemon as the usage and asks once more. By that the daemon does
   what it does at 95 percent: it drops old tool output and begins a run. The run leaves out the newest answer of a turn
-  that is under way: the daemon keeps no identity of it, and refuses a summary that was made of a message without one.
+  that is under way: the daemon keeps no identity of it, but for a transient answer's, and refuses a summary that was made of a message without one.
   While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
   is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
@@ -1666,7 +1671,10 @@ repository.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
-  window. Where the daemon has
+  window. The daemon keeps the same rule for its own wait of three seconds at a full window: the request that starts a
+  summary run or first meets it waits, and no later request of the session waits for that run; a new run is waited for
+  once again. Where the wait for an earlier run has used up the three seconds, a request that then starts a run does not
+  wait for it, and the next request does. Where the daemon has
   named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
   measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
   the messages stand in the request themselves, all of them where no summary is left, and behind a start.
@@ -1929,7 +1937,8 @@ repository.
 
 - State: in force from 2026-12-26.
 - Choice: the line of a tool result that the summarizer reads shows the command of a shell call without a description,
-  up to its first 140 characters. A call that stands on a message without its result shows none.
+  up to its first 140 characters, unless the call is part of a transient answer. A call that stands on a message
+  without its result shows none.
 - Reason: Pi's shell calls have no description, and those recorded from OpenCode 1.19.0 have none either. The
   summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
   output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.
@@ -2080,8 +2089,10 @@ repository.
   often asks for the same again. It names the newest message that the daemon knew when it was written. Behind an undo, a
   note whose message is gone and stood behind the last one that the undo left gets the word in the place of that
   message. The order is that in which the passes stored the messages, so a message that a fold or an edit took earlier
-  gives it to none. It is not said where the user goes back to the middle of the turn and the prompt stands, nor of a
-  note that the undone turn only rewrote. A note that is rewritten behind the undo loses the word.
+  gives it to none. Where a pass over the whole array of the session's own conversation shows no undo and no fold stands
+  ahead of it, in a session that Eidnara folds, a note whose message is gone forgets it, and no undo behind that gives it
+  the word. It is not said where the user goes back to the middle of the turn and the prompt stands, nor of a note that
+  the undone turn only rewrote. A note that is rewritten behind the undo loses the word.
 - Why a statement stays: a rule that the user said in two sessions is stored once, and nothing says where else it was
   said. Taken back with the first message it would be gone without a word, while one that stays is seen in the list and
   can be marked. OpenCode 1.19.6 reports a removed message in two cases: where the user sends a prompt behind an undo,

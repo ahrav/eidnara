@@ -172,13 +172,13 @@ mapped at `wire.rs:137`, `:255`).
 | "is in the exposed schema exactly when the allowlist names it" | `:1487` | dispute fields follow the allowlist | unaudited |
 | pi "rejects disallowed actions and malformed writes before any kernel call" | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327` | `list`, `approve`, `enforce` refused; zero transport calls | unaudited |
 | pi "is absent from the default schema and refused by the default allowlist" | `:423-436` | default enum omits `dispute` and `candidates`; refusal; zero transport calls | unaudited |
-| pi registration matrix | `packages/pi-plugin/src/tools/index.test.ts:40-70` | `memoryToolEnabled: false` omits `eidnara_memory` | unaudited |
+| pi registration matrix | `packages/pi-plugin/src/tools/index.test.ts:52-82` | `memoryToolEnabled: false` omits `eidnara_memory` | unaudited |
 
 At `3a3b916b7` no opencode test invoked the tool with `agent:
 CONTEXT_RESEARCHER_AGENT` (`"context-researcher"`,
 `packages/opencode-plugin/src/agents/context-researcher.ts:1`); since #1161
 the dispute test (`tools.test.ts:1472`) observes the in-tool refusal at
-`tools.ts:147-149` for `dispute`. No test asserts `isEidnaraMemoryMutation`
+`packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool` for `dispute`. No test asserts `isEidnaraMemoryMutation`
 directly; it is exercised through the tool-call-identity error path
 (`tools.test.ts:1471`). None found: no test calls `get` without a tool-call
 id.
