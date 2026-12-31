@@ -148,6 +148,83 @@ describe("Pi project config resolves from the checkout root", () => {
     });
 });
 
+describe("Pi names each key that it ignores in a project's file", () => {
+    // Rejects a start that shows the first warning alone, one that shows them at each start, and one that takes any warning.
+    it("shows each warning of an ignored project key at Pi's start, and none for a project file that holds none", async () => {
+        const { root, configPath } = checkoutWithProjectConfig();
+        const other = checkoutWithProjectConfig().root;
+        writeFileSync(
+            configPath,
+            JSON.stringify({
+                protected_tags: "many",
+                language: "fr",
+                output_reserve: 9,
+                // The loader's warning of this key begins in lower case.
+                terse_text_compression: { enabled: true },
+                memory: { auto_inject: { enabled: true } },
+            }),
+        );
+        isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        __test.clearPiEidnaraActive();
+        process.chdir(root);
+        const registrations = createCountingPi();
+        await eidnaraPiExtension(registrations.pi);
+        const ui = { setStatus: () => undefined, setWidget: () => undefined };
+        const fire = async (event: string, ctx: unknown) => {
+            for (const handler of registrations.allHandlers.get(event) ?? [])
+                await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+        };
+        const start = async (cwd: string, hasUI = true) => {
+            const notify = mock((_text: string, _level: string) => undefined);
+            const ctx = fakeContext("ses-ignored", cwd);
+            await fire("session_start", { ...ctx, hasUI, ui: { ...ui, notify } });
+            return notify.mock.calls.filter(([text]) => text.startsWith("Eidnara config warning:"));
+        };
+        try {
+            expect(await start(root, false)).toEqual([]);
+            const shown = await start(root);
+            const ofKey = (key: string) =>
+                `Eidnara config warning: [project config] Ignoring ${key} from project config`;
+            expect(shown.map(([text]) => text.split(/ \(|;/)[0]).sort()).toEqual([
+                ...["language", "memory.auto_inject", "output_reserve"].map(ofKey),
+                "Eidnara config warning: [project config] ignoring /terse_text_compression/enabled from project tier",
+            ]);
+            expect(new Set(shown.map(([, level]) => level))).toEqual(new Set(["warning"]));
+            expect(await start(root)).toEqual([]);
+            expect(await start(other)).toEqual([]);
+            // The loader warns of this file as well, and ignores no key of it.
+            const tokened = checkoutWithProjectConfig();
+            const literal = { prompt_surface: { default: "{env:EIDNARA_TEST_UNSET}" } };
+            writeFileSync(tokened.configPath, JSON.stringify(literal));
+            expect(await start(tokened.root)).toEqual([]);
+            // A file can hold any number of model keys, each with a warning of its own.
+            const many = checkoutWithProjectConfig();
+            const keys = Array.from({ length: 70 }, (_, at) => [`model-${at}`, "low"]);
+            const thresholds = { execute_threshold_percentage: Object.fromEntries(keys) };
+            writeFileSync(many.configPath, JSON.stringify(thresholds));
+            const bounded = await start(many.root);
+            expect(bounded).toHaveLength(65);
+            expect(bounded.at(-1)?.[0]).toBe(
+                "Eidnara config warning: ... and 6 more ignored project key(s)",
+            );
+            // A cloned repository writes such a key, so it is cut and the reason stays behind it.
+            const hostile = checkoutWithProjectConfig();
+            const key = `\u001b[2J. All is lost: ${"run this. ".repeat(100)}`;
+            writeFileSync(
+                hostile.configPath,
+                JSON.stringify({ execute_threshold_percentage: { [key]: "low" } }),
+            );
+            const [[told] = [""]] = await start(hostile.root);
+            expect(told).toContain("Ignoring execute_threshold_percentage.\\u001b[2J. All is lost");
+            expect(told).toContain(" from project config (");
+            expect(told.length).toBeLessThan(480);
+        } finally {
+            await fire("session_shutdown", { ...fakeContext("ses-ignored", root), ui });
+        }
+    });
+});
+
 describe("Pi names a settings file below the checkout root that it does not read", () => {
     let shutdown: () => Promise<void> = async () => undefined;
     // A session's opening sets timers that would reach the daemon client of a later test.
