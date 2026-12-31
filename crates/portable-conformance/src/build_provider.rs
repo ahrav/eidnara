@@ -1744,6 +1744,39 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("the directory goes");
     }
 
+    /// A lifecycle command that the build refuses fails with the build's own line beside the two words of its answer. The
+    /// line is the one that the pinned build of release 1 writes under a data root of 85 bytes, where its answer reads
+    /// `data_dir_too_long` and names neither the root nor the bound. Rejects an error of the answer's words alone.
+    #[test]
+    fn a_refused_lifecycle_command_fails_with_the_line_that_the_build_wrote() {
+        let base = std::env::temp_dir().join(format!("refused-{}", std::process::id()));
+        std::fs::create_dir(&base).expect("a directory");
+        let (launcher, data) = (base.join("launcher"), base.join("data"));
+        let line = "eidnara-host: data directory \"/a/root\" is 85 bytes long; the daemon's setup socket allows at most 84 bytes";
+        let answer = r#"{"ok":false,"state":"unavailable","reason":"data_dir_too_long"}"#;
+        let text = "#!/bin/sh\nprintf '%s\\n' \"$LINE\" >&2\nprintf '%s\\n' \"$ANSWER\"\nexit 1\n";
+        std::fs::write(&launcher, text).expect("the launcher");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(&launcher, mode).expect("the mode");
+        std::fs::create_dir(&data).expect("the data root");
+        let launch = Launch {
+            launcher,
+            env: vec![
+                ("LINE".into(), line.into()),
+                ("ANSWER".into(), answer.into()),
+            ],
+            ..Launch::default()
+        };
+        let mut provider = BuildProvider::new(launch, &data).expect("the provider");
+        provider.running = true;
+        let stopped = provider.stop();
+        drop(provider);
+        std::fs::remove_dir_all(&base).expect("the directory goes");
+        let ProviderError(said) = stopped.expect_err("a stop that the build refused");
+        assert!(said.contains("\"data_dir_too_long\""), "{said}");
+        assert!(said.contains(line), "{said}");
+    }
+
     /// The launcher gives the row's answers one a run and `done` behind them, so a provider that passes over the end of a
     /// window takes the `done`. Each row states the seconds that the clock reads at the start and behind each run, so no
     /// time that passes moves a row: at 60 the window of the act is over, and at 30 that of a refusal alone. An unknown
