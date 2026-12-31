@@ -433,14 +433,32 @@ impl KernelStore {
         check_fence(&tx, self.lease_epoch())?;
         self.record_acknowledged_tip(&tx)?;
         let mut ended = false;
+        let mut shards: Vec<std::sync::Arc<File>> = Vec::new();
+        let (mut removed, mut left) = (Vec::new(), Vec::new());
         for (candidate, resuming_purge) in going {
             // A stop ends the removals between two files. What is left is no longer marked, as a held digest is not.
             ended = ended || stopped();
             if ended {
-                delete_reclaiming_reservations(&tx, &candidate.digest)?;
+                left.push(candidate);
                 continue;
             }
-            self.unlink_artifact(&candidate.digest)?;
+            if let Some(shard) = self.unlink_artifact_unsynced(&candidate.digest)?
+                && !shards
+                    .iter()
+                    .any(|held| std::sync::Arc::ptr_eq(held, &shard))
+            {
+                shards.push(shard);
+            }
+            removed.push((candidate, resuming_purge));
+        }
+        // Each shard is synced once, behind the group's removals and ahead of the rows that say the files are gone.
+        for shard in &shards {
+            sync_directory(shard).map_err(|error| self.map_gc_storage_error(error))?;
+        }
+        for candidate in left {
+            delete_reclaiming_reservations(&tx, &candidate.digest)?;
+        }
+        for (candidate, resuming_purge) in removed {
             if resuming_purge {
                 self.sweep_digest_temps(&candidate.digest)
                     .map_err(|error| self.map_gc_storage_error(error))?;
@@ -681,6 +699,28 @@ impl KernelStore {
             Ok(None) => ObjectPresence::Absent,
             Err(_) => ObjectPresence::Unreadable,
         }
+    }
+
+    /// As [`Self::unlink_artifact`] without the sync of the shard, which it returns where one stands: the caller syncs
+    /// it before it relies on the removal. A file that is gone already owes that sync too, since an earlier call can
+    /// have failed between the unlink and its sync.
+    fn unlink_artifact_unsynced(
+        &self,
+        digest: &str,
+    ) -> Result<Option<std::sync::Arc<File>>, KernelError> {
+        let shard = match self.shard_directory(digest, false) {
+            Ok(Some(shard)) => shard,
+            Ok(None) => return Ok(None),
+            Err(error) => return Err(self.map_gc_storage_error(error)),
+        };
+        match rfs::statat(&shard, &digest[2..], AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) if rfs::FileType::from_raw_mode(stat.st_mode).is_file() => {}
+            Err(rustix::io::Errno::NOENT) => return Ok(Some(shard)),
+            Ok(_) | Err(_) => return Err(self.latch_gc_failure()),
+        }
+        self.unlink_counted_object_unsynced(&shard, &digest[2..])
+            .map_err(|error| self.map_gc_storage_error(error))?;
+        Ok(Some(shard))
     }
 
     fn unlink_artifact(&self, digest: &str) -> Result<(bool, u64), KernelError> {

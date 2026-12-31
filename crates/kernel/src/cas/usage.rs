@@ -102,6 +102,20 @@ impl KernelStore {
         shard: &File,
         name: &str,
     ) -> Result<u64, StorageError> {
+        self.unlink_counted(shard, name, true)
+    }
+
+    /// As [`Self::unlink_counted_object`] without the sync of `shard`: the caller syncs the shard before it relies on the
+    /// removal. A prototype of an outside seat (h420), for a group of removals that syncs each shard once.
+    pub(super) fn unlink_counted_object_unsynced(
+        &self,
+        shard: &File,
+        name: &str,
+    ) -> Result<u64, StorageError> {
+        self.unlink_counted(shard, name, false)
+    }
+
+    fn unlink_counted(&self, shard: &File, name: &str, sync: bool) -> Result<u64, StorageError> {
         let removed = match rfs::statat(shard, name, AtFlags::SYMLINK_NOFOLLOW) {
             Ok(stat) if rfs::FileType::from_raw_mode(stat.st_mode).is_file() => {
                 u64::try_from(stat.st_size).ok()
@@ -117,7 +131,11 @@ impl KernelStore {
                 crate::durable_fs::unlink_temp(shard, name)?;
                 self.storage_step(ArtifactStorageStep::UnlinkSync)?;
             }
-            durable_unlink(shard, name)
+            if sync {
+                durable_unlink(shard, name)
+            } else {
+                crate::durable_fs::unlink_temp(shard, name)
+            }
         };
         let unlinked = unlink();
         let mut usage = self.counted_usage();
