@@ -2215,9 +2215,10 @@ async fn leave_a_frozen_plan(comes_back: bool) {
 /// the one that is accepted. Ahead of it her message is refused for his row; behind it her status says that capture is on,
 /// and her message gets a job. His own next message is refused for hers. Her delete takes her rows and leaves his words
 /// waiting under his name: his route is handed them as capture work. The record of her refusal goes from his queue. A
-/// second delete of hers takes nothing more. Fails for
-/// a queue in which any row of another name refuses her, for a delete that takes his row in either of its two writes, and
-/// for one that leaves the record.
+/// second delete of hers takes nothing more. What she says behind it is refused for his row until the session is hers
+/// anew. Fails for
+/// a queue in which any row of another name refuses her, for a delete that takes his row in either of its two writes, for
+/// one that leaves the record, and for a rule that lets her through by the mark of her own delete or asks for a pass.
 #[tokio::test]
 async fn a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers() {
     let rig = Rig::new().await;
@@ -2262,6 +2263,30 @@ async fn a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers() {
     assert_eq!(rig.status(bob)["pending"], 1);
     let (_, prompt) = issue(&rig.handler, bob.0, bob.1).await;
     assert_eq!(prompt_texts(&prompt), [RULE]);
+
+    // Her mark went with the session, so his row refuses what she says behind her delete, until she has made the session
+    // anew. A stored state does that as an accepted pass does.
+    let deleted = rig
+        .store
+        .session_deleted_at(ALICE.1, &[rig.reader(ALICE).reader_key()]);
+    let later = deleted.unwrap().unwrap() + 1;
+    let said = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": [
+        {"id": "anew", "role": "user", "text": PNPM, "created_at_ms": later}]});
+    let offer = || async {
+        let answer = rig
+            .handler
+            .handle_memory_capture(test_route(ALICE.0), &said);
+        body(answer.await)
+    };
+    assert_eq!(offer().await, mismatch);
+    assert_eq!(capture_said(&rig.handler, ALICE).await, refused);
+    let mut state = todo_of_ses();
+    state["session_id"] = json!(ALICE.1);
+    let state = answer_on(&rig.handler, ALICE.0, state).await;
+    assert!(state.contains("\"ok\":true"), "{state}");
+    let taken = offer().await;
+    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    assert_eq!(rig.stored::<String>(ALICE, "anew", "text"), PNPM);
 }
 
 /// A session that alice's queue holds refuses what a route of it under another name hands in: bob's, who is another person

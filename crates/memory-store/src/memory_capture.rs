@@ -8131,6 +8131,21 @@ mod tests {
                 &acme_alice,
                 None,
             ),
+            // A third person's pass was accepted beside hers: it is no pass of his, and counts beside that person's row.
+            (
+                &["/acme"],
+                &[hers, ("/acme", "carol")],
+                &[his_row],
+                &acme_alice,
+                None,
+            ),
+            (
+                &["/acme"],
+                &[hers, ("/acme", "carol")],
+                &[his_row, (&acme_carol, true)],
+                &acme_alice,
+                Some(&[&acme_bob, &acme_carol]),
+            ),
             // Her mark lifts nothing of another project's rows.
             (
                 &["/acme", "/globex"],
@@ -9001,9 +9016,7 @@ mod tests {
     /// Behind a pass on the project a delete of alice's route counts her own row, and one that names nobody, which can be
     /// hers of before she took a name. Bob's row of her project stays with its text, and so it is not counted. One of his in
     /// another project goes and is not told. Fails for a deletion that takes what bob typed beside her, and for one that
-    /// leaves each row of his. The record of her refused message goes from his queue too and is not counted; one that
-    /// leaves it there keeps a digest of her words. What he dropped himself stays beside it with no text: one that takes
-    /// each ended row of his lets that message in again. A route with two queues, as one whose root was gone at its bind,
+    /// leaves each row of his. A route with two queues, as one whose root was gone at its bind,
     /// leaves his row of either project; one that asks for the first queue alone takes one.
     #[test]
     fn a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons() {
@@ -9024,35 +9037,93 @@ mod tests {
             assert_eq!(ended, expected, "{held}");
         }
 
-        let (_dir, store) = session_of(&["/acme"], &[(&bob, true)]);
-        let dropped = store.drop_unprepared_captures(&bob, "pi", true, None, 2);
-        assert_eq!(dropped.unwrap().count, 1);
-        let hers = CaptureSource {
-            project: &alice,
-            ..source("Run the linter before each commit.")
-        };
-        let refused = store.enqueue_memory_capture(hers, 2).unwrap();
-        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
-        assert_eq!(queues_of(&store), [bob.as_str(), &bob]);
-        let deleted = deletes(&store, std::slice::from_ref(&alice), true, 5).unwrap();
-        assert_eq!(deleted.rows, 1, "the lineage's row alone");
-        assert_eq!(
-            queues_of(&store),
-            [ACME, &alice, &bob],
-            "her marks and his row"
-        );
-        let left = "SELECT last_error FROM memory_capture_jobs WHERE project=?1";
-        let left = store
-            .with_conn_for_test(|conn| conn.query_row(left, [&bob], |row| row.get::<_, String>(0)));
-        assert_eq!(left.unwrap(), "dropped_by_user", "what he dropped");
-        let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
-        assert_eq!((overview.waiting, overview.ended_since_open), (0, 0));
-
         let (_dir, store) = session_of(&["/acme"], &[(&bob, true), (&elsewhere, true)]);
         let both = [format!("{GLOBEX}:principal:alice"), alice];
         assert_eq!(deletes(&store, &both, true, 5).unwrap().rows, 1);
         let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
         assert_eq!((overview.waiting, overview.ended_since_open), (2, 0));
+    }
+
+    /// Bob's queue holds a message that he dropped and the records of two refused ones, alice's and carol's. A proven
+    /// deletion of alice's takes both records, which hold digests of what others than he said, and counts neither. It
+    /// leaves what he dropped. One with no proof leaves all three. Fails for a deletion that leaves the records, and for
+    /// one that knows a record by its empty text alone, behind which his dropped message can be queued again.
+    #[test]
+    fn a_deletion_takes_the_records_of_refusals_from_another_persons_queue_and_no_message_of_his() {
+        let [alice, bob, carol] =
+            ["alice", "bob", "carol"].map(|name| format!("{ACME}:principal:{name}"));
+        let (dropped, refused) = ("dropped_by_user", "refused_for_principal");
+        for (is_proven, left) in [
+            (true, &[dropped][..]),
+            (false, &[dropped, refused, refused]),
+        ] {
+            let (_dir, store) = session_of(&["/acme"], &[(&bob, true)]);
+            let drop = store.drop_unprepared_captures(&bob, "pi", true, None, 2);
+            assert_eq!(drop.unwrap().count, 1);
+            for (project, message_id) in [(&alice, "hers"), (&carol, "carols")] {
+                let offered = CaptureSource {
+                    project,
+                    message_id,
+                    ..source("Run the linter before each commit.")
+                };
+                let answer = store.enqueue_memory_capture(offered, 2).unwrap();
+                assert_eq!(answer, CaptureEnqueue::ProjectMismatch, "{message_id}");
+            }
+            assert_eq!(queues_of(&store), [bob.as_str(); 3]);
+            let deleted = deletes(&store, std::slice::from_ref(&alice), is_proven, 5).unwrap();
+            assert_eq!(deleted.rows, 1, "{is_proven}: the lineage's row alone");
+            let read = |conn: &GuardedConn<'_>| {
+                conn.prepare(
+                    "SELECT last_error FROM memory_capture_jobs WHERE project=?1 ORDER BY rowid",
+                )?
+                .query_map([&bob], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()
+            };
+            assert_eq!(store.with_conn_for_test(read).unwrap(), left, "{is_proven}");
+            let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
+            assert_eq!((overview.waiting, overview.ended_since_open), (0, 0));
+        }
+    }
+
+    /// Alice's message is refused for bob's row while no pass of anyone was accepted, and leaves its record with him. Then
+    /// carol's pass is accepted, and the same source is offered on three routes. Carol's gets a job of its own with the
+    /// text, bob's names the job of the record and stores no text, and alice's is refused again. Fails for a rule that goes
+    /// by the name of the refused request, and for one that lets a route through by any person's pass.
+    #[test]
+    fn a_refused_source_offered_again_goes_by_the_person_who_offers_it_now() {
+        let [alice, bob, carol] =
+            ["alice", "bob", "carol"].map(|name| format!("{ACME}:principal:{name}"));
+        let (_dir, store) = session_of(&["/acme"], &[(&bob, true)]);
+        let typed = "Run the linter before each commit.";
+        let offer = |project: &str| {
+            let offered = CaptureSource {
+                project,
+                message_id: "typed",
+                ..source(typed)
+            };
+            store.enqueue_memory_capture(offered, 2).unwrap()
+        };
+        let stored = |project: &str| {
+            let row = "SELECT job_id,text FROM memory_capture_jobs WHERE project=?1 AND message_id='typed'";
+            let read = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?));
+            let row = store.with_conn_for_test(|conn| conn.query_row(row, [project], read));
+            row.unwrap()
+        };
+        assert_eq!(offer(&alice), CaptureEnqueue::ProjectMismatch);
+        let record: (String, String) = stored(&bob);
+        assert_eq!(record.1, "");
+        marks_for(&store, "/acme", "carol");
+        assert_eq!(offer(&alice), CaptureEnqueue::ProjectMismatch);
+        let taken = accepted(offer(&carol));
+        assert_eq!(stored(&carol), (taken.clone(), typed.to_owned()));
+        assert_ne!(taken, record.0);
+        let replay = CaptureEnqueue::Accepted {
+            job_id: record.0.clone(),
+            replayed: true,
+        };
+        assert_eq!(offer(&bob), replay);
+        assert_eq!(stored(&bob), record);
+        assert_eq!(offer(&alice), CaptureEnqueue::ProjectMismatch);
     }
 
     #[test]
