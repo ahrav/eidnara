@@ -210,12 +210,13 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
  * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` holds a U+FFFD, the
  * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
- * the plugin.
+ * the plugin. `unreadBeside` is the line on an `eidnara.json` beside an `eidnara.jsonc` that is not refused so. The loaders drop
+ * it where the text gives no JSON object as it is written: memory is off whole then, and the load says so.
  */
 export function readTierFile(
     path: string,
     tier: "user" | "project",
-): { rawText: string; rejections: string[] } {
+): { rawText: string; rejections: string[]; unreadBeside?: string } {
     const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
     const rejections: string[] = [];
     try {
@@ -228,7 +229,19 @@ export function readTierFile(
             "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it",
         );
     }
-    return { rawText: bytes.toString("utf8"), rejections };
+    const unreadBeside = rejections.length === 0 ? unreadBesideLine(path) : undefined;
+    return { rawText: bytes.toString("utf8"), rejections, unreadBeside };
+}
+
+/** Looks at the entry alone, since a link's target can be on a disk that does not answer. A look that fails refuses nothing. */
+function unreadBesideLine(path: string): string | undefined {
+    if (!path.endsWith(".jsonc")) return undefined;
+    try {
+        lstatSync(path.slice(0, -1));
+        return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+    } catch {
+        return undefined;
+    }
 }
 
 /** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */

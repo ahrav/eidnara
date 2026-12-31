@@ -714,6 +714,40 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(user, {});
+        const line = `WARN [user config] ${user}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const summaries: string[] = [];
+        const spies = [
+            spyOn(log, "warn").mockImplementation((message) => void warnings.push(message)),
+            spyOn(log, "message").mockImplementation((message) => void summaries.push(message)),
+        ];
+        const run = async () => {
+            warnings.length = 0;
+            summaries.length = 0;
+            const code = await runDoctor({ cwd });
+            const named = warnings.filter((warning) => warning === line);
+            return { code, named, warned: Number(summaries.join().match(/WARN (\d+)/)?.[1]) };
+        };
+        try {
+            const alone = await run();
+            expect(alone).toMatchObject({ code: 0, named: [] });
+            expect(alone.warned).toBeGreaterThanOrEqual(0);
+            writeJsonc(user.slice(0, -1), { memory: { auto_capture: false } });
+            expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+            restore();
+        }
+    });
+
     // Rejects a doctor that is silent where no tier file stands, and one that lists the file at the decoded or the folded place
     // as the user's.
     it("says why no user's file is read under a home that was not decoded or not resolved, and lists none", async () => {

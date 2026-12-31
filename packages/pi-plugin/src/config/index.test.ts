@@ -2397,6 +2397,137 @@ describe("what a file turns off stays off in both loaders", () => {
             delete process.env.EIDNARA_TEST_PI_SWITCH;
         }
     });
+
+    /** A load beside an `eidnara.json` that turns capture off. `make` makes the `eidnara.jsonc`, and `line` is what names the pair. */
+    function loadPair(
+        load: (typeof loaders)[keyof typeof loaders],
+        tier: "user" | "project",
+        make: (jsonc: string, home: string) => void,
+    ) {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        withHome(home);
+        const noCapture = '{ "memory": { "auto_capture": false } }';
+        const json =
+            tier === "user"
+                ? writeUserConfig(home, noCapture, "json")
+                : writeProjectConfig(cwd, noCapture, "json");
+        make(`${json}c`, home);
+        const { config, warnings } = load(cwd);
+        const line = `[${tier} config] ${json}c: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        return { captures: config.memory.auto_capture, warnings, line };
+    }
+
+    // Rejects a line behind the files' own warnings or behind those on switches that are no boolean, of which the doctor prints the
+    // first four alone, and a loader that names the pair of one tier.
+    it("an_unread_json_beside_a_jsonc_is_named_once_ahead_of_five_keys_written_twice", () => {
+        const twice = ["enabled", "auto_promote", "auto_capture", "auto_inject", "auto_search"]
+            .map((key) => `"${key}": 1, "${key}": 1`)
+            .join(", ");
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const tier of ["user", "project"] as const) {
+                const whole = loadPair(load, tier, (jsonc) => writeConfig(jsonc, "{}"));
+                expect({
+                    loader,
+                    tier,
+                    captures: whole.captures,
+                    warnings: whole.warnings,
+                }).toEqual({ loader, tier, captures: true, warnings: [whole.line] });
+                const { warnings, line } = loadPair(load, tier, (jsonc, home) => {
+                    writeConfig(jsonc, "{}");
+                    writeUserConfig(home, `{ "memory": { ${twice} } }`);
+                    writeUserConfig(home, "{}", "json");
+                });
+                expect(warnings.filter((warning) => /more than once/.test(warning))).toHaveLength(
+                    5,
+                );
+                const named = warnings.slice(0, 4).filter((warning) => /beside it/.test(warning));
+                expect(named).toHaveLength(tier === "user" ? 1 : 2);
+                expect(named).toContain(line);
+            }
+            const listed = loadPair(load, "user", (jsonc) =>
+                writeConfig(jsonc, '{ "retention": { "transient_tools": "bash" } }'),
+            );
+            expect(listed.warnings).toEqual([
+                expect.stringContaining("tool's result"),
+                listed.line,
+            ]);
+        }
+    });
+
+    // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, and a look that follows a
+    // link.
+    it("an_unread_json_beside_a_jsonc_is_named_where_the_jsonc_gives_an_object_that_is_not_refused_whole", () => {
+        const text = (written: string | Buffer) => (path: string) => writeFileSync(path, written);
+        const link = (target: string) => (path: string) => symlinkSync(target, path);
+        const rows: [string, (jsonc: string) => void, user: string, project: string][] = [
+            [
+                "a refused setting",
+                text('{ "compaction": { "edits": 1, "__proto__": {} } }'),
+                "both",
+                "both",
+            ],
+            [
+                "a link to a file",
+                (path) => {
+                    writeFileSync(join(path, "..", "kept"), "{}");
+                    symlinkSync("kept", path);
+                },
+                "line",
+                "refusal",
+            ],
+            [
+                "beside a link to nothing",
+                (path) => {
+                    writeFileSync(path, "{}");
+                    rmSync(path.slice(0, -1));
+                    symlinkSync("gone", path.slice(0, -1));
+                },
+                "line",
+                "line",
+            ],
+            ["empty", text(""), "refusal", "refusal"],
+            ["no JSONC", text("{"), "refusal", "refusal"],
+            [
+                "no JSONC as written",
+                text('{ "enabled": {env:EIDNARA_TEST_PI_SWITCH} }'),
+                "refusal",
+                "refusal",
+            ],
+            ["no object", text("[]"), "refusal", "refusal"],
+            ["no UTF-8", text(Buffer.from("{ /* \u00e9 */ }", "latin1")), "refusal", "refusal"],
+            ["over 1 MiB", text(`{}${" ".repeat(1 << 20)}`), "refusal", "refusal"],
+            ["a directory", (path) => mkdirSync(path), "refusal", "refusal"],
+            ["a link to nothing", link("gone"), "refusal", "refusal"],
+            ["absent", () => {}, "nothing", "nothing"],
+        ];
+        process.env.EIDNARA_TEST_PI_SWITCH = "true";
+        try {
+            for (const [loader, load] of Object.entries(loaders)) {
+                for (const [state, make, user, project] of rows) {
+                    for (const [tier, said] of [
+                        ["user", user],
+                        ["project", project],
+                    ] as const) {
+                        const { warnings, line } = loadPair(load, tier, make);
+                        const named = warnings.filter((warning) => warning.includes("beside it"));
+                        const refused = warnings.some((warning) =>
+                            warning.startsWith("[config] configuration unresolved"),
+                        );
+                        expect({ loader, state, tier, named, refused }).toEqual({
+                            loader,
+                            state,
+                            tier,
+                            named: /line|both/.test(said) ? [line] : [],
+                            refused: /refusal|both/.test(said),
+                        });
+                    }
+                }
+            }
+        } finally {
+            delete process.env.EIDNARA_TEST_PI_SWITCH;
+        }
+    });
 });
 
 describe("a substituted key or value in a loader's diagnostics", () => {

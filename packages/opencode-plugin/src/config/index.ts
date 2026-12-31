@@ -124,6 +124,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
+    unreadBeside?: string;
 }
 
 function failedLoad(
@@ -153,8 +155,9 @@ function loadConfigFileDetailed(
 ): LoadedConfigFileDetailed | null {
     let rawText: string;
     let refusals: string[];
+    let unreadBeside: string | undefined;
     try {
-        ({ rawText, rejections: refusals } = readTierFile(configPath, source));
+        ({ rawText, rejections: refusals, unreadBeside } = readTierFile(configPath, source));
     } catch (error) {
         const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
         if (isMissingTier(error, configPath)) return beside;
@@ -166,7 +169,7 @@ function loadConfigFileDetailed(
         );
         return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
     }
-    return loadConfigTextDetailed(configPath, rawText, source, refusals);
+    return loadConfigTextDetailed(configPath, rawText, source, refusals, unreadBeside);
 }
 
 function loadConfigTextDetailed(
@@ -174,6 +177,7 @@ function loadConfigTextDetailed(
     rawText: string,
     source: "user" | "project",
     refusals: readonly string[] = [],
+    unreadBeside?: string,
 ): LoadedConfigFileDetailed {
     const readByTheDaemon = refusals.length === 0 ? rawText : undefined;
     try {
@@ -215,6 +219,7 @@ function loadConfigTextDetailed(
             writtenText: rawText,
             tokensSubstituted: source === "user",
             unread: screen.unread,
+            unreadBeside: screen.unread ? undefined : unreadBeside,
             config,
             warnings: [
                 ...substitutionWarnings,
@@ -728,6 +733,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
 
+    for (const file of [projectLoaded, userLoaded])
+        if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
 
