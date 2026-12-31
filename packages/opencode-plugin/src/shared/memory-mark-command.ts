@@ -384,7 +384,8 @@ function outcomeUnknown(state: MemoryState): boolean {
 
 /** `runMemoryMarkCommand` checks `unsettledCommits` and `commitsUnderWay` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can begin or lose its answer during the wait. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
-    const outcome = await judgeMark(input);
+    // Each judgment and the commit go by the arguments of now, whatever the caller makes of them meanwhile.
+    const outcome = await judgeMark({ ...input, args: structuredClone(input.args) });
     const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
     const key = unsettledKey(input);
     const isOpen = unsettledCommits.has(key) || commitsUnderWay.includes(key);
@@ -423,7 +424,7 @@ async function judgeWayBack(
     return isSame && second.previous_disposition === first.disposition ? { noWayBack: true } : {};
 }
 
-async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
+async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
         op: "disposition",
@@ -447,6 +448,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         // Under its own identity a commit that landed replays, and one that did not is judged and asked about.
         intent.operationId = unsettled;
     }
+    const previewedAs = client.person()?.name;
     let previewed = await client.previewDispositions({ ...intent, operations });
     const repeated =
         input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
@@ -465,7 +467,12 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const open = earlier === undefined ? {} : { open: earlier };
     if (!isAvailable(previewed)) return refused("preview", previewed.state, earlier);
     let wayBack: BehindMark | undefined;
-    const previewedAs = client.person()?.name;
+    // The preview, or a call that waited behind it, opened the route under another name, so it is judged under that one, once.
+    if (client.person()?.name !== previewedAs) {
+        if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
+        if (isAnew) return refused("preview", unavailable("snapshot_diverged"), earlier);
+        return judgeMark(input, true);
+    }
     // A recorded identity replays its receipt whatever the object's state is now, so the preview has nothing to judge and asks nothing.
     let visibilityChanged: boolean | undefined;
     if (previewed.receipt === undefined) {
@@ -507,10 +514,12 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     if (client.person()?.name !== previewedAs)
         return refused("commit", unavailable("snapshot_diverged"), earlier);
     const recorded = previewed.receipt !== undefined;
+    // The commit can still open the route anew, under the name configured by then.
+    const expectedPerson = { name: previewedAs };
     const outcome = await commitMark(
         input,
         // As the reads of the user's command do, its commit keeps no token: the agent's tool would pass with it over a change that the agent has not read.
-        { ...intent, operations, cacheTokens: sourceKind !== "user" },
+        { ...intent, operations, cacheTokens: sourceKind !== "user", expectedPerson },
         recorded ? "recorded" : earlier,
         visibilityChanged,
     );

@@ -842,7 +842,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const dir = resolveProjectRootDirectory(rawDir);
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
-        const switchedLoad = loadPiConfig({ cwd: dir });
+        const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
         logPiConfigLoad({
             dir,
             loadedFromPaths: switchedLoad.loadedFromPaths,
@@ -2305,7 +2305,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
-            const reviewer = activeReviewer(deps.config);
+            // At a later root the daemon reads the file that this run's start could not, and would hand out work there.
+            const isHeldOff = loaded.unreadUserFile && !deps.config.memory.enabled;
+            const reviewer = isHeldOff ? undefined : activeReviewer(deps.config);
             const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
             const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
