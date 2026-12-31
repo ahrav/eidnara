@@ -2271,7 +2271,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         let request = json!({ "method": "kernel.commit", "session_id": session, "project_root": project,
             "intent": { "producer": "plugin", "operation_key": key, "request_digest": digest, "actor": "assistant", "cause": "made" },
             "tokens": [], "operations": [operation], "source_kind": kind });
-        tool_body(Box::pin(handler.dispatch_value(route, request)).await)
+        tool_body(handler.dispatch_value(route, request).await)
     };
     let commit = async |key: &str, kind: &str, operation: Value| {
         commit_of(route, SESSION, key, kind, operation).await
@@ -2285,7 +2285,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         |event: &str| json!({ "op": "disposition", "object_id": "mem-kept", "event": event });
     let note = async |arguments: Value| {
         let request = json!({ "name": "eidnara_note", "arguments": arguments });
-        tool_body(Box::pin(handler.dispatch_value(route, request)).await)
+        tool_body(handler.dispatch_value(route, request).await)
     };
     let applied = commit("kept", "assistant", create("kept", "keep the coins")).await;
     assert_eq!(applied["state"]["kind"], "available", "{applied}");
@@ -2319,7 +2319,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
             "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "assistant", "cause": "made" },
             "tokens": [], "operations": operations, "source_kind": kind, "preview": is_preview });
-        tool_body(Box::pin(handler.dispatch_value(route, request)).await)
+        tool_body(handler.dispatch_value(route, request).await)
     };
     let said = "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
     let read = note(json!({ "action": "read" })).await;

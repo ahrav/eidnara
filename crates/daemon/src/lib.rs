@@ -35003,7 +35003,7 @@ mod tests {
             });
             let series = native_page_series(&whole, &[1]);
             let send = |route: RouteHandle, page: &Value| {
-                let sent = Box::pin(handler.dispatch_value_for_test(route, page.clone()));
+                let sent = handler.dispatch_value_for_test(route, page.clone());
                 async move {
                     match sent.await {
                         PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),

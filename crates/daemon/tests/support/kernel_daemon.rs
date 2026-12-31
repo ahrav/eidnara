@@ -265,7 +265,7 @@ impl KernelDaemon {
     }
 
     pub async fn outcome_on(&self, route: RouteHandle, request: Value) -> PreparedOutcome {
-        Box::pin(self.handler.dispatch_value_for_test(route, request)).await
+        self.handler.dispatch_value_for_test(route, request).await
     }
 
     /// Binds a second route on the same handler and project, so two bindings can be observed side by side.
