@@ -17,6 +17,7 @@ test-support = []
 [dependencies]
 portable-contract = { workspace = true }
 host-runtime = { workspace = true }
+op-history = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

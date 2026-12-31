@@ -917,10 +917,17 @@ impl<D: Daemon> Gateway<D> {
     /// answer [`Denied`]. The lookup
     /// is a synchronous read of the gateway's own state, so it never reaches the daemon.
     pub fn binding(&self, handle: &str) -> Result<&Binding<D>, Denied> {
-        self.binding
-            .as_ref()
-            .filter(|binding| binding.is_named(handle))
-            .ok_or(Denied)
+        let named = (self.binding.as_ref()).filter(|binding| binding.is_named(handle));
+        // The history of the outside seat h453: why a handle names no binding here.
+        if named.is_none() && op_history::enabled() {
+            let why = match (&self.binding, self.is_over) {
+                (Some(_), _) => "why=handle_of_no_binding_here",
+                (None, true) => "why=handle_behind_an_end",
+                (None, false) => "why=handle_ahead_of_a_bind",
+            };
+            op_history::mark("gateway", "handle_denied", why);
+        }
+        named.ok_or(Denied)
     }
 
     /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.

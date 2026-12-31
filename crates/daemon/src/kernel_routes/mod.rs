@@ -824,6 +824,10 @@ impl HandlerCore {
     ) -> Result<(SessionBinding, bool), PreparedOutcome> {
         let binding = self.checked_binding(channel, request, operation)?;
         let memory_on = binding.memory_on();
+        if !memory_on {
+            // The history of the outside seat h453: a memory request on a route whose memory is off.
+            op_history::mark("daemon", "memory_off_request", operation);
+        }
         Ok((binding, memory_on))
     }
 }
@@ -942,10 +946,21 @@ pub(crate) async fn read_unit(
     };
     let shared = budget.shared().clone();
     let unit = runner.run_unit(Box::new(move || {
+        // The history of the outside seat h453: the unit's work, from its start on the thread that runs it to its
+        // end, which a request's handler that was dropped does not write.
+        let span =
+            op_history::enabled().then(|| op_history::invoke("daemon_work", "read_unit", ""));
         let stopped = shared
             .is_exhausted()
             .then(|| KernelOutcome::from(KernelError::Deadline));
-        UnitOutcome::Terminal(stopped.map_or_else(|| work(shared.eval()), state_only))
+        let ran = stopped.is_none();
+        let outcome =
+            UnitOutcome::Terminal(stopped.map_or_else(|| work(shared.eval()), state_only));
+        if let Some(span) = span {
+            let stopped = shared.is_exhausted();
+            span.complete(&format!("ran={ran} stopped_at_its_end={stopped}"));
+        }
+        outcome
     }));
     match budget.shared().bridge(unit).await {
         Ok(UnitOutcome::Terminal(outcome)) => outcome,

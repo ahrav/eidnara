@@ -189,6 +189,8 @@ fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Ro
         return ReadOutcome::Missing;
     }
     if request.key != current_key || request.revision != revision {
+        // The history of the outside seat h453: a Read that names a key or a revision behind the head.
+        op_history::mark("gateway", "read_changed", "");
         return ReadOutcome::Changed {
             key: current_key,
             revision,

@@ -422,6 +422,12 @@ impl KernelStore {
         } else {
             super::backup::reap_orphan_restore_recovery(&db_path, &root_directory)?;
         }
+        // The history of the outside seat h453: the bytes of the write-ahead log that stood beside the store at its
+        // open. A store whose last connection closed leaves none, so a log there was left by a writer that did not.
+        if op_history::enabled() {
+            let log = std::fs::metadata(suffix_path(&db_path, "-wal")).map_or(0, |log| log.len());
+            op_history::mark("kernel", "store_open", &format!("log_bytes_left={log}"));
+        }
         let census = super::cas::ArtifactCensus::start(&artifact_directories.objects);
 
         // The database is opened by pathname below, so the root is checked once

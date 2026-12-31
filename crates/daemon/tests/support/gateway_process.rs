@@ -280,7 +280,9 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
         .arg("gateway")
         .args(args)
         .env_clear()
-        .env("XDG_DATA_HOME", data_root);
+        .env("XDG_DATA_HOME", data_root)
+        // The outside seat h453: the history of operations follows the process.
+        .envs(std::env::var_os(op_history::VARIABLE).map(|file| (op_history::VARIABLE, file)));
     command
 }
 
@@ -306,7 +308,9 @@ pub fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command 
         .args(["workspace", act])
         .args(args)
         .env_clear()
-        .env("XDG_DATA_HOME", data_root);
+        .env("XDG_DATA_HOME", data_root)
+        // The outside seat h453: the history of operations follows the process.
+        .envs(std::env::var_os(op_history::VARIABLE).map(|file| (op_history::VARIABLE, file)));
     command
 }
 
@@ -330,7 +334,9 @@ pub fn seeding_command(data_root: &Path, statement: &str) -> Command {
     command
         .args(["gateway", "--seed", statement])
         .env_clear()
-        .env("XDG_DATA_HOME", data_root);
+        .env("XDG_DATA_HOME", data_root)
+        // The outside seat h453: the history of operations follows the process.
+        .envs(std::env::var_os(op_history::VARIABLE).map(|file| (op_history::VARIABLE, file)));
     command
 }
 

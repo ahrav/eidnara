@@ -1102,6 +1102,8 @@ impl Table {
     }
 
     fn report(&mut self, name: &'static str, report: Report, cells: String) {
+        // The history of the outside seat h453: a probe's operations stand between the line of the probe before it and this one.
+        op_history::mark("test", "probe_reported", name);
         let taken = self.reported.iter().any(|(probe, _)| *probe == name);
         assert!(!taken, "two probes are named {name}");
         self.reported.push((name, report));

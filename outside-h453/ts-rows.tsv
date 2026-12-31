@@ -1,0 +1,11 @@
+# The runs of the outside seat h453 over the TypeScript rows of crates/eval-core/fault-cases.tsv (seven cases of O6.4).
+# Four fields with a tab between: the run's name, the case, the test file under packages/e2e-tests/tests, and the
+# title that `bun test -t` takes (`-` for the whole file, where one set-up serves every test of it).
+pi-restart-queued-once	crashes	daemon-restart-pi.test.ts	queues each typed statement once, the one typed while no daemon ran among them
+pi-restart-away-for-the-second	crashes	daemon-restart-pi.test.ts	gives the next session the last statement where the daemon was away for the second
+pi-last-statement-daemon-throughout	stale-updates	daemon-restart-pi.test.ts	gives the next session the last statement where the daemon ran throughout
+cassette-replay-tool-loop	replay	cassette-replay.test.ts	records a tool loop, replays it faithfully, and stops at the first miss
+cassette-planted-credential	replay	cassette-replay.test.ts	refuses to persist a planted credential and writes no cassette
+opencode-disabled-own-compaction	disabled	opencode-own-compaction.test.ts	with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary
+compare-scripted	stale-updates,cancellation,disabled	compare-scripted.test.ts	-
+cassette-replay-file	replay	cassette-replay.test.ts	-

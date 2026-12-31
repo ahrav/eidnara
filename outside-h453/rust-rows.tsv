@@ -1,0 +1,23 @@
+# The runs of the outside seat h453 over the Rust rows of crates/eval-core/fault-cases.tsv (seven cases of O6.4).
+# Five fields with a tab between: the run's name, the case, the test target (`--test <name>` or `--lib`), the test's
+# filter, and the variables of the run (`-` for none). One run can hold several rows: a probe of the isolation target
+# is cut out of its case's history by the `probe_reported` marks.
+case1	crossed-identities,replay	--test portable_isolation	case1_two_users	-
+case6	crossed-identities,replay	--test portable_isolation	case6_identical_names	-
+fixture-denied	crossed-identities	--test portable_gateway	h453_one_case_file_runs_through_the_library	H453_CASE=denied
+fixture-rebind	crossed-identities	--test portable_gateway	h453_one_case_file_runs_through_the_library	H453_CASE=rebind-to-another-workspace
+case5	access-revoked-during-retrieval	--test portable_isolation	case5_a_revoked_membership	-
+fixture-read-changed	stale-updates	--test portable_gateway	h453_one_case_file_runs_through_the_library	H453_CASE=read-changed
+fixture-changed-twice	stale-updates	--test portable_gateway	h453_one_case_file_runs_through_the_library	H453_CASE=changed-after-two-corrections
+fixture-find-stale	stale-updates	--test portable_gateway	h453_one_case_file_runs_through_the_library	H453_CASE=find-stale
+fixture-find-stale-corrected	stale-updates	--test portable_gateway	h453_one_case_file_runs_through_the_library	H453_CASE=find-stale-corrected
+kill-at-cut	crashes	--test eval_fault --ignored	a_test_binary_child_killed_at_a_named_cut_recovers	EIDNARA_EVAL_S0_BUDGET_MS=1800000
+lost-reply	crashes	--test eval_fault --ignored	a_lost_reply_stays_unknown_until_readback_at_after_recovery	EIDNARA_EVAL_S0_BUDGET_MS=1800000
+delete-retry	crashes	--lib	session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores	-
+cancel-before-start	cancellation	--test transport	a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone	-
+cancel-answer-dropped	cancellation	--test transport	an_answer_behind_a_cancel_is_dropped	-
+cancel-before-hand-off	cancellation	--lib	a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer	-
+cancel-decoded-dropped	cancellation	--lib	an_answer_decoded_behind_a_cancel_is_dropped	-
+shed-past-deadline	cancellation	--test portable_gateway	a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call	-
+off-mapped-bind	disabled	--test portable_gateway	a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	-
+off-equal-bytes	disabled	--test portable_gateway	with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	-

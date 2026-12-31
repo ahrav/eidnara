@@ -19,6 +19,7 @@ members = [
     "crates/portable-contract",
     "crates/portable-conformance",
     "crates/power-cut",
+    "crates/op-history",
     "packages/shm-native",
 ]
 exclude = ["crates/shm-transport/fuzz"]
@@ -64,6 +65,7 @@ retrieval = { path = "crates/retrieval" }
 tokenizer = { path = "crates/tokenizer" }
 host-runtime = { path = "crates/host-runtime" }
 lease = { path = "crates/lease" }
+op-history = { path = "crates/op-history" }
 portable-contract = { path = "crates/portable-contract" }
 power-cut = { path = "crates/power-cut" }
 shm-transport = { path = "crates/shm-transport", default-features = false }

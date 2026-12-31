@@ -1531,20 +1531,34 @@ impl KernelStore {
         intent.refuse_reserved_producer()?;
         let intent = RedactedIntent::new(intent)?;
         let transaction_id = operation_identity(&intent);
-        let mut writer = match &limit {
-            Some(limit) => self.lock_writer_with_stop(limit, stopped)?,
-            None => self.lock_writer()?,
-        };
-        commit_watched(
-            &mut writer,
-            self,
-            intent,
-            refuse_remediated,
-            transaction_id,
-            operation,
-            after_events,
-            stopped,
-        )
+        // The history of the outside seat h453: a commit from its wait for the writer to its receipt, and whether the
+        // store took it for one that an earlier commit under the same intent had made.
+        let span = op_history::enabled().then(|| op_history::invoke("kernel", "commit", ""));
+        let committed = (|| {
+            let mut writer = match &limit {
+                Some(limit) => self.lock_writer_with_stop(limit, stopped)?,
+                None => self.lock_writer()?,
+            };
+            commit_watched(
+                &mut writer,
+                self,
+                intent,
+                refuse_remediated,
+                transaction_id,
+                operation,
+                after_events,
+                stopped,
+            )
+        })();
+        if let Some(span) = span {
+            let word = match &committed {
+                Ok(receipt) if receipt.replayed => "replayed".to_owned(),
+                Ok(_) => "committed".to_owned(),
+                Err(error) => format!("error:{error:?}").replace(' ', "_"),
+            };
+            span.complete(&format!("outcome={word}"));
+        }
+        committed
     }
 
     /// The number of commits the log holds for `producer` whose operation

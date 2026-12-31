@@ -1131,3 +1131,24 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
     let refused = library.capture("g", &offer).expect_err("no answer");
     assert!(refused.0.contains("no further line"), "{refused:?}");
 }
+
+/// The outside seat h453: the one case file that `H453_CASE` names runs through the library, so that the history of its
+/// operations stands alone. With no such variable the test does nothing.
+#[test]
+fn h453_one_case_file_runs_through_the_library() {
+    let Ok(file) = std::env::var("H453_CASE") else {
+        return;
+    };
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let path = fixtures_dir().join(format!("{file}.json"));
+    let text = std::fs::read_to_string(path).expect("a case file");
+    let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
+    let wanted = case["name"].as_str().expect("a case name");
+    let one: Vec<_> = (cases.into_iter())
+        .filter(|case| case.name == wanted)
+        .collect();
+    assert_eq!(one.len(), 1, "one case of the name {wanted}");
+    let mut library = Library::new();
+    let report = run(&mut library, &one, HOST_REVISION);
+    println!("h453 case {file}: {:?}", report.cases[0].result);
+}

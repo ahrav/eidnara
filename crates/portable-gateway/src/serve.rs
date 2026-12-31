@@ -100,6 +100,7 @@ pub async fn serve<D: Daemon>(
     gateway.close_ended().await;
     while !gateway.lost() {
         let Some(read) = next_line(&mut input, &mut line)? else {
+            op_history::mark("gateway", "input_ended", "path=serve");
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
@@ -107,6 +108,7 @@ pub async fn serve<D: Daemon>(
         let line = (read == Line::Within).then_some(line.as_slice());
         respond(gateway, line, received.at, received, &mut output, &mut log).await?;
     }
+    op_history::mark("gateway", "daemon_lost", "path=serve");
     note(&mut log, &Note::event("daemon_lost"));
     Ok(Served::Lost)
 }
@@ -138,6 +140,7 @@ pub async fn serve_arrivals<D: Daemon>(
     gateway.close_ended().await;
     while !gateway.lost() {
         let Some(arrival) = arrivals.next().transpose()? else {
+            op_history::mark("gateway", "input_end_taken_up", "path=serve_arrivals");
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
@@ -145,8 +148,17 @@ pub async fn serve_arrivals<D: Daemon>(
         let line = arrival.line.as_deref();
         respond(gateway, line, arrival.at, received, &mut output, &mut log).await?;
     }
+    op_history::mark("gateway", "daemon_lost", "path=serve_arrivals");
     note(&mut log, &Note::event("daemon_lost"));
     Ok(Served::Lost)
+}
+
+/// The name of the operation a line asks for, for the history of the outside seat h453: the one member of its object.
+fn operation_of(line: &[u8]) -> String {
+    let named = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(line).ok();
+    let one = named.filter(|members| members.len() == 1);
+    one.and_then(|members| members.keys().next().cloned())
+        .unwrap_or_else(|| "undecoded".to_owned())
 }
 
 /// Answers one line, `None` for a line over the bound, that arrived at `arrived` and is taken up at `received`,
@@ -161,12 +173,28 @@ async fn respond<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<()> {
     let waited = received.at.saturating_duration_since(arrived);
+    // The history of the outside seat h453: the line's wait starts at its arrival, its work at its take-up.
+    let span = op_history::enabled().then(|| {
+        let (operation, digest) = match line {
+            Some(line) => (operation_of(line), op_history::digest(line)),
+            None => ("unread".to_owned(), String::new()),
+        };
+        let arrived_us = op_history::now_us().saturating_sub(waited.as_micros());
+        let detail = format!("digest={digest}");
+        let span = op_history::invoke_at(arrived_us, "gateway", &operation, &detail);
+        span.mark("taken_up");
+        span
+    });
     let mut answered = match line {
         Some(line) => answer(gateway, line, arrived, waited, received).await?,
         None => refused(None, Fault::UNREAD)?,
     };
     answered.line.push(b'\n');
     let written = (output.write_all(&answered.line)).and_then(|()| output.flush());
+    if let Some(span) = span {
+        let (outcome, written) = (&answered.outcome, written.is_ok());
+        span.complete(&format!("outcome={outcome} written={written}"));
+    }
     if written.is_ok() {
         let took = (gateway.clock)().saturating_duration_since(received.at);
         let mut line = Note::answered(&answered, took, waited);
@@ -259,7 +287,10 @@ impl Ingress {
                 loop {
                     let read = match next_line(&mut input, &mut buffer) {
                         Ok(Some(read)) => read,
-                        Ok(None) => return,
+                        Ok(None) => {
+                            op_history::mark("gateway", "input_ended", "path=ingress");
+                            return;
+                        }
                         Err(error) => {
                             let _ = lines.send(Err(error));
                             return;
@@ -479,6 +510,11 @@ pub(crate) async fn answer<D: Daemon>(
     let start = |deadline_ms: u32| {
         let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
         if waited > given_up {
+            op_history::mark(
+                "gateway",
+                "shed",
+                &format!("waited_us={}", waited.as_micros()),
+            );
             Received {
                 at: arrived,
                 ..received

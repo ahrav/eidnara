@@ -11,3 +11,4 @@ description = "The portable contract: the messages of Bind, Find and Read and of
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
+op-history = { workspace = true }

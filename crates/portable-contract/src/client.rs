@@ -466,6 +466,19 @@ impl Client {
 
     /// Refuses a request the contract refuses, else sends it and waits for its answer.
     fn exchange<T: Paired>(&mut self, request: &Request, wait: Duration) -> Outcome<T> {
+        // The history of the outside seat h453: a request from the client's take-up to the way it ended there.
+        let span = op_history::enabled().then(|| {
+            let operation = match request {
+                Request::Bind(_) => "bind",
+                Request::Find(_) => "find",
+                Request::Read(_) => "read",
+                Request::Reach(_) => "reach",
+                Request::End(_) => "end",
+                Request::Write(_) => "write",
+                Request::Capture(_) => "capture",
+            };
+            op_history::invoke("client", operation, "")
+        });
         let called_at = (self.now)();
         self.see_end();
         // Behind the two readings, so that a line that waits behind an earlier one counts the drop in its wait.
@@ -491,6 +504,17 @@ impl Client {
         // request was taken up stays the answer.
         if self.is_cancelled(taken) && !matches!(outcome, Outcome::Late | Outcome::Closed) {
             outcome = Outcome::Cancelled;
+        }
+        if let Some(span) = span {
+            let word = match &outcome {
+                Outcome::Answer(_) => "answer",
+                Outcome::Unoffered => "unoffered",
+                Outcome::Late => "late",
+                Outcome::Cancelled => "cancelled",
+                Outcome::Ended => "ended",
+                Outcome::Closed => "closed",
+            };
+            span.complete(&format!("outcome={word}"));
         }
         outcome
     }

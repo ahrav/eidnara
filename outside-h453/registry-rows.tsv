@@ -1,0 +1,38 @@
+# The 33 rows that crates/eval-core/fault-cases.tsv holds for the seven cases of O6.4, each with the run of the outside
+# seat h453 that holds its history. Five fields with a tab between: the case, the row's evidence as the registry names
+# it (shortened to its file and its test or probe), `rust` or `ts` for the runner, the run's name, and the window:
+# `whole`, a probe's name (from the report of the probe before it to its own), or `start..<probe>` for a block of
+# probes that report behind their acts.
+crossed-identities	portable_isolation/case1.rs::case1_two_users	rust	case1	whole
+crossed-identities	portable_isolation/case1.rs::case1_two_users#1.12	rust	case1	1.12
+crossed-identities	portable_isolation/case6.rs::case6_identical_names	rust	case6	whole
+crossed-identities	portable_isolation/case6.rs::case6_identical_names#6.11	rust	case6	6.11
+crossed-identities	fixtures/denied.json	rust	fixture-denied	whole
+crossed-identities	fixtures/rebind-to-another-workspace.json	rust	fixture-rebind	whole
+access-revoked-during-retrieval	portable_isolation/case5.rs::case5_a_revoked_membership#5.2	rust	case5	5.2
+access-revoked-during-retrieval	portable_isolation/case5.rs::case5_a_revoked_membership#5.1	rust	case5	5.1
+stale-updates	fixtures/read-changed.json	rust	fixture-read-changed	whole
+stale-updates	fixtures/changed-after-two-corrections.json	rust	fixture-changed-twice	whole
+stale-updates	fixtures/find-stale.json	rust	fixture-find-stale	whole
+stale-updates	fixtures/find-stale-corrected.json	rust	fixture-find-stale-corrected	whole
+stale-updates	daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout	ts	pi-last-statement-daemon-throughout	whole
+stale-updates	compare-scripted.test.ts::answers with the corrected value where a fact was stated and corrected in an earlier session	ts	compare-scripted	whole
+crashes	eval_fault.rs::a_test_binary_child_killed_at_a_named_cut_recovers	rust	kill-at-cut	whole
+crashes	eval_fault.rs::a_lost_reply_stays_unknown_until_readback_at_after_recovery	rust	lost-reply	whole
+crashes	daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them	ts	pi-restart-queued-once	whole
+crashes	daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second	ts	pi-restart-away-for-the-second	whole
+crashes	source_capture_tests.rs::session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores	rust	delete-retry	whole
+cancellation	portable-contract/tests/transport.rs::a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone	rust	cancel-before-start	whole
+cancellation	portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped	rust	cancel-answer-dropped	whole
+cancellation	portable-contract/src/client.rs::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer	rust	cancel-before-hand-off	whole
+cancellation	portable-contract/src/client.rs::an_answer_decoded_behind_a_cancel_is_dropped	rust	cancel-decoded-dropped	whole
+cancellation	portable_gateway/scripted.rs::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call	rust	shed-past-deadline	whole
+cancellation	compare-scripted.test.ts::stops a turn at its deadline, records it as censored and keeps it in the latency count	ts	compare-scripted	whole
+replay	cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss	ts	cassette-replay-tool-loop	whole
+replay	cassette-replay.test.ts::refuses to persist a planted credential and writes no cassette	ts	cassette-replay-file	whole
+replay	portable_isolation/case6.rs::case6_identical_names#6.3	rust	case6	start..6.4
+replay	portable_isolation/case1.rs::case1_two_users#1.7	rust	case1	1.7
+disabled	portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	rust	off-mapped-bind	whole
+disabled	portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	rust	off-equal-bytes	whole
+disabled	opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	ts	opencode-disabled-own-compaction	whole
+disabled	compare-scripted.test.ts::answers and calls the model with memory turned off as the harness alone does	ts	compare-scripted	whole

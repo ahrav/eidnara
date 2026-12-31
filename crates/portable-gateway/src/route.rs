@@ -686,11 +686,26 @@ impl Route {
             timeout: limit,
             ..RequestOptions::default()
         };
+        // The history of the outside seat h453: each call of the gateway on the daemon, with its time limit.
+        let span = op_history::enabled().then(|| {
+            let method = body
+                .get("method")
+                .and_then(Value::as_str)
+                .unwrap_or("unnamed");
+            let detail = format!("limit_us={}", limit.as_micros());
+            op_history::invoke("gateway_call", method, &detail)
+        });
         let response = self
             .client
             .request(self.route, body.to_string().into_bytes(), options)
-            .await
-            .map_err(|error| failure_of(error.outcome(), error.code()))?;
+            .await;
+        if let Some(span) = span {
+            let outcome = response
+                .as_ref()
+                .map_or_else(|error| error.code(), |_| "ok");
+            span.complete(&format!("outcome={outcome}"));
+        }
+        let response = response.map_err(|error| failure_of(error.outcome(), error.code()))?;
         Ok(response.body)
     }
 

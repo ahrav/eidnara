@@ -5419,6 +5419,18 @@ impl HandlerCore {
         mut binding: SessionBinding,
         place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
     ) {
+        // The history of the outside seat h453: the instant a route is bound, and whether its memory is on.
+        op_history::mark(
+            "daemon",
+            "route_bound",
+            &format!(
+                "route={}.{} memory_on={} harness={}",
+                channel.channel,
+                channel.epoch,
+                binding.memory_on(),
+                binding.harness
+            ),
+        );
         self.remove_note_evaluator_registrations_for_channel(channel);
         self.transform_route_channels
             .lock()
@@ -5734,6 +5746,12 @@ impl HandlerCore {
 
     /// Final binding closure removes the route and evicts process-local session state.
     fn unbind_route(&self, channel: RouteHandle) {
+        // The history of the outside seat h453: the instant a route ends at the daemon.
+        op_history::mark(
+            "daemon",
+            "route_gone",
+            &format!("route={}.{}", channel.channel, channel.epoch),
+        );
         self.remove_note_evaluator_registrations_for_channel(channel);
         // Artifact uploads are keyed by route, not session, so the route's
         // upload goes whether or not a sibling route keeps the session bound.
@@ -17083,6 +17101,45 @@ impl HandlerCore {
         *self.store.lock().expect("store slot mutex") = Some(store);
     }
 
+    /// The history of the outside seat h453 around [`Self::dispatch_body_untapped`]: one line where a request's
+    /// dispatch starts and one where it ends, with the method, the route, a digest of the body and the outcome's
+    /// code. A process without `EIDNARA_OP_HISTORY` goes straight on.
+    async fn dispatch_body(
+        &self,
+        entry: &PassEntry<'_>,
+        body: &[u8],
+    ) -> (BodyLane, PreparedOutcome) {
+        if !op_history::enabled() {
+            return self.dispatch_body_untapped(entry, body).await;
+        }
+        #[derive(Deserialize)]
+        struct Named {
+            #[serde(default)]
+            method: Option<String>,
+            #[serde(default)]
+            kind: Option<String>,
+        }
+        let named = serde_json::from_slice::<Named>(body).ok();
+        let method = named.and_then(|named| named.method.or(named.kind));
+        let method = method.unwrap_or_else(|| "unnamed".to_owned());
+        let (route, digest) = (entry.route, op_history::digest(body));
+        let detail = format!(
+            "route={}.{} digest={digest} bytes={}",
+            route.channel,
+            route.epoch,
+            body.len()
+        );
+        let span = op_history::invoke("daemon", &method, &detail);
+        let (lane, outcome) = self.dispatch_body_untapped(entry, body).await;
+        let word = match &outcome {
+            PreparedOutcome::Response(_) => "ok",
+            PreparedOutcome::Error { code, .. } => code.as_str(),
+            PreparedOutcome::Streamed => "streamed",
+        };
+        span.complete(&format!("outcome={word}"));
+        (lane, outcome)
+    }
+
     /// Routes one body whose byte cap has passed and reports the lane it took. Every decode
     /// is charged against `meter`, and a refused charge ends the request in the lane that saw
     /// it, before any dispatch runs, so a refusal has no dispatch-side effect; both lanes count
@@ -17091,7 +17148,7 @@ impl HandlerCore {
     /// transform body the typed decode cannot decode, decodes through the `Value` tree on the
     /// bytes the typed prefix holds, so a decode error is always the one the tree decode
     /// produces and the two lanes cannot disagree on it.
-    async fn dispatch_body(
+    async fn dispatch_body_untapped(
         &self,
         entry: &PassEntry<'_>,
         body: &[u8],
