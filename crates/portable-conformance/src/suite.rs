@@ -3,7 +3,7 @@
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
 //! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
-//! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
+//! to which `ThroughProgram` adds its program's own time of 2 s, and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -30,8 +30,8 @@ use crate::case::{
     source_name, takes_form,
 };
 use crate::provider::{
-    Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
-    StoreState, Stored,
+    Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
+    Statement, StoreState, Stored,
 };
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
@@ -331,9 +331,9 @@ impl Remembered {
     }
 }
 
-/// The words of the report for a provider's failure, with its party first.
+/// The words of the report for a failure, with its party first: the provider, unless the text opens with another.
 pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
-    if said.starts_with(PROGRAM_FAILED) {
+    if said.starts_with(PROGRAM_FAILED) || said.starts_with(FAR_END_FAILED) {
         said
     } else {
         format!("the provider failed: {said}")
