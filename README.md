@@ -156,7 +156,8 @@ sessions, and a long session keeps working inside its context window where the h
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
   outside a repository, while the block and capture use the directory itself, so a session started below a checkout's
-  root searches another project than its block and capture use. In the memories a question of more than 16 words is
+  root searches another project than its block and capture use; while the deletion of a session is not confirmed, its
+  search and its read answer from the project that the deletion's note names. In the memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
