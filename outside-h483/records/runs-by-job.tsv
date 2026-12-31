@@ -1,0 +1,45 @@
+1	crossed-identities	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+2	crossed-identities	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+3	crossed-identities	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+4	crossed-identities	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+5	crossed-identities	scripted+build	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'; the real build's, portable_build: eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+6	crossed-identities	scripted+build	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'; the real build's, portable_build: eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+7	crossed-identities	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+8	access-revoked-during-retrieval	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+9	access-revoked-during-retrieval	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+10	access-revoked-during-retrieval	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+11	stale-updates	scripted+build	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'; the real build's, portable_build: eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+12	stale-updates	scripted+build	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'; the real build's, portable_build: eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+13	stale-updates	scripted	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'
+14	stale-updates	scripted	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'
+15	stale-updates	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+16	stale-updates	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+17	crashes	budget	eval campaign (S0, budgeted), step S0 campaigns: --test eval_fault --run-ignored all
+18	crashes	budget	eval campaign (S0, budgeted), step S0 campaigns: --test eval_fault --run-ignored all
+19	crashes	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+20	crashes	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+21	crashes	gates	test (1.98, shard 1/2), step Tests: --lib --bins --examples --benches --test '[a-e]*'
+22	crashes	gates	test (1.98, shard 1/2), step Tests: --lib --bins --examples --benches --test '[a-e]*'
+23	cancellation	gates	test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'
+24	cancellation	gates	test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'
+25	cancellation	gates	test (1.98, shard 1/2), step Tests: --lib --bins --examples --benches --test '[a-e]*'
+26	cancellation	gates	test (1.98, shard 1/2), step Tests: --lib --bins --examples --benches --test '[a-e]*'
+27	cancellation	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+28	cancellation	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+29	cancellation	gates	test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'
+30	replay	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+31	replay	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+32	replay	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+33	replay	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+34	replay	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+35	replay	scripted+build	the scripted provider's, scripted: test (1.98, shard 2/2), step Tests: --test '[!a-el-r]*'; the real build's, portable_build: eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+36	disabled	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+37	disabled	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+38	disabled	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+39	disabled	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+40	adapters-and-old-stores	gates	native addon package (fixture-1): bun run --cwd packages/e2e-tests test:rust --part fixture-1
+41	adapters-and-old-stores	gates	native addon package (fixture-2): bun run --cwd packages/e2e-tests test:rust --part fixture-2
+42	adapters-and-old-stores	gates	test (1.98, shard 1/2), step Tests: --lib --bins --examples --benches --test '[a-e]*'
+43	adapters-and-old-stores	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+44	adapters-and-old-stores	gates	eval campaign (S0, budgeted), step Tests: --test '[l-r]*'
+45	adapters-and-old-stores	none	no job
