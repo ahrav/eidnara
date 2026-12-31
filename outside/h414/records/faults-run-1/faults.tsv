@@ -32,3 +32,5 @@ b11-hands-on-each-member-it-read	1 of 1	51, 0	0, 51	83, 0	0, 83
 b12-waits-past-the-deadline	1 of 1	51, 0	51, 0	83, 0	83, 0
 b13-ends-at-a-line-it-cannot-read	1 of 1	51, 0	0, 51	83, 0	0, 83
 b14-takes-a-refusal-under-no-id	1 of 1	51, 0	0, 51	83, 0	0, 83
+b15-takes-a-version-it-did-not-offer	1 of 1	51, 0	51, 0	83, 0	83, 0
+b16-takes-an-outcome-of-another-form-of-capture	1 of 1	51, 0	51, 0	83, 0	83, 0

@@ -1,0 +1,4 @@
+501c501
+<       return read === "unoffered" ? undefined : read;
+---
+>       return read === "unoffered" ? undefined : (JSON.parse(utf8.decode(next)) as Kept);

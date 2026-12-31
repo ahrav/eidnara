@@ -1,0 +1,16 @@
+105c105
+<   typeof value === "string" && value.isWellFormed() && bytes(value) >= low && bytes(value) <= high;
+---
+>   typeof value === "string" && bytes(value) >= low && bytes(value) <= high;
+222c222
+<     need(key.isWellFormed());
+---
+>     ;
+226c226
+<     if (typeof value === "string") need(value.isWellFormed());
+---
+>     if (typeof value === "string") {}
+230c230
+<         if (typeof entry === "string") need(entry.isWellFormed());
+---
+>         if (typeof entry === "string") {}

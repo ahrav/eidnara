@@ -34,3 +34,5 @@ b11-hands-on-each-member-it-read	501s#.*#      return read === "unoffered" ? und
 b12-waits-past-the-deadline	481s#.*#  const budget = HOST_WAIT_MS;#
 b13-ends-at-a-line-it-cannot-read	503s#.*#      process.exit(1);#
 b14-takes-a-refusal-under-no-id	498s#if (id !== asked.id) continue;#if (id !== undefined \&\& id !== asked.id) continue;#
+b15-takes-a-version-it-did-not-offer	314s#.*#      if (false) return "unoffered";#
+b16-takes-an-outcome-of-another-form-of-capture	335s#.*#      const words = ["accepted", "idle", "work", "taken", "expired"];#

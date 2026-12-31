@@ -1,0 +1,2 @@
+passed=true cases=51 pass=51 fail=0 not_served=0 listed_but_not_served=0 contract_version=1 bound_versions={1} build=scripted-provider-0.1.0 host_revision=h414-fault-b12-waits-past-the-deadline seconds=5.6
+exit 0

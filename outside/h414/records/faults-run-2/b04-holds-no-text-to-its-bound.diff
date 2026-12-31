@@ -1,0 +1,4 @@
+105c105
+<   typeof value === "string" && value.isWellFormed() && bytes(value) >= low && bytes(value) <= high;
+---
+>   typeof value === "string" && value.isWellFormed() && true;

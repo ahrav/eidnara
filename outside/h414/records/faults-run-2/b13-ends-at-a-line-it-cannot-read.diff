@@ -1,0 +1,4 @@
+503c503
+<       continue; // a line that does not decode, or an answer that does not fit its request, is discarded
+---
+>       process.exit(1);

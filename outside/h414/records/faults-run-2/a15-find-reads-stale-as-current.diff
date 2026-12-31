@@ -1,0 +1,4 @@
+381c381
+<           kept.freshness = freshness === "current" ? "current" : "stale";
+---
+>           kept.freshness = "current";

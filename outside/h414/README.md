@@ -27,6 +27,12 @@ and the page of `ThroughProgram` in hand. Default branch at `48b3349841`; host x
   prototype's member `through`, since `second` was built on the prototype by then.
 - `records/second-git/`: the README's block for a second repository with the crates of the default branch as a git
   dependency, and what it printed.
+- `records/faults-run-1`, `records/faults-run-2`: thirty-three planted faults of the client (`second/faults.list`, made
+  and run by `second/faults.sh`), each under the plain and the varied run on both directories; `faults.tsv`, and each
+  fault's diff beside its reports. `b12-…package…` are that one fault on the release build.
+- `records/tag-run-1`: the walk at the release's tag, with the crate that takes the two crates at
+  `contract-release-1` as git dependencies (`second-tag/`).
+- `records/varied-check`: the README's varied line compiled against the crates of the tag and of the tip.
 - `requests/`: the seat's requests to the lead as filed.
 
 ## To make a table again
@@ -54,3 +60,7 @@ outside/h414/second/package.sh <records dir>
 - `dd71b333a8`: a prototype, `Report::through` (a report names what stood between the suite and the build).
 - `c74ed9fd69`: a prototype in words, when a client's program in a gateway's place ends.
 - `bae6204875`: a prototype in words, the README's block for a program runs the varied form.
+- `1a781317d5`: the README's varied line with a reference, the form that the tag's crates take too.
+
+The planted faults, from the root of the checkout: `outside/h414/second/faults.sh <records dir>` (H414_CELLS as above;
+about three minutes, and ten more for the one fault whose varied runs are ended at 300 s).

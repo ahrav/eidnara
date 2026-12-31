@@ -1,0 +1,12 @@
+192c192
+<   return LABELS.has(value as string) ? (value as string) : "disputed";
+---
+>   return value as string;
+302c302
+<     return typeof word === "string" && known.includes(word) ? word : "unavailable";
+---
+>     return word as string;
+381c381
+<           kept.freshness = freshness === "current" ? "current" : "stale";
+---
+>           kept.freshness = freshness;

@@ -1,0 +1,2 @@
+passed=false cases=51 pass=1 fail=50 not_served=0 listed_but_not_served=0 contract_version=1 bound_versions={} build=scripted-provider-0.1.0 host_revision=h414-fault-b10-keeps-unknown-operation-words seconds=2.9
+exit 0

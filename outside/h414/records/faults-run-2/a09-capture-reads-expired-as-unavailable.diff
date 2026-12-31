@@ -1,0 +1,4 @@
+335c335
+<       const words = form === "offer" ? ["accepted"] : form === "work" ? ["idle", "work"] : ["taken", "expired"];
+---
+>       const words = form === "offer" ? ["accepted"] : form === "work" ? ["idle", "work"] : ["taken"];

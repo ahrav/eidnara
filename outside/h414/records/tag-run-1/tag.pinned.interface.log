@@ -1,0 +1,2 @@
+passed=true cases=37 pass=31 fail=0 not_served=6 contract_version=1 build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13 host_revision=h414-interface
+exit 0

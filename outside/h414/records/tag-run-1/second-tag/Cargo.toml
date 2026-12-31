@@ -1,0 +1,14 @@
+# Outside seat h414: the second repository at the release's tag, as the README's block has it: both crates at
+# `contract-release-1` as git dependencies.
+[package]
+name = "second-tag"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+serde_json = "1"
+
+[workspace]

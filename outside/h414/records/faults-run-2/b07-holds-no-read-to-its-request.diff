@@ -1,0 +1,8 @@
+348c348
+<         need(revision === whole(sent("revision"), 0, REVISIONS)); // `content` fits at the revision asked for
+---
+>         ;
+358c358
+<         need(head.key !== sent("key") || head.revision !== whole(sent("revision"), 0, REVISIONS));
+---
+>         ;

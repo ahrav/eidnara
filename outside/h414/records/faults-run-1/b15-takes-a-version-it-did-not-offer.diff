@@ -1,0 +1,4 @@
+314c314
+<       if (!Array.isArray(offered) || !offered.some((entry) => whole(entry, 1, 2 ** 32 - 1) === version)) return "unoffered";
+---
+>       if (false) return "unoffered";

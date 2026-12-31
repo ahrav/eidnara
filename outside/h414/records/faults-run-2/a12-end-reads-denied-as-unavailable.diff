@@ -1,0 +1,4 @@
+328c328
+<       return Object.assign(out, { outcome: outcome(["ended", "denied"]) });
+---
+>       return Object.assign(out, { outcome: outcome(["ended"]) });

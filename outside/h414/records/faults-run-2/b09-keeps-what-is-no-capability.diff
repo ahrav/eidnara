@@ -1,0 +1,4 @@
+243c243
+<   if (!name(source) || !Array.isArray(operations)) return [];
+---
+>   if (false) return [];

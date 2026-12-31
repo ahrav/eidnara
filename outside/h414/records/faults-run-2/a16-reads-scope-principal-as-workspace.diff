@@ -1,0 +1,4 @@
+270c270
+<   kept.scope = scope;
+---
+>   kept.scope = "workspace";

@@ -1,0 +1,4 @@
+394c394
+<         if (asked.version >= 2 && provenance !== undefined) kept.provenance = origin(provenance, false, asked.version);
+---
+>         if (false) kept.provenance = origin(provenance, false, asked.version);
