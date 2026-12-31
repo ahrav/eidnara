@@ -385,8 +385,9 @@ under a heading that says that no model has sorted them yet and that they can ho
 
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
-versioned public contract, `docs/portable-contract.md`. Brought up to date on 2026-12-31 for the close of the
-campaign's cycle 83 on 2026-12-30, the newest cycle whose every ticket has landed; `main` at 48b334984 (D24, D135).
+versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2026-12-31 for the
+close of the campaign's cycle 83 on 2026-12-30, the newest cycle whose every ticket has landed, with `main` at
+48b334984 (D24, D135).
 
 What stands:
 
@@ -398,14 +399,18 @@ What stands:
   binding or a part of it (`end`); an answer says who can read a memory, and whom it applies to where the store
   names one; a record that is one person's own is served to a binding of that person's name alone, and the name is no
   password.
-- One Find ranks memory together with the records that a host sends with it, and reports on each source apart.
-- A user lists tools whose results are not to be kept.
-- One memory can be erased, a project's memory deleted, and a workspace's memory written to a file.
+- On `main`, through a gateway outside the tool mode: one Find ranks memory together with the records that a host
+  sends with it, and reports on each source apart. The pinned build of release 1 and the tool mode take no such records.
+- On `main`: a user lists tools whose results are not to be kept.
+- On `main`: one memory can be erased, a project's memory deleted, and a workspace's memory written to a file.
 - A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a revoked
-  membership and identical names against each other, also on the daemon of a real build.
+  membership and identical names against each other, also on the daemon of a real build, where the probes that need a
+  model or source capture do not run.
 - A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
 
 What is in work: the contract's `write`, its `capture`, and a source that keeps a pointer to a host's record and none of
 its text, each of which the document states and no build serves yet; reading a workspace's memory into another
 data root; the last roads by which two projects or two people of one data root can meet; and a first comparison of
 record with a support matrix behind it, before which no further feature is turned on by default.
+
+What waits: the contract's `select`, `summarize` and `edit`, which it names and of which it defines no request (#2126).
