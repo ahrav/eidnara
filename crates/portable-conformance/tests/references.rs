@@ -1299,6 +1299,42 @@ fn an_unwritten_key_is_none_that_a_refer_handed_in() {
     );
 }
 
+/// Behind a restart the store stays lost to the binding that stood ahead of it, for its references as for its memories, and
+/// a gateway bound behind the restart finds what the lost one handed in. Rejects a scripted provider, a run and a loader
+/// that hold a reference to the loss of the whole store alone, which a restart ends.
+#[test]
+fn a_restart_leaves_the_references_lost_to_the_binding_ahead_of_it() {
+    let hand_in =
+        json!({"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}});
+    let pair = json!({"key": "doc-1", "revision": 7});
+    let new = json!({"bind": {"gateway": "new", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [2], "sources": [SOURCE], "operations": ["find"], "expect": {"bound": {}}}});
+    let mut found = find(&[SOURCE], json!({"references": [pair]}));
+    found["find"]["gateway"] = json!("new");
+    let behind = |query: &str, sources: &[&str], expect: Value| {
+        let mut lost = find(sources, expect);
+        lost["find"]["query"] = json!(query);
+        let hand_in = write(SOURCE, hand_in.clone(), json!("written_reference"));
+        let restart = json!({"store": "restarted"});
+        let steps = vec![hand_in, restart, lost, new.clone(), found.clone()];
+        on_g(&[2], sources, steps)
+    };
+    let mut kept = ScriptedProvider::both_versions().with_write();
+    let case = behind("delta", &[SOURCE], json!({"count": 0}));
+    assert_eq!(one_result(&mut kept, &case), CaseResult::Pass);
+    // No reference holds this word, so the report alone says that a provider which answers on read them.
+    let case = behind("zulu", &[SOURCE], json!({"count": 0}));
+    let result = one_result(&mut Faulty::new(Fault::PassesOverTheLoss), &case);
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(5), .. }),
+        "{result:?}"
+    );
+    // Another source may give a result there, and the reference none.
+    let case = behind("delta", &[SOURCE, "host_x"], json!({"references": [pair]}));
+    let refused = case.check().expect_err("the store is lost to `g`");
+    assert!(refused.contains("handed in"), "{refused}");
+}
+
 /// A binding of version 1 lists no `host_references`, and a case that needs the source binds version 2 first.
 #[test]
 fn version_1_lists_no_host_references() {

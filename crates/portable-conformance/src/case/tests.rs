@@ -1232,7 +1232,7 @@ fn read_rows() -> Vec<Row> {
             read(latest.clone(), json!({"expect": {"equal_to": "x"}})),
         ]))
     };
-    const LOST: &str = "a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not";
+    const LOST: &str = "a Read of memory to which the store is lost answers unavailable, and one to which it stands does not";
     let malformed = |members: Value| {
         let mut call = read(latest.clone(), members);
         call["read"]["extra"] = json!({"verbose": true});
@@ -1249,7 +1249,7 @@ fn read_rows() -> Vec<Row> {
                 read(latest.clone(), json!({"expect": {"equal_to": "x"}})),
             ])),
             Refused(
-                "a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not",
+                "a Read of memory to which the store is lost answers unavailable, and one to which it stands does not",
             ),
         ),
         (

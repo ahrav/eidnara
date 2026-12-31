@@ -194,6 +194,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     },
                     actor: EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: primaryActions.includes("dispute"),
+                    captureOff: () => deps.captureOff?.(toolContext.sessionID, directory),
                     ...(toolContext.abort ? { signal: toolContext.abort } : {}),
                 });
             } catch (error) {

@@ -33,7 +33,7 @@ import {
     unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { waitingMessagesText } from "./memory-capture";
+import { saysCaptureOff, waitingMessagesText } from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -50,7 +50,7 @@ export const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.";
 /** Why a row that the memory tool wrote for the search is not in the block. */
 const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
 /** The same for one that is kept for a person: no ranked search returns it, and one that reads the stored rows can. */
@@ -62,6 +62,9 @@ export const toolNoteWords = (row: ReadRow): string =>
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
+const BLOCK_OFF_LEGEND = `"block": it can enter the block${BLOCK_OFF}`;
+const BLOCK_LEGEND =
+    '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
 const LIST_WORD = "list";
 /**
  * The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at
@@ -419,20 +422,20 @@ export async function projectMemoryReach(
     signal?: AbortSignal,
 ): Promise<string | undefined> {
     if (client.person() === undefined) return undefined;
-    const { row } = await readMemoryRow(client, objectId, signal, undefined, 0);
+    const { row } = await readMemoryRow(client.forUserList(), objectId, signal, undefined, 0);
     // The read can have opened the route anew, under the name of now.
     const person = client.person();
     if (row === undefined || person === undefined || keptFor(row) !== "project") return undefined;
     return `This memory is kept for the project and not under the name "${shownPersonName(person)}": a mark on it holds for every session of this project, whatever name it has.`;
 }
 
-/** The memory as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not ask. */
+/** The memory that a mark's question names, as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not ask. */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    const { memory } = await readListedMemory(client, objectId, signal);
+    const { memory } = await readListedMemory(client.forUserList(), objectId, signal);
     return memory && withContest(memory);
 }
 
@@ -518,11 +521,22 @@ export function unreadList(state: Parameters<typeof renderToolStateText>[0]): Me
     return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
 }
 
+/** The first line where the plugin reads memory as off. `count` is the number of rows that stand behind it. */
+function memoryOffLine(cause: string, count: number): string {
+    const memories = count === 1 ? "memory listed here is" : "memories listed here are";
+    const given = count === 0 ? "" : ` The ${count} ${memories} given to no session.`;
+    return `Memory is off for this project: ${cause}.${given}`;
+}
+
 /** The page as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
 export async function renderMemoryList(
-    input: MemoryListInput,
+    { client, ...asked }: MemoryListInput,
     isAgain = false,
 ): Promise<MemoryList | undefined> {
+    const cause = client.memoryOffCause;
+    // The session's status is no call of the list there, and capture, which it tells of, is off as well.
+    const readStatus = cause === undefined ? asked.readStatus : undefined;
+    const input = { ...asked, readStatus, client: client.forUserList() };
     const connection = input.client.connectionIdentity();
     const read = await input.client.read({
         surface: "explicit_search",
@@ -534,8 +548,10 @@ export async function renderMemoryList(
     });
     if (input.signal?.aborted) return undefined;
     if (!isAvailable(read)) return unreadList(read.state);
-    const text = await renderPage(input, read);
-    if (text === undefined) return undefined;
+    const page = await renderPage(input, read);
+    if (page === undefined) return undefined;
+    const { text: body, shown } = typeof page === "string" ? { text: page, shown: 0 } : page;
+    const text = cause === undefined ? body : `${memoryOffLine(cause, shown)}\n${body}`;
     if (input.client.connectionIdentity() === connection) return { title: MEMORY_LIST_TITLE, text };
     // Another daemon can have answered a part of the page, so it is read once more, from the one that is there now.
     return isAgain ? unreadList(unavailable("snapshot_diverged")) : renderMemoryList(input, true);
@@ -543,10 +559,15 @@ export async function renderMemoryList(
 
 /**
  * The rows come ahead of what explains them, so a view that cuts the end keeps every id. They are read
- * at the canonical tip, so a search index that lags does not hold them back.
+ * at the canonical tip, so a search index that lags does not hold them back. A page that lists rows says how
+ * many it `shown`, for the line that stands ahead of it where memory is off; a text alone lists none there.
  */
-async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
+async function renderPage(
+    input: MemoryListInput,
+    read: ReadPayload,
+): Promise<string | { text: string; shown: number } | undefined> {
     const { client, request } = input;
+    const isOff = client.memoryOffCause !== undefined;
     // As in `listedMemory`, the read of a contesting memory keeps no token.
     const lifetime = { cacheTokens: false, signal: input.signal } as const;
     // The person of the route that the rows were read on: a later question can open another.
@@ -561,7 +582,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const withoutRoom = new Set(leftOut);
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
-        ...(!isTold && rows.some(entersBlock)
+        ...(!isTold && !isOff && rows.some(entersBlock)
             ? ["Whether each of these finds room in the block cannot be told now."]
             : []),
         ...(isTold && rows.some((row) => placeOf(row, withoutRoom) === "no room in block")
@@ -597,16 +618,24 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ].join("\n");
     }
     if (stored.length === 0) {
-        const waiting = waitingMessagesText(await input.readStatus?.().catch(() => undefined));
+        const status = await input.readStatus?.().catch(() => undefined);
+        const waiting = waitingMessagesText(status);
         if (input.signal?.aborted) return undefined;
+        // A read of a route whose memory is off gives no row of any kind, as an empty store does, and stands at no snapshot
+        // and tells no room. So does a store with nothing in it yet where the block is off, of which this says nothing. The
+        // status goes over a route of its own, which can have been opened under another word.
+        const isRouteOff =
+            read.known_as_of === 0 && leftOut === undefined && input.autoInject !== false;
+        // A status without a look says `off` or nothing, so the list speaks of it where it says that, or where there is none.
+        const mayBeOff = isRouteOff || status === undefined || saysCaptureOff(status);
         const first =
             waiting === undefined
                 ? "has no memory to list."
                 : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
-            // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
-            ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
+            // Not in the list of a plugin that reads memory as off too, whose first line names the file.
+            ...(!isOff && mayBeOff && read.rows.length === 0 ? [DAEMON_MAY_READ_OFF] : []),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
             ...reader,
@@ -660,7 +689,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
-    return [
+    const text = [
         place,
         ...(name === undefined
             ? []
@@ -683,11 +712,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             }),
         ),
         "",
-        ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
+        ...ownProjectLines(client.projectRoot, isOff ? 0 : blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
-        input.autoInject === false
-            ? `"block": it can enter the block${BLOCK_OFF}`
-            : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        // Where memory is off no session is given one, which the list's first line says.
+        ...(isOff ? [] : [input.autoInject === false ? BLOCK_OFF_LEGEND : BLOCK_LEGEND]),
         ...roomLines(shown),
         ...(name === undefined
             ? []
@@ -714,4 +742,5 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "Take one out of the block. You confirm it first, and it stays listed here:",
         `${command} mark_stale ID`,
     ].join("\n");
+    return { text, shown: shown.length };
 }

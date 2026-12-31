@@ -13,7 +13,11 @@ export function piTalk(
     env: PiIsolatedEnv,
     host: HermeticHostStack,
     /** `command` is a Pi that loads the extensions of `env` by itself. */
-    { command, principal }: { command?: string; principal?: string } = {},
+    {
+        command,
+        principal,
+        extraArgs,
+    }: { command?: string; principal?: string; extraArgs?: readonly string[] } = {},
 ): Talk & { client(): PiRpcClient; close(): Promise<void>; readonly notices: readonly string[] } {
     let rpc: PiRpcClient | undefined;
     const notices: string[] = [];
@@ -38,6 +42,7 @@ export function piTalk(
             await close();
             rpc = new PiRpcClient({
                 ...(command === undefined ? {} : { command }),
+                extraArgs,
                 mockProviderURL: peers.sentinel.http1Url,
                 env,
                 // As a shell has it, which keeps the name of a directory that was entered through a link.

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
     isContextResearcherRunnable,
+    isReduceOffered,
 } from "../../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
@@ -48,7 +48,7 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
-    isMemoryOffUnread,
+    isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
@@ -64,7 +64,7 @@ import {
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
-    storedMemoryOffNotice,
+    sessionMemoryOff,
     tellingOfTheSwitch,
     unlistedCommandNotice,
 } from "../../shared/memory-capture";
@@ -420,6 +420,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
     const compactionOff = !isCompactionEnabled(deps.config);
+    const reduceOff = !isReduceOffered(deps.config);
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
         : undefined;
@@ -471,8 +472,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
         unlistedReader: undefined,
     };
-    const executeCapture: typeof readForMemory = async (work, signal) => {
-        const answer = await readForMemory(work, signal);
+    const executeCapture: typeof readForMemory = async (...asked) => {
+        const answer = await readForMemory(...asked);
         latest.unlistedReader = undefined;
         return answer;
     };
@@ -1469,7 +1470,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
-        compactionOff,
+        compactionOff: reduceOff,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1723,6 +1724,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             },
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
+            reduceOff,
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1892,6 +1894,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     });
 
+    const isOfThisProject = (sessionId: string) =>
+        isOfLoadedProject(namedDirectoryBySession.get(sessionId), deps.directory);
+
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
@@ -1903,16 +1908,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
             return waits ?? deps.liveSessionState?.unlistedReader;
         },
-        // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
-        // failed names none.
-        projectCaptureOff: (sessionId) => {
-            const named = namedDirectoryBySession.get(sessionId);
-            const isOwn = named && sessionConfigRoot(named) === sessionConfigRoot(deps.directory);
-            return isOwn ? projectCaptureOffText(deps.config, true) : undefined;
-        },
-        memoryOffUnread: isMemoryOffUnread(deps.config)
-            ? storedMemoryOffNotice(deps.config)
-            : undefined,
+        projectCaptureOff: (sessionId) =>
+            isOfThisProject(sessionId) ? projectCaptureOffText(deps.config, true) : undefined,
+        memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: (sessionId) => !captureDisabled(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),

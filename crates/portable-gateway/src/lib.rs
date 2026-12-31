@@ -257,12 +257,13 @@ const REACH: &str = "reach";
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
 
-/// Where a gateway finds its daemon and the paths its identity rules read.
+/// Where a gateway finds its daemon, the paths its identity rules read, and the data root that its log names.
 #[derive(Debug, Clone)]
 pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
+    data_root: Option<String>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
     #[cfg(feature = "test-support")]
@@ -289,11 +290,19 @@ impl GatewayConfig {
             connection_file: connection_file.into(),
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
+            data_root: None,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
             behind_the_latch: None,
         }
+    }
+
+    /// The same configuration with `data_root`, the directory whose memory the gateway serves, which its log
+    /// names on the line of a bound Bind and on that of a tool launch, lossily where the path is not UTF-8.
+    pub fn with_data_root(self, data_root: &Path) -> Self {
+        let data_root = Some(data_root.to_string_lossy().into_owned());
+        Self { data_root, ..self }
     }
 
     /// The same configuration running `hook` once a route stands and before the identity is derived again, so a
