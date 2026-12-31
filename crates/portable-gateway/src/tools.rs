@@ -60,7 +60,9 @@ impl ToolLaunch {
 /// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
 ///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind, and
-///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root;
+///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root; a
+///   bound launch's holds `memory`, which reads `off`, where its binding reaches none of its memory then, as the launch
+///   asks once behind its Bind;
 /// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
 ///   the message's id;
 /// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
