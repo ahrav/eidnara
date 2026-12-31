@@ -73,6 +73,8 @@ const S = {
     noteNobody: "Use two spaces in every YAML file hx07.",
     noteNobodyFalse: "Call me Doctor Quill in every answer hx08.",
     noteNameOut: "Print my timings in milliseconds hx09.",
+    noteMine3: "Sort my imports by their length hx13.",
+    noteProject2: "The staging host of the project is named hx14.",
 };
 const MARKS = Object.values(S).map((text) => /hx\d\d/.exec(text)?.[0] ?? "");
 
@@ -630,6 +632,50 @@ async function walk(
                 .catch((error) => String(error)),
         ),
     );
+    // Two of her own joined, and two of the project's joined, each as the README says a merge keeps them.
+    await mirel.tool(
+        "remember one more for me (nothing said)",
+        "eidnara_memory",
+        create(S.noteMine3),
+        "noteMine3",
+    );
+    const own = await mirel.tool(
+        "join two notes of my own, with nothing said",
+        "eidnara_memory",
+        {
+            action: "merge",
+            objectIds: [idOf("noteMine"), idOf("noteMine3")],
+            content: `${S.noteMine} ${S.noteMine3}`,
+            category: "PROJECT_RULES",
+        },
+        "noteMine",
+    );
+    if (/"objectId":"mem_/.test(own)) ids.delete("noteMine3");
+    await mirel.tool(
+        "remember one more for the project",
+        "eidnara_memory",
+        create(S.noteProject2, { forProject: true }),
+        "noteProject2",
+    );
+    await mirel.tool("join two notes of the project's, with nothing said", "eidnara_memory", {
+        action: "merge",
+        objectIds: [idOf("noteProject"), idOf("noteProject2")],
+        content: `${S.noteProject} ${S.noteProject2}`,
+        category: "PROJECT_RULES",
+    });
+    const shared = await mirel.tool(
+        "join two notes of the project's, and say that it is the project's",
+        "eidnara_memory",
+        {
+            action: "merge",
+            objectIds: [idOf("noteProject"), idOf("noteProject2")],
+            content: `${S.noteProject} ${S.noteProject2}`,
+            category: "PROJECT_RULES",
+            forProject: true,
+        },
+        "noteProject",
+    );
+    if (/"objectId":"mem_/.test(shared)) ids.delete("noteProject2");
     await mirel.tool("hide my own note", "eidnara_memory", {
         action: "archive",
         objectId: idOf("noteFalse"),
@@ -728,6 +774,8 @@ async function walk(
     await again.command(`/eidnara-memory-mark show ${idOf("noteProject")}`);
     await again.command(`/eidnara-memory-mark show ${idOf("noteHisProject")}`);
     await again.command(`/eidnara-memory-mark show ${idOf("noteNameOut")}`);
+    // Her own note marked by herself, with no `--yes`: the last line of this session.
+    await again.command(`/eidnara-memory-mark mark_stale ${idOf("noteMine")}`);
 
     section(
         "F. The same notes through the gateway's tool mode under version 2, before anything is hidden",
@@ -752,7 +800,12 @@ async function walk(
         { action: "archive", objectId: idOf("noteProject"), forProject: true },
     );
     await hider.command(`/eidnara-memory-mark mark_stale ${idOf("noteNameOut")}`);
+    // A typed mark that hides: asked for first with no `--yes`, as the last line of the session, then with it.
+    await hider.command(`/eidnara-memory-mark explicit_reject ${idOf("noteNobody")}`);
     await hider.read();
+    const rejecter = await begin("second");
+    await rejecter.command(`/eidnara-memory-mark explicit_reject ${idOf("noteNobody")} --yes`);
+    await rejecter.read();
     const last = await begin("first");
     await look(last, "G. What mirel is shown and given behind tovik's archive");
 
