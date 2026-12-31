@@ -14,7 +14,6 @@ use kernel::{
     CommitIntent, Dimension, KernelError, KernelStore, ProjectScope, ScopeSpec, ScopeTermFilter,
     ScopeTermSpec, Sensitivity,
 };
-use memory_store::canonical_root;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -52,12 +51,13 @@ struct Principal {
 
 impl ProjectBinding {
     pub(crate) fn new(root: &Path) -> Self {
-        let root = canonical_root(root);
+        let (root, named) = memory_store::bound_root(root);
         let digest = root_digest(&root);
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
-        let named = memory_store::lineage_root(&root);
+        // A name that leads elsewhere by now is no name of the root's directory.
+        let noted = |at: PathBuf| Some(Self::new(&at)).filter(|bound| bound.root == at);
         Self {
-            named: (named != root).then(|| Box::new(Self::new(&named))),
+            named: named.and_then(noted).map(Box::new),
             root,
             digest,
             scope,

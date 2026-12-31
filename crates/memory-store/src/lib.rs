@@ -112,6 +112,14 @@ pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
     beneath_what_stands(&root, 40).unwrap_or(root)
 }
 
+/// A root as a bind takes it, by one resolution of it: the [`canonical_root`], and for a root that does not resolve the
+/// name of [`lineage_root`], where that is another. A root that resolves has no such name, whatever takes its place next.
+pub fn bound_root(root: &Path) -> (PathBuf, Option<PathBuf>) {
+    let named = || beneath_what_stands(root, 40).filter(|named| named != root);
+    let gone = |_| (root.to_path_buf(), named());
+    std::fs::canonicalize(root).map_or_else(gone, |stands| (stands, None))
+}
+
 /// The deepest ancestor of `root` that stands, resolved, with the names beneath it kept. A link there whose target is
 /// gone is followed to the name it gives, `links` times at the most. `None` for a root that stands, that is such a link
 /// itself or that has no answer.
