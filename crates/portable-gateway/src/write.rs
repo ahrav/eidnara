@@ -36,6 +36,13 @@ const CAUSE: &str = "portable_write";
 /// corrected under its own.
 const COMMITTED_KINDS: [&str; 4] = [SOURCE_KIND, "model", "memory_classifier", "user"];
 
+/// The source kind of a statement that a person hands in through the tool mode's prompt, a word of the daemon's table.
+const PERSON_KIND: &str = "user";
+
+/// The lineage of such a statement. No `write` of a request line names a lineage, so no caller of the contract and no
+/// tool call writes under it.
+const PERSON_LINEAGE: &str = "user_prompt";
+
 /// What a `write` asks of the binding that allows it.
 pub(crate) struct Writer<'a, R> {
     /// The memory of Bind's own workspace.
@@ -43,6 +50,8 @@ pub(crate) struct Writer<'a, R> {
     /// The root of that workspace.
     pub(crate) root: &'a str,
     pub(crate) principal: &'a str,
+    /// Whether the `write` hands in a person's own statement, which the tool mode alone says, of a `prompts/get`.
+    pub(crate) by_person: bool,
 }
 
 /// Answers `request` as [`Gateway::write`](crate::Gateway::write) states, within the budget that starts at `received`.
@@ -58,11 +67,23 @@ pub(crate) async fn write<D: Daemon>(
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
         return unavailable;
     };
+    // A person's statement has a key of its own domain: no `write_id` of a request line names the same operation.
+    let key = if writer.by_person {
+        let parts = [
+            writer.root,
+            writer.principal,
+            &*request.write_id,
+            PERSON_LINEAGE,
+        ];
+        tagged_digest(KEY_TAG, &parts)
+    } else {
+        operation_key(writer.root, writer.principal, &request.write_id)
+    };
     let sending = Sending {
         daemon,
         writer,
         budget: &budget,
-        key: operation_key(writer.root, writer.principal, &request.write_id),
+        key,
         digest: request_digest(&request.form),
     };
     sending.answer(&request.form).await.unwrap_or(unavailable)
@@ -163,6 +184,11 @@ impl<D: Daemon> Sending<'_, D> {
             return Some(WriteBody::Answered(WriteOutcome::Denied));
         }
         let (key, revision, content) = match form {
+            WriteForm::Put(PutForm { content }) if self.writer.by_person => {
+                return self.state(content).await;
+            }
+            // A person hands in a statement and nothing else.
+            _ if self.writer.by_person => return Some(WriteBody::Answered(WriteOutcome::Denied)),
             WriteForm::Put(PutForm { content }) => return self.put(content).await,
             WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
             WriteForm::Retire(it) => (&it.key, it.revision, None),
@@ -201,6 +227,49 @@ impl<D: Daemon> Sending<'_, D> {
             (Some(AVAILABLE), Some(1)) => Some(true),
             (Some("unavailable"), _) if is_bare => Some(true),
             _ => None,
+        }
+    }
+
+    /// Commits `content` as a statement that a person handed in: one decision under the kind [`PERSON_KIND`] and the
+    /// lineage [`PERSON_LINEAGE`]. The answer names the memory that the daemon's receipt names, which is the commit's own
+    /// where the daemon stores the decision as it was sent and another where it stores the statement in a form of its
+    /// own.
+    async fn state(&self, content: &MemoryContent) -> Option<WriteBody> {
+        let memory = SeedMemory {
+            source_kind: PERSON_KIND,
+            lineage: PERSON_LINEAGE,
+            ..tool_memory(content)
+        };
+        let (spec, _) = decision(&self.key, &memory, 1, false);
+        let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
+        let commit = Commit {
+            intent: Intent {
+                producer: PRODUCER,
+                operation_key: &self.key,
+                actor: self.writer.principal,
+                cause: CAUSE,
+            },
+            request_digest: &self.digest,
+            source_kind: PERSON_KIND,
+            operation: json!({"op": "insert_decision", "spec": spec}),
+            is_look_up: false,
+        };
+        let source = &self.writer.source;
+        let sent = self.daemon.commit(source.route, commit, left);
+        let answer: Value = decoded(self.budget, source.is_own, sent.await, |_| true).ok()??;
+        match rejection(&answer) {
+            Some(("invalid", "operation_key_reused")) => Some(refused(Refusal::WriteIdReused)),
+            Some(_) => None,
+            None => {
+                let tokens = answer["tokens"]
+                    .as_array()
+                    .filter(|_| confirms(&answer, None))?;
+                let ids = tokens
+                    .iter()
+                    .filter_map(|token| token["object_id"].as_str());
+                let mut memories = ids.filter(|id| id.starts_with("mem_"));
+                Some(written(memories.next()?, 1))
+            }
         }
     }
 

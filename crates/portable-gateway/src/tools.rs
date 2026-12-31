@@ -78,7 +78,7 @@ pub async fn serve_tools<D: Daemon>(
     mut output: impl Write,
     mut log: impl Write,
 ) -> io::Result<Option<Served>> {
-    let Some((launched, handle)) = bind(gateway, &launch.bind, &mut log).await? else {
+    let Some((launched, handle, states)) = bind(gateway, &launch.bind, &mut log).await? else {
         return Ok(None);
     };
     // No call's id is the launch's.
@@ -108,10 +108,26 @@ pub async fn serve_tools<D: Daemon>(
                         let revisions =
                             json!({"event": "initialize", "offered": offered, "served": REVISION});
                         note(&mut log, &revisions);
-                        Ok(initialized())
+                        Ok(initialized(states))
                     }
                     "ping" => Ok(json!({})),
                     "tools/list" => Ok(json!({"tools": tools()})),
+                    // A request of this class is a client's, sent on a person's act: no tool call reaches this arm.
+                    "prompts/list" if states => Ok(json!({"prompts": [remember()]})),
+                    "prompts/get" if states => match Statement::of(params) {
+                        Ok(statement) => {
+                            calls += 1;
+                            let request_id = format!("{numbered}-{calls}");
+                            let line = statement.line(&request_id, &handle, launch.deadline_ms);
+                            gateway.states_a_persons_own = true;
+                            let answered =
+                                answer(gateway, line.as_bytes(), arrival.at, waited, received)
+                                    .await;
+                            gateway.states_a_persons_own = false;
+                            stated(worked.insert(answered?), &statement)
+                        }
+                        Err(error) => Err(error),
+                    },
                     "tools/call" => match Call::of(params) {
                         Ok(call) => {
                             calls += 1;
@@ -156,13 +172,14 @@ pub async fn serve_tools<D: Daemon>(
     Ok(Some(Served::Lost))
 }
 
-/// Binds from the launch's text and logs the answer; the Bind's request id and the binding's handle, or `None` where the
-/// Bind is refused.
+/// Binds from the launch's text and logs the answer; the Bind's request id, the binding's handle and whether the
+/// binding takes a person's statement, or `None` where the Bind is refused. It takes one where the launch lists `write`
+/// and the bound answer, of version 2, lists `write` for `memory`.
 async fn bind<D: Daemon>(
     gateway: &mut Gateway<D>,
     bind: &str,
     log: &mut impl Write,
-) -> io::Result<Option<(String, String)>> {
+) -> io::Result<Option<(String, String, bool)>> {
     let received = gateway.received();
     gateway.binds_memory_alone = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
@@ -184,6 +201,18 @@ async fn bind<D: Daemon>(
         _ => None,
     };
     let bound = member("request_id").zip(member("handle"));
+    let writes = |words: &Value| {
+        let words = words.as_array().map_or(&[][..], Vec::as_slice);
+        words.iter().any(|word| *word == "write")
+    };
+    let launched: Value = serde_json::from_str(bind).unwrap_or_default();
+    let served = answer.get("capabilities").and_then(Value::as_array);
+    let states = answer.get("version") == Some(&json!(2))
+        && writes(&launched["operations"])
+        && served.is_some_and(|served| {
+            let mut of_memory = served.iter().filter(|it| it["source"] == MEMORY_SOURCE);
+            of_memory.any(|it| writes(&it["operations"]))
+        });
     // The rest of the answer names the workspace and the principal, which the log does not hold.
     answer.retain(|member, _| ["version", "capabilities", "versions"].contains(&member.as_str()));
     let mapped = answered.mapped;
@@ -199,7 +228,7 @@ async fn bind<D: Daemon>(
     };
     note(log, &launched);
     note_another_build(gateway, log);
-    Ok(bound)
+    Ok(bound.map(|(request_id, handle)| (request_id, handle, states)))
 }
 
 /// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace, the data
@@ -224,6 +253,20 @@ const INVALID_REQUEST: ProtocolError = (-32600, "Invalid request");
 const METHOD_NOT_FOUND: ProtocolError = (-32601, "Method not found");
 const INVALID_PARAMS: ProtocolError = (-32602, "Invalid params");
 const UNKNOWN_TOOL: ProtocolError = (-32602, "Unknown tool");
+const UNKNOWN_PROMPT: ProtocolError = (-32602, "Unknown prompt");
+/// The answers of a statement that was not recorded, each a word of the contract's `write` in a sentence.
+const STATEMENT_DENIED: ProtocolError = (
+    -32001,
+    "Not recorded: the binding does not allow it, or memory is off for the workspace",
+);
+const STATEMENT_UNAVAILABLE: ProtocolError = (
+    -32002,
+    "Not known to be recorded: the store gave no answer in time; hand the same statement in again",
+);
+const STATEMENT_ERASED: ProtocolError = (
+    -32003,
+    "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again",
+);
 
 /// A reply; one to a message whose id could not be read has none. The id goes out as the client wrote it.
 #[derive(Serialize)]
@@ -301,12 +344,123 @@ fn is_object(json: &str) -> bool {
     json.trim_start().starts_with('{')
 }
 
-fn initialized() -> Value {
+fn initialized(states: bool) -> Value {
+    let mut capabilities = json!({"tools": {}});
+    if states {
+        capabilities["prompts"] = json!({});
+    }
     json!({
         "protocolVersion": REVISION,
-        "capabilities": {"tools": {}},
+        "capabilities": capabilities,
         "serverInfo": {"name": "eidnara", "version": env!("CARGO_PKG_VERSION")},
     })
+}
+
+/// The name of the one prompt, by which a person hands in a statement of their own, and of its one argument.
+const REMEMBER: &str = "remember";
+const STATEMENT: &str = "text";
+
+/// The category of a statement that a person hands in.
+const STATED_CATEGORY: &str = "USER_DIRECTIVES";
+
+/// The domain tag of the digest that names a statement's write: the same words are the same write.
+const STATED_TAG: &[u8] = b"eidnara.portable.stated.v1";
+
+/// The prompt's entry in the listing.
+fn remember() -> Value {
+    json!({
+        "name": REMEMBER,
+        "title": "Remember a rule of mine",
+        "description": "Record one statement of yours, word for word, in the memory of the workspace bound when this \
+            server started, as your own statement. A client sends this on your act alone: no tool call reaches it.",
+        "arguments": [{
+            "name": STATEMENT,
+            "description": "The statement, in your own words: one rule, preference or decision. Write no secret.",
+            "required": true,
+        }],
+    })
+}
+
+/// A statement that a person hands in through the prompt.
+struct Statement {
+    text: String,
+}
+
+impl Statement {
+    fn of(params: Option<&RawValue>) -> Result<Self, ProtocolError> {
+        #[derive(Deserialize)]
+        struct Params {
+            name: String,
+            #[serde(default)]
+            arguments: Option<Arguments>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Arguments {
+            text: String,
+        }
+        let params = params
+            .filter(|params| is_object(params.get()))
+            .and_then(|params| serde_json::from_str::<Value>(params.get()).ok())
+            .ok_or(INVALID_PARAMS)?;
+        if params["name"] != REMEMBER {
+            let named = params["name"].is_string();
+            return Err(if named {
+                UNKNOWN_PROMPT
+            } else {
+                INVALID_PARAMS
+            });
+        }
+        let params: Params = serde_json::from_value(params).map_err(|_| INVALID_PARAMS)?;
+        debug_assert_eq!(params.name, REMEMBER);
+        let text = params.arguments.ok_or(INVALID_PARAMS)?.text;
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(INVALID_PARAMS);
+        }
+        Ok(Self {
+            text: text.to_owned(),
+        })
+    }
+
+    /// The statement as a `write` line of the contract: a `put` under a `write_id` that the words alone give.
+    fn line(&self, request_id: &str, handle: &str, deadline_ms: u32) -> String {
+        let digest = crate::identity::tagged_digest(STATED_TAG, &[&self.text]);
+        json!({"write": {
+            "request_id": request_id,
+            "handle": handle,
+            "source": MEMORY_SOURCE,
+            "write_id": format!("stated-{digest}"),
+            "deadline_ms": deadline_ms,
+            "put": {"content": {"category": STATED_CATEGORY, "summary": self.text, "rationale": ""}},
+        }})
+        .to_string()
+    }
+}
+
+/// The result of a `prompts/get`: where the statement is recorded, one message of the user's that holds it and names
+/// its record; else an error that says what the `write` answered.
+fn stated(answered: &Answered, statement: &Statement) -> Result<Value, ProtocolError> {
+    let answer: Value = serde_json::from_slice(&answered.line).unwrap_or_default();
+    let pair = answer["key"].as_str().zip(answer["revision"].as_u64());
+    match (answer["outcome"].as_str(), pair) {
+        (Some("written"), Some((key, revision))) => {
+            let text = format!(
+                "{}\n\n(I handed this statement in through the `{REMEMBER}` prompt of the Eidnara server. It is \
+                 recorded as my own statement in the memory of the workspace that the server is bound to, under the \
+                 key `{key}` at revision {revision}. Follow it from now on.)",
+                statement.text
+            );
+            Ok(json!({
+                "description": "A statement of yours, recorded in the memory of the bound workspace.",
+                "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+            }))
+        }
+        (Some("denied"), _) => Err(STATEMENT_DENIED),
+        _ if answer["refusal"] == "write_id_reused" => Err(STATEMENT_ERASED),
+        _ if answer["refusal"] == "malformed_request" => Err(INVALID_PARAMS),
+        _ => Err(STATEMENT_UNAVAILABLE),
+    }
 }
 
 /// The revision an `initialize` offers, where it has a revision's form, `YYYY-MM-DD`: the log repeats no other text.

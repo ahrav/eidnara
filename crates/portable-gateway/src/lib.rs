@@ -601,6 +601,9 @@ pub struct Gateway<D: Daemon = Wire> {
     /// Whether the next Bind keeps no source but [`MEMORY_SOURCE`], whatever sources it lists, and lists that capability
     /// alone: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
     binds_memory_alone: bool,
+    /// Whether the `write` being answered hands in a person's own statement: [`serve_tools`] sets it around the one
+    /// `write` that a `prompts/get` makes. No request line holds a member that sets it.
+    states_a_persons_own: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -648,6 +651,7 @@ impl<D: Daemon> Gateway<D> {
             binding: None,
             is_over: false,
             binds_memory_alone: false,
+            states_a_persons_own: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -992,6 +996,7 @@ impl<D: Daemon> Gateway<D> {
                     source,
                     root: &binding.project_root.to_string_lossy(),
                     principal: &binding.scope.principal,
+                    by_person: self.states_a_persons_own,
                 };
                 let (daemon, clock, met) = (&self.daemon, &self.clock, &self.met);
                 write::write(daemon, &writer, clock, met, request, received).await
