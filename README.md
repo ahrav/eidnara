@@ -1948,7 +1948,9 @@ has an interface, OpenCode in its terminal and `eidnara doctor` say so once, wit
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
-whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
+whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
+such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
+`codemode` too where your scripts do that. A summary that Pi or
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In Pi, the output of
 a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness saves a long result
 to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
