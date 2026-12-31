@@ -1,0 +1,9 @@
+acme: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6 file /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687796801-all18s/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T03-29-57-379Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl data /data/tsw/tmp/h397.pwuEH0/tmp/h397-acme-suuQ65/data/eidnara/run/connection.json
+globex: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6 file /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687797031-bfru37/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T03-29-57-604Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl data /data/tsw/tmp/h397.pwuEH0/tmp/h397-globex-8ZU7iO/data/eidnara/run/connection.json
+log <shared tmp>/eidnara-1001/pi/data-home-5a18ee0ffd85/eidnara.log: lines=30 bytes=4362 of acme=1 of globex=0 with the equal session id=14 with a marker=0
+  > [2026-12-31T03:29:57.521Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687796801-all18s/config/eidnara/eidnara.jsonc
+log <shared tmp>/eidnara-1001/pi/data-home-3eee70a12d87/eidnara.log: lines=43 bytes=7032 of acme=0 of globex=1 with the equal session id=27 with a marker=0
+  > [2026-12-31T03:29:57.748Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h397.pwuEH0/tmp/pi-e2e-1798687797031-bfru37/config/eidnara/eidnara.jsonc
+  doctor of acme > ●  INFO Log file: /data/tsw/tmp/h397.pwuEH0/stmp/eidnara-1001/pi/data-home-5a18ee0ffd85/eidnara.log (4 KB)
+  doctor of acme > ●  INFO Last plugin log line: [2026-12-31T03:29:57.697Z] [eidnara][0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"native_authority","elapsed_ms":109,"daemon_ms":75,"messages":1}
+doctor of acme: the log that it names holds 0 lines of globex

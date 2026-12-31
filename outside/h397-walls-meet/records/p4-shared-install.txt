@@ -1,0 +1,9 @@
+Place 4 of the outside seat h397: the installed build that two organizations of one login share. Tip 9d78a21f2e, release builds, 03:25 UTC on 31 December.
+X = the install as it stood (digest 051fc77652a474db067b82af46f3d4a364eb9a44d51d4feadf2abc0a9e14683d); Y = the install after one organization updated it (digest 7a5b23d6578212899f3744fe713a39d3ac6b787cd2ab0c7b7896d248c272ccca, another build of the same source).
+B starts from X:                      {"command":"start","ok":true,"state":"running","reason":"started","remediation":null}
+A starts from Y:                      {"command":"start","ok":true,"state":"running","reason":"started","remediation":null}
+B, probe by Y with Y's digest:        {"command":"status","ok":false,"state":"running","reason":"native_payload_invalid","remediation":"reinstall_eidnara"}
+  standard error: eidnara-host: native_payload_invalid: the running daemon's payload does not record the named digest: <B's data root>/eidnara/lifecycle
+B, start by Y with Y's digest:        {"command":"start","ok":false,"state":"running","reason":"native_payload_invalid","remediation":"reinstall_eidnara"}
+B, status by Y with no digest:        {"command":"status","ok":true,"state":"running","reason":"healthy","remediation":null}
+B, a gateway of Y on B's daemon of X: Bind answers "bound"; log line {"event":"answered","request_id":"b1","outcome":"bound",...,"data_root":"<B's data root>"}

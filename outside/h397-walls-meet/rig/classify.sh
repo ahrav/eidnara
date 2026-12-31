@@ -1,0 +1,5 @@
+#!/bin/bash
+# Lists, for one trace of a Pi process, each path that a call writes, creates, renames, removes, binds or connects,
+# with the rig's directories named. Usage: classify.sh <trace> <own base dir> <own host root>
+S=/data/tsw/tmp/h397.pwuEH0
+sed -E 's/^[0-9]+ +//' "$1" | grep -E '^(openat|open|mkdir|mkdirat|rename|renameat|renameat2|unlink|unlinkat|rmdir|symlink|symlinkat|link|linkat|chmod|fchmodat|connect|bind|utimensat|truncate|creat)\(' | grep -E 'O_WRONLY|O_RDWR|O_CREAT|O_APPEND|O_TRUNC|^(mkdir|mkdirat|rename|renameat|renameat2|unlink|unlinkat|rmdir|symlink|symlinkat|link|linkat|chmod|fchmodat|connect|bind|utimensat|truncate|creat)\(' | grep -v -E '= -1 E(NOENT|EXIST|ACCES|NOTDIR)' | awk -F'(' '{call=$1; rest=$0; while (match(rest, /"\/[^"]*"/)) { p=substr(rest, RSTART+1, RLENGTH-2); print call "\t" p; rest=substr(rest, RSTART+RLENGTH) } }' | sed -E "s|$2|<OWN-BASE>|; s|$3|<OWN-HOST-ROOT>|; s|$S/stmp|<SHARED-TMP>|; s|$S/shome|<SHARED-HOME>|; s|$S/proj/pi-repo|<PROJECT>|; s|$S/tmp/pi-e2e-[0-9a-z-]*|<OTHER-BASE>|; s|$S/tmp/h397-[a-z]*-[A-Za-z0-9]*|<OTHER-HOST-ROOT>|; s|$S/tmp|<TEST-TMP>|; s|/data/tsw/checkout|<CHECKOUT>|"
