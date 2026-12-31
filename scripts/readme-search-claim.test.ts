@@ -160,7 +160,7 @@ describe("README kept-text claim", () => {
         expect(scope).toContain(replaced);
         const [ahead, behind] = scope.split(replaced);
         expect(ahead).toContain(" --yes`. A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. ");
-        expect(behind).toContain("The text of a replaced rule stays in the store. Where memory reads a statement of yours late");
+        expect(behind).toContain("The text of a replaced rule stays in the store. Where a statement of yours still waited to be read when");
     });
 
     test("says in the One local store bullet that a dismissed note and a deleted session's notes stay", () => {
