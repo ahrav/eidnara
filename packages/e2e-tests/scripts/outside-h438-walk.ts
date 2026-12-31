@@ -638,6 +638,113 @@ async function toolMode(
     }
 }
 
+/**
+ * A host of its own on the gateway's lines, without the tool mode: a Bind of version 2 as mirel for project b, one
+ * `reach` that maps two aliases to her projects a and c, and one Find over the three sources for each of `queries`.
+ */
+async function oneFind(world: World, label: string, queries: string[]): Promise<void> {
+    const gateway = spawn(HOST_BIN, ["gateway"], {
+        env: { XDG_DATA_HOME: world.dataDir },
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: 120_000,
+        killSignal: "SIGKILL",
+    });
+    gateway.stdin.on("error", () => undefined);
+    await once(gateway, "spawn");
+    const lines: string[] = [];
+    const hit = new Map<string, string[]>();
+    try {
+        const replies = createInterface({ input: gateway.stdout })[Symbol.asyncIterator]();
+        const send = async (request: object, isShown = true) => {
+            gateway.stdin.write(`${JSON.stringify(request)}\n`);
+            const { value: line } = await replies.next();
+            if (isShown) lines.push(`> ${JSON.stringify(request)}`, `< ${String(line)}`);
+            return JSON.parse(String(line)) as Record<string, unknown>;
+        };
+        const sources = ["memory", "mine_a", "mine_c"];
+        const bound = await send({
+            bind: {
+                request_id: "b-1",
+                versions: [2],
+                workspace: "ws-b",
+                principal: "mirel",
+                host_session: "h438-host",
+                sources,
+                operations: ["find", "read", "reach"],
+                directory: world.places.b,
+                existing_project: true,
+            },
+        });
+        const handle = String(bound.handle);
+        const mapped = (source: string, workspace: string, place: Place) => ({
+            source,
+            workspace,
+            directory: world.places[place],
+            existing_project: true,
+        });
+        await send({
+            reach: {
+                request_id: "h-1",
+                handle,
+                sources: [mapped("mine_a", "ws-a", "a"), mapped("mine_c", "ws-c", "c")],
+            },
+        });
+        for (const [at, query] of queries.entries()) {
+            const find = {
+                request_id: `f-${at}`,
+                handle,
+                query,
+                sources,
+                limit: 16,
+                deadline_ms: 5_000,
+            };
+            const answer = await send({ find }, false);
+            const results = (Array.isArray(answer.results) ? answer.results : []) as Record<
+                string,
+                unknown
+            >[];
+            lines.push(
+                `> find ${JSON.stringify(query)} over ${JSON.stringify(sources)}: ${results.length} result(s)`,
+            );
+            for (const result of results) {
+                lines.push(`    ${JSON.stringify(result)}`);
+                const read = await send(
+                    {
+                        read: {
+                            request_id: `r-${at}-${lines.length}`,
+                            handle,
+                            source: result.source,
+                            key: result.key,
+                            revision: result.revision,
+                            deadline_ms: 5_000,
+                        },
+                    },
+                    false,
+                );
+                const summary = String(
+                    (read.content as { summary?: string } | undefined)?.summary ??
+                        JSON.stringify(read),
+                );
+                lines.push(`      read: ${summary}`);
+                // The table takes the searches for a mark; one for words is shown whole above.
+                for (const mark of MARKS.filter((one) => one === query))
+                    if (summary.includes(mark))
+                        hit.set(mark, [...(hit.get(mark) ?? []), String(result.source)]);
+            }
+            if (results.length === 0) lines.push(`    ${JSON.stringify(answer)}`);
+        }
+    } catch (error) {
+        lines.push(`(the walk's call failed: ${String(error)})`);
+    } finally {
+        await stopChild(gateway);
+    }
+    verbatim(`a host of its own, ${label}`, lines.join("\n"));
+    const cell = [...hit].map(([mark, from]) => `${mark}(${from.join(",")})`).join(" ") || "none";
+    table.push(
+        `| one Find over b, a and c | ${label} | (no block) | (no request) | (no list) | ${cell} |`,
+    );
+}
+
 async function walk(world: World, homes: Homes): Promise<void> {
     const open = (person: Person, place: Place, file?: Record<string, unknown>) =>
         begin(world, homes, person, place, file);
@@ -820,6 +927,13 @@ async function walk(world: World, homes: Homes): Promise<void> {
         },
     ]);
 
+    section("6b. A host of its own: one Find over her three projects, by the contract's `reach`");
+    await oneFind(world, "her name, b with a and c reached", [
+        ...Object.keys(P),
+        "zr02",
+        "answer me",
+    ]);
+
     section("7. One correction and one mark in b");
     const fix = await open("mirel", "b");
     await fix.type("the correction, in b", FIX.typed);
@@ -871,6 +985,12 @@ async function walk(world: World, homes: Homes): Promise<void> {
     ]);
     await projects("at the end");
 
+    await oneFind(world, "behind the correction: her name, b with a and c reached", [
+        "zq01",
+        "zq02",
+        "zq11",
+        "answer me",
+    ]);
     section("8f. The one act of hers that spans her projects: drop-waiting all");
     /** What capture's queue holds for each reader, as the daemon answers a status request of that reader's route. */
     const waiting = async (label: string) => {
