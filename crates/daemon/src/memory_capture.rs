@@ -3075,12 +3075,19 @@ impl HandlerCore {
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
-    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"refused"`,
+    /// with a look or without, where the store keeps a capture identity of the session that keeps its messages out here: under
+    /// another project where the store holds transform lineage of the session on that other project or holds no transform
+    /// lineage row for the session, under a principal the route does not name, or under none where the route names one. It
+    /// is nothing where the store does not answer that. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
-    /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// took no look says neither, and neither does one of a deleted session, which is told none of the words but `"off"`,
+    /// `"refused"` among them, where the gate names it as deleted for the route's project: the gate is asked ahead of the
+    /// store, off the workers, since it can wait for a writer. A session with other keys than the daemon's, or whose
+    /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so it is told neither that capture is on nor that nobody could tell. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
-    pub(crate) fn capture_says(
+    pub(crate) async fn capture_says(
+        &self,
         looked: Option<CaptureWord>,
         store: &MemoryStore,
         binding: &SessionBinding,
@@ -3091,6 +3098,17 @@ impl HandlerCore {
             || !capture_enabled(binding);
         if is_off {
             return Some("off");
+        }
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let (session, queues) = (binding.session.clone(), capture_queues(binding));
+        let not_deleted = move || {
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            (!deleted.contains_in(&session, &queues)).then_some(())
+        };
+        kernel_routes::blocking(not_deleted).await.ok().flatten()?;
+        let project = capture_project(binding);
+        if store.refuses_capture_of(&binding.session, &project).ok()? {
+            return Some("refused");
         }
         match looked? {
             CaptureWord::Yes { models, .. } => {
