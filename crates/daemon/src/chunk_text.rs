@@ -800,6 +800,10 @@ fn presented_prose(
 }
 
 #[cfg(test)]
+#[path = "outside_h394_differential.rs"]
+mod outside_h394_differential;
+
+#[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
