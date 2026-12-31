@@ -206,3 +206,45 @@ fn positions_past_the_kept_values_are_the_chain_by_hand() {
         assert_eq!(held(&reopened, position), KeptPosition::Continues);
     }
 }
+
+/// The Kernel's own restore puts a backup's log under an open store. The position is then the restored log's, read
+/// anew and not from what was kept in memory of the log that was taken away; a position kept ahead of the backup
+/// continues; one kept past it is behind, and has diverged once the restored store is written another way past it.
+#[test]
+fn behind_the_kernels_own_restore_a_position_kept_past_the_backup_is_behind_and_then_diverged() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    commit(&store, "one", 'a');
+    commit(&store, "two", 'a');
+    let ahead = position(&store);
+    let destination = tempfile::tempdir().unwrap();
+    let private = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(destination.path(), private).unwrap();
+    let request = kernel::BackupRequest {
+        destination_directory: destination.path().to_path_buf(),
+        deadline: soon(),
+        capture_pin_expires_at: None,
+    };
+    let backup = store.backup(request).unwrap();
+    commit(&store, "three", 'a');
+    commit(&store, "four", 'a');
+    let past = position(&store);
+    store.restore(&backup.destination_path).unwrap();
+    let (id, last, _, chain) = by_hand(root.path());
+    let restored = StorePosition {
+        store: id,
+        seq: last,
+        chain,
+    };
+    assert_eq!(position(&store), restored);
+    assert!(restored.seq < past.seq, "{restored:?} {past:?}");
+    assert_eq!(held(&store, &ahead), KeptPosition::Continues);
+    assert_eq!(held(&store, &past), KeptPosition::Behind);
+    let mut number = 0;
+    while position(&store).seq < past.seq {
+        number += 1;
+        commit(&store, &format!("another-{number}"), 'b');
+    }
+    assert_eq!(held(&store, &past), KeptPosition::Diverged);
+    assert_eq!(held(&store, &ahead), KeptPosition::Continues);
+}
