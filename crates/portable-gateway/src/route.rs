@@ -347,6 +347,14 @@ pub trait Daemon: Sync {
         async { panic!("{} opens no further route", std::any::type_name::<Self>()) }
     }
 
+    /// Asks the daemon, for `route`, which [`Daemon::open_beside`] gave, whether the root it resolved is the root the
+    /// route was opened at, as [`Daemon::open`] asks for its own route ahead of its answer. An error refuses the route
+    /// and leaves it open, for its holder to close. The default, for an implementation that resolves no root, holds
+    /// every route.
+    fn held(&self, _route: &Self::Route) -> impl Future<Output = Result<(), Unreachable>> + Send {
+        async { Ok(()) }
+    }
+
     /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
     /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
     /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default, for an
@@ -436,6 +444,13 @@ impl Daemon for Wire {
         let ended = Unreachable::Down(Cause::ConnectionRetired);
         let is_live = first.client.is_live();
         opened.map_err(|failed| if is_live { failed } else { ended })
+    }
+
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        let held = route.held().await;
+        let ended = Unreachable::Down(Cause::ConnectionRetired);
+        let is_live = route.client.is_live();
+        held.map_err(|failed| if is_live { failed } else { ended })
     }
 
     async fn close_beside(&self, route: &Route) -> bool {
@@ -570,7 +585,8 @@ pub(crate) async fn open_with<R>(
 /// Opens a route for each of `entries`, an identity and the root it resolved to, on the connection of `first` and in
 /// their order, each held to its root behind its open as [`open`] holds Bind's. The routes stand all together or not at
 /// all: the first entry that fails answers its refusal, once each route this call opened is closed. `routes` holds them,
-/// so where the caller drops this future they stay there, and the next call closes them ahead of its first open. A
+/// each from its open on and so ahead of the read that holds it to its root, so where the caller drops this future they
+/// stay there, and the next call closes them ahead of its first open. A
 /// connection that an open or a close finds ended marks `met` lost.
 pub(crate) async fn open_all_beside<D: Daemon>(
     daemon: &D,
@@ -586,10 +602,15 @@ pub(crate) async fn open_all_beside<D: Daemon>(
             daemon.open_beside(first, root, session, principal).await
         };
         let opened = open_at(project_root, identity, open_route).await;
-        let stands = opened.and_then(|route| {
-            routes.push(route);
-            still_at(config, identity, project_root)
-        });
+        let stands = match opened.map(|route| routes.push(route)) {
+            Ok(()) => match daemon.held(&routes[routes.len() - 1]).await {
+                Ok(()) => still_at(config, identity, project_root),
+                Err(Unreachable::Down(cause)) => Err((Refusal::DaemonUnreachable, Some(cause))),
+                Err(Unreachable::Moved) => Err((identity.moved(), None)),
+                Err(Unreachable::Busy) => Err((Refusal::DaemonBusy, None)),
+            },
+            Err(refused) => Err(refused),
+        };
         if let Err(refused) = stands {
             let has_ended = refused.1 == Some(Cause::ConnectionRetired);
             met.lost.fetch_or(has_ended, Ordering::Relaxed);
@@ -668,7 +689,8 @@ impl Route {
             let down = |cause| Err(Unreachable::Down(cause));
             match client.host_status().await {
                 Ok(status) if is_own_wire(status.wire_digest.as_deref()) => {
-                    Self::on(&client, root, session, principal).await
+                    let route = Self::on(&client, root, session, principal).await?;
+                    route.held().await.map(|()| route)
                 }
                 Ok(_) => down(Cause::AnotherBuild),
                 Err(_) => down(Cause::RouteNotOpened),
@@ -684,15 +706,8 @@ impl Route {
     }
 
     /// A route on the connection `client` at `root` with `session`; the connection stays as it is where the route does
-    /// not open. Its daemon is of this build, as [`Route::opened`] found it.
-    ///
-    /// Behind the open, one `kernel.project.show` asks the daemon whether the root it resolved is `root`, byte for byte:
-    /// the daemon holds that resolution for as long as the route stands and reads the file system for no later request,
-    /// so a route that passes is the named project's for every read and write on it. The answer `project_mismatch`
-    /// closes the route as one that [`Unreachable::Moved`]. An `unavailable` state, as of a store that is not open, which
-    /// the daemon answers ahead of the comparison, leaves the route standing and unchecked, since the contract says that
-    /// Bind binds such a daemon. Every other end of that read, a call that failed and an answer of no such shape among
-    /// them, closes the route as one that did not open.
+    /// not open. Its daemon is of this build, as [`Route::opened`] found it. The route is not yet [`Route::held`] to its
+    /// root.
     async fn on(
         client: &Arc<Client>,
         root: &Path,
@@ -715,25 +730,34 @@ impl Route {
             credential_fingerprints: Default::default(),
             provider_addresses: Default::default(),
         };
-        let route = match client.open_route(target, route_identity).await {
-            Ok(route) => Self {
+        match client.open_route(target, route_identity).await {
+            Ok(route) => Ok(Self {
                 client: Arc::clone(client),
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
-            },
-            Err(_) => return Err(Unreachable::Down(Cause::RouteNotOpened)),
-        };
-        let shown = route.request(&route.body("kernel.project.show")).await;
-        let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
-        if matches!(state["kind"].as_str(), Some(AVAILABLE | "unavailable")) {
-            return Ok(route);
+            }),
+            Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
+    }
+
+    /// Behind the open, one `kernel.project.show` asks the daemon whether the root it resolved is the route's, byte for
+    /// byte: the daemon holds that resolution for as long as the route stands and reads the file system for no later
+    /// request, so a route that passes is the named project's for every read and write on it. The answer
+    /// `project_mismatch` refuses the route as one that [`Unreachable::Moved`]. An `unavailable` state, as of a store that
+    /// is not open, which the daemon answers ahead of the comparison, leaves the route standing and unchecked, since the
+    /// contract says that Bind binds such a daemon. Every other end of that read, a call that failed and an answer of no
+    /// such shape among them, refuses the route as one that did not open. A refused route is closed by its holder: Bind's
+    /// with its connection, and one of a `reach` from the list that holds it since its open, so the route of a `reach`
+    /// that its caller drops during this read is closed by the next one.
+    async fn held(&self) -> Result<(), Unreachable> {
+        let shown = self.request(&self.body("kernel.project.show")).await;
+        let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
         let moved = json!({"kind": "invalid", "reason": "project_mismatch"});
-        let _ = client.close_route(route.route).await;
-        match *state == moved {
-            true => Err(Unreachable::Moved),
-            false => Err(Unreachable::Down(Cause::RouteNotOpened)),
+        match state["kind"].as_str() {
+            Some(AVAILABLE | "unavailable") => Ok(()),
+            _ if *state == moved => Err(Unreachable::Moved),
+            _ => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
     }
 

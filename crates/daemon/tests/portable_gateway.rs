@@ -188,6 +188,10 @@ impl Seam for Unhurried {
         self.0.open_beside(first, root, session, principal).await
     }
 
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        self.0.held(route).await
+    }
+
     async fn close_beside(&self, route: &Route) -> bool {
         self.0.close_beside(route).await
     }
@@ -2149,6 +2153,8 @@ struct Script {
     /// The answer to the read that the gateway sends behind a route's open, `kernel.project.show`, where it is not the
     /// daemon's for a root that it resolved as its caller did.
     shown: Mutex<Option<String>>,
+    /// While it is set, the host holds that read and answers it once it is unset.
+    holds_shown: AtomicBool,
     /// The requests the host answers with `invalid_params`.
     refuses: Mutex<Option<Refuses>>,
     /// Whether the host takes requests yet.
@@ -2213,6 +2219,9 @@ impl HostHandler for Scripted {
         self.0.requests.lock().unwrap().push(request);
         if refused {
             return RequestOutcome::error("invalid_params", "invalid kernel.read");
+        }
+        while is_shown && self.0.holds_shown.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let compared = || json!({"state": {"kind": "available"}}).to_string();
         let answer = match is_shown {

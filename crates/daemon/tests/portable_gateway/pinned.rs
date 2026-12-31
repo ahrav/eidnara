@@ -4,16 +4,17 @@
 //! page states.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use portable_contract::{BindRequest, Refusal};
 use portable_gateway::{
     CallFailed, Commit, Daemon as Seam, Gateway, Route, Rows, Unreachable, Wire,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
+use super::reach::{bind_of, reach_of};
 use super::write_effects::{Writer, pair_of, put};
 use super::{Daemon, ScriptedHost, Unhurried, bind_request, handle_of, mapped, refusal_of, start};
 
@@ -176,4 +177,52 @@ async fn the_daemons_word_of_the_root_it_resolved_decides_the_route() {
     let mut gateway = Gateway::new(host.config());
     let refused = gateway.bind(&unmapped).await;
     assert_eq!(refusal_of(&refused), Refusal::DaemonUnreachable);
+}
+
+/// A `reach` that its caller drops inside the read behind an open leaves that route to the next `reach`, as it leaves each
+/// route whose read had answered: the route is in the binding's list from its open on, so the next `reach` closes it
+/// ahead of its own open, and Bind's route and the one that is mapped then stand alone. Listed behind the read only, the
+/// route stayed open, in no list, until the connection ended. The host here answers the open and holds the read. Ahead
+/// of that, a `reach` whose read the daemon answers with `project_mismatch` is refused with the word of the reserved
+/// path, as Bind is for an unmapped workspace, and its route ends.
+#[tokio::test]
+async fn a_reach_dropped_inside_the_read_behind_an_open_leaves_its_route_to_the_next_one() {
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let handle = handle_of(&gateway.bind(&bind_of("ws-alpha", &["a"])).await);
+    let reach = reach_of(&handle, &[("a", "ws-beta")]);
+    let of = |routes: &Mutex<Vec<_>>| routes.lock().unwrap().clone();
+    let shown = |answer: Option<Value>| {
+        *host.script.shown.lock().unwrap() = answer.map(|answer| answer.to_string());
+    };
+
+    shown(Some(
+        json!({"state": {"kind": "invalid", "reason": "project_mismatch"}}),
+    ));
+    let refused = json!(gateway.reach(&reach).await);
+    assert_eq!(refused["refusal"], "reserved_path_present", "{refused}");
+    host.await_ended(1).await;
+    shown(None);
+
+    // Bind's read, the refused one's and the held one, which is on its way when the `reach` is dropped.
+    host.script.holds_shown.store(true, Ordering::SeqCst);
+    let held = async {
+        while host.script.requests.lock().unwrap().len() < 3 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        answer = gateway.reach(&reach) => panic!("a held read answered {}", json!(answer)),
+        held = tokio::time::timeout(Duration::from_secs(10), held) => held.expect("the read is sent"),
+    }
+    host.script.holds_shown.store(false, Ordering::SeqCst);
+    let (opened, ended) = (of(&host.script.admitted), of(&host.script.ended));
+    assert_eq!((opened.len(), ended), (3, vec![opened[1]]));
+
+    let reached = json!(gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
+    host.await_ended(2).await;
+    let opened = of(&host.script.admitted);
+    assert_eq!(of(&host.script.ended), opened[1..3], "{opened:?}");
+    assert_eq!(opened.len(), 4);
 }
