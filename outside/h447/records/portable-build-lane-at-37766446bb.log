@@ -1,0 +1,428 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.81s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 71 tests
+test a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own ... ok
+test a_data_root_that_is_no_utf_8_is_refused_before_any_start ... ok
+test clean_run::a_correction_kept_under_a_name_beside_the_project_s_decision ... ignored, a measurement of outside seat h399: run it by name
+test clean_run::a_resumed_task_beside_a_clean_run_of_itself ... ignored, a measurement of outside seat h399: run it by name
+test clean_run::generated_histories_of_a_resumed_task_beside_a_clean_run ... ignored, a measurement of outside seat h399: run it by name
+test clean_run::the_listing_on_the_repository_s_paraphrase_set ... ignored, a measurement of outside seat h399: run it by name
+test clean_run::the_listing_s_cost_in_a_project_of_many_records ... ignored, a measurement of outside seat h399: run it by name
+test clean_run::the_mark_s_cost_by_project_size_and_by_records_since ... ignored, a measurement of outside seat h447: run it by name
+test clean_run::the_parts_of_a_find_of_a_mark_by_project_size ... ignored, a measurement of outside seat h447: run it by name
+test a_line_that_does_not_decode_fails_the_call_in_both_readings ... ok
+test open_reads_the_status_again_while_the_store_is_starting ... ok
+test a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail ... ok
+portable-conformance: the daemon under /data/tsw/tmp/h447.HNCTOo/.tmpVNqjmc/data may still run, and /data/tsw/tmp/h447.HNCTOo/.tmpVNqjmc/data/portable-conformance stays: `stop` ended with exit status: 1, "running", "shutdown_timeout"
+test a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider ... ok
+test a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow ... ok
+test a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding ... ok
+test a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced ... ok
+test an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case ... ok
+portable-conformance: the daemon under /data/tsw/tmp/h447.HNCTOo/.tmpsD0D9Q/data may still run, and /data/tsw/tmp/h447.HNCTOo/.tmpsD0D9Q/data/portable-conformance stays: the data root is no longer the one of this run
+portable-conformance: the gateway "g" that case 1 of the run left open: the gateway ended on its own with exit status: 0
+test a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once ... ok
+test a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer ... ok
+test a_stopped_provider_s_drop_leaves_the_next_run_s_directory ... ok
+test a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone ... ok
+test a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest ... ok
+test an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order ... ok
+test a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway ... ok
+test an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call ... ok
+test a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root ... ok
+test a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start ... ok
+test an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending ... ok
+portable-conformance: the gateway "g" that case 1 of the run left open: the gateway ended with exit status: 1
+test a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call ... ok
+test resumed::a_listing_that_is_not_served_takes_nothing_from_the_task_s_result ... ok
+test resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding ... ok
+test resumed::a_listing_is_saved_of_a_whole_answer_alone_and_a_cut_answer_is_marked ... ok
+test resumed::behind_a_scripted_gateway_each_end_says_its_line ... ok
+test a_child_output_past_its_bound_or_held_open_fails_the_start ... ok
+test the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input ... ok
+test the_builds_fixture_is_private_under_an_open_umask ... ok
+test the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated ... ok
+test a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew ... ok
+test a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand ... ok
+test a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it ... ok
+test a_directory_name_two_cases_map_reaches_a_project_of_each ... ok
+test a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word ... ok
+test a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build ... ok
+test a_memory_corrected_twice_reads_its_latest_text_under_its_first_key ... ok
+test one_find_over_the_six_scopes_passes_on_a_real_build ... ok
+test the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop ... ok
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7750,"wait_us":899,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpw18z6N/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":7434,"wait_us":41}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c3","outcome":"bound","duration_us":7611,"wait_us":908,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c5","outcome":"unavailable","duration_us":1906,"wait_us":46}
+{"event":"answered","request_id":"c4","outcome":"bound","duration_us":7645,"wait_us":1037,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmphzN7PH/data"}
+{"event":"answered","request_id":"c7","outcome":"complete","duration_us":4223,"wait_us":38}
+{"event":"answered","request_id":"c8","outcome":"unavailable","duration_us":953,"wait_us":393}
+{"event":"answered","request_id":"c9","outcome":"unavailable","duration_us":805,"wait_us":18}
+{"event":"answered","request_id":"c6","outcome":"complete","duration_us":10211,"wait_us":12}
+{"event":"answered","request_id":"c10","outcome":"complete","duration_us":5150,"wait_us":17}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c11","outcome":"complete","duration_us":5549,"wait_us":19}
+{"event":"answered","request_id":"c12","outcome":"complete","duration_us":5954,"wait_us":12}
+{"event":"answered","request_id":"c13","outcome":"complete","duration_us":4883,"wait_us":27}
+{"event":"answered","request_id":"c14","outcome":"unavailable","duration_us":827,"wait_us":19}
+{"event":"answered","request_id":"c15","outcome":"complete","duration_us":5065,"wait_us":15}
+test resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project ... ok
+{"event":"answered","request_id":"c16","outcome":"complete","duration_us":4443,"wait_us":16}
+{"event":"answered","request_id":"c17","outcome":"complete","duration_us":2637,"wait_us":14}
+{"event":"input_ended"}
+test resumed::a_task_reaches_a_persons_own_record_under_her_name_alone ... ok
+test a_statement_longer_than_one_argument_is_seeded_in_parts ... ok
+test clean_run::a_task_with_the_listing_names_the_record_that_was_stated_beside_the_one_it_used ... ok
+{"event":"answered","request_id":"c18","outcome":"bound","duration_us":7334,"wait_us":884,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmphzN7PH/data"}
+{"event":"answered","request_id":"c19","outcome":"unavailable","duration_us":1247,"wait_us":44}
+{"event":"answered","request_id":"c20","outcome":"complete","duration_us":5756,"wait_us":13}
+{"event":"input_ended"}
+test every_reach_case_passes_on_a_real_build ... ok
+{"event":"answered","request_id":"c21","outcome":"bound","duration_us":7598,"wait_us":909,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+test the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input ... ok
+{"event":"answered","request_id":"c22","outcome":"complete","duration_us":8151,"wait_us":43}
+{"event":"answered","request_id":"c23","outcome":"complete","duration_us":5897,"wait_us":18}
+{"event":"answered","request_id":"c24","outcome":"complete","duration_us":5932,"wait_us":27}
+{"event":"answered","request_id":"c25","outcome":"complete","duration_us":5806,"wait_us":11}
+{"event":"answered","request_id":"c26","outcome":"unavailable","duration_us":794,"wait_us":25}
+{"event":"answered","request_id":"c27","outcome":"complete","duration_us":4945,"wait_us":11}
+{"event":"answered","request_id":"c28","outcome":"complete","duration_us":4894,"wait_us":13}
+{"event":"answered","request_id":"c29","outcome":"complete","duration_us":4414,"wait_us":28}
+{"event":"answered","request_id":"c30","outcome":"complete","duration_us":2369,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c31","outcome":"bound","duration_us":7943,"wait_us":906,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c32","outcome":"unavailable","duration_us":1359,"wait_us":36}
+{"event":"answered","request_id":"c33","outcome":"unavailable","duration_us":1098,"wait_us":18}
+{"event":"answered","request_id":"c34","outcome":"unavailable","duration_us":737,"wait_us":11}
+{"event":"answered","request_id":"c35","outcome":"complete","duration_us":5885,"wait_us":10}
+{"event":"answered","request_id":"c36","outcome":"complete","duration_us":2568,"wait_us":16}
+test resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text ... ok
+{"event":"answered","request_id":"c37","outcome":"complete","duration_us":4760,"wait_us":11}
+{"event":"answered","request_id":"c38","outcome":"complete","duration_us":5074,"wait_us":17}
+{"event":"answered","request_id":"c39","outcome":"complete","duration_us":4531,"wait_us":13}
+{"event":"input_ended"}
+test a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word ... ok
+test clean_run::a_task_with_a_mark_names_what_was_made_behind_it_whatever_its_words ... ok
+{"event":"answered","request_id":"c40","outcome":"bound","duration_us":7747,"wait_us":961,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c41","outcome":"complete","duration_us":8358,"wait_us":37}
+{"event":"answered","request_id":"c42","outcome":"complete","duration_us":6084,"wait_us":13}
+{"event":"answered","request_id":"c43","outcome":"complete","duration_us":5858,"wait_us":12}
+{"event":"answered","request_id":"c44","outcome":"complete","duration_us":5562,"wait_us":16}
+{"event":"answered","request_id":"c45","outcome":"complete","duration_us":4417,"wait_us":12}
+{"event":"answered","request_id":"c46","outcome":"complete","duration_us":5011,"wait_us":16}
+{"event":"answered","request_id":"c47","outcome":"complete","duration_us":4939,"wait_us":29}
+{"event":"answered","request_id":"c48","outcome":"complete","duration_us":4696,"wait_us":18}
+{"event":"answered","request_id":"c49","outcome":"complete","duration_us":2478,"wait_us":18}
+{"event":"input_ended"}
+test the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading ... ok
+test no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics ... ok
+{"event":"answered","request_id":"c50","outcome":"bound","duration_us":7427,"wait_us":988,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c51","outcome":"complete","duration_us":7992,"wait_us":37}
+{"event":"answered","request_id":"c52","outcome":"complete","duration_us":5588,"wait_us":21}
+{"event":"answered","request_id":"c53","outcome":"complete","duration_us":5856,"wait_us":11}
+{"event":"answered","request_id":"c54","outcome":"complete","duration_us":2436,"wait_us":11}
+{"event":"answered","request_id":"c55","outcome":"complete","duration_us":5081,"wait_us":10}
+{"event":"answered","request_id":"c56","outcome":"complete","duration_us":4584,"wait_us":29}
+{"event":"answered","request_id":"c57","outcome":"complete","duration_us":5045,"wait_us":15}
+{"event":"answered","request_id":"c58","outcome":"complete","duration_us":4465,"wait_us":25}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c59","outcome":"bound","duration_us":7733,"wait_us":915,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c60","outcome":"unavailable","duration_us":1281,"wait_us":37}
+{"event":"answered","request_id":"c61","outcome":"complete","duration_us":7349,"wait_us":11}
+{"event":"answered","request_id":"c62","outcome":"complete","duration_us":6149,"wait_us":12}
+{"event":"answered","request_id":"c63","outcome":"complete","duration_us":5414,"wait_us":11}
+{"event":"answered","request_id":"c64","outcome":"complete","duration_us":4862,"wait_us":11}
+{"event":"answered","request_id":"c65","outcome":"complete","duration_us":4572,"wait_us":19}
+{"event":"answered","request_id":"c66","outcome":"complete","duration_us":4289,"wait_us":12}
+{"event":"answered","request_id":"c67","outcome":"complete","duration_us":2556,"wait_us":10}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c68","outcome":"bound","duration_us":7191,"wait_us":931,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c69","outcome":"complete","duration_us":6538,"wait_us":35}
+{"event":"answered","request_id":"c70","outcome":"complete","duration_us":5098,"wait_us":12}
+{"event":"answered","request_id":"c71","outcome":"complete","duration_us":4957,"wait_us":14}
+{"event":"answered","request_id":"c72","outcome":"complete","duration_us":2402,"wait_us":17}
+{"event":"answered","request_id":"c73","outcome":"unavailable","duration_us":678,"wait_us":10}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c74","outcome":"bound","duration_us":7247,"wait_us":889,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c75","outcome":"unavailable","duration_us":1288,"wait_us":41}
+{"event":"answered","request_id":"c76","outcome":"unavailable","duration_us":1146,"wait_us":16}
+{"event":"answered","request_id":"c77","outcome":"complete","duration_us":5694,"wait_us":10}
+{"event":"answered","request_id":"c78","outcome":"complete","duration_us":2698,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c79","outcome":"bound","duration_us":7261,"wait_us":966,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c80","outcome":"unavailable","duration_us":1286,"wait_us":35}
+{"event":"answered","request_id":"c81","outcome":"complete","duration_us":6154,"wait_us":17}
+{"event":"answered","request_id":"c82","outcome":"complete","duration_us":4631,"wait_us":15}
+{"event":"answered","request_id":"c83","outcome":"complete","duration_us":4409,"wait_us":16}
+{"event":"answered","request_id":"c84","outcome":"complete","duration_us":2395,"wait_us":16}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c85","outcome":"bound","duration_us":7614,"wait_us":947,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c86","outcome":"complete","duration_us":7415,"wait_us":44}
+{"event":"answered","request_id":"c87","outcome":"complete","duration_us":4945,"wait_us":17}
+{"event":"answered","request_id":"c88","outcome":"complete","duration_us":4885,"wait_us":12}
+{"event":"answered","request_id":"c89","outcome":"complete","duration_us":4797,"wait_us":20}
+{"event":"answered","request_id":"c90","outcome":"complete","duration_us":4729,"wait_us":17}
+{"event":"answered","request_id":"c91","outcome":"complete","duration_us":2529,"wait_us":14}
+{"event":"input_ended"}
+test the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon ... ok
+{"event":"answered","request_id":"c92","outcome":"bound","duration_us":7645,"wait_us":925,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmpSjELZs/data"}
+{"event":"answered","request_id":"c93","outcome":"complete","duration_us":6583,"wait_us":42}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c94","outcome":"bound","duration_us":7214,"wait_us":945,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c95","outcome":"unavailable","duration_us":1217,"wait_us":43}
+{"event":"answered","request_id":"c96","outcome":"complete","duration_us":6542,"wait_us":15}
+{"event":"answered","request_id":"c97","outcome":"complete","duration_us":4589,"wait_us":13}
+{"event":"answered","request_id":"c98","outcome":"complete","duration_us":2425,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c99","outcome":"bound","duration_us":7483,"wait_us":908,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c100","outcome":"unavailable","duration_us":1337,"wait_us":35}
+{"event":"answered","request_id":"c101","outcome":"unavailable","duration_us":1234,"wait_us":12}
+{"event":"answered","request_id":"c102","outcome":"unavailable","duration_us":744,"wait_us":10}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c103","outcome":"bound","duration_us":7352,"wait_us":993,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c104","outcome":"unavailable","duration_us":1274,"wait_us":45}
+{"event":"answered","request_id":"c105","outcome":"unavailable","duration_us":1151,"wait_us":11}
+{"event":"answered","request_id":"c106","outcome":"complete","duration_us":5843,"wait_us":11}
+{"event":"answered","request_id":"c107","outcome":"complete","duration_us":2695,"wait_us":73}
+{"event":"input_ended"}
+test clean_run::twin_stores_that_differ_in_hidden_records_answer_a_mark_alike ... ok
+{"event":"answered","request_id":"c108","outcome":"bound","duration_us":7553,"wait_us":948,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c109","outcome":"complete","duration_us":7655,"wait_us":29}
+{"event":"answered","request_id":"c110","outcome":"complete","duration_us":5252,"wait_us":10}
+{"event":"answered","request_id":"c111","outcome":"complete","duration_us":4654,"wait_us":9}
+{"event":"answered","request_id":"c112","outcome":"complete","duration_us":4439,"wait_us":9}
+{"event":"answered","request_id":"c113","outcome":"complete","duration_us":2450,"wait_us":9}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c114","outcome":"bound","duration_us":7199,"wait_us":983,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c115","outcome":"complete","duration_us":7120,"wait_us":47}
+{"event":"answered","request_id":"c116","outcome":"complete","duration_us":4857,"wait_us":12}
+{"event":"answered","request_id":"c117","outcome":"complete","duration_us":4306,"wait_us":11}
+{"event":"answered","request_id":"c118","outcome":"unavailable","duration_us":660,"wait_us":11}
+{"event":"answered","request_id":"c119","outcome":"complete","duration_us":2325,"wait_us":10}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c120","outcome":"bound","duration_us":7180,"wait_us":881,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c121","outcome":"complete","duration_us":7792,"wait_us":36}
+{"event":"answered","request_id":"c122","outcome":"complete","duration_us":5360,"wait_us":17}
+{"event":"answered","request_id":"c123","outcome":"complete","duration_us":4123,"wait_us":10}
+{"event":"answered","request_id":"c124","outcome":"unavailable","duration_us":728,"wait_us":8}
+{"event":"answered","request_id":"c125","outcome":"unavailable","duration_us":681,"wait_us":8}
+{"event":"answered","request_id":"c126","outcome":"complete","duration_us":4458,"wait_us":8}
+{"event":"answered","request_id":"c127","outcome":"complete","duration_us":2499,"wait_us":9}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c128","outcome":"bound","duration_us":7374,"wait_us":925,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c129","outcome":"unavailable","duration_us":1330,"wait_us":33}
+{"event":"answered","request_id":"c130","outcome":"unavailable","duration_us":1214,"wait_us":11}
+{"event":"answered","request_id":"c131","outcome":"unavailable","duration_us":930,"wait_us":11}
+{"event":"answered","request_id":"c132","outcome":"complete","duration_us":5977,"wait_us":10}
+{"event":"answered","request_id":"c133","outcome":"complete","duration_us":4685,"wait_us":13}
+{"event":"answered","request_id":"c134","outcome":"complete","duration_us":4167,"wait_us":11}
+{"event":"answered","request_id":"c135","outcome":"complete","duration_us":2249,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c136","outcome":"bound","duration_us":7481,"wait_us":882,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c137","outcome":"unavailable","duration_us":1331,"wait_us":35}
+{"event":"answered","request_id":"c138","outcome":"unavailable","duration_us":1241,"wait_us":12}
+{"event":"answered","request_id":"c139","outcome":"complete","duration_us":6610,"wait_us":15}
+{"event":"answered","request_id":"c140","outcome":"complete","duration_us":5080,"wait_us":19}
+{"event":"answered","request_id":"c141","outcome":"complete","duration_us":5116,"wait_us":17}
+{"event":"answered","request_id":"c142","outcome":"complete","duration_us":4681,"wait_us":16}
+{"event":"answered","request_id":"c143","outcome":"complete","duration_us":4540,"wait_us":20}
+{"event":"answered","request_id":"c144","outcome":"complete","duration_us":2525,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c145","outcome":"bound","duration_us":7219,"wait_us":927,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c146","outcome":"complete","duration_us":7209,"wait_us":38}
+{"event":"answered","request_id":"c147","outcome":"unavailable","duration_us":813,"wait_us":17}
+{"event":"answered","request_id":"c148","outcome":"complete","duration_us":4628,"wait_us":11}
+{"event":"answered","request_id":"c149","outcome":"complete","duration_us":2629,"wait_us":15}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c150","outcome":"bound","duration_us":7339,"wait_us":937,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c151","outcome":"complete","duration_us":7339,"wait_us":33}
+{"event":"answered","request_id":"c152","outcome":"complete","duration_us":5207,"wait_us":12}
+{"event":"answered","request_id":"c153","outcome":"complete","duration_us":5006,"wait_us":17}
+{"event":"answered","request_id":"c154","outcome":"complete","duration_us":4780,"wait_us":12}
+{"event":"answered","request_id":"c155","outcome":"complete","duration_us":4354,"wait_us":13}
+{"event":"answered","request_id":"c156","outcome":"unavailable","duration_us":713,"wait_us":11}
+{"event":"answered","request_id":"c157","outcome":"complete","duration_us":2638,"wait_us":10}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c158","outcome":"bound","duration_us":7517,"wait_us":925,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c159","outcome":"unavailable","duration_us":1420,"wait_us":52}
+{"event":"answered","request_id":"c160","outcome":"unavailable","duration_us":1066,"wait_us":11}
+{"event":"answered","request_id":"c161","outcome":"complete","duration_us":6851,"wait_us":13}
+{"event":"answered","request_id":"c162","outcome":"complete","duration_us":5106,"wait_us":13}
+{"event":"answered","request_id":"c163","outcome":"complete","duration_us":4771,"wait_us":16}
+{"event":"answered","request_id":"c164","outcome":"complete","duration_us":2657,"wait_us":19}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c165","outcome":"bound","duration_us":7320,"wait_us":939,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c166","outcome":"unavailable","duration_us":1284,"wait_us":43}
+{"event":"answered","request_id":"c167","outcome":"complete","duration_us":6631,"wait_us":11}
+{"event":"answered","request_id":"c168","outcome":"complete","duration_us":5059,"wait_us":13}
+{"event":"answered","request_id":"c169","outcome":"complete","duration_us":4512,"wait_us":11}
+{"event":"answered","request_id":"c170","outcome":"complete","duration_us":4501,"wait_us":12}
+{"event":"answered","request_id":"c171","outcome":"complete","duration_us":4731,"wait_us":11}
+{"event":"answered","request_id":"c172","outcome":"complete","duration_us":4543,"wait_us":22}
+{"event":"answered","request_id":"c173","outcome":"complete","duration_us":2279,"wait_us":14}
+{"event":"input_ended"}
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... ok
+{"event":"answered","request_id":"c174","outcome":"bound","duration_us":7245,"wait_us":962,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c175","outcome":"complete","duration_us":8138,"wait_us":47}
+{"event":"answered","request_id":"c176","outcome":"complete","duration_us":2818,"wait_us":15}
+{"event":"answered","request_id":"c177","outcome":"complete","duration_us":5200,"wait_us":11}
+{"event":"answered","request_id":"c178","outcome":"complete","duration_us":4965,"wait_us":11}
+{"event":"answered","request_id":"c179","outcome":"complete","duration_us":4733,"wait_us":17}
+{"event":"answered","request_id":"c180","outcome":"complete","duration_us":4239,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c181","outcome":"bound","duration_us":7410,"wait_us":914,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c182","outcome":"complete","duration_us":6811,"wait_us":42}
+{"event":"answered","request_id":"c183","outcome":"complete","duration_us":4805,"wait_us":15}
+{"event":"answered","request_id":"c184","outcome":"complete","duration_us":4513,"wait_us":16}
+{"event":"answered","request_id":"c185","outcome":"complete","duration_us":2458,"wait_us":13}
+{"event":"answered","request_id":"c186","outcome":"unavailable","duration_us":786,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c187","outcome":"bound","duration_us":7092,"wait_us":890,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c188","outcome":"complete","duration_us":6758,"wait_us":44}
+{"event":"answered","request_id":"c189","outcome":"unavailable","duration_us":976,"wait_us":26}
+{"event":"answered","request_id":"c190","outcome":"complete","duration_us":4698,"wait_us":9}
+{"event":"answered","request_id":"c191","outcome":"complete","duration_us":2550,"wait_us":72}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c192","outcome":"bound","duration_us":7352,"wait_us":989,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c193","outcome":"complete","duration_us":6826,"wait_us":45}
+{"event":"answered","request_id":"c194","outcome":"complete","duration_us":5850,"wait_us":17}
+{"event":"answered","request_id":"c195","outcome":"complete","duration_us":4815,"wait_us":18}
+{"event":"answered","request_id":"c196","outcome":"complete","duration_us":4916,"wait_us":12}
+{"event":"answered","request_id":"c197","outcome":"complete","duration_us":5384,"wait_us":13}
+{"event":"answered","request_id":"c198","outcome":"complete","duration_us":4492,"wait_us":10}
+{"event":"answered","request_id":"c199","outcome":"complete","duration_us":2980,"wait_us":9}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c200","outcome":"bound","duration_us":7223,"wait_us":926,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c201","outcome":"unavailable","duration_us":1360,"wait_us":41}
+{"event":"answered","request_id":"c202","outcome":"complete","duration_us":5109,"wait_us":18}
+{"event":"answered","request_id":"c203","outcome":"complete","duration_us":2398,"wait_us":16}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c204","outcome":"bound","duration_us":7441,"wait_us":878,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c205","outcome":"complete","duration_us":6447,"wait_us":44}
+{"event":"answered","request_id":"c206","outcome":"complete","duration_us":4645,"wait_us":19}
+{"event":"answered","request_id":"c207","outcome":"complete","duration_us":4842,"wait_us":12}
+{"event":"answered","request_id":"c208","outcome":"complete","duration_us":3905,"wait_us":21}
+{"event":"answered","request_id":"c209","outcome":"complete","duration_us":2099,"wait_us":12}
+{"event":"input_ended"}
+test host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root ... ok
+{"event":"answered","request_id":"c210","outcome":"bound","duration_us":7396,"wait_us":939,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c211","outcome":"complete","duration_us":7520,"wait_us":33}
+{"event":"answered","request_id":"c212","outcome":"complete","duration_us":5804,"wait_us":18}
+{"event":"answered","request_id":"c213","outcome":"complete","duration_us":5627,"wait_us":15}
+{"event":"answered","request_id":"c214","outcome":"complete","duration_us":5294,"wait_us":13}
+{"event":"answered","request_id":"c215","outcome":"complete","duration_us":4983,"wait_us":12}
+{"event":"answered","request_id":"c216","outcome":"complete","duration_us":4575,"wait_us":12}
+{"event":"answered","request_id":"c217","outcome":"complete","duration_us":2305,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c218","outcome":"bound","duration_us":7385,"wait_us":935,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c219","outcome":"complete","duration_us":7076,"wait_us":35}
+{"event":"answered","request_id":"c220","outcome":"complete","duration_us":4615,"wait_us":17}
+test host_records::a_durable_value_is_found_where_a_transient_one_is_absent ... ok
+{"event":"answered","request_id":"c221","outcome":"complete","duration_us":5093,"wait_us":16}
+{"event":"answered","request_id":"c222","outcome":"complete","duration_us":5222,"wait_us":16}
+{"event":"answered","request_id":"c223","outcome":"unavailable","duration_us":673,"wait_us":21}
+{"event":"answered","request_id":"c224","outcome":"complete","duration_us":2209,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c225","outcome":"bound","duration_us":7164,"wait_us":927,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c226","outcome":"unavailable","duration_us":1336,"wait_us":48}
+{"event":"answered","request_id":"c227","outcome":"unavailable","duration_us":1161,"wait_us":20}
+{"event":"answered","request_id":"c228","outcome":"complete","duration_us":6515,"wait_us":11}
+{"event":"answered","request_id":"c229","outcome":"complete","duration_us":5463,"wait_us":14}
+{"event":"answered","request_id":"c230","outcome":"complete","duration_us":4669,"wait_us":11}
+{"event":"answered","request_id":"c231","outcome":"complete","duration_us":2372,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c232","outcome":"bound","duration_us":7715,"wait_us":905,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c233","outcome":"unavailable","duration_us":1266,"wait_us":44}
+{"event":"answered","request_id":"c234","outcome":"unavailable","duration_us":1122,"wait_us":12}
+{"event":"answered","request_id":"c235","outcome":"complete","duration_us":6161,"wait_us":11}
+{"event":"answered","request_id":"c236","outcome":"complete","duration_us":4660,"wait_us":13}
+{"event":"answered","request_id":"c237","outcome":"complete","duration_us":4813,"wait_us":16}
+{"event":"answered","request_id":"c238","outcome":"complete","duration_us":2471,"wait_us":13}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c239","outcome":"bound","duration_us":7659,"wait_us":984,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c240","outcome":"unavailable","duration_us":1370,"wait_us":36}
+{"event":"answered","request_id":"c241","outcome":"complete","duration_us":6489,"wait_us":11}
+{"event":"answered","request_id":"c242","outcome":"complete","duration_us":4770,"wait_us":12}
+{"event":"answered","request_id":"c243","outcome":"complete","duration_us":4538,"wait_us":12}
+{"event":"answered","request_id":"c244","outcome":"complete","duration_us":4230,"wait_us":13}
+{"event":"answered","request_id":"c245","outcome":"complete","duration_us":2362,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c246","outcome":"bound","duration_us":7286,"wait_us":918,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c247","outcome":"complete","duration_us":8165,"wait_us":43}
+{"event":"answered","request_id":"c248","outcome":"complete","duration_us":5385,"wait_us":13}
+{"event":"answered","request_id":"c249","outcome":"complete","duration_us":5207,"wait_us":12}
+{"event":"answered","request_id":"c250","outcome":"complete","duration_us":4917,"wait_us":12}
+{"event":"answered","request_id":"c251","outcome":"complete","duration_us":5137,"wait_us":12}
+{"event":"answered","request_id":"c252","outcome":"complete","duration_us":4653,"wait_us":12}
+{"event":"answered","request_id":"c253","outcome":"complete","duration_us":4277,"wait_us":12}
+{"event":"answered","request_id":"c254","outcome":"complete","duration_us":2924,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c255","outcome":"bound","duration_us":7524,"wait_us":946,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c256","outcome":"complete","duration_us":6806,"wait_us":48}
+{"event":"answered","request_id":"c257","outcome":"complete","duration_us":2484,"wait_us":13}
+{"event":"answered","request_id":"c258","outcome":"unavailable","duration_us":692,"wait_us":12}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c259","outcome":"bound","duration_us":7573,"wait_us":905,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c260","outcome":"unavailable","duration_us":1359,"wait_us":45}
+{"event":"answered","request_id":"c261","outcome":"complete","duration_us":6375,"wait_us":11}
+{"event":"answered","request_id":"c262","outcome":"complete","duration_us":4991,"wait_us":11}
+{"event":"answered","request_id":"c263","outcome":"complete","duration_us":2503,"wait_us":11}
+{"event":"answered","request_id":"c264","outcome":"complete","duration_us":4877,"wait_us":10}
+{"event":"answered","request_id":"c265","outcome":"complete","duration_us":4539,"wait_us":14}
+{"event":"answered","request_id":"c266","outcome":"complete","duration_us":4269,"wait_us":14}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c267","outcome":"bound","duration_us":7421,"wait_us":938,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c268","outcome":"complete","duration_us":7339,"wait_us":44}
+{"event":"answered","request_id":"c269","outcome":"complete","duration_us":4894,"wait_us":13}
+{"event":"answered","request_id":"c270","outcome":"complete","duration_us":4708,"wait_us":12}
+{"event":"answered","request_id":"c271","outcome":"complete","duration_us":4669,"wait_us":11}
+{"event":"answered","request_id":"c272","outcome":"complete","duration_us":2310,"wait_us":14}
+{"event":"answered","request_id":"c273","outcome":"complete","duration_us":4597,"wait_us":12}
+{"event":"answered","request_id":"c274","outcome":"unavailable","duration_us":760,"wait_us":18}
+{"event":"answered","request_id":"c275","outcome":"complete","duration_us":4354,"wait_us":10}
+{"event":"answered","request_id":"c276","outcome":"complete","duration_us":3998,"wait_us":15}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c277","outcome":"bound","duration_us":7874,"wait_us":952,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c278","outcome":"complete","duration_us":6950,"wait_us":45}
+{"event":"answered","request_id":"c279","outcome":"complete","duration_us":4599,"wait_us":13}
+{"event":"answered","request_id":"c280","outcome":"complete","duration_us":4276,"wait_us":12}
+{"event":"answered","request_id":"c281","outcome":"complete","duration_us":2292,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c282","outcome":"bound","duration_us":7278,"wait_us":859,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c283","outcome":"complete","duration_us":7024,"wait_us":41}
+{"event":"answered","request_id":"c284","outcome":"complete","duration_us":5031,"wait_us":31}
+{"event":"answered","request_id":"c285","outcome":"complete","duration_us":4447,"wait_us":11}
+{"event":"answered","request_id":"c286","outcome":"complete","duration_us":4100,"wait_us":12}
+{"event":"answered","request_id":"c287","outcome":"complete","duration_us":4002,"wait_us":12}
+{"event":"answered","request_id":"c288","outcome":"complete","duration_us":2309,"wait_us":11}
+{"event":"input_ended"}
+{"event":"answered","request_id":"c289","outcome":"bound","duration_us":7549,"wait_us":836,"data_root":"/data/tsw/tmp/h447.HNCTOo/.tmp6vaXud/data"}
+{"event":"answered","request_id":"c290","outcome":"complete","duration_us":7817,"wait_us":50}
+{"event":"answered","request_id":"c291","outcome":"complete","duration_us":5217,"wait_us":13}
+{"event":"answered","request_id":"c292","outcome":"complete","duration_us":4406,"wait_us":12}
+{"event":"answered","request_id":"c293","outcome":"complete","duration_us":4990,"wait_us":12}
+{"event":"answered","request_id":"c294","outcome":"complete","duration_us":2325,"wait_us":26}
+{"event":"answered","request_id":"c295","outcome":"complete","duration_us":4988,"wait_us":10}
+{"event":"answered","request_id":"c296","outcome":"complete","duration_us":4583,"wait_us":17}
+{"event":"answered","request_id":"c297","outcome":"complete","duration_us":5056,"wait_us":15}
+{"event":"input_ended"}
+test clean_run::a_mark_names_what_a_model_of_its_history_names ... ok
+test generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build ... ok
+test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... ok
+test the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build ... ok
+test the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build ... ok
+test the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place ... ok
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it has been running for over 60 seconds
+test the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build has been running for over 60 seconds
+test version_2s_cases_give_the_same_results_through_a_program_on_a_real_build has been running for over 60 seconds
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... ok
+test the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build ... ok
+test version_2s_cases_give_the_same_results_through_a_program_on_a_real_build ... ok
+
+test result: ok. 64 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 71.47s
+
+exit=0

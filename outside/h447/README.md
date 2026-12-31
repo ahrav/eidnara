@@ -49,3 +49,8 @@ Each names the seat's scratch directory and the checkout by their paths on that 
   `records/portable-build-lane-at-the-model-test.log` is the whole lane at that head.
 - `records/local-checks-at-12fe0296a5.log` and `doc-anchors-at-12fe0296a5.log`: the local checks at the head of the
   code ahead of those two additions.
+- `records/kinds-<world>-6` and `generated-<world>-4`: one more run of each at the last head of the daemon's and the
+  gateway's code, `37766446bb`, alike the runs before them line for line; `records/portable-build-lane-at-37766446bb.log`,
+  `portable-gateway-lane-at-37766446bb.log` and `kernel-routes-read-tests-at-37766446bb.log` are the checks there.
+- `records/neighbour-1.jsonl` and `.log`: a Find of a mark in a quiet project beside a loud one
+  (`the_mark_s_cost_beside_a_loud_neighbour`).
