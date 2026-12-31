@@ -1319,8 +1319,9 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
 /// stands behind all that is compacted, and in the failed rows the fifteenth stands behind the one round that ran. A count
 /// over the session, or up to where the wrapup meant to go, has these too; one that begins at the window's front has the
 /// earlier ones again in the second wrapup; one of messages takes two results for one; one of all results has the one of
-/// a tool that is not listed; one of all marked blocks has the answers; and one that goes by the list alone misses the
-/// result of a `question` call inside an answer.
+/// a tool that is not listed; one of all marked blocks has the answers; one that goes by the list alone misses the
+/// result of a `question` call inside an answer; and one of results by their kind misses a shell line that the person ran
+/// in Pi, whose output is withheld where the list takes `bash` and nowhere else.
 /// The messages without a number are such as a harness plays back unmarked: they count among the messages, as they did, and
 /// hold no result that the wrapup compacted.
 #[tokio::test]
@@ -1348,6 +1349,17 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
         (list, &[1], "a second result", None, "completed", two, next),
         (list, &[1], "a kept result", None, "completed", one, next),
         (list, &[1], "a synthetic pair", None, "completed", one, next),
+        (&["bash"], &[], "a shell line", None, "completed", one, next),
+        (
+            &[VAULT, "bash"],
+            &[1],
+            "a shell line",
+            None,
+            "completed",
+            two,
+            next,
+        ),
+        (list, &[1], "a shell line", None, "completed", one, next),
         (list, &[], "an unnumbered pair", None, "completed", "", next),
         (list, &[], "", None, "completed", "", next),
         (&[], &[1, 2], "", None, "completed", "", next),
@@ -1393,6 +1405,7 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
             "a second result" => put(1, &[("c1", VAULT), ("c2", VAULT)], false),
             "a kept result" => put(1, &[("c1", VAULT), ("c2", "bash")], false),
             "a synthetic pair" => put(32, &[("s", VAULT)], true),
+            "a shell line" | "" => {}
             // One message, as OpenCode's codec makes of a call and its result: two with one number are no window.
             "an unnumbered pair" => {
                 let said = json!({ "kind": { "type": "text", "text": "the third" } });
@@ -1404,7 +1417,6 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
                 messages.insert(0, serde_json::from_value(unnumbered).unwrap());
             }
             "at the end" => put(58, &[("e", VAULT)], false),
-            "" => {}
             other => panic!("no such row: {other}"),
         }
         cache_wrapup_messages(&handler, messages);
@@ -1416,6 +1428,15 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
                 panic!("a wrapup has a window");
             };
             let request = Arc::make_mut(request);
+            // The thirty-first message, as Pi's codec gives the row: no JSON holds the codec's mark of the output. The
+            // model's answer to the line is the next message.
+            if beside == "a shell line" {
+                let line = json!({ "role": "bashExecution", "command": "ls", "output": "the third",
+                    "exitCode": 0, "cancelled": false, "truncated": false, "timestamp": AT_MS });
+                let rows = [Arc::new(pi_row("b", line))];
+                let mut line = codec::pi::decode_pi_rows(&rows).unwrap().messages;
+                Arc::make_mut(&mut request.messages[30]).ck = line.remove(0).ck;
+            }
             let last = crate::transient::LastWindow::default();
             request.transient_answers =
                 TransientAnswers::of(&request.messages, &[], &tools, &BTreeMap::new(), last);
