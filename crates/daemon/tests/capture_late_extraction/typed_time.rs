@@ -621,10 +621,15 @@ async fn a_rule_stated_again_is_no_later_than_the_arrival_of_the_repeat() {
 /// an edit that arrived behind the sentence, and the rule stands, as by the order of arrival. In the second the rule is
 /// of five past ten and the sentence is handed in behind the edit: the times decide, and the rule stands. In the third
 /// the edit drops the rule's words and is read ahead of the sentence, so no repeat is recorded: the rule, which no
-/// message replaces, stands as by the order of arrival.
+/// message replaces, stands as by the order of arrival. In the fourth the rule is of ten and the sentence is handed in
+/// behind the edit: the times decide, and the sentence replaces the rule, with no rule that it was typed before. In
+/// the last the order is the first, and the prune took the first row of the rule's message ahead of the reading: the
+/// queue holds one row of that message, so the times decide, and the sentence replaces the rule.
 ///
 /// It rejects a daemon that compares the first words' time with the row of the edit, one that sets the times aside
-/// beside every edit, and one that asks whether the edit still waits.
+/// beside every edit, one that asks whether the edit still waits, one that keeps every rule whose message has two
+/// rows, wherever the edit arrived, and one that still takes a message for an edited one where the queue holds one row
+/// of it.
 #[tokio::test]
 async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message() {
     if ran_in_a_child(
@@ -632,15 +637,33 @@ async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message
     ) {
         return;
     }
-    for (case, rule, edited, is_ahead, is_read) in [
-        ("read ahead of the edit", 0, EDITED, true, false),
-        ("handed in behind the edit", 5, EDITED, false, false),
+    // `replaced` is set where the sentence replaces the rule, with what became of the first row of the rule's message.
+    for (case, rule, edited, is_ahead, is_read, replaced) in [
+        ("read ahead of the edit", 0, EDITED, true, false, None),
+        ("handed in behind the edit", 5, EDITED, false, false, None),
         (
             "read behind an edit that drops the rule",
             0,
             OTHER,
             true,
             true,
+            None,
+        ),
+        (
+            "typed behind the edit",
+            0,
+            EDITED,
+            false,
+            false,
+            Some(RuleRow::Held),
+        ),
+        (
+            "the first row pruned",
+            0,
+            EDITED,
+            true,
+            false,
+            Some(RuleRow::Pruned),
         ),
     ] {
         let morning = Morning::start().await;
@@ -658,7 +681,24 @@ async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message
         if is_read {
             extract_on(daemon, PI_SESSION, no_links).await;
         }
+        if let Some(RuleRow::Pruned) = replaced {
+            let later = morning.ten + 32 * 24 * 60 * MINUTE_MS;
+            let store = daemon.memory_store().unwrap();
+            let pruned = store.prune_terminal_memory_captures(later).unwrap();
+            assert_eq!(pruned, 1, "{case}");
+        }
         extract_on(daemon, opencode, replaces_the_rule).await;
+        if replaced.is_some() {
+            let block = next_block(daemon).await;
+            assert!(
+                block.contains(FIRST) && !block.contains(CORRECTION),
+                "{case}: {block}"
+            );
+            let (_, record) = record_of(daemon, FIRST).await;
+            assert_eq!(record.get("typed_before"), None, "{case}: {record}");
+            morning.end(0).await;
+            continue;
+        }
         assert_the_correction_stands(daemon).await;
         if !is_read {
             extract_on(daemon, PI_SESSION, repeats_the_rule).await;
