@@ -249,8 +249,8 @@ pub(super) fn settle(
     let emptied = || {
         // Each other call of that store waits behind this one, so it is given no longer than a read of the rows.
         let deadline = until.0.min(Instant::now() + READ_WAIT);
-        let store = waiting.store.as_ref();
-        store.is_none_or(|store| store.truncate_log(Some(deadline)).is_ok())
+        let memory = waiting.store.as_ref();
+        memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
     };
     let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
     Ok(erase_member(cause, &record.joined))
@@ -272,7 +272,8 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
 /// cause is left are the addresses overwritten: until then a repeat finds a late publication, an ingest in flight and an
 /// unreadable object file by them. `memory_log_emptied` says whether this call truncated the Memory Store's log,
-/// a cause like the Kernel's; it is asked behind the claims' step, since a held log can spend the deadline.
+/// or `true` where none is open; a failure is a cause like the Kernel's. An erase truncates when it is asked, behind the
+/// claims' step, since a held log can spend the deadline; a project's delete has truncated already.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],

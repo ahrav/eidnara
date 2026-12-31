@@ -10093,7 +10093,7 @@ impl MemoryStore {
     }
 
     /// [`Self::truncate_write_ahead_log`], whose waits for the connection and for another connection's locks end at
-    /// `deadline` where there is one. It bounds no copying of pages.
+    /// `deadline` where there is one, the first with [`StoreError::Deadline`]. It bounds no copying of pages.
     pub fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
         let truncate = |conn: &storage::MaintenanceConn<'_>| {
             let held_off: bool =

@@ -2,12 +2,11 @@
 //! state, so its log holds a rule that a session typed or was served.
 
 use std::path::Path;
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
 use daemon::kernel_route_fixtures::{intent, route_identity};
-use host_runtime::{RouteTarget, TargetKind};
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::json;
@@ -16,11 +15,12 @@ use super::claims::{NOW, at_the_next_checkpoint, live, materialize, traces};
 use super::command::erase_in;
 use super::delete::{MEMORY_STORE, capture};
 use super::export::{CAPTURED, capture_one_and_leave_one};
+use super::files::send_on;
 use super::route::{write, write_within};
 use super::scene::*;
 use super::support::applied::applied_messages;
 use super::support::data_files::scan;
-use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
+use super::support::direct_host::FixtureProcess;
 use super::support::kernel_daemon::{KernelDaemon, StartOptions};
 
 const MEMORY_LOG: &str = "eidnara/context/store.db-wal";
@@ -39,16 +39,8 @@ fn times<const N: usize>(root: &Path, files: [&str; N]) -> [usize; N] {
 
 /// Serves [`CAPTURED`] to a session that did not type it.
 async fn serve(daemon: &FixtureProcess, project: &Path) {
-    let client = daemon.client().await;
-    let target = RouteTarget {
-        module_id: "context".to_owned(),
-        kind: TargetKind::ToolProvider,
-    };
     let mut identity = route_identity(project, "pi", "served");
     identity.principal = Some(PERSON.to_owned());
-    let route = client.open_route(target, identity).await;
-    let route = route.expect("a route opens");
-    wait_for_store(&client, route, "served").await;
     let request = json!({
         "method": "transform", "kind": "transform", "boundary": null, "base_revision": "served",
         "serializer_profile": "owned-llmrunner", "session_id": "served", "render_config": "served",
@@ -58,10 +50,9 @@ async fn serve(daemon: &FixtureProcess, project: &Path) {
             "meta": {"harness_id": "m1"},
         }}],
     });
-    let answer = request_json(&client, route, request.clone()).await;
+    let answer = send_on(daemon, identity, request.clone()).await;
     let served = json!(applied_messages(&request, &answer)).to_string();
     assert!(served.contains(CAPTURED), "{served}");
-    client.close().await.expect("the client closes");
 }
 
 /// A rule is typed, captured and served to a second session. The command's erase of it is `done` at its first run, so no
@@ -141,36 +132,47 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     drop(reader);
     let requests = "SELECT COUNT(*) FROM commit_log WHERE producer<>'eidnara-daemon/kernel-erase'";
     let made = count(root, requests);
-    let again = write_within(&daemon, "erase", erase("note"), 3_000).await;
+    let again = write_within(&daemon, "erase", erase("note"), 30_000).await;
     assert_eq!(again["erase"], done());
     assert_eq!(again["receipt"]["replayed"], true);
     assert_eq!((count(root, requests), traces(root, &texts).0), (made, 0));
 }
 
-/// Another thread holds the store's own connection, as a session's pass does, when the call comes to the Memory Store's
-/// log, and lets go of it a second later: the call waits and is `done`. The thread lets go at once where the call has
-/// answered, so a try that gives up at a taken connection ends the call while it is taken, and is rejected.
+/// Another thread holds the store's own connection when the call comes to the Memory Store's log, as a session's pass
+/// does. One that lets go within the bound of the wait leaves the first call `done`. One that goes on past the wait's own
+/// bound, or past the deadline of a request that has less time, leaves it `pending`; it lets go at the answer, and by
+/// itself only behind that bound. It rejects a try that gives up at a taken connection, a wait with no bound or with one
+/// of the two alone, and a connection that stayed taken read as an emptied log.
 #[tokio::test]
-async fn an_erase_beside_a_pass_over_the_memory_store_is_done_at_its_first_call() {
-    let daemon = start().await;
-    let memory = daemon.memory_store().unwrap();
-    write(&daemon, "note", vec![insert("note", "note")]).await;
-    let (answered, answer) = mpsc::channel::<()>();
-    let (holds, held) = mpsc::channel();
-    // The Kernel's checkpoint stands right ahead of the look at the Memory Store's log.
-    at_the_next_checkpoint(&daemon.store(), move |_| {
-        let memory = Arc::clone(&memory);
-        std::thread::spawn(move || {
-            let pass = memory.with_conn_for_test(|_| {
-                holds.send(()).unwrap();
-                let _ = answer.recv_timeout(Duration::from_secs(1));
-                Ok(())
+async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
+    let taken = || pending("write_ahead_log");
+    for (deadline_ms, held_for, answer) in [
+        (30_000, 1, done()),
+        (30_000, 20, taken()),
+        (3_000, 4, taken()),
+    ] {
+        let daemon = start().await;
+        let memory = daemon.memory_store().unwrap();
+        write(&daemon, "note", vec![insert("note", "note")]).await;
+        let (answered, let_go) = mpsc::channel();
+        let (holds, held) = mpsc::channel();
+        // The Kernel's checkpoint stands right ahead of the look at the Memory Store's log.
+        at_the_next_checkpoint(&daemon.store(), move |_| {
+            std::thread::spawn(move || {
+                let pass = memory.with_conn_for_test(|_| {
+                    holds.send(()).unwrap();
+                    let _ = let_go.recv_timeout(Duration::from_secs(held_for));
+                    Ok(())
+                });
+                pass.unwrap();
             });
-            pass.unwrap();
+            held.recv().unwrap();
         });
-        held.recv().unwrap();
-    });
-    let first = write_within(&daemon, "erase", erase("note"), 30_000).await;
-    let _ = answered.send(());
-    assert_eq!(first["erase"], done());
+        let first = write_within(&daemon, "erase", erase("note"), deadline_ms).await;
+        let _ = answered.send(());
+        assert_eq!(
+            first["erase"], answer,
+            "{deadline_ms} ms beside {held_for} s"
+        );
+    }
 }
