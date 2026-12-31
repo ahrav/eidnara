@@ -88,6 +88,12 @@ fn because(reason: &str) -> String {
     format!("import refused: {reason}; nothing was written")
 }
 
+/// [`because`] where one line of the file is the reason: the line is named by its number, from 1, as a stop names its
+/// line, since the reason alone does not say which of the file's memories the workspace holds otherwise.
+fn because_at((number, reason): (usize, &str)) -> String {
+    format!("import refused at line {number}: {reason}; nothing was written")
+}
+
 /// The bytes at `from`, cut behind the first one that no export writes.
 fn bounded(from: &Path) -> io::Result<Vec<u8>> {
     let mut file = Vec::new();
@@ -155,7 +161,7 @@ impl WorkspaceImport {
         }
         let (held, _) = (page.held)
             .map_err(|_| because("the workspace holds more than one import can read"))?;
-        let (missing, mut stored) = compared(carried, &held, people).map_err(because)?;
+        let (missing, mut stored) = compared(carried, &held, people).map_err(because_at)?;
         let is_long =
             |row: &Revision| row.object_id.len() > ID_BYTES || row.lineage.len() > LINEAGE_BYTES;
         if (missing.iter()).any(|line| !line.retires && is_long(line.row)) {
@@ -248,13 +254,13 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
 }
 
 /// What of the lines `carried` is missing in what the workspace shows, `held`, and how many of them stand there; or the
-/// reason of a refusal where it holds one of them with another text, for another person or in another history, or has
-/// itself changed the revision that a missing line follows.
+/// number of the first line that is refused and the reason, where the workspace holds that line with another text, for
+/// another person or in another history, or has itself changed the revision that the line follows.
 fn compared<'a>(
     carried: &[(usize, &'a Revision)],
     held: &'a [Revision],
     people: &People<'a>,
-) -> Result<(Vec<Missing<'a>>, usize), &'static str> {
+) -> Result<(Vec<Missing<'a>>, usize), (usize, &'static str)> {
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
@@ -263,14 +269,14 @@ fn compared<'a>(
     for &(number, row) in carried {
         let stands = held.get(row.object_id.as_str()).copied();
         if stands.is_some_and(|stands| told(stands) != told(row)) {
-            return Err(ANOTHER_TEXT);
+            return Err((number, ANOTHER_TEXT));
         }
         let own = named(people, &row.own).map(principal_term);
         if stands.is_some_and(|stands| stands.own != own) {
-            return Err(ANOTHER_PERSON);
+            return Err((number, ANOTHER_PERSON));
         }
         if stands.is_some_and(|stands| history(stands) != history(row)) {
-            return Err(ANOTHER_HISTORY);
+            return Err((number, ANOTHER_HISTORY));
         }
         let retires = is_retired(row) && !stands.is_some_and(is_retired);
         // The revision that the line's first write changes, where the workspace shows it.
@@ -279,7 +285,7 @@ fn compared<'a>(
             None => (row.replaces.as_deref()).and_then(|id| held.get(id).copied()),
         };
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
-            return Err(ANOTHER_TEXT);
+            return Err((number, ANOTHER_TEXT));
         }
         // Of the two words, `sensitive` is the greater one.
         let before = (row.replaces.as_deref()).and_then(|before| classes.get(before).copied());

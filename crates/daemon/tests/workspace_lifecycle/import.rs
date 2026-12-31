@@ -99,6 +99,11 @@ pub fn because(reason: &str) -> Ended {
     refused(&format!("import refused: {reason}"))
 }
 
+/// [`because`] where the file's line `number` is the reason, counted from 1 with the head.
+fn because_at(number: usize, reason: &str) -> Ended {
+    refused(&format!("import refused at line {number}: {reason}"))
+}
+
 /// Archives the workspace that `named` names under `root`, writes its memory to `to` and ends the archive.
 fn exported(root: &Path, named: &[&str], to: &Path) -> String {
     set(root, "archive", named);
@@ -372,7 +377,8 @@ async fn an_import_sent_again_stores_nothing_twice() {
 /// import that finds an unlike memory at its own line, behind the ones that it stored, and one that says a memory came
 /// along for a person whom it does not stand for. Of the file, it rejects a reader that takes what the decoder takes, so
 /// that a `null` in the place of a person makes the memory everyone's; and of the comparison, one that counts a memory of
-/// the file's key and text as stored that follows another one here than there, or none.
+/// the file's key and text as stored that follows another one here than there, or none, and one whose refusal over an
+/// unlike memory names no line of the file, the first line of every such file, or the line of the memory that it follows.
 #[tokio::test]
 async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let roots = roots();
@@ -415,6 +421,11 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let another = "the workspace holds a memory of the file with another text";
     let history = "the workspace holds a memory of the file with another history";
     let before = stored(&roots.to);
+    let refused_as = |named: &str, bytes: String, end: Ended| {
+        std::fs::write(&roots.file, bytes).unwrap();
+        assert_eq!(import_in(&roots.to, &roots.file, &BOTH), end, "{named}");
+        assert_eq!(stored(&roots.to), before, "{named}");
+    };
     for (named, bytes, reason) in [
         ("nothing", String::new(), cut),
         ("a part of the head", file[..9].to_owned(), cut),
@@ -583,18 +594,38 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             form,
         ),
         (
+            "a correction on another lineage",
+            relined(15, "\"eidnara_memory\"", "\"memory_capture\""),
+            form,
+        ),
+        (
+            "a correction by another writer",
+            relined(15, "\"assistant\"", "\"user\""),
+            form,
+        ),
+    ] {
+        refused_as(named, bytes, because(reason));
+    }
+    // Where one line of the file is the reason, the refusal names it. The head is line 1, so the revision `lines[at]` is
+    // the file's line `at + 2`: the seven of the workspace are 2 to 8, hers 9 to 12, his 13 to 16, the correction 17 and
+    // the retired one 18, and what a case adds follows from 19.
+    for (named, bytes, number, reason) in [
+        (
             "another second id",
             relined(2, "dec-shared2", "dec-new"),
+            4,
             history,
         ),
         (
             "another lineage",
             relined(2, "\"eidnara_memory\"", "\"memory_capture\""),
+            4,
             history,
         ),
         (
             "another writer",
             relined(2, "\"assistant\"", "\"user\""),
+            4,
             history,
         ),
         (
@@ -606,21 +637,13 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
                 ];
                 whole(&[lines, &of_another].concat())
             },
+            20,
             history,
-        ),
-        (
-            "a correction on another lineage",
-            relined(15, "\"eidnara_memory\"", "\"memory_capture\""),
-            form,
-        ),
-        (
-            "a correction by another writer",
-            relined(15, "\"assistant\"", "\"user\""),
-            form,
         ),
         (
             "another rationale",
             relined(5, "shared5why0003", "shared5why0004"),
+            7,
             another,
         ),
         (
@@ -632,21 +655,25 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
                 lines.push(line("later", 3, "retired", "live", ""));
                 whole(&lines)
             },
+            19,
             another,
         ),
         (
             "another text",
             relined(16, "retired0003", "retired0004"),
+            18,
             another,
         ),
         (
             "another category",
             relined(2, "\"DECISION\"", "\"FACT\""),
+            4,
             another,
         ),
         (
             "another revision",
             relined(2, "\"revision\":1", "\"revision\":2"),
+            4,
             another,
         ),
         (
@@ -657,30 +684,26 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
                 lines.push(line("revised-there", 2, "shared3", "live", ""));
                 whole(&lines)
             },
+            19,
             another,
         ),
         (
             "a retirement of what was revised here",
             relined(3, "\"live\"", "\"retired\""),
+            5,
             another,
         ),
     ] {
-        std::fs::write(&roots.file, bytes).unwrap();
-        assert_eq!(
-            import_in(&roots.to, &roots.file, &BOTH),
-            because(reason),
-            "{named}"
-        );
-        assert_eq!(stored(&roots.to), before, "{named}");
+        refused_as(named, bytes, because_at(number, reason));
     }
     std::fs::write(&roots.file, &file).unwrap();
     let to_another = import_in(&roots.to, &roots.file, &["alice=eve", "bob=bob"]);
     let kept = "the workspace keeps a memory of the file for another person";
-    assert_eq!(to_another, because(kept));
+    assert_eq!(to_another, because_at(9, kept));
     let shared = relined(7, &format!(",\"own\":\"{ALICE}\""), "");
     std::fs::write(&roots.file, shared).unwrap();
     let to_all = import_in(&roots.to, &roots.file, &BOTH);
-    assert_eq!(to_all, because(kept));
+    assert_eq!(to_all, because_at(9, kept));
     std::fs::write(&roots.file, &file).unwrap();
     let from = roots.state.path().join("first");
     let lines = [
