@@ -2980,6 +2980,10 @@ exception and no precedent.
   elements of the block leave together, and what the read still shows is told again. The stored hint loses the text in
   the commit of the same pass. A correction that waits for a rebuild would be cheaper, and the model would follow the
   words that the user took back.
+- Behind a restart of the daemon, and once a session was closed and opened again, the daemon does not know what it
+  served, so the last message can take no element. Where a memory joined meanwhile, the block is composed anew with it.
+  That costs one rebuilt block, and the session holds a correction that was made elsewhere in its first request; to let
+  the row wait would send the user's old words of the rule alone for one turn.
 - The inventory lists the lines of `<CHANGED_SINCE_STATED>` as well, so a held block is composed anew where one of them
   joins, changes or goes. Such a line can quote the new rule of another session, and a user who takes that rule back
   expects the words to go.
@@ -3000,8 +3004,7 @@ exception and no precedent.
   (`/eidnara-memory-mark`) or a correction stored from another session takes a told memory back inside a turn, the other
   told ones are missing from the rest of that turn as well. The agent cannot cause that for a memory that the user stated
   or approved, since the daemon refuses its archive; it can for one that the attestation verifier alone vouches for, and
-  that verifier is off by default. Behind a restart of the daemon the
-  rows wait for one typed message more, unless the pass rewrites the prefix anyway. A user's own text that holds the tag
+  that verifier is off by default. A user's own text that holds the tag
   is not told apart from an element. A session whose harness folds is told at its next rebuild, as before. Where a
   reset takes a session's list and its harness folds from then on, a told text stays in the stored hint, which nobody
   serves, until Eidnara folds the session again. A memory that an element told is in no serving record until the

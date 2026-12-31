@@ -52,7 +52,9 @@ sessions, and a long session keeps working inside its context window where the h
   when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
   (`docs/DECISIONS.md`, D11).
-- **A rule in the session in which you said it.** That session has your message. Where Eidnara folds the conversation,
+- **A rule in the session in which you said it.** That session has your message. Where you change such a rule in
+  another session, this one still sends your old sentence as you typed it: say the change here as well, or begin a new
+  session, if the old one is followed. Where Eidnara folds the conversation,
   a summary takes the place of old messages, and a rule whose message went can come back into the block with the
   summary, if there is room for it: such rules take up to a quarter of the block's budget, the newest first, and open
   work and then the last statements give way to them. What you left open in this session does not come back this way. A

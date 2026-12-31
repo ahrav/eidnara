@@ -3190,8 +3190,8 @@ hints hold no element that the inventory does not list; unreached for a session
 whose block no memory joined. Falsifier: an element that no inventory lists; a
 HARD that composes the rows and serves the element on; a cut of the loaded hints
 that leaves the stored ones.
-Fault/timing angle: A memory that joins while a turn runs, a daemon restart ahead
-of the message that would tell it, and a fold that covers the message that told
+Fault/timing angle: A memory that joins while a turn runs, a daemon restart behind
+which the block is composed with it, and a fold that covers the message that told
 it.
 Required faults and enabling state: A held m0 of each native profile; rows that
 another session stores, corrects and retires; more rows than one element and

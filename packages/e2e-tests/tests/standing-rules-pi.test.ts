@@ -14,11 +14,14 @@ import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import { REQUIRED, waitFor } from "../src/bedrock-peer/scenario";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    CHANGED_AHEAD_OF_A_RESTART,
+    CHANGED_IN_PLACE,
     CORRECTED,
     CORRECTION,
     changedRules,
@@ -27,6 +30,7 @@ import {
     dropsIn,
     EIDNARA_REDUCE,
     foldHeading,
+    goneOn,
     type LaterSession,
     laterSession,
     memoryBlock,
@@ -120,6 +124,35 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
             expect(changedRules(request)).toEqual([line]);
         }
     });
+
+    it("holds a correction that was made in another session, behind the user's old sentence", async () => {
+        if (!talk || !product || !env || !host) throw new Error("no harness runs");
+        const [stated, corrected] = CHANGED_IN_PLACE;
+        const elsewhere = piTalk(product.peers, env, host);
+        const request = await goneOn(talk, CHANGED_IN_PLACE, { elsewhere }).finally(() =>
+            elsewhere.close(),
+        );
+        const messages = request.request?.messages ?? "";
+        expect(messages).toContain(stated.typed);
+        const told = messages.slice(messages.lastIndexOf(stated.typed));
+        expect(told).toContain("<project-memory-added>");
+        expect(told).toContain(shownAs(corrected));
+    }, 600_000);
+
+    it("holds it in the first request behind a restart of the daemon", async () => {
+        if (!talk || !host || !env) throw new Error("no harness runs");
+        const [daemon, { workdir }] = [host, env];
+        const [stated, corrected] = CHANGED_AHEAD_OF_A_RESTART;
+        const request = await goneOn(talk, CHANGED_AHEAD_OF_A_RESTART, {
+            restart: async () => {
+                await daemon.restartHost();
+                await awaitStore(daemon, workdir);
+            },
+        });
+        expect(request.request?.messages ?? "").toContain(stated.typed);
+        expect(standingRules(request)).toContain(shownAs(corrected));
+        expect(standingRules(request)).not.toContain(shownAs(stated));
+    }, 600_000);
 
     /** The rows that hold the sentence, in the store and in the block of a new session's first request. */
     async function heldOf(sentence: string) {

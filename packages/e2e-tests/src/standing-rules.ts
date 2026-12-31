@@ -39,6 +39,17 @@ const plainRule = (typed: string): Rule => ({ typed, quote: typed, stated: typed
 export const CORRECTED = plainRule("Name every log file with the prefix kx42.");
 export const CORRECTION = plainRule("Name every log file with the prefix kx43.");
 
+/** A rule that the user states in one session, and the correction that the user types in another. */
+export type Change = readonly [stated: Rule, corrected: Rule];
+export const CHANGED_IN_PLACE: Change = [
+    plainRule("Name every cache file with the prefix kx44."),
+    plainRule("Name every cache file with the prefix kx45."),
+];
+export const CHANGED_AHEAD_OF_A_RESTART: Change = [
+    plainRule("Name every lock file with the prefix kx46."),
+    plainRule("Name every lock file with the prefix kx47."),
+];
+
 export const scriptedCaptures = (rules: readonly Rule[]): ScriptedCapture[] =>
     rules.map(({ quote }) => ({ category: "PROJECT_RULES", quote }));
 
@@ -372,6 +383,38 @@ async function inMemory(talk: Talk, sessionId: string, rule: Rule): Promise<void
         180_000,
         talk.diagnostics,
     );
+}
+
+/**
+ * A session in which the user states the first rule of the change and which no fold takes. The user types the correction in
+ * another session and goes on in this one, whose message with the old rule still stands: behind `restart` where that is
+ * given. The session is closed meanwhile, unless the correction is typed in a harness of its own, `elsewhere`. Returns
+ * this session's next request.
+ */
+export async function goneOn(
+    talk: Talk,
+    [stated, corrected]: Change,
+    { elsewhere = talk, restart }: { elsewhere?: Talk; restart?: () => Promise<void> } = {},
+): Promise<CapturedBedrockRequest> {
+    const inMemory = (talk: Talk, sessionId: string, rule: Rule) =>
+        waitFor(
+            `${rule.quote} in memory`,
+            async () => {
+                const stored = await storedStatements(talk.host, talk.identity(sessionId));
+                return stored.has(shownAs(rule)) ? stored : undefined;
+            },
+            180_000,
+            talk.diagnostics,
+        );
+    const sessionId = await stateIn(talk, [stated]);
+    await inMemory(talk, sessionId, stated);
+    await ask(talk, "Tell me which files there are.");
+    const [capture] = scriptedCaptures([corrected]) as [ScriptedCapture];
+    const later = await stateIn(elsewhere, [corrected], [{ ...capture, replaces: stated.quote }]);
+    await inMemory(elsewhere, later, corrected);
+    await restart?.();
+    if (elsewhere === talk) await talk.reopen(sessionId);
+    return ask(talk, "Go on with the files.");
 }
 
 async function ask(talk: Talk, text: string): Promise<CapturedBedrockRequest> {

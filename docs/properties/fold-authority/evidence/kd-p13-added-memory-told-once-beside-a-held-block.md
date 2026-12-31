@@ -50,8 +50,9 @@ model follows the rule that the user took back.
 - A memory that is stored while a turn runs is beyond the inventory at the next
   request of that turn, which ends with a tool's result and takes no element. It
   waits for the next typed message.
-- Behind a daemon restart the daemon does not know whether it served the last
-  message. The lines wait for one typed message more.
+- Behind a daemon restart, or in a session that was closed and opened again, the
+  daemon does not know whether it served the last message. A pass whose read
+  holds a line that joined composes m0 anew with it.
 - Between the read of a pass and its commit another pass of the session can
   commit. The compare-and-swap on the session's row then refuses this one, with
   its list and its hints, and it runs again.

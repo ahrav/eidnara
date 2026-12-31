@@ -2500,20 +2500,53 @@ fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
 }
 
 /// Behind a restart the daemon cannot tell whether it served the last message, and a hint that it decides then stands
-/// unseen until a rewrite of the prefix. Rejects an element that rides such a hint: its row would count as told.
+/// unseen until a rewrite of the prefix. Rejects an element that rides such a hint, and a pass that leaves out what joined:
+/// the block is composed with it, and the next note comes beside the next message. A tool's result can end the window.
 #[test]
 fn behind_a_restart_a_note_waits_for_the_next_user_message() {
-    for profile in NATIVE {
+    for (profile, ends_with_a_result) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
         let mut s = holding(profile, canonical_read(5, &[FIRST]));
         super::tests::forget_derived(&s.store, "epoch");
+        let steady = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(steady.action, "SOFT+", "{profile}");
+        super::tests::forget_derived(&s.store, "epoch");
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
-        let held = s.pass_over(&["u1", "u2"], 1_000, false);
-        assert_eq!(outcome(&held), HELD, "{profile}");
-        assert_eq!(count(&held, SECOND.2), 0, "{profile}");
+        let mut request = s.request_over(&["u1", "u2"], 1_000, false);
+        if ends_with_a_result {
+            let answer = wire_item("assistant", "a3", 3, &["On it."]);
+            request.messages.push(answer);
+        }
+        let first = transform(&s.store, &request, &s.ctx).unwrap();
+        assert_eq!(outcome(&first), HARD_EPOCH, "{profile}");
+        assert!(m0_bytes(&first).contains(SECOND.2), "{profile}");
+        assert_eq!(count(&first, SECOND.2), 1, "{profile}");
+        assert_eq!(told_of(&s), (2, 0, vec![]), "{profile}");
+        s.ctx.project_memory = canonical_read(11, &[FIRST, SECOND, THIRD]);
+        let next = s.pass_over(&["u1", "u2", "u4"], 1_000, false);
+        assert_eq!(outcome(&next), HELD, "{profile}");
+        assert_eq!(places(&next, THIRD.2), [next.messages().len() - 1]);
+        assert_eq!(told_of(&s), (2, 1, vec!["u4#0".to_owned()]), "{profile}");
+    }
+}
+
+/// A session whose first pass ran with the search off has no record for that message, and the message goes out again.
+/// Rejects an element that rides a hint which is decided only then: it stands unseen until a rewrite of the prefix.
+#[test]
+fn a_message_that_was_served_takes_no_element() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        let no_record = "DELETE FROM user_hints";
+        s.store.execute_tag_sql_for_test(no_record).unwrap();
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let again = s.pass(1_000);
+        assert_eq!(outcome(&again), HELD, "{profile}");
+        assert_eq!(count(&again, SECOND.2), 0, "{profile}");
         assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
-        let next = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        let next = s.pass_over(&["u1", "u2"], 1_000, false);
         assert_eq!(count(&next, SECOND_ADDED), 1, "{profile}");
-        assert_eq!(told_of(&s), (1, 1, vec!["u3#0".to_owned()]), "{profile}");
     }
 }
 

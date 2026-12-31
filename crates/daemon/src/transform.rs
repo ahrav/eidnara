@@ -5357,6 +5357,11 @@ fn apply_once(
         Some(inventory) if is_held => added_memories(ctx, inventory),
         _ => Added::Nothing,
     };
+    // Behind a restart, or once the session was closed, nothing says whether the last message was served, so it can take no
+    // element. What joined comes in a new block then: the session can hold the user's old words of a rule alone.
+    if matches!(added, Added::Note(..)) && prior_served(ctx, &loaded.meta).is_none() {
+        added = Added::Rebuild;
+    }
     // Each line of such a block stands, so a pass that must defer its rebuild replays it.
     let past_bounds = matches!(added, Added::Rebuild);
     let epoch_held = is_held && !past_bounds && (external_revision_changed || epoch_pending);
