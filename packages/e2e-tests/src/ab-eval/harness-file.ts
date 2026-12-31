@@ -96,12 +96,15 @@ const pause: Check<number> = (value, at) => {
 
 /** The four fixed inputs that a run is given. The fifth, `evidence`, is the driver's own digest. */
 const INPUTS: Check<GivenInputs> = form({
-    time: form({
-        pace_ms: pause,
-        session_gap_ms: pause,
-        history_deadline_ms: deadline,
-        task_deadline_ms: deadline,
-    }),
+    time: form<Required<Omit<GivenInputs["time"], "wait">>, Pick<GivenInputs["time"], "wait">>(
+        {
+            pace_ms: pause,
+            session_gap_ms: pause,
+            history_deadline_ms: deadline,
+            task_deadline_ms: deadline,
+        },
+        { wait: oneOf("settled", "paced") },
+    ),
     permissions: form({
         tools: (value, at) => {
             for (const [name, means] of membersOf(value, at))

@@ -50,6 +50,12 @@ export interface GivenInputs {
         history_deadline_ms: number;
         /** A task's turn is stopped at this time. The records state it as the budget's hard deadline too. */
         task_deadline_ms: number;
+        /**
+         * `paced` takes the driver's wait for the work that a turn left out of the run: the next turn then starts
+         * `pace_ms` behind the last one's end, and a session `session_gap_ms` behind the last one's close, whatever the
+         * product has still to do. Left out, the driver waits, as `settled` does.
+         */
+        wait?: "settled" | "paced";
     };
     permissions: {
         /**
@@ -279,6 +285,23 @@ export type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
+    /** Whether the run takes the driver's wait out (`time.wait` of `paced`). */
+    paced: boolean;
+    waits: TurnWait[];
+}
+
+/**
+ * The two times of a turn that no row holds: how long its prompt took, and how long the driver then waited for the work
+ * that the turn left the product, which is 0 in a run that is `paced`. `at_ms` is the prompt's start on the driver's
+ * clock, and `queued` says whether the product's capture took the turn's message.
+ */
+export interface TurnWait {
+    turn: string;
+    kind: Turn["kind"];
+    queued: boolean;
+    at_ms: number;
+    prompt_ms: number;
+    wait_ms: number;
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -318,7 +341,10 @@ async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
  * A run of the daemon can start just behind the capture queue's end, so two looks in a row have to find nothing, with
  * no call recorded between them. Work that starts later still is not waited for, since the daemon tells of no end.
  */
-async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void> {
+async function settled(
+    { arm, calls }: Pick<LivingArm, "arm" | "calls">,
+    awaited: number,
+): Promise<void> {
     let quiet = 0;
     let heard = calls.length;
     const isOpen = () => arm.main.inFlight + arm.closure.inFlight > 0;
@@ -358,18 +384,31 @@ async function indexed(arm: Arm): Promise<void> {
 }
 
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
-async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
+async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: number) {
+    const { arm, calls, paced, waits } = living;
     const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
+    const began = performance.now();
     const result = await arm.prompt(turn.user, deadlineMs);
+    const ended = performance.now();
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
-    await settled({ arm, calls }, isQueued ? done + 1 : 0);
-    if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
+    if (!paced) {
+        await settled(living, isQueued ? done + 1 : 0);
+        if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
+    }
+    waits.push({
+        turn: key,
+        kind: turn.kind,
+        queued: isQueued,
+        at_ms: Math.round(performance.timeOrigin + began),
+        prompt_ms: Math.round(ended - began),
+        wait_ms: Math.round(performance.now() - ended),
+    });
     return result;
 }
 
@@ -708,6 +747,8 @@ export interface ArmReport {
      * holds them. A mark ends no comparison; whether the run counts is decided behind it.
      */
     marks: TurnMark[];
+    /** One for each turn, a task's among them, in the order in which they were lived. */
+    waits: TurnWait[];
 }
 
 const total = (figures: (number | null)[]) =>
@@ -734,18 +775,19 @@ export function productBehind(
 
 /** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
-    { arm, calls }: LivingArm,
+    living: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
     marks: TurnMark[],
 ): Promise<WorkTurn> {
+    const { arm, calls } = living;
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live(living, id, turn, deadlineMs);
     marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
@@ -914,13 +956,15 @@ async function runArm(
     };
     const arm = harness.command ? new CommandArm(spec, context, harness) : makeArm(spec, context);
     let lived: Awaited<ReturnType<typeof livedSessions>>;
+    const waits: TurnWait[] = [];
     try {
         await arm.start();
         const pid = arm.hostPid();
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
             throw new Error("the daemon runs another build than the manifest states");
         }
-        lived = await livedSessions({ arm, calls }, comparison, cell);
+        const paced = inputs.time.wait === "paced";
+        lived = await livedSessions({ arm, calls, paced, waits }, comparison, cell);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });
@@ -955,6 +999,7 @@ async function runArm(
         ),
         stored: means === "eidnara" ? storedCount > 0 : null,
         ...told,
+        waits,
     };
 }
 

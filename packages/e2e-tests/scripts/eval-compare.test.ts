@@ -480,6 +480,7 @@ describe("eval:compare", () => {
         fusedSearches: [],
         workTurns: [],
         marks: [],
+        waits: [],
         ...change,
     });
     const reason = "task-1: the invented stream ended without a stop reason";

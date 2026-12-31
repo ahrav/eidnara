@@ -280,4 +280,16 @@ describe("a run's inputs", () => {
             expect(() => parseInputs(given(2_147_483_648))).toThrow(`time.${name} is over`);
         }
     });
+
+    it("take a run that is lived at a pace with no wait, and refuse another word for it", () => {
+        const given = (wait?: string) => {
+            const inputs = inventedInputs(120_000);
+            return JSON.stringify({ ...inputs, time: { ...inputs.time, wait } });
+        };
+        // Left out, the driver waits for the work behind each turn, as with `settled`.
+        expect(parseInputs(given()).time.wait).toBeUndefined();
+        expect(parseInputs(given("settled")).time.wait).toBe("settled");
+        expect(parseInputs(given("paced")).time.wait).toBe("paced");
+        expect(() => parseInputs(given("never"))).toThrow("time.wait is none of settled, paced");
+    });
 });
