@@ -216,7 +216,31 @@ describe.skipIf(!prereqs.ok || SHARED_TMP === "")(
                 `doctor of ${first.name}: the log that it names holds ${foreign} lines of ${second.name}`,
             );
 
+            // Where each typed rule stands: in the files of its own organization, and in no file of a place that the
+            // two share, nor in a file of the other.
+            const holding = (marker: string, ...places: string[]) =>
+                spawnSync("grep", ["-r", "-a", "-F", "-l", marker, ...places], { encoding: "utf8" })
+                    .stdout.split("\n")
+                    .filter(Boolean).length;
+            let strayed = 0;
+            for (const [org, other] of [
+                [first, second],
+                [second, first],
+            ] as const) {
+                const own = holding(org.marker, org.env.baseDir, org.hostRoot);
+                const sharedPlaces = holding(org.marker, SHARED_TMP, SHARED_HOME, PROJECT);
+                const others = holding(org.marker, other.env.baseDir, other.hostRoot);
+                strayed += sharedPlaces + others;
+                say(
+                    `files that hold the rule typed by ${org.name}: in its own directories=${own} in the shared temporary directory, home and project=${sharedPlaces} in the directories of ${other.name}=${others}`,
+                );
+            }
+
             expect(mixed, "logs that hold lines of both organizations").toBe(0);
+            expect(
+                strayed,
+                "files outside an organization's own directories that hold its typed rule",
+            ).toBe(0);
             expect(
                 foreign,
                 `lines of ${second.name} in the log that the doctor of ${first.name} reads`,
