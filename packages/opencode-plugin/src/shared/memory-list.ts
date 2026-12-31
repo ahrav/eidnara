@@ -75,7 +75,7 @@ const ALL_WORD = "--all";
  * third id comes with a scroll.
  */
 export const MEMORY_LIST_PAGE_ROWS = 3;
-/** All that is asked about the rows of one answer: which are stale, what contests them, the marks of that, and the rules behind late statements. It is as long as the client gives a single read. */
+/** All that is asked about the marks of the rows of one answer: which are stale, what contests them, and the marks of that. It is as long as the client gives a single read. */
 const MARKS_DEADLINE_MS = 10_000;
 const MAX_SHOWN_TEXT_CHARS = 90;
 
@@ -239,14 +239,14 @@ function laterWords(result: KernelMemorySearchResult): string[] {
     ];
 }
 
-function laterLines(results: readonly KernelMemorySearchResult[]): string[] {
+function laterLines(results: readonly KernelMemorySearchResult[], isNamed: boolean): string[] {
     if (!results.some((result) => laterWords(result).length > 0)) return [];
     return [
-        '"replaced", "no longer applies", "ended": a later message of yours set it. To take it back, state the rule again.',
+        `"replaced", "no longer applies", "ended": a later message ${isNamed ? "" : "of yours "}set it. To take it back, state the rule again.`,
     ];
 }
 
-/** How long the questions for the rules behind the late statements of one answer may hold back rows that are read already. */
+/** How long the questions for the rules behind the late statements of one page may hold back rows that are read already. */
 const LATER_RULE_DEADLINE_MS = 2_000;
 
 /**
@@ -644,7 +644,7 @@ async function renderPage(
                 withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
                 ...(newest.unread ? [MARKS_UNREAD] : []),
-                ...(newest.isStale ? [] : laterLines([newest.result])),
+                ...(newest.isStale ? [] : laterLines([newest.result], name !== undefined)),
                 ...contestLegend([newest.result]),
             ].join("\n");
     }
@@ -693,7 +693,7 @@ async function renderPage(
     const pageRows = isAll ? ordered.length : MEMORY_LIST_PAGE_ROWS;
     const pages = Math.ceil(ordered.length / pageRows);
     const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
-    const deadline = client.startDeadline(MARKS_DEADLINE_MS);
+    const forMarks = client.startDeadline(MARKS_DEADLINE_MS);
     const stale = await readStaleMarks(client, shown, input.signal);
     const listed = shown.map((row) => ({
         row,
@@ -702,13 +702,14 @@ async function renderPage(
     }));
     const results = listed.filter(({ isStale }) => !isStale).map(({ result }) => result);
     const asOf = read.known_as_of;
-    await resolveContests({ client, results, rows: read.rows, asOf, deadline, ...lifetime });
+    const contests = { client, results, rows: read.rows, asOf, deadline: forMarks };
+    await resolveContests({ ...contests, ...lifetime });
     if (input.signal?.aborted) return undefined;
     const laterRules = new Map<ReadRow, string | undefined>();
-    const forRules = deadline.stage(LATER_RULE_DEADLINE_MS);
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
     for (const { row } of listed) {
         if (stale?.has(row.object.object_id) !== false) continue;
-        laterRules.set(row, await laterRuleOf(client, row, read.rows, forRules, input.signal));
+        laterRules.set(row, await laterRuleOf(client, row, read.rows, deadline, input.signal));
         if (input.signal?.aborted) return undefined;
     }
     const keptForSearch = keptForSearchByTool(client, shown, stale);
@@ -765,7 +766,7 @@ async function renderPage(
         ...(isOff || shown.some(findsNoRoom)
             ? []
             : [
-                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched ? ", and `eidnara_search` returns them" : ""}.`,
+                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched && name === undefined ? ", and `eidnara_search` returns them" : ""}.`,
               ]),
         ...roomLines(shown),
         ...(name === undefined
@@ -787,7 +788,8 @@ async function renderPage(
                   `A memory written with the memory tool is ${name === undefined ? "kept for search" : "not in the block"}. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).`,
               ]
             : []),
-        ...laterLines(results),
+        // Where memory is off nothing that is stated again is stored.
+        ...(isOff ? [] : laterLines(results, name !== undefined)),
         ...contestLegend(results),
         "Find one by words of its text or by its id:",
         `${command} ${LIST_WORD} WORDS`,

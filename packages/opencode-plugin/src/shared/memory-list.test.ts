@@ -468,7 +468,7 @@ describe("renderMemoryList", () => {
                 "  not in block, the project's: Deploy on Fridays only.",
                 "",
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
-                `${BUDGET}, and \`eidnara_search\` returns them.`,
+                `${BUDGET}.`,
                 '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',
                 '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
                 "Find one by words of its text or by its id:",
@@ -479,6 +479,24 @@ describe("renderMemoryList", () => {
                 "/eidnara-memory-mark explicit_reject ID",
             ].join("\n"),
         );
+        expect(await h.list("list --all")).toContain(
+            `- ${id(4)}\n  block, yours: User stated: Wrap lines at 80 columns.\n`,
+        );
+        h.capture(7, "User stated: Cut releases on Thursdays.", true, { changed_by: WHOLE_CHANGE });
+        const later =
+            '"replaced", "no longer applies", "ended": a later message set it. To take it back, state the rule again.';
+        expect((await h.list("list releases")).split("\n")).toContain(later);
+        const head = {
+            object_id: id(8),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Cut.",
+        };
+        h.kernel.seedCorrection(id(7), {
+            ...head,
+            rationale: JSON.stringify({ changed_by: WHOLE_CHANGE }),
+        });
+        expect((await h.list(`list ${id(7)}`)).split("\n")).toContain(later);
+        for (const n of [7, 8]) h.kernel.objects.delete(id(n));
         // A form that begins as one of the two is neither, and so is one that ends as one, or whose digest is in capitals.
         const capitals = (scope: string) =>
             scope.replace(/[0-9a-f]{64}$/, (digest) => digest.toUpperCase());
@@ -2075,6 +2093,13 @@ describe("renderMemoryList", () => {
             const ofBlock = [untold, budget, CANNOT_TELL];
             expect([place, ...rest]).toEqual(others.filter((line) => !ofBlock.includes(line)));
 
+            // A word that a later message set stands without the advice to state the rule again, which stores nothing there.
+            off.capture(5, "User stated: Rule 5.", true, { changed_by: WHOLE_CHANGE });
+            const changed = await off.list("list 5 rule");
+            expect(changed).toContain("  not in block, replaced: User stated: Rule 5.\n");
+            expect(changed).not.toContain("state the rule again");
+            off.kernel.objects.delete(id(5));
+
             const all = await off.list("list --all");
             expect(all).toStartWith(
                 `${FIRST} The 4 memories listed here are given to no session.\n4 memories of /repo/project.\n\n`,
@@ -2481,6 +2506,9 @@ describe("list --all", () => {
         contested(h);
         const all = await h.list("list --all sheets");
         expect(contests(all)).toEqual([rules(170, 101), []]);
+        expect(all).toContain(
+            `- ${id(170)}\n  block, contested: User stated: 70 sheets.\n  contested by ${id(70)}: "Assistant reported: 70 pages."\n`,
+        );
         expect(ids(all)).toHaveLength(70);
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.chain"]);
     });
@@ -2529,7 +2557,7 @@ describe("list --all", () => {
         ]);
     });
 
-    test("gives the question for the rule behind a late statement what the answer's deadline leaves", async () => {
+    test("asks for the rule behind a late statement within two seconds of its own, whatever the questions on a contest took", async () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "User stated: Use tabs.", false);
@@ -2561,7 +2589,7 @@ describe("list --all", () => {
             ["kernel.chain", 2_000],
             ["kernel.read", 10_000],
             ["kernel.chain", 1_000],
-            ["kernel.read", 1_000],
+            ["kernel.read", 2_000],
         ]);
     });
 
