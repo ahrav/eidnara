@@ -1648,3 +1648,57 @@ fn a_mark_names_what_a_model_of_its_history_names() {
     world.lines.push(line.to_string());
     world.close();
 }
+
+/// What a Find of a mark costs a quiet project beside a loud one in the same store. The quiet project holds the
+/// decision and 100 records, and its newest record is the mark, behind which nothing of its own is made. The Find of
+/// the mark is timed `H447_TURNS` times (20 where unset) on one gateway: at once; behind `H447_FILL` records (2,000
+/// where unset) that another project of the store states; and then behind one record that is kept for another person
+/// in the quiet project itself, which gives that project a second scope.
+#[test]
+#[ignore = "a measurement of outside seat h447: run it by name"]
+fn the_mark_s_cost_beside_a_loud_neighbour() {
+    let count = |name: &str, unset: usize| {
+        std::env::var(name).map_or(unset, |count| count.parse().expect("a count"))
+    };
+    let (fill, turns) = (count("H447_FILL", 2_000), count("H447_TURNS", 20));
+    let mut world = World::open();
+    let (directory, head) = world.decided("quiet", true);
+    let mut newest = head;
+    for record in 0..100 {
+        let summary = format!("ledger entry {record} files the invoice under drawer {record}");
+        newest = put(&mut world.provider, "quiet", &summary);
+    }
+    let mark = mark_query(&newest.key, newest.revision);
+    let data_root = world.build.data_root();
+    let timed = |stage: &str| {
+        let mut bound = Bound::to(&data_root, &directory);
+        let (mut by_mark, mut by_words, mut named) = (vec![], vec![], 0);
+        for _ in 0..turns {
+            let (made, _, micros) = bound.find(&mark, LIMIT.1);
+            by_mark.push(micros);
+            by_words.push(bound.find(QUERY, LIMIT.1).2);
+            named = made.len();
+        }
+        bound.close();
+        let line = json!({"neighbour": stage, "loud_records": fill, "turns": turns, "named": named,
+            "find_mark_us": by_mark, "find_words_us": by_words});
+        println!("H447 {line}");
+        line.to_string()
+    };
+    let alone = timed("the quiet project alone");
+    world.decided("loud", true);
+    for record in 0..fill {
+        let summary = format!("shelf tag {record} names the batch on rack {record}");
+        put(&mut world.provider, "loud", &summary);
+    }
+    let beside = timed("behind the loud project's records");
+    put_own(
+        &mut world.provider,
+        "quiet",
+        "bob",
+        "bob alone keeps a note",
+    );
+    let two_scopes = timed("and behind a record kept for another person in the quiet project");
+    world.lines.extend([alone, beside, two_scopes]);
+    world.close();
+}
