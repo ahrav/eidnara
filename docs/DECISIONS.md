@@ -2980,9 +2980,9 @@ exception and no precedent.
 - Reason: a first start can take longer than a session. The checkpoints that are made again (D115) end with the process,
   and the close waits for the daemon for some seconds only. What was typed by then stood in the harness's store, and was
   read for memory only where the user opened that very session again.
-- A mark holds no text. It holds a digest, under a random salt, of the credentials in the environment, of each address
-  other than a provider's own that the harness calls it at, of the project's path and of the user's `principal`. An
-  opening offers only what is marked under its own. So what is typed behind a gateway, of which the daemon would take
+- A mark holds no text. It holds a digest, under a random salt, of the credentials in the environment, of the address
+  that is found first of each provider that the harness calls elsewhere, of the project's path and of the user's
+  `principal`. An opening offers only what is marked under its own. So what is typed behind a gateway, of which the daemon would take
   nothing (D89), stays out of the next session without one or behind another one, also where no daemon was there to say
   so. A digest without a salt, as the plugin uses it in memory, could be compared from one file to the next, so none is
   written. Pi's mark also names the session, the project's path and the messages.
@@ -3003,16 +3003,17 @@ exception and no precedent.
 - Known limits: a Pi that is killed with an offer on its way marks nothing of it, and a Pi session that closed ahead of
   the end of its first turn has no note of its file. A Pi file over 32 MiB is passed over, and OpenCode lists a hundred
   sessions at most. Credentials that change with each login, as those of a temporary AWS session in the environment, end
-  the marks of before. A login that the harness keeps itself is no part of the digest. Where no key is set in the
-  environment, the rest of it can be guessed, and a session that OpenCode imports from the same path on another machine
-  is offered as the user's, as is one that somebody writes who knows the path. A message that is typed before OpenCode
-  has named the session and where it sends its calls, for which it waits a quarter of a second, has no mark. An instance
-  of OpenCode that opened sessions of two projects before the daemon answered offers for the one opened last. The daemon
-  also answers `disabled` where its file did not answer in time, and OpenCode's plugin cannot tell. An answer to the
-  agent's question and a comment on a line are left to their own session. What the user took back with OpenCode's undo
-  and typed nothing behind is offered. A part of a message that another plugin added behind this one has no mark, so
-  where the session's own checkpoint was taken with it, the message gets a second row. On a route that lists `question`
-  as a transient tool, a message over 16 KiB waits for a pass of its own session and is not taken from the next one.
+  the marks of before, and so does a gateway whose address changes, as that of a local proxy on another port. A login
+  that the harness keeps itself is no part of the digest. Where no key is set in the environment, the rest of it can be
+  guessed, and a session that OpenCode imports from the same path on another machine is offered as the user's, as is one
+  that somebody writes who knows the path. A message that is typed before OpenCode has named the session and where it
+  sends its calls, for which it waits a quarter of a second, has no mark. An instance of OpenCode that opened sessions
+  of two projects before the daemon answered offers for the one opened last. The daemon also answers `disabled` where
+  its file did not answer in time, and OpenCode's plugin cannot tell. An answer to the agent's question and a comment on
+  a line are left to their own session. What the user took back with OpenCode's undo and typed nothing behind is
+  offered. A part of a message that another plugin added behind this one has no mark, so where the session's own
+  checkpoint was taken with it, the message gets a second row. On a route that lists `question` as a transient tool, a
+  message over 16 KiB waits for a pass of its own session and is not taken from the next one.
 - Evidence: `packages/opencode-plugin/src/hooks/context/earlier-sessions.test.ts`,
   `packages/pi-plugin/src/earlier-sessions.test.ts`, `a_mark_counts_only_under_its_credentials` in
   `packages/opencode-plugin/src/shared/memory-capture.test.ts`, "gives the provider the same bytes where the user's

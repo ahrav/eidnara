@@ -197,8 +197,8 @@ function nameLinesOnTheirWay(): void {
     flushLogger();
 }
 
-/** How long a prompt waits for OpenCode to name its session and where it sends its calls, which it answers in a few
- * milliseconds. A working value. */
+/** How long a prompt waits for OpenCode to name its session, which takes a few milliseconds, and to say where it sends its
+ * calls. A working value. */
 const MARK_WAIT_MS = 250;
 /** A session whose checkpoint found no daemon is checkpointed again so long behind that failure, then at twice the
  * wait each time, up to the most, and for so long in all. */
@@ -1351,7 +1351,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (isCaptureClosing) return;
                 const { updated } = time;
                 if (offeredEarlier.peek(id) === updated || hasDisabledAnswer(id)) continue;
-                // One that is open here has checkpoints of its own, and another process can have been typed in as well.
+                // One that is open here is offered too, since something can have been typed in it in another process. While
+                // a checkpoint of its own runs it is left to that.
                 if (readingSessions.has(id) || openDeletionOf(moduleClient, id)) continue;
                 await sessionDirectoryFor(id, projectRoot);
                 const outcome = await checkpointMemory(id, true, isMarked);
