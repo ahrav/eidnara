@@ -1,6 +1,6 @@
-thread 'tests::bounds_census_tests::a_series_of_another_reader_takes_no_pass_from_the_sessions_own_route' (339682) panicked at crates/daemon/src/./bounds_census_tests.rs:430:9:
+thread 'tests::bounds_census_tests::a_series_of_another_reader_takes_no_pass_from_the_sessions_own_route' (445770) panicked at crates/daemon/src/./bounds_census_tests.rs:430:9:
 the owner's pass behind a parked page: authority_transform_page_in_progress: transform is blocked until all transform pages arrive
-thread 'tests::bounds_census_tests::a_series_that_applies_for_another_reader_holds_no_pass_of_the_sessions_own_route_back' (339704) panicked at crates/daemon/src/./bounds_census_tests.rs:790:9:
+thread 'tests::bounds_census_tests::a_series_that_applies_for_another_reader_holds_no_pass_of_the_sessions_own_route_back' (445773) panicked at crates/daemon/src/./bounds_census_tests.rs:790:9:
 assertion `left == right` failed: the owner's pass while a foreign series applies
   left: Some("authority_transform_page_in_progress: transform is blocked until all transform pages arrive")
  right: None
@@ -44,22 +44,22 @@ BOUND	page-collector/second root, no names	5 the foreign route's page 1 of 3, at
 BOUND	page-collector/second root, no names	6 the owner's unpaged pass 19 min 58 s after the first page	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
 BOUND	page-collector/second root, no names	7 the owner's unpaged pass 20 min after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
 BOUND	page-collector/second root, no names	8 the foreign route's whole series of one page	session_unresolved: this session is not open on this route; start a new session.
-BOUND	deleted-session record/1 deletes, then bob at the last project	1 project 0: a typed rule, ahead of its delete	{"jobs":["3ece5d42ee4e8b6e00fbc5f61fa4ac7b9ac100e4cd66c663ef0ae3bb9a41bf52"],"state":"accepted"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	1 project 0: a typed rule, ahead of its delete	{"jobs":["4f32eb2f994479748d971c68ec7b023a035067dd8754ca81774685567007f19c"],"state":"accepted"}
 BOUND	deleted-session record/1 deletes, then bob at the last project	2 project 0: session.delete	{"deleted_rows":7,"ok":true}
 BOUND	deleted-session record/1 deletes, then bob at the last project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
 BOUND	deleted-session record/1 deletes, then bob at the last project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
 BOUND	deleted-session record/1 deletes, then bob at the last project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
 BOUND	deleted-session record/1 deletes, then bob at the last project	6 rows of memory_capture_jobs (message|abandoned)	[]
-BOUND	deleted-session record/5 deletes, then a further project	1 project 4: a typed rule, ahead of its delete	{"jobs":["ef6501bf15f78a946d8ec3cefe02164ad14c0b1393eaa6134b923b64932494f7"],"state":"accepted"}
+BOUND	deleted-session record/5 deletes, then a further project	1 project 4: a typed rule, ahead of its delete	{"jobs":["b8e68952b1048619d02175f0a5e828e3dca49ac88b2e3c2d234a4babf94eec2f"],"state":"accepted"}
 BOUND	deleted-session record/5 deletes, then a further project	2 project 4: session.delete	{"deleted_rows":6,"ok":true}
 BOUND	deleted-session record/5 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
 BOUND	deleted-session record/5 deletes, then a further project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
 BOUND	deleted-session record/5 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
 BOUND	deleted-session record/5 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	[]
-BOUND	deleted-session record/4 deletes, then a further project	1 project 3: a typed rule, ahead of its delete	{"jobs":["76e4141d62975743c48a462c65add2436b9ffedbbececa64bffd1cb4d81b51e5"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	1 project 3: a typed rule, ahead of its delete	{"jobs":["23bf2a9f683c3a4af8e75200e4a017628c870a35fae1ffdd6ddd23c8f631dfa7"],"state":"accepted"}
 BOUND	deleted-session record/4 deletes, then a further project	2 project 3: session.delete	{"deleted_rows":6,"ok":true}
 BOUND	deleted-session record/4 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
-BOUND	deleted-session record/4 deletes, then a further project	4 the next holder's typed rule	{"jobs":["b29c51eb2b99c0f4caeb3de0bdb31a23d71ae400e02d40fd439a141d852808d5"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	4 the next holder's typed rule	{"jobs":["50abe6f3c0b839b57b8fbaf3a24ead4efccea4ad03765010e79473574fd76e19"],"state":"accepted"}
 BOUND	deleted-session record/4 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"}
 BOUND	deleted-session record/4 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	["u9|false"]
 BOUND	page-collector/same root, another person	0 the foreign route's own unpaged pass	session_unresolved: this session is not open on this route; start a new session.
@@ -75,7 +75,7 @@ BOUND	page-collector/same root, another person	7 the owner's unpaged pass 20 min
 BOUND	page-collector/same root, another person	8 the foreign route's whole series of one page	session_unresolved: this session is not open on this route; start a new session.
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1a reader p0: one message more	{"accepted":[],"state":"queue_full"}
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1b reader p0: status	{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"}
-BOUND	capture queue/1,024 a reader inside 8,192 a data root	1 reader p7: the last of 32 requests of 32 messages	{"jobs":["8a7b4b04ea0d89eb5c7a5f407d5c793c953235458d0dae941eebcc32637bddce","0074b72651d05c2aa31a4a60d8d8959aea1ab90e3d13413d27676ab1cab59953","3af639bfe621070351f304fa3d
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1 reader p7: the last of 32 requests of 32 messages	{"jobs":["f25751558e744470c21a53c79a32d5fd40c391ee8dd27fd92798317b7afa65fb","121067f296bba042a4e2516ae6d22f1bea717347149bcbf4e9ce7e683fac5551","1045e4fc822d63741f88e691d9
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1a reader p7: one message more	{"accepted":[],"state":"queue_full"}
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1b reader p7: status	{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"}
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	2 a ninth reader at the same root: one message	{"accepted":[],"state":"queue_full"}
@@ -95,4 +95,9 @@ BOUND	page-collector/64 series a data root	2 the coordinator	pending_transform_c
 BOUND	page-collector/64 series a data root	3 the quiet tenant's page 0 of 2 (another root, another id)	authority_transform_page_buffer_overflow: transform page staging exceeded the handler-wide byte cap
 BOUND	page-collector/64 series a data root	4 the quiet tenant's unpaged pass	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
 BOUND	page-collector/64 series a data root	5 the first root's session: page 0 of 2	authority_transform_page_buffer_overflow: transform page staging exceeded the handler-wide byte cap
-test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 5018 filtered out; finished in 67.36s
+BOUND	page-collector/two served routes of two readers	1 bob's unpaged pass on the session that names nobody	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/two served routes of two readers	2 bob's page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	3 the no-name route's unpaged pass meanwhile	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/two served routes of two readers	4 bob's page 1 of 2	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fal
+BOUND	page-collector/two served routes of two readers	5 the daemon's lines of ended series	[]
+test result: FAILED. 15 passed; 2 failed; 0 ignored; 0 measured; 5018 filtered out; finished in 66.59s

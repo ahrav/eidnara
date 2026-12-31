@@ -1,0 +1,100 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 7847c6fb8d..00d42295bb 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -5691,8 +5691,10 @@ impl HandlerCore {
+ 
+     /// Checks eligibility before the lane. After activation, `admitted` names what was seen then,
+     /// including an empty phase, so a pass cannot discard a collection that began while it waited.
+-    /// `reader` is the pass's route as it reads its project: a series of a route that another reader is bound through was
+-    /// staged with no lineage question, so it holds back no pass that the lineage rule let in, and that pass ends it.
++    /// `reader` is the pass's route as it reads its project. A series of a route that another reader is bound through,
++    /// and for which this process holds the session proven by no accepted pass, was staged with no lineage question: it
++    /// holds back no pass that the lineage rule let in, and that pass ends a collection of it. Two routes that this
++    /// process serves the session meet as two routes of one reader do.
+     fn check_unpaged_transform_pages(
+         &self,
+         session_id: &str,
+@@ -5700,6 +5702,33 @@ impl HandlerCore {
+         reader: &str,
+         admitted: Option<Option<u64>>,
+     ) -> Result<Option<u64>, PreparedOutcome> {
++        let standing = {
++            let pages = self.transform_pages.lock().expect("transform page mutex");
++            pages
++                .sessions
++                .get(session_id)
++                .and_then(|entry| match &entry.phase {
++                    TransformPagePhase::Collecting(pending) => Some(pending.route),
++                    TransformPagePhase::Applying { .. } => entry.applying_route,
++                    TransformPagePhase::Idle => None,
++                })
++        };
++        // The route of the series that stands, where it is such a route. The proof is read with no lock of the pages
++        // held, and the route is held against the series once more under that lock.
++        let unserved = standing
++            .filter(|standing| *standing != route)
++            .filter(|standing| {
++                let bound = {
++                    let bindings = self.bindings.lock().expect("bindings mutex");
++                    bindings.get(standing).cloned()
++                };
++                bound.is_some_and(|bound| {
++                    let other = bound.reader();
++                    bound.session == session_id
++                        && other.reader_key() != reader
++                        && !self.process_serves(&bound.session, &other, false)
++                })
++            });
+         let (sequence, discarded) = {
+             // Binding changes release their lock before clearing transform pages.
+             let mut pages = self.transform_pages.lock().expect("transform page mutex");
+@@ -5708,6 +5737,7 @@ impl HandlerCore {
+                 Some(TransformPagePhase::Collecting(pending))
+                     if admitted.is_none_or(|seen| seen == Some(pending.sequence))
+                         && (pending.route == route
++                            || unserved == Some(pending.route)
+                             || self
+                                 .collector_now()
+                                 .saturating_duration_since(pending.last_activity)
+@@ -5717,32 +5747,18 @@ impl HandlerCore {
+                                 .lock()
+                                 .expect("bindings mutex")
+                                 .get(&pending.route)
+-                                .is_none_or(|bound| {
+-                                    bound.session != session_id
+-                                        || bound.reader().reader_key() != reader
+-                                })) =>
++                                .is_none_or(|bound| bound.session != session_id)) =>
+                 {
+                     Some(pending.sequence)
+                 }
+-                // A series that applies for a route of another reader has yet to ask the lineage rule, as its pages
+-                // asked none: it holds this pass back no more than its collection would, and the pass leaves it as it is.
++                // A series that applies for such a route has yet to ask the lineage rule, as its pages asked none: it
++                // holds this pass back no more than its collection would, and the pass leaves it as it is.
+                 Some(TransformPagePhase::Applying { .. })
+-                    if pages
+-                        .sessions
+-                        .get(session_id)
+-                        .and_then(|entry| entry.applying_route)
+-                        .is_some_and(|applying| {
+-                            applying != route
+-                                && self
+-                                    .bindings
+-                                    .lock()
+-                                    .expect("bindings mutex")
+-                                    .get(&applying)
+-                                    .is_some_and(|bound| {
+-                                        bound.session == session_id
+-                                            && bound.reader().reader_key() != reader
+-                                    })
+-                        }) =>
++                    if unserved.is_some()
++                        && pages
++                            .sessions
++                            .get(session_id)
++                            .is_some_and(|entry| entry.applying_route == unserved) =>
+                 {
+                     None
+                 }

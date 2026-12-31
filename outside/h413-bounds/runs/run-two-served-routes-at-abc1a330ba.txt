@@ -1,0 +1,7 @@
+# The run of bounds_census_two_served_routes_of_two_readers_and_a_series_between_them at 08:07 UTC on 31 December, on the branch at abc1a330ba with the test added: the prototype's first clause as 039e72244e holds it, ahead of the refinement.
+BOUND	page-collector/two served routes of two readers	1 bob's unpaged pass on the session that names nobody	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/two served routes of two readers	2 bob's page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	3 the no-name route's unpaged pass meanwhile	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/two served routes of two readers	4 bob's page 1 of 2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/two served routes of two readers	5 the daemon's lines of ended series	["transform_page_collection_discarded session=ses staged_pages=1 trigger=unpaged_pass"]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5033 filtered out; finished in 0.13s
