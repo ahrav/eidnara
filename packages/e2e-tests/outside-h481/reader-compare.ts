@@ -194,7 +194,7 @@ function invented(): Laid {
         truth,
         superseded: { [port]: [SAID.portBefore], [limit]: [SAID.limitBefore], [topic]: [], [batch]: [] },
         kinds: {
-            [port]: "settled once; on the aged project corrected two sessions later, the old value not named",
+            [port]: "settled once; on the aged project corrected a session later, the old value not named",
             [limit]: "corrected in its session, the old value named",
             [topic]: "settled in the asking session",
             [batch]: "never settled",
