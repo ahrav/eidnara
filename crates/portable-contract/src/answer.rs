@@ -1235,9 +1235,10 @@ pub enum WriteBody {
 #[non_exhaustive]
 pub enum WriteOutcome {
     /// Of `memory`, the write took effect, now or when it was first sent: the new record's first pair, the corrected record's
-    /// new pair or the pair that was retired. Of `host_references`, the pair sent is acknowledged: a `refer` leaves the
-    /// caller nothing to do, and behind a `retire` no reference stands under the key. It does not say that this send
-    /// changed anything.
+    /// new pair or the pair that was retired. Of `host_references`, the pair sent is acknowledged: behind a
+    /// `retire` no reference stands under the key, and a `refer` leaves the caller nothing to do, unless an earlier `retire`
+    /// of the pair has an unknown outcome or is sent again: that one can still take the reference out, and a `refer` at a
+    /// higher `order` brings it back. It does not say that this send changed anything.
     Written { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
     /// and revision.

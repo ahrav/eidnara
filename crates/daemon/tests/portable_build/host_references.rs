@@ -2,6 +2,8 @@
 //! daemon and as the gateway, over a data root of the test's own. The host's records are made up.
 
 use std::collections::BTreeMap;
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -12,13 +14,18 @@ use sha2::Digest as _;
 
 use super::Build;
 use super::data_files::{holding, scan};
-use super::gateway_process::{GatewayProcess, bind, ended, erase_command, find, handle_of, read};
+use super::gateway_process::{
+    GatewayProcess, bind, ended, erase_command, find, handle_of, read, workspace_command,
+};
 
 const WORKSPACE: &str = "ws-pointed";
 const SOURCE: &str = "host_references";
 
 /// The words that every record's body holds and nothing that the host hands in does.
 const OF_BODIES: &str = "saffron heron";
+
+/// The kernel's store, below the data root, and what the names of its log and its copies begin with.
+const STORE: &str = "eidnara/context/kernel/kernel.sqlite";
 
 const KEYS: [&str; 4] = ["quarry-1", "quarry-2", "quarry-3", "quarry-4"];
 
@@ -56,11 +63,12 @@ fn of_bodies(root: &Path) -> Vec<String> {
     found
 }
 
-/// Checks that each of `words` stands under `root`, or that none does.
+/// Checks that each of `words` stands under `root`, in the kernel's store or its log and in no other file, or that none does.
 fn assert_stand(root: &Path, words: &[&str], stand: bool) {
     for word in words {
         let places = scan(root, word, &[]);
         assert_eq!(!places.is_empty(), stand, "{word}: {places:?}");
+        assert!(places.iter().all(|it| it.starts_with(STORE)), "{places:?}");
     }
 }
 
@@ -251,6 +259,7 @@ fn a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives() {
     let all = pairs(&KEYS.map(|key| (key, 1)));
     for restarts in [false, true, false] {
         assert_eq!(host.gateway().find("harbor"), all);
+        assert_stand(&host.root, &KEYS, true);
         // Neither a word of a body nor one of a key is a word of a field.
         assert_eq!(host.gateway().find(OF_BODIES), []);
         assert_eq!(host.gateway().find("quarry"), []);
@@ -287,6 +296,9 @@ fn a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives() {
         &[(kept, 1)],
     ]
     .map(pairs);
+    assert_eq!(answers(&mut host), current);
+    host.end_gateway();
+    set(&mut provider, StoreState::Restarted);
     assert_eq!(answers(&mut host), current);
 
     for key in [changed, kept] {
@@ -376,6 +388,106 @@ fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
     assert_stand(&root, &[key, earlier, later], false);
 }
 
+/// The one place of a reference is the store: where that is put back from an earlier copy, a retired key is named again at its
+/// old revision, a changed record by its old title alone and a later record not at all, and no report says so. The host
+/// hands each record in again at a higher order and retires again what it retired since, and the Finds are those ahead of
+/// the return. Rejects a second place that tells the two stores apart, and an order that a higher one does not pass there.
+#[test]
+fn a_store_put_back_from_a_copy_is_level_once_the_host_hands_in_and_retires_again() {
+    let build = Build::new();
+    let mut provider = opened(&build);
+    let root = build.data_root();
+    let store = root.join(STORE).parent().unwrap().to_owned();
+    let files = || {
+        let entries = std::fs::read_dir(&store).unwrap();
+        let files = entries.map(|entry| entry.unwrap().path());
+        files.filter(|file| file.is_file())
+    };
+    let [retired, changed, kept, later] = KEYS;
+    let mut gateway = Gateway::bound(&root);
+    for key in [retired, changed, kept] {
+        assert_eq!(gateway.refer(key, 1, 1, &["harbor gate"]), "written");
+    }
+    assert_eq!(gateway.process.finish().0, 0);
+    set(&mut provider, StoreState::Unavailable);
+    let copy: BTreeMap<_, _> = files()
+        .map(|file| (file.clone(), std::fs::read(file).unwrap()))
+        .collect();
+    set(&mut provider, StoreState::Restarted);
+    let level = |gateway: &mut Gateway, order| {
+        assert_eq!(gateway.retire(retired, 1), "written");
+        let handed_in = [(changed, 2, "harbor lantern"), (later, 1, "harbor gate")];
+        for (key, revision, title) in handed_in {
+            assert_eq!(gateway.refer(key, revision, order, &[title]), "written");
+        }
+        ["harbor", "gate", "lantern"].map(|term| gateway.find(term))
+    };
+    let mut gateway = Gateway::bound(&root);
+    let ahead = level(&mut gateway, 2);
+    let current = pairs(&[(changed, 2), (kept, 1), (later, 1)]);
+    assert_eq!(ahead[0], current);
+    assert_eq!(gateway.process.finish().0, 0);
+    set(&mut provider, StoreState::Unavailable);
+    files().for_each(|file| std::fs::remove_file(file).unwrap());
+    for (file, bytes) in &copy {
+        std::fs::write(file, bytes).unwrap();
+        std::fs::set_permissions(file, Permissions::from_mode(0o600)).unwrap();
+    }
+    set(&mut provider, StoreState::Restarted);
+    let mut gateway = Gateway::bound(&root);
+    let old = pairs(&[(retired, 1), (changed, 1), (kept, 1)]);
+    assert_eq!(gateway.find("gate"), old);
+    assert_eq!(gateway.find("lantern"), []);
+    assert_eq!(level(&mut gateway, 3), ahead);
+    assert_eq!(gateway.process.finish().0, 0);
+    provider.stop().expect("the daemon stops");
+}
+
+/// An export of a workspace that holds a memory, a reference and a retired one carries the memory alone, and its line counts
+/// nothing left out. Under the other data root a Find names no reference until the host hands one in there. Rejects a file
+/// that holds a key or a field.
+#[test]
+fn an_export_carries_no_reference_and_counts_none() {
+    let builds = [Build::new(), Build::new()];
+    let _daemons = [opened(&builds[0]), opened(&builds[1])];
+    let [from, to] = [0, 1].map(|at: usize| builds[at].data_root());
+    let file = builds[0].scratch.path().join("memories");
+    let act = |root: &Path, act: &str, further: &[&str]| {
+        let named = ["--workspace", WORKSPACE, "--operator", "o-1"];
+        let (status, line, said) = ended(workspace_command(root, act, &[&named, further].concat()));
+        assert_eq!(status, 0, "{act}: {said}");
+        serde_json::from_str::<Value>(&line).expect("a line")
+    };
+    let mut gateway = Gateway::bound(&from);
+    let content = json!({"category": "FACT", "summary": "harbor", "rationale": ""});
+    let put = json!({"write": {"request_id": "w-1", "handle": gateway.handle, "source": "memory", "write_id": "a-lamp",
+        "deadline_ms": 5000, "put": {"content": content}}});
+    assert_eq!(gateway.process.exchange(&put)["outcome"], "written");
+    for key in ["quarrylark", "saxifrage"] {
+        assert_eq!(gateway.refer(key, 1, 1, &["heliotrope"]), "written");
+    }
+    assert_eq!(gateway.retire("saxifrage", 1), "written");
+    assert_eq!(gateway.process.finish().0, 0);
+    act(&from, "archive", &[]);
+    let told = act(&from, "export", &["--to", file.to_str().unwrap()]);
+    let left_out = told["left_out"].as_object().unwrap();
+    assert!(left_out.values().all(|count| *count == 0), "{told}");
+    assert_eq!(told["records"], 1, "{told}");
+    let text = std::fs::read_to_string(&file).unwrap();
+    for word in ["quarrylark", "saxifrage", "heliotrope"] {
+        assert!(!text.contains(word), "{word}");
+    }
+    act(&to, "import", &["--from", file.to_str().unwrap()]);
+    let mut gateway = Gateway::bound(&to);
+    assert_eq!(gateway.find("heliotrope"), []);
+    assert_eq!(
+        gateway.refer("quarrylark", 1, 1, &["heliotrope"]),
+        "written"
+    );
+    assert_eq!(gateway.find("heliotrope"), pairs(&[("quarrylark", 1)]));
+    assert_eq!(gateway.process.finish().0, 0);
+}
+
 /// An operator's erase of a memory takes no reference whose key has the same bytes. Rejects an erase that goes by the key
 /// across sources.
 #[test]
@@ -440,6 +552,9 @@ fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {
         gateway.find("harbor lantern gpg_passphrase redacted secret"),
         []
     );
+    for key in [&shown, &link, &token] {
+        assert_eq!(gateway.retire(key, 1), "missing");
+    }
     assert_eq!(gateway.refer("doc-1", 1, 1, &["harbor"]), "written");
     assert_eq!(gateway.refer("doc-1", 2, 2, &["harbor", &shown]), "denied");
     assert_eq!(gateway.find("harbor"), pairs(&[("doc-1", 1)]));

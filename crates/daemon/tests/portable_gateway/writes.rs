@@ -1,5 +1,5 @@
 //! Version 2's `write` that a binding does not allow: the test against [`Workspaces`], the double of the seam, holds that
-//! none calls the daemon and that nothing of one reaches the log.
+//! none calls the daemon and that no key, no text and no `write_id` of one reaches the log.
 
 use portable_contract::{BindRequest, Request, decode_request};
 use portable_gateway::Served;
@@ -31,7 +31,8 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
 /// `memory`, an alias and `host_references`, for a mapped alias, for a `put` and a `correct` of `host_references` and a
 /// `refer` of `memory`, which are no forms of those sources, and under
 /// another handle: every `write` is `denied`, with no call. The Read
-/// behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
+/// behind them is the control of the calls. Of a `write` the log holds the outcome, and the form of a `refer` or
+/// a `retire` of `host_references`.
 #[tokio::test]
 async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_log() {
     let double = Workspaces::default();

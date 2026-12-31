@@ -44,8 +44,8 @@
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
-//! of both, those that need none of the four; a case of these words holds what Bind's answer
+//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves a
+//! `write` of `memory` and of `host_references` under version 2, those that need none of the four; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which

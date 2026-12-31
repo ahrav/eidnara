@@ -497,6 +497,13 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         assert_eq!(commits(&daemon), 0, "a denied write");
         let first = pair_of(&made_on.write("put", put("a velvet harbor")).await);
         assert!(commits(&daemon) > 0);
+        let later = correct(&first, "a velvet quay");
+        for off in [
+            made_off.write("later", later.clone()).await,
+            made_off.write("new", retire(&next(&first))).await,
+        ] {
+            assert_eq!(off, said("denied"));
+        }
         switch_memory(&daemon, &directory, &tier, ON).await;
         if !is_mapped {
             // Each act has a connection of its own, which a later exact count of the ended ones must not meet.
@@ -521,6 +528,13 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         assert_eq!(answer, named("written", &first));
         assert_eq!(commits(&daemon), tip, "a write sent again");
         assert_eq!(again.found("velvet").await, [&*first.0]);
+        // The binding made while memory was off was told `denied` for each of these, which spent no `write_id`.
+        let answer = again.write("later", later).await;
+        assert_eq!(answer, named("written", &next(&first)));
+        assert_eq!(again.found("quay").await, [&*first.0]);
+        let owed = again.write("new", retire(&next(&first))).await;
+        assert_eq!(owed, named("written", &next(&first)));
+        assert_eq!(again.found("velvet").await, Vec::<String>::new());
         for writer in [made_on, made_off, silent, again] {
             end(&daemon, writer.gateway).await;
         }
@@ -551,6 +565,9 @@ async fn an_archive_denies_each_write_until_its_restore() {
     }
     assert_eq!(commits(&daemon), stored);
     order(&daemon, MemoryAct::Restore).await;
+    // Ahead of any resend the record stands as no denied write had come.
+    assert_eq!(ahead.found("velvet").await, [&*first.0]);
+    assert_eq!(ahead.read(&first).await["outcome"], "content");
     for writer in [&ahead, &behind] {
         let answer = writer.write("put", put("a velvet harbor")).await;
         assert_eq!(answer, named("written", &first));

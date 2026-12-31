@@ -679,8 +679,12 @@ impl Provider for Faulty {
             Fault::LeavesPointersAtADelete
                 if (self.deleted.iter()).any(|(_, ahead)| *ahead == self.writes.len()) =>
             {
-                let left = self.writes.iter().map(|(_, write, _)| &write.form);
-                let left = left.filter_map(|form| match form {
+                let deleted = |on: &str| {
+                    let of = &self.binds[on].0.workspace;
+                    (self.deleted.iter()).any(|(deleted, _)| deleted == of)
+                };
+                let left = self.writes.iter().filter(|(on, ..)| deleted(on));
+                let left = left.filter_map(|(_, write, _)| match &write.form {
                     WriteForm::Refer(it) => Some((it.key.clone(), it.revision)),
                     _ => None,
                 });
@@ -1052,6 +1056,13 @@ fn a_wrong_result_fails_a_find_that_states_a_count_alone() {
         (Fault::FindsTheFirstRevision, order, 10, 1, "no pair"),
         (Fault::KeepsARetired, again, 6, 1, "no pair"),
         (Fault::PassesOverTheLoss, stale, 10, 0, "unavailable store"),
+        (
+            Fault::LeavesPointersAtADelete,
+            "reference-behind-a-delete",
+            11,
+            0,
+            "no pair",
+        ),
     ];
     for (fault, file, step, count, words) in rows {
         let at = format!("/steps/{step}/find/expect");

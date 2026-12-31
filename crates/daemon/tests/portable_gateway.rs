@@ -2119,6 +2119,7 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
 #[test]
 fn the_gateway_depends_on_no_logging_crate() {
     let expected: BTreeSet<String> = [
+        "context-core",
         "getrandom",
         "host-runtime",
         "portable-contract",

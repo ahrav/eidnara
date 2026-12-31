@@ -2,12 +2,13 @@
 //! store keeps of their request, what the memory switch and an archive do to the source, and what a Find reports where it
 //! reads its pages at another time than its answer.
 
+use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use portable_contract::{BindRequest, Request, decode_request};
+use portable_contract::{BindRequest, MAX_REVISION, Operation, Request, decode_request};
 use portable_gateway::{
     CallFailed, Commit, Daemon as Seam, Gateway, Matching, MemoryAct, Received, Route, Rows,
     Served, Unreachable, Wire, serve,
@@ -52,6 +53,10 @@ fn complete() -> Value {
 
 fn partial(gap: &str) -> Value {
     json!({"source": SOURCE, "outcome": "partial", "gap": gap, "freshness": "stale"})
+}
+
+fn unavailable() -> Value {
+    json!({"source": SOURCE, "outcome": "unavailable"})
 }
 
 /// The keys of a Find's results, in their order.
@@ -236,9 +241,43 @@ async fn a_hand_in_whose_answer_is_lost_is_settled_by_the_same_send() {
         let lost = host.await.write("a-lamp", form.clone()).await;
         assert_eq!(lost, said("unavailable"), "{form}");
         assert_eq!(commits(&daemon), stored + 1, "{form}");
+        let stands = match form.get("refer") {
+            Some(_) => vec!["doc-1".to_owned()],
+            None => vec![],
+        };
+        assert_eq!(other.found("delta", 8).await, (stands, complete()));
         let again = other.write("a-lamp", form.clone()).await;
         assert_eq!(again, named("written", &pair("doc-1", 7)), "{form}");
     }
+}
+
+/// I4: a `refer` waits on its way to the daemon, an archive has its resend `denied`, and behind the restore the `retire` finds
+/// nothing, since no order of the key is known. The first `refer` then takes effect, and a Find names the key: the host
+/// retires what it names. Rejects a store that takes a `denied` for the end of a send that is still out.
+#[tokio::test]
+async fn a_refer_that_waited_past_a_denied_resend_can_stand_behind_the_retire() {
+    let daemon = Daemon::start().await;
+    let other = Host::bound(&daemon, "s-other").await;
+    let seam = Paged::of(&daemon, usize::MAX, Loss::Waits);
+    let waits = Arc::clone(&seam.waits);
+    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+    let host = Host::of(gateway, "s-1").await;
+    let (sent, gone) = (refer("doc-1", 1, 1, &["delta"]), retire("doc-1", 1));
+    let landing = async {
+        order(&daemon, MemoryAct::Archive).await;
+        assert_eq!(other.write("a-lamp", sent.clone()).await, said("denied"));
+        order(&daemon, MemoryAct::Restore).await;
+        assert_eq!(other.write("a-lamp", gone.clone()).await, said("missing"));
+    };
+    let first = meanwhile(host.write("a-lamp", sent.clone()), &waits, landing).await;
+    let written = named("written", &pair("doc-1", 1));
+    assert_eq!(first, written);
+    let found = other.found("delta", 8).await;
+    assert_eq!(found, (vec!["doc-1".to_owned()], complete()));
+    for form in [&sent, &gone] {
+        assert_eq!(other.write("a-lamp", form.clone()).await, written);
+    }
+    assert_eq!(other.found("delta", 8).await, (vec![], complete()));
 }
 
 /// KTD12: the store keeps the principal's name with a reference, so a name in which its scan finds a secret has each `refer`
@@ -293,14 +332,19 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     let host = Host::bound(&daemon, "s-1").await;
     host.hand_in(&["doc-1"], "delta").await;
     order(&daemon, MemoryAct::Archive).await;
-    assert_eq!(host.found("delta", 8).await, (vec![], complete()));
+    let stored = commits(&daemon);
+    for query in ["delta", &"x".repeat(4096)] {
+        assert_eq!(host.found(query, 8).await, (vec![], complete()));
+    }
     for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1)] {
         assert_eq!(host.write("a-lamp", form).await, said("denied"));
     }
+    assert_eq!(commits(&daemon), stored);
     order(&daemon, MemoryAct::Restore).await;
     let restored = host.found("delta", 8).await;
     assert_eq!(restored, (vec!["doc-1".to_owned()], complete()));
-    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1)] {
+    // Other fields at the order that was denied: had it been spent, the answer would be `changed`.
+    for form in [refer("doc-1", 1, 2, &["harbor"]), retire("doc-1", 1)] {
         let answer = host.write("a-lamp", form).await;
         assert_eq!(answer, named("written", &pair("doc-1", 1)));
     }
@@ -317,6 +361,10 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     host.hand_in(&handed_in, "delta").await;
     let found = host.found("delta", 32).await;
     assert_eq!(found, (keys[..32].to_vec(), complete()));
+    // The terms leave the daemon's own mark no room, so the Find could not see a loss.
+    let longest = format!("delta {}", "x".repeat(4090));
+    let found = host.found(&longest, 32).await;
+    assert_eq!(found, (keys[..32].to_vec(), partial("read_interrupted")));
 }
 
 /// KTD12: a page serves a row of the domain that keeps no reference, as a caller of an earlier build stored one, and masks a
@@ -328,8 +376,11 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
 async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     let daemon = Daemon::start().await;
     let host = Host::bound(&daemon, "s-1").await;
-    let keys = ["doc-1", "doc-2", "doc-3", "doc-4"];
+    // The last two hold a part of a mark and no whole one.
+    let parts = ["doc-<REDACTED:x", "doc_REDACTED>"];
+    let keys = ["doc-1", "doc-2", "doc-3", "doc-4", "doc-5", "doc-6"];
     host.hand_in(&keys, "delta").await;
+    host.hand_in(&parts, "delta").await;
     let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
     let triggers = rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
     store.set_db_config(triggers, false).unwrap();
@@ -346,6 +397,12 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     for (key, stored) in [("doc-1", flagged("doc")), ("doc-2", token)] {
         assert_eq!(store.execute(rekey, [&stored, &of_key(key)]).unwrap(), 1);
     }
+    let past = json!([MAX_REVISION + 1, ["delta"]]);
+    for (key, stored) in [("doc-4", past), ("doc-6", json!((1, ["delta"; 17])))] {
+        let repair = rekey.replace("summary", "rationale");
+        let repaired = store.execute(&repair, [&stored.to_string(), &of_key(key)]);
+        assert_eq!(repaired.unwrap(), 1);
+    }
     // The kernel serves a row whose admission is of its own source kind alone.
     let id = of_key("doc-3");
     for (table, of) in [
@@ -355,8 +412,12 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
         let rekind = format!("UPDATE {table} SET source_kind = 'assistant' WHERE {of} = ?1");
         assert_eq!(store.execute(&rekind, [&id]).unwrap(), 1);
     }
-    let left = (vec!["doc-4".to_owned()], complete());
-    assert_eq!(host.found("delta", 8).await, left);
+    let left = ["doc-5", parts[0], parts[1]].map(str::to_owned).to_vec();
+    assert_eq!(host.found("delta", 8).await, (left, complete()));
+    // The daemon serves each of the rows that the Find leaves out.
+    let route = named_route(&daemon, "opencode", "list", Some("p-1")).await;
+    let served = daemon.served(route, Path::new(ALPHA_ROOT), "list").await;
+    assert_eq!(served.len(), keys.len() + parts.len());
     // A host's own key can hold a mark, which no Find tells from a page's: it is denied. A `retire` of it is judged as any.
     let stored = commits(&daemon);
     let marked = host
@@ -367,31 +428,40 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     assert_eq!(gone, said("missing"));
 }
 
-/// The contract's one state: a memory that is written once the references of a Find were read is no result of it. Rejects a
+/// The contract's one state: a memory that is written once the first page of a Find's references was read is no result of it,
+/// also where the daemon then refuses the root at the second. A reference that is lost there takes no memory with it. Rejects a
 /// memory scan at a tip of its own.
 #[tokio::test]
 async fn a_memory_written_behind_the_references_page_is_no_result() {
-    let daemon = Daemon::start().await;
-    let other = Writer::bound(&daemon, "p-1", "s-other").await;
-    let (standing, _) = pair_of(&other.write("standing", put("delta stands")).await);
-    let seam = Paged::of(&daemon, SECOND_PAGE, Loss::Nothing);
-    let waits = Arc::clone(&seam.waits);
-    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
-    let host = Host::of(gateway, "s-1").await;
-    Host::bound(&daemon, "s-2")
-        .await
-        .hand_in(&["doc-1"], "delta")
-        .await;
-    let landing = async {
-        waits[0].notified().await;
-        pair_of(&other.write("late", put("delta comes late")).await);
-        waits[1].notify_one();
-    };
-    let sources = json!(["memory", SOURCE]);
-    let (answer, ()) = tokio::join!(host.find(json!({"sources": sources})), landing);
-    assert_eq!(keys_of(&answer), [&*standing, "doc-1"]);
-    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-    assert_eq!(answer["sources"], json!([current, complete()]));
+    let keys = ["doc-1", "doc-2", "doc-3"];
+    for (loss, limit, left, report) in [
+        (Loss::Nothing, 8, &keys[..], complete()),
+        (Loss::Root, 8, &[], unavailable()),
+        (Loss::Nothing, 1, &[], partial("read_interrupted")),
+        (Loss::Nothing, 2, &[], partial("read_interrupted")),
+        (Loss::Nothing, 3, &keys[1..2], partial("read_interrupted")),
+    ] {
+        let daemon = Daemon::start().await;
+        let other = Writer::bound(&daemon, "p-1", "s-other").await;
+        let (standing, _) = pair_of(&other.write("standing", put("delta stands")).await);
+        let referring = Host::bound(&daemon, "s-2").await;
+        referring.hand_in(&keys, "delta").await;
+        let seam = Paged::of(&daemon, PAGE_2, loss);
+        let waits = Arc::clone(&seam.waits);
+        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+        let host = Host::of(gateway, "s-1").await;
+        let landing = async {
+            pair_of(&other.write("late", put("delta comes late")).await);
+            if limit < 8 {
+                referring.write("a-lamp", retire("doc-1", 1)).await;
+            }
+        };
+        let find = host.find(json!({"sources": ["memory", SOURCE], "limit": limit}));
+        let answer = meanwhile(find, &waits, landing).await;
+        assert_eq!(keys_of(&answer), [&[&*standing], left].concat());
+        let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+        assert_eq!(answer["sources"], json!([current, report]));
+    }
 }
 
 /// A connection that ends as the references are read is the loss of the store: the candidates that the Find carries are no
@@ -399,15 +469,24 @@ async fn a_memory_written_behind_the_references_page_is_no_result() {
 #[tokio::test]
 async fn a_daemon_lost_at_the_references_leaves_no_candidate() {
     let daemon = Daemon::start().await;
-    let seam = Paged::of(&daemon, 0, Loss::Connection);
-    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
-    let host = Host::of(gateway, "s-1").await;
-    let candidate =
-        json!({"source": "host_records", "key": "a", "revision": 1, "fields": ["delta"]});
-    let sources = ["host_records", SOURCE];
-    let answer = host.find(json!({"sources": sources, "candidates": [candidate]}));
-    let lost = sources.map(|source| json!({"source": source, "outcome": "unavailable"}));
-    assert_eq!(answer.await, json!({"results": [], "sources": lost}));
+    let other = Host::bound(&daemon, "s-other").await;
+    other.hand_in(&["doc-1"], "delta").await;
+    // The one page of the references, and the read of what still stands.
+    for at in [0, 1] {
+        let seam = Paged::of(&daemon, at, Loss::Connection);
+        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+        let host = Host::of(gateway, "s-1").await;
+        let candidate =
+            json!({"source": "host_records", "key": "a", "revision": 1, "fields": ["delta"]});
+        let sources = ["host_records", SOURCE];
+        let answer = host.find(json!({"sources": sources, "candidates": [candidate]}));
+        let lost = sources.map(|source| json!({"source": source, "outcome": "unavailable"}));
+        assert_eq!(
+            answer.await,
+            json!({"results": [], "sources": lost}),
+            "{at}"
+        );
+    }
 }
 
 /// The references of a person stand on the plain page that a plugin's list of memories reads, beside the memories. The
@@ -434,18 +513,48 @@ struct Paged {
     at: usize,
     loss: Loss,
     reads: AtomicUsize,
+    /// The state of the last page.
+    known_as_of: AtomicU64,
     waits: Arc<[Notify; 2]>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Loss {
     Nothing,
     /// The read `at` fails.
     Read,
     /// The connection ends at the read `at`.
     Connection,
+    /// The daemon refuses the project's root at the read `at`.
+    Root,
+    /// The page of the read `at` is cut and names no position to read on from.
+    Cut,
+    /// The page of the read `at` holds its first row twice.
+    Twice,
+    /// The read `at`, by id, is answered at the state of the page before it, as one is that a commit meets halfway.
+    Earlier,
     /// Each commit is made, and its answer does not come.
     Commit,
+    /// Each commit waits until the test lets it go on.
+    Waits,
+    /// Each commit is made, and its answer has these members in the place of its own, or is this one where it holds a state.
+    Answers(Value),
+}
+
+/// The answer to `sent` where `landing` ends while the call that `waits` holds waits. Fails where the first ends ahead of it.
+async fn meanwhile<T>(
+    sent: impl Future<Output = T>,
+    waits: &[Notify; 2],
+    landing: impl Future<Output = ()>,
+) -> T {
+    let mut sent = std::pin::pin!(sent);
+    tokio::select! {
+        _ = &mut sent => panic!("it ended ahead of the call"),
+        () = waits[0].notified() => {}
+    }
+    landing.await;
+    waits[1].notify_one();
+    sent.await
 }
 
 impl Paged {
@@ -455,6 +564,7 @@ impl Paged {
             at,
             loss,
             reads: AtomicUsize::new(0),
+            known_as_of: AtomicU64::new(0),
             waits: Arc::default(),
         }
     }
@@ -478,20 +588,43 @@ impl Seam for Paged {
         mut rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        if self.reads.fetch_add(1, Ordering::SeqCst) == self.at {
+        let is_it = self.reads.fetch_add(1, Ordering::SeqCst) == self.at;
+        if is_it {
             match self.loss {
                 Loss::Read => return Err(CallFailed::Answered),
                 Loss::Connection => return Err(CallFailed::Unanswered),
-                _ => {}
+                Loss::Cut | Loss::Twice => {}
+                _ => {
+                    self.waits[0].notify_one();
+                    self.waits[1].notified().await;
+                }
             }
-            self.waits[0].notify_one();
-            self.waits[1].notified().await;
+            if self.loss == Loss::Root {
+                let state = json!({"kind": "invalid", "reason": "project_mismatch"});
+                return Ok(json!({ "state": state }).to_string().into());
+            }
+            if let (Rows::Objects { as_of, .. }, Loss::Earlier) = (&mut rows, &self.loss) {
+                *as_of = Some(self.known_as_of.load(Ordering::SeqCst));
+            }
         }
         if let Rows::Tip(Some(asked)) | Rows::Next(_, Some(asked)) = &mut rows {
             let Matching { max_rows, .. } = asked;
             *max_rows = (*max_rows).min(2);
         }
-        self.wire.read(route, rows, limit).await
+        let answer = self.wire.read(route, rows, limit).await?;
+        let mut page: Value = serde_json::from_slice(&answer).unwrap();
+        let known_as_of = page["known_as_of"].as_u64().unwrap_or(0);
+        self.known_as_of.store(known_as_of, Ordering::SeqCst);
+        if is_it && self.loss == Loss::Cut {
+            page["next"].take();
+            return Ok(page.to_string().into());
+        }
+        if is_it && self.loss == Loss::Twice {
+            let first = page["rows"][0].clone();
+            page["rows"].as_array_mut().unwrap().insert(0, first);
+            return Ok(page.to_string().into());
+        }
+        Ok(answer)
     }
 
     async fn chain(
@@ -509,139 +642,127 @@ impl Seam for Paged {
         commit: Commit<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        let answer = self.wire.commit(route, commit, limit).await;
-        if self.loss == Loss::Commit {
-            return answer.and(Err(CallFailed::Answered));
+        if self.loss == Loss::Waits {
+            self.waits[0].notify_one();
+            self.waits[1].notified().await;
         }
-        answer
+        let answer = self.wire.commit(route, commit, limit).await;
+        match &self.loss {
+            Loss::Commit => answer.and(Err(CallFailed::Answered)),
+            Loss::Answers(told) if told.get("state").is_some() => Ok(told.to_string().into()),
+            Loss::Answers(told) => {
+                let mut answer: Value = serde_json::from_slice(&answer?).unwrap();
+                let members = told.as_object().unwrap().clone();
+                answer.as_object_mut().unwrap().extend(members);
+                Ok(answer.to_string().into())
+            }
+            _ => answer,
+        }
     }
 }
 
 /// What stands ahead of a read of a Find over five references in pages of two: the second page, or the last read, which
 /// asks whether the results still stand.
-const SECOND_PAGE: usize = 1;
-const LAST_READ: usize = 4;
+const PAGE_2: usize = 1;
+const LAST: usize = 3;
 
 /// What happens ahead of the read.
 enum Lands {
     Nothing,
-    /// The read fails.
-    Failure,
-    /// The Find's clock passes its deadline.
-    Deadline,
+    /// The seam meets this loss of its own.
+    Meets(Loss),
+    /// The Find's clock passes its deadline behind so many readings.
+    Deadline(usize),
     /// Another session of the principal sends this.
     Write(Value),
+    /// It does, and the read is answered at the state that the pages were read at.
+    WriteWithin(Value),
 }
 
 /// R5: a Find reads its references in pages, newest first, and the store can change between two of them and ahead of its
-/// answer. One that is retired by then is no result. One that is handed in again behind the first page stands on no later
-/// page of that snapshot, so the Find does not say `complete`; nor does it where a page fails or the deadline passes
+/// answer. One that is retired by then is no result. One that is retired or handed in again behind the first page shows
+/// its text on no later page of that snapshot, so the Find does not say `complete`, whether or not its new fields hold the
+/// word; nor does it where a page fails or the deadline passes
 /// between two, where no result stands. A change of a reference that holds no word of the query changes nothing. Rejects a
 /// Find that answers what its pages held without a look at the store, and one that reports each of these as `complete`.
 #[tokio::test]
 async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     let keys = ["doc-1", "doc-2", "doc-3", "doc-4", "doc-5"];
-    let less = |gone: &str| Vec::from_iter(keys.into_iter().filter(|key| *key != gone));
-    let interrupted = || partial("read_interrupted");
-    let of_another = refer("other", 1, 1, &["lantern"]);
+    let lantern = |key| Lands::Write(refer(key, 2, 2, &["lantern"]));
     let again = |key| Lands::Write(refer(key, 2, 2, &["delta"]));
     let gone = |key| Lands::Write(retire(key, 1));
-    for (what, at, lands, expected) in [
-        (
-            "nothing",
-            SECOND_PAGE,
-            Lands::Nothing,
-            (keys.to_vec(), complete()),
-        ),
-        (
-            "another",
-            SECOND_PAGE,
-            Lands::Write(of_another),
-            (keys.to_vec(), complete()),
-        ),
-        (
-            "again",
-            SECOND_PAGE,
-            again("doc-1"),
-            (less("doc-1"), interrupted()),
-        ),
-        (
-            "gone",
-            SECOND_PAGE,
-            gone("doc-5"),
-            (less("doc-5"), interrupted()),
-        ),
-        (
-            "again behind its page",
-            SECOND_PAGE,
-            again("doc-5"),
-            (less("doc-5"), interrupted()),
-        ),
-        (
-            "gone ahead of its page",
-            SECOND_PAGE,
-            gone("doc-1"),
-            (less("doc-1"), complete()),
-        ),
-        (
-            "gone at last",
-            LAST_READ,
-            gone("doc-1"),
-            (less("doc-1"), interrupted()),
-        ),
-        (
-            "a failed page",
-            SECOND_PAGE,
-            Lands::Failure,
-            (vec!["doc-4", "doc-5"], interrupted()),
-        ),
-        (
-            "a deadline",
-            SECOND_PAGE,
-            Lands::Deadline,
-            (vec![], partial("deadline")),
-        ),
-        (
-            "a late deadline",
-            LAST_READ,
-            Lands::Deadline,
-            (vec![], partial("deadline")),
-        ),
+    let within = Lands::WriteWithin(retire("doc-1", 1));
+    let (meets, torn, late) = (Lands::Meets, "read_interrupted", "deadline");
+    let lost = "unavailable";
+    // The results by the numbers of their keys, and the report: `complete`, `unavailable` or the gap of a `partial` one.
+    for (what, at, lands, left, report) in [
+        ("nothing", PAGE_2, Lands::Nothing, "12345", "complete"),
+        ("another", PAGE_2, lantern("other"), "12345", "complete"),
+        ("again", PAGE_2, again("doc-1"), "2345", torn),
+        ("again behind it", PAGE_2, again("doc-5"), "1234", torn),
+        ("gone", PAGE_2, gone("doc-5"), "1234", torn),
+        ("gone ahead of it", PAGE_2, gone("doc-1"), "2345", torn),
+        ("of one place", PAGE_2, gone("doc-1"), "", torn),
+        ("of one, another word", PAGE_2, lantern("doc-1"), "", torn),
+        ("a row twice", LAST, meets(Loss::Twice), "", torn),
+        ("another word", PAGE_2, lantern("doc-1"), "2345", torn),
+        ("gone at last", LAST, gone("doc-1"), "2345", torn),
+        ("gone within the last read", LAST, within, "2345", torn),
+        ("no first page", 0, meets(Loss::Read), "", lost),
+        ("a failed page", PAGE_2, meets(Loss::Read), "45", torn),
+        ("a failed last read", LAST, meets(Loss::Read), "", torn),
+        ("a cut page", PAGE_2, meets(Loss::Cut), "2345", torn),
+        ("a refused root", 0, meets(Loss::Root), "", lost),
+        ("refused at last", LAST, meets(Loss::Root), "", lost),
+        ("a deadline", PAGE_2, Lands::Deadline(0), "", late),
+        ("a late deadline", LAST, Lands::Deadline(0), "", late),
+        ("a deadline behind it", LAST, Lands::Deadline(1), "", late),
     ] {
         let daemon = Daemon::start().await;
         let other = Host::bound(&daemon, "s-other").await;
         other.hand_in(&keys, "delta").await;
-        let loss = match lands {
-            Lands::Failure => Loss::Read,
+        let loss = match &lands {
+            Lands::Meets(loss) => loss.clone(),
+            Lands::WriteWithin(_) => Loss::Earlier,
             _ => Loss::Nothing,
         };
         let seam = Paged::of(&daemon, at, loss);
         let waits = Arc::clone(&seam.waits);
-        let is_late = Arc::new(AtomicBool::new(false));
-        let late = Arc::clone(&is_late);
+        let in_time = Arc::new(AtomicUsize::new(usize::MAX));
+        let readings = Arc::clone(&in_time);
         let clock = move || -> Instant {
-            start() + Duration::from_secs(u64::from(late.load(Ordering::SeqCst)))
+            match readings.load(Ordering::SeqCst) {
+                0 => return start() + Duration::from_secs(1),
+                usize::MAX => {}
+                left => readings.store(left - 1, Ordering::SeqCst),
+            }
+            start()
         };
         let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(clock);
         let host = Host::of(gateway, "s-1").await;
-        let landing = async {
-            if matches!(lands, Lands::Failure) {
-                return;
+        let limit = if what.starts_with("of one") { 1 } else { 8 };
+        let find = host.found("delta", limit);
+        let found = match lands {
+            Lands::Meets(Loss::Root) | Lands::Nothing => meanwhile(find, &waits, async {}).await,
+            Lands::Meets(_) => find.await,
+            Lands::Deadline(behind) => {
+                let landing = async { in_time.store(behind, Ordering::SeqCst) };
+                meanwhile(find, &waits, landing).await
             }
-            waits[0].notified().await;
-            match lands {
-                Lands::Nothing | Lands::Failure => {}
-                Lands::Deadline => is_late.store(true, Ordering::SeqCst),
-                Lands::Write(form) => {
+            Lands::Write(form) | Lands::WriteWithin(form) => {
+                let landing = async {
                     let answer = other.write("a-lamp", form).await;
                     assert_eq!(answer["outcome"], "written", "{what}: {answer}");
-                }
+                };
+                meanwhile(find, &waits, landing).await
             }
-            waits[1].notify_one();
         };
-        let (found, ()) = tokio::join!(host.found("delta", 8), landing);
-        let (keys, report) = expected;
-        let keys = keys.into_iter().map(str::to_owned).collect();
+        let keys = left.chars().map(|number| format!("doc-{number}")).collect();
+        let report = match report {
+            "complete" => complete(),
+            "unavailable" => unavailable(),
+            gap => partial(gap),
+        };
         assert_eq!(found, (keys, report), "{what}");
     }
 }
@@ -656,10 +777,16 @@ async fn a_find_past_the_scan_bound_ranks_the_newest_references() {
         .await
         .hand_in(&keys, "delta")
         .await;
+    // The fifth and the sixth hold a term in their keys alone: they take the bound and are no result. A word that is the
+    // daemon's own mark takes none of it.
+    let host = Host::bound(&daemon, "s-1").await;
+    host.hand_in(&["delta-5", "delta-6"], "harbor").await;
+    host.hand_in(&["doc-7", "doc-8"], "redacted").await;
     for (bound, found, report) in [
-        (2, &keys[2..], partial("scan_bound")),
-        (3, &keys[1..], partial("scan_bound")),
-        (4, &keys[..], complete()),
+        (1, &keys[..0], partial("scan_bound")),
+        (4, &keys[2..], partial("scan_bound")),
+        (5, &keys[1..], partial("scan_bound")),
+        (6, &keys[..], complete()),
     ] {
         let seam = Paged::of(&daemon, usize::MAX, Loss::Nothing);
         let gateway = Gateway::with_daemon(daemon.config(), seam)
@@ -671,8 +798,185 @@ async fn a_find_past_the_scan_bound_ranks_the_newest_references() {
     }
 }
 
+/// The contract's one state: a workspace that is archived, and a memory that is retired ahead of a reference, behind the read
+/// that confirmed the memory leave neither as a result, and both sources say so. A write of another record there changes
+/// nothing. Rejects a Find that keeps a memory which its own last read shows gone.
+#[tokio::test]
+async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
+    for lands in ["archive", "both retired", "another"] {
+        let daemon = Daemon::start().await;
+        let other = Writer::bound(&daemon, "p-1", "s-other").await;
+        let memory = pair_of(&other.write("standing", put("delta stands")).await);
+        let referring = Host::bound(&daemon, "s-2").await;
+        referring.hand_in(&["doc-1"], "delta").await;
+        // Ahead of it stand the one page of each source and the read of the memory's head.
+        let seam = Paged::of(&daemon, 3, Loss::Nothing);
+        let waits = Arc::clone(&seam.waits);
+        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+        let host = Host::of(gateway, "s-1").await;
+        let landing = async {
+            match lands {
+                "archive" => order(&daemon, MemoryAct::Archive).await,
+                "both retired" => {
+                    let gone = other.write("gone", retire(&memory.0, memory.1)).await;
+                    assert_eq!(gone, named("written", &memory));
+                    let gone = referring.write("a-lamp", retire("doc-1", 1)).await;
+                    assert_eq!(gone, named("written", &pair("doc-1", 1)));
+                }
+                _ => drop(pair_of(&other.write("late", put("a lantern")).await)),
+            }
+        };
+        let find = host.find(json!({"sources": ["memory", SOURCE]}));
+        let answer = meanwhile(find, &waits, landing).await;
+        let of_memory = |mut report: Value| {
+            (report["source"], report["freshness"]) = (json!("memory"), json!("current"));
+            report
+        };
+        let (keys, report) = match lands {
+            "another" => (vec![&*memory.0, "doc-1"], complete()),
+            _ => (vec![], partial("read_interrupted")),
+        };
+        assert_eq!(keys_of(&answer), keys, "{lands}");
+        let sources = json!([of_memory(report.clone()), report]);
+        assert_eq!(answer["sources"], sources, "{lands}");
+    }
+}
+
+/// A restore that lands behind the references' page, which an archive left empty, and ahead of the memory's leaves a memory
+/// and no reference: the references do not say `complete`. The next Find names both. Rejects a page at 0 that is taken for
+/// the state that the memory was then read at.
+#[tokio::test]
+async fn a_restore_between_the_references_and_the_memory_is_told() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let (memory, _) = pair_of(&other.write("standing", put("delta stands")).await);
+    let referring = Host::bound(&daemon, "s-2").await;
+    referring.hand_in(&["doc-1"], "delta").await;
+    let seam = Paged::of(&daemon, PAGE_2, Loss::Nothing);
+    let waits = Arc::clone(&seam.waits);
+    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+    let host = Host::of(gateway, "s-1").await;
+    order(&daemon, MemoryAct::Archive).await;
+    let both = json!({"sources": ["memory", SOURCE]});
+    let landing = order(&daemon, MemoryAct::Restore);
+    let answer = meanwhile(host.find(both.clone()), &waits, landing).await;
+    assert_eq!(keys_of(&answer), [&*memory]);
+    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let torn = partial("read_interrupted");
+    assert_eq!(answer["sources"], json!([current, torn]));
+    let answer = host.find(both).await;
+    assert_eq!(keys_of(&answer), [&*memory, "doc-1"]);
+    assert_eq!(answer["sources"][1], complete());
+}
+
+/// What the daemon answers a hand-in is held to what was sent: a word of the other form, a pair or an order that was not
+/// sent, a revision past the contract's, and every refusal but the one of a text that the store would mask leave the outcome
+/// open. Rejects a `written` or a `denied` that rests on one word of the answer.
+#[tokio::test]
+async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
+    let daemon = Daemon::start().await;
+    let told = |reference: Value| json!({ "reference": reference });
+    let done = |revision: u64, order: u64| {
+        told(json!({"outcome": "done", "revision": revision, "order": order}))
+    };
+    let stands = |revision: u64, order: u64| {
+        told(json!({"outcome": "stands", "revision": revision, "order": order}))
+    };
+    let refused = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
+    let mut contradicted = refused("invalid_input");
+    contradicted["reference"] = json!({"outcome": "missing"});
+    let unordered = told(json!({"outcome": "missing", "order": 1_u64 << 53}));
+    let mut merged = told(json!({"outcome": "done", "order": 3}));
+    merged["merged"] = json!(["a"]);
+    let mut tokens = done(7, 3);
+    tokens["tokens"] = json!(["a"]);
+    let past = json!({"outcome": "stands", "revision": MAX_REVISION + 1, "order": 4});
+    let (hands_in, retires) = (refer("doc-1", 7, 3, &["delta"]), retire("doc-1", 7));
+    let written = named("written", &pair("doc-1", 7));
+    for (form, answer, expected) in [
+        (&hands_in, done(7, 3), &written),
+        (&hands_in, refused("invalid_input"), &said("denied")),
+        (&hands_in, done(8, 3), &said("unavailable")),
+        (&hands_in, done(7, 4), &said("unavailable")),
+        (
+            &hands_in,
+            told(json!({"outcome": "missing"})),
+            &said("unavailable"),
+        ),
+        (
+            &hands_in,
+            told(json!({"outcome": "torn"})),
+            &said("unavailable"),
+        ),
+        (&hands_in, told(past), &said("unavailable")),
+        (&hands_in, json!({"receipt": null}), &said("unavailable")),
+        (&hands_in, refused("already_exists"), &said("unavailable")),
+        (&hands_in, contradicted, &said("unavailable")),
+        (
+            &retires,
+            told(json!({"outcome": "done", "order": 3})),
+            &written,
+        ),
+        (&retires, done(7, 3), &said("unavailable")),
+        (
+            &retires,
+            told(json!({"outcome": "done"})),
+            &said("unavailable"),
+        ),
+        (&hands_in, tokens, &said("unavailable")),
+        (&retires, stands(7, 3), &said("unavailable")),
+        (&retires, stands(8, 3), &named("changed", &pair("doc-1", 8))),
+        (&hands_in, stands(8, 2), &said("unavailable")),
+        (&hands_in, stands(8, 1 << 53), &said("unavailable")),
+        (&retires, unordered, &said("unavailable")),
+        (&retires, merged, &said("unavailable")),
+        (
+            &retires,
+            told(json!({"outcome": "retired", "order": 3})),
+            &said("unavailable"),
+        ),
+        (
+            &retires,
+            told(json!({"outcome": "stands"})),
+            &said("unavailable"),
+        ),
+    ] {
+        let seam = Paged::of(&daemon, usize::MAX, Loss::Answers(answer.clone()));
+        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+        let host = Host::of(gateway, "s-1").await;
+        assert_eq!(
+            host.write("a-lamp", form.clone()).await,
+            *expected,
+            "{form} {answer}"
+        );
+    }
+}
+
+/// A library's caller asks a binding what it allows: of the source a Find and a `write` on version 2, where Bind listed the
+/// operation, and never a Read. Rejects an answer that goes by the source's name alone.
+#[tokio::test]
+async fn a_binding_says_what_it_allows_of_the_source() {
+    let daemon = Daemon::start().await;
+    let (every, mut no_find, mut first) = (binding("s-1"), binding("s-2"), binding("s-3"));
+    no_find.operations.retain(|allowed| allowed != "find");
+    first.versions = vec![1];
+    for (request, find, write) in [
+        (every, true, true),
+        (no_find, false, true),
+        (first, false, false),
+    ] {
+        let mut gateway = daemon.unhurried();
+        let handle = handle_of(&gateway.bind(&request).await);
+        let binding = gateway.binding(&handle).expect("a binding");
+        let allows = [Operation::Find, Operation::Write, Operation::Read]
+            .map(|of| binding.allows(SOURCE, of));
+        assert_eq!(allows, [find, write, false], "{request:?}");
+    }
+}
+
 /// The log's line of a `write` names the form where it is one of the source, whatever the answer, beside the members of
-/// every other line, and holds no key, no field and no `write_id`. A line of another `write` names none.
+/// every other line, and holds no key, no field and no `write_id`. A line of another `write` names none. Rejects a line that
+/// names the form of what took effect alone.
 #[tokio::test]
 async fn the_logs_line_names_the_form_of_a_reference_and_no_word_of_it() {
     let daemon = Daemon::start().await;
