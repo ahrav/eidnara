@@ -1,0 +1,160 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 69eebda131..4553aa0f87 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -1724,6 +1724,14 @@ impl TransformPageCoordinator {
+             .is_some_and(|session| Self::is_pending(&session.phase))
+     }
+ 
++    /// The route whose series the session collects, where one stands.
++    fn collecting_route(&self, session_id: &str) -> Option<RouteHandle> {
++        match self.sessions.get(session_id).map(|session| &session.phase) {
++            Some(TransformPagePhase::Collecting(pending)) => Some(pending.route),
++            _ => None,
++        }
++    }
++
+     /// Evicts the oldest completed responses until `bytes` fits under the completed budget.
+     /// Returns false when `bytes` exceeds the whole budget and cannot be retained.
+     fn reserve_completed_bytes(&mut self, bytes: usize) -> bool {
+@@ -5671,12 +5679,44 @@ impl HandlerCore {
+ 
+     /// Checks eligibility before the lane. After activation, `admitted` names what was seen then,
+     /// including an empty phase, so a pass cannot discard a collection that began while it waited.
++    /// `reader` is the pass's route as it reads its project. A series of a route that another reader is bound through,
++    /// and for which this process holds the session proven by no accepted pass, was staged with no lineage question: it
++    /// holds back no pass that the lineage rule let in, and that pass ends a collection of it. Two routes that this
++    /// process serves the session meet as two routes of one reader do.
+     fn check_unpaged_transform_pages(
+         &self,
+         session_id: &str,
+         route: RouteHandle,
++        reader: &str,
+         admitted: Option<Option<u64>>,
+     ) -> Result<Option<u64>, PreparedOutcome> {
++        let standing = {
++            let pages = self.transform_pages.lock().expect("transform page mutex");
++            pages
++                .sessions
++                .get(session_id)
++                .and_then(|entry| match &entry.phase {
++                    TransformPagePhase::Collecting(pending) => Some(pending.route),
++                    TransformPagePhase::Applying { .. } => None,
++                    TransformPagePhase::Idle => None,
++                })
++        };
++        // The route of the series that stands, where it is such a route. The proof is read with no lock of the pages
++        // held, and the route is held against the series once more under that lock.
++        let unserved = standing
++            .filter(|standing| *standing != route)
++            .filter(|standing| {
++                let bound = {
++                    let bindings = self.bindings.lock().expect("bindings mutex");
++                    bindings.get(standing).cloned()
++                };
++                bound.is_some_and(|bound| {
++                    let other = bound.reader();
++                    bound.session == session_id
++                        && other.reader_key() != reader
++                        && !self.process_serves(&bound.session, &other, false)
++                })
++            });
+         let (sequence, discarded) = {
+             // Binding changes release their lock before clearing transform pages.
+             let mut pages = self.transform_pages.lock().expect("transform page mutex");
+@@ -5685,6 +5725,7 @@ impl HandlerCore {
+                 Some(TransformPagePhase::Collecting(pending))
+                     if admitted.is_none_or(|seen| seen == Some(pending.sequence))
+                         && (pending.route == route
++                            || unserved == Some(pending.route)
+                             || self
+                                 .collector_now()
+                                 .saturating_duration_since(pending.last_activity)
+@@ -11239,8 +11280,9 @@ impl HandlerCore {
+             Ok(admission) => admission,
+             Err(outcome) => return outcome,
+         };
++        let reader_key = binding.reader().reader_key();
+         let collection = if held.1.is_none() {
+-            match self.check_unpaged_transform_pages(&binding.session, channel, None) {
++            match self.check_unpaged_transform_pages(&binding.session, channel, &reader_key, None) {
+                 Ok(sequence) => Some(sequence),
+                 Err(refused) => return refused,
+             }
+@@ -11275,8 +11317,12 @@ impl HandlerCore {
+             }
+         }
+         if let Some(seen) = collection
+-            && let Err(refused) =
+-                self.check_unpaged_transform_pages(&binding.session, channel, Some(seen))
++            && let Err(refused) = self.check_unpaged_transform_pages(
++                &binding.session,
++                channel,
++                &reader_key,
++                Some(seen),
++            )
+         {
+             return refused;
+         }
+@@ -13654,6 +13700,30 @@ impl HandlerCore {
+             self.log_transform_page_discard(&session_id, staged_pages, "collector_ttl");
+         }
+         let queued_at_ms = now_ms().max(0) as u64;
++        // A route that another reader is bound through is no sibling of the route whose series stands, and no page of
++        // either has asked the lineage rule yet. So a first page of a route for which this process holds the session
++        // proven ends the series of one for which it does not, and is staged at once; a first page of a route that is
++        // not so proven leaves the series of one that is. Where this process proves both or neither, the two meet as
++        // two attempts of one route do.
++        let reader = binding.reader();
++        let standing = (page_index == 0)
++            .then(|| {
++                let pages = self.transform_pages.lock().expect("transform page mutex");
++                pages.collecting_route(&binding.session)
++            })
++            .flatten()
++            .filter(|standing| *standing != channel)
++            .and_then(|standing| {
++                let bound = {
++                    let bindings = self.bindings.lock().expect("bindings mutex");
++                    bindings.get(&standing).cloned()?
++                };
++                let other = bound.reader();
++                (bound.session == binding.session && other.reader_key() != reader.reader_key())
++                    .then(|| (standing, self.process_serves(&bound.session, &other, false)))
++            });
++        let proven = standing.is_some() && self.process_serves(&binding.session, &reader, false);
++        let mut ended = None;
+         // One guard holds the look-up and the staging: the first call can end between two, and its retry would then be
+         // staged as a new attempt although the response is retained.
+         let staged = {
+@@ -13690,6 +13760,20 @@ impl HandlerCore {
+             if let Some(hook) = hook {
+                 hook();
+             }
++            if let Some((standing, standing_proven)) = standing
++                && transforms.collecting_route(&binding.session) == Some(standing)
++                && proven != standing_proven
++            {
++                if proven {
++                    ended = transforms.discard_collecting(&binding.session);
++                } else {
++                    return transform_page_error(
++                        lane,
++                        "attempt_mismatch",
++                        "transform page generation or envelope changed during collection",
++                    );
++                }
++            }
+             transforms.stage(
+                 &binding.session,
+                 channel,
+@@ -13706,6 +13790,9 @@ impl HandlerCore {
+             )
+         };
+         self.refresh_oldest_queued_at_ms();
++        if let Some(staged_pages) = ended {
++            self.log_transform_page_discard(&binding.session, staged_pages, "another_readers_page");
++        }
+         let action = match staged {
+             Ok(action) => {
+                 ticket.accept();

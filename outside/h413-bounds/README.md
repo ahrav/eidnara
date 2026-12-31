@@ -15,6 +15,7 @@ each count that is not their own. What is a tenant who used nothing refused, del
 | `runs/run-pages-856b3d6ce6.txt`, `runs/run-bounds-tip.txt`, `runs/run-bounds-prototype.txt`, `runs/run-deleted-record-tip.txt`, `runs/run-applying-before-rule-3.txt`, `runs/run-two-served-routes-at-abc1a330ba.txt`, `runs/run-two-served-routes-at-d27995ee2d.txt`, `runs/run-behind-a-restart.txt` | the lines of single runs, as the requests cite them |
 | `runs/wire-tip-fixture.log`, `runs/wire-tip-fixture-wait-602s.log`, `runs/wire-prototype-fixture.log`, `runs/wire-head-fixture-d27995ee2d.log` | the wire test against a fixture daemon process of the default branch's `lib.rs` (with the ten minutes waited out once), of the prototype at `039e72244e` and of its last form |
 | `runs/prototype-reader-aware-collector.patch`, `runs/prototype-third-rule.patch`, `runs/prototype-served-routes.patch`, `runs/prototype-first-page-between-served-routes.patch` | the prototype's product lines alone, a patch for each of its four commits |
+| `runs/prototype-last-form-without-the-third-rule.patch`, `runs/run-census-without-the-third-rule.txt` | the last form less the rule for a series that applies, as one patch against the default branch's `lib.rs`, and the seat's tests and the library suite on it; no commit of the branch |
 | `requests/` | the seat's requests as filed |
 
 The tests stand in `crates/daemon/src/bounds_census_tests.rs` (in process, they print `BOUND` lines and assert
