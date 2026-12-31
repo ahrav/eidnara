@@ -773,6 +773,42 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("the status says who compacts where the agent has its drops alone, and the flush stays off", async () => {
+        const said =
+            "Eidnara makes no summary here; the agent can drop tool output, and Pi compacts.";
+        const off = `**Compaction:** disabled (${NO_SUMMARIZER_CAUSE}).`;
+        const edits = { compaction: { edits: true } };
+        const named = { ...edits, history_summarizer: { model: "test/model" } };
+        for (const [applied, since, compaction] of [
+            ["eidnara", edits, said],
+            ["native", edits, off],
+            // The daemon folds by what the file names since Pi's start, and keeps to the key behind a refused one.
+            ["eidnara", named, off],
+            ["eidnara", { ...edits, mistyped: 1 }, said],
+        ] as const) {
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async () => ({ summary: `fold authority ${applied}; user config none; session s` }),
+            );
+            try {
+                const { registrations, shutdown } = await registeredHandlers(edits);
+                const file = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+                writeFileSync(file, JSON.stringify(since));
+                const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+                (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+                const ctx = captureContext({});
+                for (const command of ["eidnara-status", "eidnara-flush"])
+                    await registrations.commandHandlers.get(command)?.("", ctx);
+                expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
+                    expect.stringContaining(`## Eidnara Status\n\n${compaction}`),
+                    `Unavailable: Eidnara compaction is disabled (${NO_SUMMARIZER_CAUSE}).`,
+                ]);
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
     it("the flush reaches the daemon and the status has no line on compaction while it is on", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             armed: false,
@@ -7013,19 +7049,23 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers the prompt /eidnara-aug sends under no user role in a session with no interface", async () => {
+    it("sends, records and offers nothing for /eidnara-aug in a session with no interface", async () => {
         const { offered, call } = captureCalls();
-        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+        const { registrations, ctx, aug, records, runner } = await augExtension(
             { ok: true, assistantText: "Memory context.", durationMs: 1 },
             false,
         );
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
         try {
-            branch.push(userEntry("sent", await aug("tidy the README")));
+            await expect(aug("tidy the README")).rejects.toThrow("/eidnara-aug sent nothing");
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
-            expect(records()).toEqual([{ entry: "sent", at: expect.any(Number) }]);
+            expect(offered).toEqual([]);
+            expect(records()).toEqual([]);
         } finally {
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
             call.mockRestore();
             runner.mockRestore();
         }

@@ -39,13 +39,13 @@ async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
 const SESSION: &str = "violetquay-7";
 const MODEL: &str = "glasshouse/teallantern";
 const LISTED: &str = "Please fix the retry test. House rules:\n- never push straight to main";
-const STATED: &str = "Rotate the signing key every ninety days.";
+pub(super) const STATED: &str = "Rotate the signing key every ninety days.";
 const REPORTED: &str = "The gateway listens on port 4321.";
 const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a ledger twice";
 
 /// Has the daemon capture the four messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
-async fn capture(daemon: &Daemon) {
+pub(super) async fn capture(daemon: &Daemon) {
     let tier = daemon.scratch.path().join("config-home/eidnara");
     std::fs::create_dir(&tier).expect("the user tier's directory");
     let settings = json!({

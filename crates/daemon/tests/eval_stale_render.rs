@@ -1,8 +1,9 @@
 //! The stale-preference export reads a served segment's tier by matching its
 //! body against the stored tiers as the daemon's renderer serves them: this
 //! renders one segment at every tier through `render_history_segment_at_tier`
-//! and checks `export_capture` names that tier, with markup and a
-//! heading-shaped line in every tier's text.
+//! and checks `export_capture` names that tier, with markup, the three marker
+//! forms, and a heading-shaped line behind each of the seven line ends in every
+//! tier's text.
 
 #![cfg(feature = "test-support")]
 
@@ -20,7 +21,8 @@ fn the_export_reads_the_tier_the_daemon_rendered() {
     let pair = &world.pairs[0];
     let tier_text = |tier: u8| {
         format!(
-            "Tier {tier}: <b> & {} set to {}.\n## not a heading",
+            "Tier {tier}: <b> & {} set to {}.\n## a\r## b\u{b}## c\u{c}## d\u{85}## e\u{2028}## f\u{2029}## g \
+             [corrected @8: a = b] [retracted @8: a] [corrections: a = b @8]",
             pair.subject, pair.stale_value
         )
     };

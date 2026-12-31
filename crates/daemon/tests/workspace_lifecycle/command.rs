@@ -37,7 +37,7 @@ const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that 
 /// standard error.
 fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) {
     let args = [workspace, &["--key", key, "--operator", OPERATOR]].concat();
-    let (status, stdout, stderr) = ended(erase_command(root, &args));
+    let (status, stdout, stderr) = ended_under(root, erase_command(root, &args));
     (status, printed(&stdout), stderr)
 }
 
@@ -726,7 +726,7 @@ async fn a_directory_alone_names_the_project() {
             ],
         );
         command.args(["--operator", OPERATOR]).env("HOME", home);
-        let (status, stdout, stderr) = ended(command);
+        let (status, stdout, stderr) = ended_under(&root, command);
         (status, printed(&stdout), stderr)
     };
     let refused =
@@ -1027,6 +1027,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
+        assert!(!stderr.contains("data root: "), "{args:?}: {stderr}");
     }
     let made = std::fs::read_dir(root.path()).unwrap().count();
     assert_eq!(made, 0, "a usage error lays nothing under the data root");
@@ -1050,7 +1051,8 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let (status, _, stderr) = run(&marked(name, &value));
         let refused =
             format!("eidnara-host workspace: erase refused with {word}; nothing was written\n");
-        assert_eq!((status, stderr), (1, refused), "{name}");
+        let line = without_root(root.path(), &stderr);
+        assert_eq!((status, line), (1, refused), "{name}");
     }
 }
 
@@ -1159,23 +1161,28 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "erase outcome unknown ({words}); the erase may be applied, so run the same command again"
         )
     };
-    let check = |command, line: &str| {
-        let (status, stdout, stderr) = ended(command);
+    let check = |under: Option<&Path>, command, line: &str| {
+        let (status, stdout, stderr) = match under {
+            Some(root) => ended_under(root, command),
+            None => ended(command),
+        };
         let line = format!("eidnara-host workspace: {line}\n");
         assert_eq!((status, stdout.as_str(), stderr), (1, "", line));
     };
     let args = marked("", "");
     check(
+        Some(&root),
         erase_command(&root, &args),
         &nothing("erase refused with daemon_unreachable"),
     );
     check(
+        Some(&root),
         erase_command(&root, &MARKED),
         &nothing("erase refused with directory_unresolved"),
     );
     let mut rootless = erase_command(&root, &args);
     rootless.env("XDG_DATA_HOME", "relative");
-    check(rootless, &nothing("no data directory"));
+    check(None, rootless, &nothing("no data directory"));
     // A line feed in the root's own name leaves the refusal one line.
     let open = tempfile::Builder::new().prefix("a\nb").tempdir().unwrap();
     let open = std::fs::canonicalize(open.path()).unwrap();
@@ -1184,7 +1191,8 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         "refusing insecure managed directory ancestor at {}: wrong type, owner, mode, or link count",
         open.display().to_string().replace('\n', "?")
     );
-    check(erase_command(&open, &args), &nothing(&insecure));
+    // That refusal names the root already.
+    check(None, erase_command(&open, &args), &nothing(&insecure));
     // What lies beneath an accepted root is the daemon's to judge. A runtime directory that others can read is a fault
     // there, which the look at the root's namespace reports; the command goes on and finds no daemon.
     let lower = tempfile::tempdir().unwrap();
@@ -1200,6 +1208,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         "{fault:?}"
     );
     check(
+        Some(&lower),
         erase_command(&lower, &args),
         &nothing("erase refused with daemon_unreachable"),
     );
@@ -1225,6 +1234,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             host_runtime::refuse_host_status_for_test(published.daemon_id);
         }
         check(
+            Some(&root),
             erase_command(&root, &args),
             &nothing(&format!("erase refused with {word}")),
         );
@@ -1253,7 +1263,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         *host.answer.lock().unwrap() = answer;
         host.requests.lock().unwrap().clear();
         host.routes.lock().unwrap().clear();
-        check(erase_command(&root, args), line);
+        check(Some(&root), erase_command(&root, args), line);
         assert_eq!(host.requests.lock().unwrap().len(), 1);
         assert_eq!(*host.routes.lock().unwrap(), ["cli"]);
     };
@@ -1403,7 +1413,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (pending("claim_artifacts"), SOON),
     ] {
         *host.answer.lock().unwrap() = applied(erase.clone());
-        let (status, stdout, stderr) = ended(erase_command(&root, &args));
+        let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));
         let line = format!("eidnara-host workspace: {step}; {PENDING}");
         assert_eq!((status, printed(&stdout), stderr), (1, erase, line));
     }
@@ -1413,7 +1423,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     drop(reader);
     let output = erase_command(&root, &args).stdout(writer).output().unwrap();
     let line = "eidnara-host workspace: the erase was applied, and its line was not printed: broken pipe\n";
-    let stderr = String::from_utf8(output.stderr).unwrap();
+    let stderr = without_root(&root, &String::from_utf8(output.stderr).unwrap());
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     // The last run ahead of the applied ones, and those three.
