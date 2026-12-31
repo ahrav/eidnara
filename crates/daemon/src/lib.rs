@@ -9981,12 +9981,29 @@ impl HandlerCore {
             .filter(|message| initial_end.is_none_or(|end| message.ordinal > end))
             .filter(|message| final_end.is_some_and(|end| message.ordinal <= end))
             .count();
+        // The mark stands on the blocks of the model's own answers too. A to-do pair that a harness plays back without its
+        // synthetic mark has no number, ordinal 0, and is no result among the compacted messages.
+        let numbered = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
+        let withheld_results = projection
+            .blocks
+            .iter()
+            .filter(|block| block.transient && block.kind_tag == "tool_result" && !block.synthetic)
+            .filter(|block| numbered.contains(&block.ordinal))
+            .count();
         // Appends take sequences above the newest, so its rise counts the rows created.
         let history_segments_created = usize::try_from(
             final_snapshot.history_segment_set_generation.max_sequence
                 - initial_snapshot.history_segment_set_generation.max_sequence,
         )
         .unwrap_or(0);
+        let withheld = match withheld_results {
+            0 => String::new(),
+            1 => "; 1 tool result was withheld from the summary".to_owned(),
+            count => format!("; {count} tool results were withheld from the summary"),
+        };
+        let begins = format!(
+            "compacted {compacted_messages} messages into {history_segments_created} history_segments{withheld}"
+        );
         debug_assert!(
             failure.is_some()
                 || terminal_failure.is_some()
@@ -10007,9 +10024,7 @@ impl HandlerCore {
                 TerminalWrapupResponse {
                     disposition: "failed",
                     rounds,
-                    summary: format!(
-                        "compacted {compacted_messages} messages into {history_segments_created} history_segments; {stopped}"
-                    ),
+                    summary: format!("{begins}; {stopped}"),
                     reason: Some(reason),
                     detail: Some(detail),
                     include_rounds_without_command: true,
@@ -10018,12 +10033,9 @@ impl HandlerCore {
         }
         let effect = "takes effect on your next message";
         match failure {
-            Some((reason, detail)) => Self::retryable_wrapup_response(
-                reason,
-                format!(
-                    "compacted {compacted_messages} messages into {history_segments_created} history_segments; {detail}; {effect}"
-                ),
-            ),
+            Some((reason, detail)) => {
+                Self::retryable_wrapup_response(reason, format!("{begins}; {detail}; {effect}"))
+            }
             None if rounds == 0 => self.terminal_wrapup_response(
                 &store,
                 &session_id,
@@ -10033,12 +10045,11 @@ impl HandlerCore {
                 TerminalWrapupResponse {
                     disposition: "nothing_to_compact",
                     rounds: 0,
-                     summary:
-                         "nothing to compact; the tail is already within the keep watermark"
-                             .to_string(),
-                     reason: None,
-                     detail: None,
-                     include_rounds_without_command: true,
+                    summary: "nothing to compact; the tail is already within the keep watermark"
+                        .to_string(),
+                    reason: None,
+                    detail: None,
+                    include_rounds_without_command: true,
                 },
             ),
             None => self.terminal_wrapup_response(
@@ -10050,12 +10061,10 @@ impl HandlerCore {
                 TerminalWrapupResponse {
                     disposition: "completed",
                     rounds,
-                     summary: format!(
-                         "compacted {compacted_messages} messages into {history_segments_created} history_segments; {effect}"
-                     ),
-                     reason: None,
-                     detail: None,
-                     include_rounds_without_command: true,
+                    summary: format!("{begins}; {effect}"),
+                    reason: None,
+                    detail: None,
+                    include_rounds_without_command: true,
                 },
             ),
         }
