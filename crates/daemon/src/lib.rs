@@ -172,15 +172,15 @@ use memory_store::memory_classifier_ledger::{
 };
 use memory_store::summarizer_timeline::{FiringSource, FiringTrigger, FiringUsage};
 use memory_store::{
-    AuthoritySeedRow, DeferredExecuteState, FacadeMutationOutcome, HistorySummarizerPhase,
-    MemoryStore, MemoryStoreError, ModuleDropSeedRow, ModuleMeta, ModuleStateSyncError,
-    ModuleStateSyncRequest, ModuleStripSeedRow, ModuleWorkspaceMemberRow, ModuleWorkspaceRow,
-    NoteCasOutcome, NoteConditionCompile, NoteEvalAbandonOutcome, NoteEvalAcquireOutcome,
-    NoteEvalCandidate, NoteEvalClaim, NoteEvalCompleteOutcome, NoteEvalReducedState,
-    NoteEvalRenewOutcome, NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput,
-    PendingAgentDrop, PendingAgentDropSeedRow, PendingCompactionMarkerState,
-    RecordWrapupCommandOutcome, StoredHistorySegment, StoredNote, TodoStateSetOutcome,
-    UserHintSeedRow, WrapupCommandRecord, lineage_root, marked_person, marked_root,
+    DeferredExecuteState, FacadeMutationOutcome, HistorySummarizerPhase, MemoryStore,
+    MemoryStoreError, ModuleDropSeedRow, ModuleMeta, ModuleStateSyncError, ModuleStateSyncRequest,
+    ModuleStripSeedRow, ModuleWorkspaceMemberRow, ModuleWorkspaceRow, NoteCasOutcome,
+    NoteConditionCompile, NoteEvalAbandonOutcome, NoteEvalAcquireOutcome, NoteEvalCandidate,
+    NoteEvalClaim, NoteEvalCompleteOutcome, NoteEvalReducedState, NoteEvalRenewOutcome,
+    NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput, PendingAgentDrop,
+    PendingAgentDropSeedRow, PendingCompactionMarkerState, RecordWrapupCommandOutcome,
+    StoredHistorySegment, StoredNote, TodoStateSetOutcome, UserHintSeedRow, WrapupCommandRecord,
+    lineage_root, marked_person, marked_root,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -10050,27 +10050,6 @@ impl HandlerCore {
         }
     }
 
-    fn handle_authority_status_value(&self, request: &Value) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some((context_store_uuid, project, domain)) = authority_request_key(request) else {
-            return invalid_params_error(
-                "authority.status requires context_store_uuid, project, and domain",
-            );
-        };
-        // A status read never rebinds the route: only the coordinator's prepare transition
-        // and a facade write on an unbound route may set which project a route root serves.
-        match store.authority_status(context_store_uuid, project, domain) {
-            Ok(Some(row)) => respond(json!({ "ok": true, "authority": row })),
-            Ok(None) => respond(json!({ "ok": true, "authority": null })),
-            Err(error) => PreparedOutcome::Error {
-                code: "authority_status_failed".to_string(),
-                message: error.to_string(),
-            },
-        }
-    }
-
     fn handle_authority_prepare_value(
         &self,
         channel: RouteHandle,
@@ -10084,6 +10063,20 @@ impl HandlerCore {
                 "authority.prepare requires context_store_uuid, project, and domain",
             );
         };
+        let refused = || PreparedOutcome::Error {
+            code: "authority_project_mismatch".to_string(),
+            message: "the authority project is not the one of this route".to_string(),
+        };
+        let Ok(binding) = self.facade_binding(channel) else {
+            return refused();
+        };
+        let route_root = binding.project_root.to_string_lossy();
+        // The body names the project, and the route says which one it may name.
+        match Self::authority_project_path(&store, &route_root, domain) {
+            Ok(own) if own == project => {}
+            Ok(_) => return refused(),
+            Err(outcome) => return outcome,
+        }
         let phase = request
             .get("phase")
             .and_then(Value::as_str)
@@ -10163,169 +10156,6 @@ impl HandlerCore {
             }
             Err(error) => PreparedOutcome::Error {
                 code: "authority_prepare_failed".to_string(),
-                message: error.to_string(),
-            },
-        }
-    }
-
-    fn handle_authority_seed_value(&self, request: &Value) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some((context_store_uuid, project, domain)) = authority_request_key(request) else {
-            return invalid_params_error(
-                "authority.seed requires context_store_uuid, project, and domain",
-            );
-        };
-        let Some(rows) = request.get("rows").and_then(Value::as_array) else {
-            return invalid_params_error("authority.seed requires a rows array");
-        };
-        let mut seed_rows = Vec::with_capacity(rows.len());
-        for row in rows {
-            let source_row_id = row
-                .get("source_row_id")
-                .and_then(Value::as_i64)
-                .or_else(|| {
-                    row.get("snapshot")
-                        .and_then(|value| value.get("id"))
-                        .and_then(Value::as_i64)
-                });
-            let Some(source_row_id) = source_row_id else {
-                return invalid_params_error("authority.seed rows require source_row_id");
-            };
-            let snapshot = row.get("snapshot").unwrap_or(row);
-            if snapshot.get("project_path").and_then(Value::as_str) != Some(project) {
-                return PreparedOutcome::Error {
-                    code: "authority_seed_project_mismatch".to_string(),
-                    message: "seed snapshot project_path did not match the authority project"
-                        .to_string(),
-                };
-            }
-            seed_rows.push(AuthoritySeedRow {
-                source_row_id,
-                snapshot: snapshot.clone(),
-            });
-        }
-        let module_row_ids =
-            match store.seed_authority_rows(context_store_uuid, project, domain, &seed_rows) {
-                Ok(ids) => ids,
-                Err(error) => {
-                    return PreparedOutcome::Error {
-                        code: "authority_seed_failed".to_string(),
-                        message: error.to_string(),
-                    };
-                }
-            };
-        respond(
-            json!({ "ok": true, "seeded": module_row_ids.len(), "module_row_ids": module_row_ids }),
-        )
-    }
-
-    fn handle_authority_drain_value(&self, request: &Value, method: &str) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some((context_store_uuid, project, domain)) = authority_request_key(request) else {
-            return invalid_params_error(
-                "authority drain requires context_store_uuid, project, and domain",
-            );
-        };
-        let action = request
-            .get("action")
-            .and_then(Value::as_str)
-            .or_else(|| method.strip_prefix("authority.drain."))
-            .or_else(|| method.strip_prefix("authority.drain_"))
-            .unwrap_or("step");
-        let result = match action {
-            "begin" => {
-                let lease = request.get("lease").and_then(Value::as_str).unwrap_or("");
-                let expires = request
-                    .get("lease_expires_at")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let started_at = request
-                    .get("lease_started_at")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_else(now_ms);
-                store.authority_begin_drain(
-                    context_store_uuid,
-                    project,
-                    domain,
-                    lease,
-                    expires,
-                    started_at,
-                )
-            }
-            "finish" | "flip" => {
-                let Some(generation) = request.get("generation").and_then(Value::as_u64) else {
-                    return invalid_params_error("authority drain finish requires generation");
-                };
-                let token = request
-                    .get("coordinator_token")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let now = request
-                    .get("now_ms")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_else(now_ms);
-                store.authority_finish_drain(
-                    context_store_uuid,
-                    project,
-                    domain,
-                    generation,
-                    request
-                        .get("checksum_expected")
-                        .and_then(Value::as_str)
-                        .unwrap_or(""),
-                    request
-                        .get("checksum_actual")
-                        .and_then(Value::as_str)
-                        .unwrap_or(""),
-                    request
-                        .get("verified")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    token,
-                    now,
-                )
-            }
-            step => {
-                let Some(generation) = request.get("generation").and_then(Value::as_u64) else {
-                    return invalid_params_error("authority drain step requires generation");
-                };
-                let step = step.strip_prefix("drain_").unwrap_or(step);
-                let token = request
-                    .get("coordinator_token")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let now = request
-                    .get("now_ms")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_else(now_ms);
-                store.authority_drain_step(
-                    context_store_uuid,
-                    project,
-                    domain,
-                    generation,
-                    step,
-                    request.get("cursor").and_then(Value::as_i64),
-                    token,
-                    now,
-                )
-            }
-        };
-        match result {
-            Ok(row) => respond(json!({ "ok": true, "authority": row })),
-            Err(MemoryStoreError::AuthorityFeedHeadAdvanced { captured, found }) => {
-                PreparedOutcome::Error {
-                    code: "authority_feed_head_advanced".to_string(),
-                    message: format!(
-                        "authority_feed_head_advanced: captured {captured}, found {found}"
-                    ),
-                }
-            }
-            Err(error) => PreparedOutcome::Error {
-                code: "authority_drain_failed".to_string(),
                 message: error.to_string(),
             },
         }
@@ -16976,20 +16806,7 @@ impl HandlerCore {
                     }
                     self.handle_status_value(&request)
                 }
-                "authority.status" => self.handle_authority_status_value(&request),
                 "authority.prepare" => self.handle_authority_prepare_value(channel, &request),
-                "authority.seed" => self.handle_authority_seed_value(&request),
-                "authority.drain.begin"
-                | "authority.drain.step"
-                | "authority.drain.finish"
-                | "authority.drain_seed"
-                | "authority.drain_memories"
-                | "authority.drain_notes"
-                | "authority.drain_history_segments"
-                | "authority.drain_reconcile"
-                | "authority.drain_verify"
-                | "authority.drain_flip"
-                | "authority.drain_finish" => self.handle_authority_drain_value(&request, method),
                 "guidance.get" => self.handle_guidance_value(channel, &request).await,
                 "manifest.get" => {
                     self.handle_prompt_surface_manifest_value(channel, &request)
@@ -44658,7 +44475,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn authority_status_and_facade_writes_cannot_repoint_a_bound_route() {
+    async fn a_facade_write_cannot_repoint_a_bound_route() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
         let (handler, store, _dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
@@ -44690,25 +44507,8 @@ mod tests {
             Some("git:notes-eval")
         );
 
-        let status = call_dispatch_request(
-            &handler,
-            json!({
-                "method": "authority.status",
-                "context_store_uuid": "ctx-other",
-                "project": "git:other",
-                "domain": "notes",
-            }),
-        )
-        .await;
-        assert_eq!(status["authority"]["state"], json!("MODULE"));
-        assert_eq!(
-            store
-                .authority_project_for_route(&route_root, "notes")
-                .unwrap()
-                .as_deref(),
-            Some("git:notes-eval"),
-            "a status read must not rebind the caller's route"
-        );
+        let other = store.authority_status("ctx-other", "git:other", "notes");
+        assert_eq!(other.unwrap().expect("a row").state, "MODULE");
 
         let write = call_facade(
             &handler,
@@ -44729,6 +44529,162 @@ mod tests {
             Some("git:notes-eval"),
             "a facade write naming another project must not re-point the route"
         );
+    }
+
+    /// Each cell of the store below `dir`, as `table.column=value`.
+    fn store_cells(dir: &tempfile::TempDir) -> Vec<String> {
+        let mut cells = Vec::new();
+        let file = transient_tests::store_file(&dir.path().join("data"));
+        transient_tests::each_cell(&file, |cell, value| {
+            cells.push(format!("{cell}={}", String::from_utf8_lossy(value)));
+        });
+        cells
+    }
+
+    /// `authority.prepare` acts on the project of its own route: the one that the authority holds for the route's root in
+    /// the request's domain, or the root where it holds none. Each body is refused on every other route ahead of the call
+    /// that is served with it, so each refused phase is one that would have changed a row. Rejects a check in `begin`
+    /// alone, a check behind the first read or write, and one that compares the body with itself.
+    #[tokio::test(flavor = "current_thread")]
+    async fn authority_prepare_acts_on_the_project_of_its_own_route() {
+        const HELD: &str = "git:held";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        handler.bind_route(test_route(8), binding("/other", "other"));
+        // The authority holds a project of another name for this root's notes.
+        handler.bind_route(test_route(9), binding("/held", "held"));
+        activate_module_authority(&store, "ctx", HELD, "/held", "notes");
+        const UNBOUND: u16 = 10;
+        let body = |project: &str, domain: &str, phase: &str, generation: &Value| {
+            json!({
+                "method": "authority.prepare",
+                "context_store_uuid": "ctx-wire",
+                "project": project,
+                "domain": domain,
+                "phase": phase,
+                "generation": generation,
+                "checksum_expected": sha256_hex(b"[]"),
+            })
+        };
+        let refused = async |route: u16, request: &Value, expected: &str| {
+            let before = store_cells(&dir);
+            let answer = handler.dispatch_value(test_route(route), request.clone());
+            assert_eq!(
+                error_code(answer.await),
+                expected,
+                "route {route}: {request}"
+            );
+            assert_eq!(store_cells(&dir), before, "route {route}: {request}");
+        };
+
+        for (own, project, others) in [(7, root, [8, 9, UNBOUND]), (9, HELD, [7, 8, UNBOUND])] {
+            let mut generation = json!(0);
+            for (phase, state) in [
+                ("begin", "PREPARING"),
+                ("abort", "TS"),
+                ("begin", "PREPARING"),
+                ("complete", "PREPARING"),
+                ("ack", "MODULE"),
+            ] {
+                let request = body(project, "notes", phase, &generation);
+                for route in others {
+                    refused(route, &request, "authority_project_mismatch").await;
+                }
+                store.fail_next_authority_route_read_for_test();
+                refused(own, &request, "authority_project_resolution_failed").await;
+                let before = store_cells(&dir);
+                let served = call_dispatch_request_on_channel(&handler, own, request).await;
+                assert_eq!(served["authority"]["state"], state, "route {own}: {phase}");
+                assert_ne!(store_cells(&dir), before, "route {own}: {phase}");
+                generation = served["authority"]["generation"].clone();
+            }
+        }
+        let bound = store.bound_authority_identity_for_route(root).unwrap();
+        assert_eq!(bound, Some(("ctx-wire".to_owned(), root.to_owned())));
+
+        // `complete` reads the seeded rows of the project that it names, and one that is no JSON fails that read.
+        let torn = format!(
+            "INSERT INTO authority_seed_rows VALUES ('ctx-wire', '{HELD}', 'notes', 1, '{{')"
+        );
+        store.execute_tag_sql_for_test(&torn).unwrap();
+        let complete = body(HELD, "notes", "complete", &json!(0));
+        refused(9, &complete, "authority_checksum_failed").await;
+        refused(8, &complete, "authority_project_mismatch").await;
+
+        // The state of the row says whether the authority holds its project for the root, for the request's domain alone.
+        // The store begins no preparation of a project in `MODULE` or `DRAINING`.
+        let begin = |project: &str, domain: &str| body(project, domain, "begin", &json!(0));
+        for (state, own, other, answered) in [
+            ("TS", "/held", HELD, "PREPARING"),
+            ("PREPARING", "/held", HELD, "PREPARING"),
+            ("MODULE", HELD, "/held", "authority_prepare_failed"),
+            ("DRAINING", HELD, "/held", "authority_prepare_failed"),
+        ] {
+            let set = format!("UPDATE authority SET state = '{state}' WHERE project = '{HELD}'");
+            store.execute_tag_sql_for_test(&set).unwrap();
+            refused(9, &begin(other, "notes"), "authority_project_mismatch").await;
+            let answer = handler.dispatch_value(test_route(9), begin(own, "notes"));
+            let answer = match answer.await {
+                PreparedOutcome::Error { code, .. } => json!(code),
+                served => tool_body(served)["authority"]["state"].clone(),
+            };
+            assert_eq!(answer, answered, "{state}");
+        }
+        refused(9, &begin(HELD, "memories"), "authority_project_mismatch").await;
+        let served = call_dispatch_request_on_channel(&handler, 9, begin("/held", "memories"));
+        assert_eq!(served.await["authority"]["state"], "PREPARING");
+    }
+
+    /// Nothing sent these names, and each took its project from the body. Rejects a name left in the dispatch.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_other_authority_names_are_answered_as_unknown_methods() {
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        handler.bind_route(test_route(8), binding("/other", "other"));
+        activate_module_authority(&store, "ctx", root, root, "notes");
+        let row = store.authority_status("ctx", root, "notes").unwrap();
+        // The members that the names took. On this row a status was read, a note seeded and a drain begun with them.
+        let mut body = json!({
+            "context_store_uuid": "ctx",
+            "project": root,
+            "domain": "notes",
+            "rows": [{"source_row_id": 1, "snapshot": {"project_path": root, "content": "Sort the labels."}}],
+            "lease": "lease",
+            "lease_started_at": 0,
+            "lease_expires_at": i64::MAX,
+            "generation": row.expect("a row").generation,
+            "coordinator_token": "token",
+            "now_ms": 0,
+        });
+        let before = store_cells(&dir);
+        for name in [
+            "authority.status",
+            "authority.seed",
+            "authority.drain.begin",
+            "authority.drain.step",
+            "authority.drain.finish",
+            "authority.drain_seed",
+            "authority.drain_memories",
+            "authority.drain_notes",
+            "authority.drain_history_segments",
+            "authority.drain_reconcile",
+            "authority.drain_verify",
+            "authority.drain_flip",
+            "authority.drain_finish",
+        ] {
+            body["method"] = json!(name);
+            for route in [7, 8] {
+                let answer = handler.dispatch_value(test_route(route), body.clone());
+                assert_eq!(
+                    error_code(answer.await),
+                    "unrecognized_request_shape",
+                    "route {route}: {name}"
+                );
+            }
+        }
+        assert_eq!(store_cells(&dir), before);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -46546,115 +46502,6 @@ mod tests {
             assert!(!properties.contains_key("reduced"));
             assert!(!properties.contains_key("summary"));
         }
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn authority_seed_bad_middle_row_fails_loudly_without_partial_frame() {
-        let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
-        let checksum_before = store
-            .authority_seed_checksum("store-uuid", "/repo", "memories")
-            .unwrap();
-        let outcome = handler
-            .dispatch_value(
-                test_route(7),
-                json!({
-                    "method": "authority.seed",
-                    "context_store_uuid": "store-uuid",
-                    "project": "/repo",
-                    "domain": "memories",
-                    "rows": [
-                        {
-                            "source_row_id": 1,
-                            "snapshot": {
-                                "id": 1,
-                                "project_path": "/repo",
-                                "content": "valid"
-                            }
-                        },
-                        {
-                            "source_row_id": 2,
-                            "snapshot": {
-                                "id": 2,
-                                "project_path": "/other",
-                                "content": "invalid project"
-                            }
-                        }
-                    ]
-                }),
-            )
-            .await;
-        let (code, message) = error_frame(outcome);
-        assert_eq!(code, "authority_seed_project_mismatch");
-        assert!(message.contains("project_path"));
-        assert_eq!(store.authority_seed_transaction_count_for_test(), 0);
-        let checksum_after = store
-            .authority_seed_checksum("store-uuid", "/repo", "memories")
-            .unwrap();
-        assert_eq!(
-            checksum_after, checksum_before,
-            "validation failure must not commit a valid prefix"
-        );
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn underscored_authority_drain_routes_derive_their_step_from_the_method() {
-        let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
-        store
-            .bind_authority_route("store-uuid", "project", "/repo")
-            .unwrap();
-        let preparing = store
-            .authority_begin_prepare("store-uuid", "project", "memories")
-            .unwrap();
-        store
-            .authority_finish_prepare(
-                "store-uuid",
-                "project",
-                "memories",
-                preparing.generation,
-                "hash",
-                "hash",
-                true,
-            )
-            .unwrap();
-        let draining = store
-            .authority_begin_drain("store-uuid", "project", "memories", "lease", 1_000, 0)
-            .unwrap();
-        let token = draining.coordinator_token.clone().expect("token minted");
-
-        let stepped = call_dispatch_request(
-            &handler,
-            json!({
-                "method": "authority.drain_seed",
-                "context_store_uuid": "store-uuid",
-                "project": "project",
-                "domain": "memories",
-                "generation": draining.generation,
-                "coordinator_token": token,
-                "now_ms": 0,
-            }),
-        )
-        .await;
-        assert_eq!(stepped["ok"], json!(true));
-        assert_eq!(stepped["authority"]["step_seed"], json!(true));
-
-        let finish_without_generation = handler
-            .dispatch_value(
-                test_route(7),
-                json!({
-                    "method": "authority.drain_finish",
-                    "context_store_uuid": "store-uuid",
-                    "project": "project",
-                    "domain": "memories",
-                }),
-            )
-            .await;
-        let (_, message) = error_frame(finish_without_generation);
-        assert!(
-            message.contains("authority drain finish requires generation"),
-            "drain_finish must reach the finish arm: {message}"
-        );
     }
 
     fn seed_batch(index: usize, total: usize, generation: u64, seq: u64) -> Value {
