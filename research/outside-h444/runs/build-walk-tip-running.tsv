@@ -33,4 +33,8 @@ Q2	the query of a Find of memory	no	0	0	not kept
 H1	the field of a candidate of host_records	no	0	0	not kept
 keyH	the key of that candidate	no	0	0	not kept
 keyR	the key of a Read of the pointer source	no	0	0	not kept
-files 20, bytes 1776187, files not read: 0, answers not as the contract gives: 0
+revA2	the revision of doc-A as handed in last	no	0	-	not kept
+revC	the revision of doc-C, which stands	no	0	-	not kept
+revA1	the revision of doc-A at its first hand-in, since replaced	no	0	-	not kept
+revB	the revision of doc-B, retired	no	0	-	not kept
+files 20, bytes 1776192, files not read: 0, answers not as the contract gives: 0

@@ -45,15 +45,18 @@ async function send(name: string, body: any, expect: string): Promise<any> {
 }
 // one marker for each thing that the walk sends
 const M = (name: string) => "zq" + name + "7f3a9c";
+// Each revision is a number of its own, twelve digits that the walk searches for as decimal text: one that a store
+// writes in another form, as a binary integer, is not seen.
+const R = { A1: 730041941701, A2: 730041941702, B: 730041941703, C: 730041941704 };
 const bound = await send("bind", { bind: { versions: unserved ? [1, 2] : [2], workspace: "walk", principal: "alice", host_session: M("session"), sources: unserved ? ["memory", "host_references", "host_records"] : ["host_references"], operations: unserved ? ["find", "read", "write"] : ["find", "write"] } }, "bound");
 const handle = bound.handle;
 const write = (name: string, write_id: string, form: any, expect: string, extra: any = {}) =>
   send(name, { write: { handle, source: "host_references", write_id, deadline_ms: 5000, ...form, ...extra } }, expect);
-await write("refer doc-A at order 1", M("wid1"), { refer: { key: "doc-A", revision: 1, order: 1, fields: [M("A1"), M("A2")] } }, "written");
-await write("refer doc-A at order 2", "w2", { refer: { key: "doc-A", revision: 2, order: 2, fields: [M("A3")] } }, "written");
-await write("refer doc-B", "w3", { refer: { key: "doc-" + M("keyB"), revision: 1, order: 1, fields: [M("B1")] } }, "written");
-await write("retire doc-B", "w4", { retire: { key: "doc-" + M("keyB"), revision: 1 } }, "written");
-await write("refer doc-C", "w5", { refer: { key: "doc-C", revision: 5, order: 1, fields: [M("C1")] } }, "written");
+await write("refer doc-A at order 1", M("wid1"), { refer: { key: "doc-A", revision: R.A1, order: 1, fields: [M("A1"), M("A2")] } }, "written");
+await write("refer doc-A at order 2", "w2", { refer: { key: "doc-A", revision: R.A2, order: 2, fields: [M("A3")] } }, "written");
+await write("refer doc-B", "w3", { refer: { key: "doc-" + M("keyB"), revision: R.B, order: 1, fields: [M("B1")] } }, "written");
+await write("retire doc-B", "w4", { retire: { key: "doc-" + M("keyB"), revision: R.B } }, "written");
+await write("refer doc-C", "w5", { refer: { key: "doc-C", revision: R.C, order: 1, fields: [M("C1")] } }, "written");
 await write("refer with a text beside the form", "w6", { refer: { key: "doc-D", revision: 1, order: 1, fields: ["plain"] } }, "malformed_request", { text: M("T1") });
 await write("refer with a text inside the form", "w7", { refer: { key: "doc-E", revision: 1, order: 1, fields: ["plain"], text: M("T2") } }, "malformed_request");
 await write("put of a text", "w8", { put: { content: { category: "DECISION", summary: M("P1"), rationale: "" } } }, "denied");
@@ -104,6 +107,12 @@ for (const [name, what, rule] of rows) {
   const verdict = rule === "no" && c + d > 0 ? "kept against the documents" : rule === "may" ? "as the documents give" : rule === "open" ? (c + d > 0 ? "kept; no sentence" : "not kept") : "not kept";
   if (rule === "no" && c + d > 0) bad++;
   console.log([name, what, rule, c, d, verdict].join("\t"));
+}
+// the revisions, as decimal text: of a retired pointer and of a replaced hand-in none may stand
+for (const [name, what, rule, text] of [["revA2", "the revision of doc-A as handed in last", "may", String(R.A2)], ["revC", "the revision of doc-C, which stands", "may", String(R.C)], ["revA1", "the revision of doc-A at its first hand-in, since replaced", "no", String(R.A1)], ["revB", "the revision of doc-B, retired", "no", String(R.B)]]) {
+  const c = count(text), ruled = unserved ? "no" : rule;
+  if (ruled === "no" && c > 0) bad++;
+  console.log([name, what, ruled, c, "-", ruled === "no" && c > 0 ? "kept against the documents" : ruled === "may" ? "as the documents give" : "not kept"].join("\t"));
 }
 const joined = count(sha([M("A1"), M("A2")].join("\n")));
 if (joined > 0) { bad++; console.log(["A1+A2", "the SHA-256 of the first hand-in's fields, joined by a line feed", "no", 0, joined, "kept against the documents"].join("\t")); }

@@ -11,7 +11,7 @@
 17	data/eidnara/lifecycle/generations/512e69b1093314c35e4d372cd4c1366f5b5f8b8c13def6392c9d4f7a07e7ff45/bin/tool
 483	data/eidnara/lifecycle/generations/512e69b1093314c35e4d372cd4c1366f5b5f8b8c13def6392c9d4f7a07e7ff45/manifest.json
 11	data/eidnara/lifecycle/generations/512e69b1093314c35e4d372cd4c1366f5b5f8b8c13def6392c9d4f7a07e7ff45/notices.txt
-1802	logs/gateway.err
+1800	logs/gateway.err
 0	logs/start.err
 621	logs/start.out
 575	logs/status-running.out

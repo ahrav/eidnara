@@ -12,5 +12,9 @@ F1	a field of a refer past the bound	no	0	0	not kept
 Q1	the query of a Find	no	0	0	not kept
 session	the host session of the Bind	open	0	0	not kept
 wid1	the write_id of the first refer	open	0	0	not kept
-files 1, bytes 624, answers not as the contract gives: 1
+revA2	the revision of doc-A as handed in last	may	1	-	as the documents give
+revC	the revision of doc-C, which stands	may	1	-	as the documents give
+revA1	the revision of doc-A at its first hand-in, since replaced	no	0	-	not kept
+revB	the revision of doc-B, retired	no	1	-	kept against the documents
+files 1, bytes 657, files not read: 0, answers not as the contract gives: 1
 answer	find by the fields of the retired pointer: named [doc-zqkeyB7f3a9c], not []
