@@ -61,6 +61,9 @@ The gateway is the one place where a host's names become the daemon's names, and
 domain-separated digests (`crates/portable-gateway/src/identity.rs`). So the namespace costs one more input of two
 digests. A prefix that the host puts into its workspace id is not this idea: a host that prefixes has chosen different
 names, which is the README's rule of today; here the host's lines stay byte for byte and the launch says whose they are.
+The open specification #1622 took the other road on purpose (its KTD7: "Organizations are separated by data root (F1,
+F2). Under one root, names are kept apart by derivation and no boundary is claimed"). The prototype stays inside that
+sentence: it claims no boundary, and adds one input to the derivation.
 
 ### The prototype
 

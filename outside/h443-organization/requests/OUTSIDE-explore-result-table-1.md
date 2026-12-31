@@ -1,10 +1,12 @@
 OUTSIDE explore: result table of seat h443, part 1 of 2 (the tip and the prototype)
 
-Seat h443 (outside-explore-fields; explore, fields), 14:07 to 18:07 UTC on 31 December 2026, host x86_64
+Seat h443 (outside-explore-fields; explore, fields), from 14:07 UTC on 31 December 2026, host x86_64
 (`uname -m`; 96 cores, 369 GB, NVMe, xfs, 248 GB free at 15:03 UTC). For the source's statement O2.3. Default
 branch at `0ca1ba89e843eaf375752d5d9e30bfd69906c79c` ("the tip"). Prototype: `eid-outside/eid-1/outside-h443-fields`,
-commits `e304aadf5f`, `ad50851976`, `2447a623ae`, `c68c6ee09c`, `2c1152dd5b` (10 files, +712 -21). No pull request, no panel, no web request but `git fetch` and
-`git push` to GitHub. Evidence under `~/research/outside/h443/`.
+commits `e304aadf5f`, `ad50851976`, `2447a623ae`, `c68c6ee09c`, `2c1152dd5b` (10 files, +712 -21). No pull request,
+no panel, no web request but `git fetch` and `git push` to GitHub, one read of the open specification #1622 (`gh issue view`) and one read of GitHub's checks on the branch's
+head (none ran). Evidence under `~/research/outside/h443/`, and the same files on the branch under
+`outside/h443-organization/`, in the commits behind the prototype's.
 
 ## What I need
 
