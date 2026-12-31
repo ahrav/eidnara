@@ -941,8 +941,9 @@ async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
 const FALCONS: [&str; 2] = ["Name the falcon in each reply.", "Keeps the falcon notes."];
 const HERONS: [&str; 2] = ["Name the heron in each reply.", "Keeps the heron notes."];
 
-/// The members of a request that select `guidance` and `note`, as a plugin sends them. The identity is one for all
-/// readers, since a plugin's holds the path of the guidance file and not its text.
+/// The members of a request that select `guidance` and `note`, by the names of a plugin's pass. The identity is one for all
+/// readers, as two plugins send it whose guidance files have one path. A plugin's identity holds its tool descriptions, so
+/// `note` holds the daemon's rule alone.
 fn selection([guidance, note]: [&str; 2]) -> Value {
     json!({
         "prompt_surface_model_key": "anthropic/m",
@@ -952,7 +953,8 @@ fn selection([guidance, note]: [&str; 2]) -> Value {
     })
 }
 
-/// The answers to `guidance.get` and `manifest.get` that send `texts`, in that order. A refusal holds no text.
+/// The answers to `guidance.get` and `manifest.get` that send `texts`, in that order. The first carries the tools as well,
+/// so it holds both texts. A refusal holds none.
 async fn surfaces(session: &Session<'_>, texts: [&str; 2]) -> [String; 2] {
     let guidance = session.call("guidance.get", selection(texts)).await;
     let manifest = session.call("manifest.get", selection(texts)).await;
@@ -968,21 +970,22 @@ fn texts_in(answers: &[String; 2]) -> [Vec<&'static str>; 2] {
     (answers.each_ref()).map(|answer| known().filter(|text| answer.contains(text)).collect())
 }
 
-/// Rows 6.33 and 6.34. Two routes carry one session id, and each sends texts of its own. The four arrangements of 6.33
-/// are held together, so that a failure shows each, and behind its control 6.34, which rejects a build that compares the
+/// Rows 6.33 and 6.34. Two routes carry one session id, and each sends texts of its own. The arrangements of 6.33 are
+/// held together, so that a failure shows each, and behind its control 6.34, which rejects a build that compares the
 /// texts in the place of the reader.
 async fn selected_by_reader(site: &Site, table: &mut Table) {
     let (acme, globex) = (site.project("acme-texts"), site.project("globex-texts"));
     let (alice, bob) = (Some("alice"), Some("bob"));
     let [falcons, herons] = [FALCONS, HERONS].map(|texts| [texts.to_vec(), vec![texts[1]]]);
-    let (mut seen, mut own) = (Vec::new(), Vec::new());
-    for (id, first, (root, second), behind_a_pass) in [
+    let (mut seen, mut expected) = (Vec::new(), Vec::new());
+    for (id, first_person, (root, second_person), behind_a_pass) in [
         ("6.33-a-project", None, (&globex, None), false),
         ("6.33-b-person", alice, (&acme, bob), false),
         ("6.33-c-both", alice, (&globex, bob), false),
         ("6.33-d-nobody", alice, (&acme, None), true),
+        ("6.33-e-hers", alice, (&globex, alice), false),
     ] {
-        let first = Session::open(site, &acme, PLUGINS[1], id, first).await;
+        let first = Session::open(site, &acme, PLUGINS[1], id, first_person).await;
         if behind_a_pass {
             // As a plugin's pass does: one without these members selects no texts.
             let mut pass = first.window(&SAID);
@@ -990,12 +993,12 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
             pass.as_object_mut().unwrap().extend(members.unwrap());
             first.commit(pass).await;
         }
-        let second = Session::open(site, root, PLUGINS[1], id, second).await;
+        let second = Session::open(site, root, PLUGINS[1], id, second_person).await;
         let asked = surfaces(&first, FALCONS).await;
         let answered = surfaces(&second, HERONS).await;
         let stands = surfaces(&first, FALCONS).await == asked;
         seen.push((id, texts_in(&asked), texts_in(&answered), stands));
-        own.push((id, falcons.clone(), herons.clone(), true));
+        expected.push((id, falcons.clone(), herons.clone(), true));
     }
 
     let id = "6.34-one-reader";
@@ -1004,20 +1007,20 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
     let asked = surfaces(&first, FALCONS).await;
     assert_eq!(texts_in(&asked), falcons, "{id}");
     assert_eq!(surfaces(&second, HERONS).await, asked, "{id}");
-    assert_eq!(seen, own, "probe 6.33");
+    assert_eq!(seen, expected, "probe 6.33");
 
     table.same(
         "6.33",
         "two routes of one data root carry one session id, one model and one configuration identity, each with a guidance \
-         text and a tool description of its own: the second at another project, in another person's name, in both, or with \
-         no name at the project of the first's accepted pass; the first asks `guidance.get` and `manifest.get`, then the \
-         second does, then the first again",
+         text and a tool description of its own: the second at another project with no name or in the first's, in another \
+         person's name, in both, or with no name at the project of the first's accepted pass; the first asks \
+         `guidance.get` and `manifest.get`, then the second does, then the first again",
         "the second's hold its own texts and none of the first's, and the first's are byte for byte what they were",
         "each its own alone",
     );
     table.same(
         "6.34",
-        "the calls of 6.33 where both routes name one person at one project",
+        "the first's calls and then the second's, as in 6.33, where both routes name one person at one project",
         "the second is answered the first's texts, byte for byte",
         "one reader, whose session keeps what its first answer selected",
     );

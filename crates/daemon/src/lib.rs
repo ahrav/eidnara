@@ -45577,8 +45577,8 @@ mod tests {
     }
 
     /// What each person's first answer selected is hers until the id's last route closes, and then nobody's. It rejects a
-    /// key that joins the id and the reader, whose entries no removal by the id finds, and a removal of the closing
-    /// route's reader alone.
+    /// key that joins the id and the reader, whose entries no removal by the id finds, a removal of the closing route's
+    /// reader alone, and one entry for the id that another reader's answer replaces.
     #[tokio::test(flavor = "current_thread")]
     async fn the_last_close_of_a_session_frees_what_it_selected_for_each_reader() {
         let config = default_test_config();
