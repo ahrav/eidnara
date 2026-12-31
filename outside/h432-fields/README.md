@@ -1,0 +1,73 @@
+# Outside seat h432 (explore, fields): stored rows that keep their places
+
+Records of an outside seat of the campaign eid-1, kept on the seat's own branch
+(`eid-outside/eid-1/outside-h432-fields`, cut from the default branch at `d52946016b`). Nothing here is for landing.
+
+The bet, for the source's statement that optional model work runs through the host's accounting, deadlines and
+cancellation: what a host's account is charged for the input of the extraction work that capture leases to it, read
+the way a compiler reads a precompiled header and a storage engine an append-only log. A prompt cache reads a request
+only as far as it repeats an earlier one from its first byte. An extraction work lists up to 64 stored rows ahead of
+its messages, in an order ranked anew for each batch, so two works of one queue share almost none of their leading
+bytes although they offer nearly the same rows. The prototype keeps the rows in their places.
+
+## What stands where
+
+- `crates/daemon/src/memory_capture/native/reference_order.rs`: the orders (`Ranked`, the tip's; `Created`; `Carried`;
+  `Held`), what is kept of a queue's last work (ids and hashes, no text; for five minutes), and the places at which a
+  work says its prompt can be cut and marked for a cache (`prompt_cuts`, `prompt_marks`).
+- `crates/daemon/src/memory_capture/native.rs`: the order is the tip's unless the daemon's environment holds
+  `EIDNARA_CAPTURE_REFERENCE_ORDER=created|carried|held`; `next_native_plan` arranges the rows behind the selection;
+  the answer of `memory.capture.next` names the cuts and the marks under an order of the prototype.
+- `crates/daemon/src/memory_capture.rs`: `select_existing_memories_holding`, which keeps up to 32 rows of the last
+  work selected in the place of the rows that the ranking put last (`Held` alone).
+- `packages/opencode-plugin/src/shared/memory-capture.ts`: the two members of a work, read where they are well formed.
+- `packages/pi-plugin/src/memory-capture-native.ts`: `promptPieces` and `withCacheMarkersBehind`; Pi's executor sends
+  a work that names cuts as one text block a piece and sets the marker of Pi's provider behind the marked pieces.
+- `crates/daemon/src/outside_h432_prefix_tests.rs`: the measurements (ignored, run by hand). Its route, hand-ins and
+  submits follow seat h353's harness.
+- `packages/pi-plugin/src/outside-h432-prompt-pieces.test.ts`: what Pi's executor puts on the wire through pi-ai's own
+  Anthropic adapter, and the replay of a daemon's works against a listener with a cache of this file's own.
+
+## The runs
+
+```text
+cargo test --locked -p daemon --lib h432_probe   -- --ignored --nocapture --test-threads=1
+cargo test --locked -p daemon --lib h432_table_a -- --ignored --nocapture --test-threads=1     (about 10 minutes)
+cargo test --locked -p daemon --lib h432_table_c -- --ignored --nocapture --test-threads=1
+H432_WORKS=<file> cargo test --locked -p daemon --lib h432_works_of_one_session -- --ignored --nocapture
+H432_WORKS=<file> PATH=/opt/node/line-24/bin:$PATH bun test src/outside-h432-prompt-pieces.test.ts   (in packages/pi-plugin)
+sh outside/h432-fields/derive.sh outside/h432-fields/table-a-run1.txt
+```
+
+A row of a table is a line that begins `H432|`. Host x86_64, 96 cores, no model, debug build. Nothing is timed, and
+the two runs of each table are equal byte for byte (`table-a-run1.txt` and `table-a-run2.txt`, `table-c-run1.txt`
+and `table-c-run2.txt`).
+
+## The columns
+
+Tables A and C, one session of 60 turns a row, drained behind each turn: the order, the rules stored before the
+session (`seeded`), the turns the session stays with one subject (`stay`), the turns, the factor on the assistant's
+texts, the works, the bytes of their system prompts, of their prompts, of the prompts up to their last row, the
+rows, what each prompt shares with the one before it from its first byte (`shared_bytes`), the part of that which
+ends behind a row and the rows ahead of it, what a cache reads with one mark behind the last row, with three marks
+(at one half, three quarters and the end of the rows), and at the places the work itself names (`read_at_marks`: a
+part counts where an earlier work kept it at a mark with its pieces cut at the same places), the pieces, the
+repository's own token estimate of the system prompts, the prompts and the shared parts, the typed corrections of a
+stored rule and those whose rule the work offered, the memories the project serves at the end, and whether they are
+the ones the tip's order leaves.
+
+Table B (`table-b-replay.txt`), the 60 works of one session (200 rules seeded, four turns a subject) sent by Pi's
+executor: the order, the requests, their bytes, what the listener's cache read, was made to keep and got new, the
+three counts the executor reported for the submit, and the most blocks of a request.
+
+`derive.sh` prints the shares that the findings quote. `lib-tests-*.txt`: the tests of the daemon's library that
+failed in one whole run under the tip's order and under `held` while the tables ran beside them, and each of the
+latter run again by itself.
+
+## Limits
+
+The texts are made up and short (a typed message, one assistant text of 400 to 3,200 bytes a turn, one drain a
+turn), and the scripted extractor stores what the script says. No model read a prompt in either order, so nothing
+here says what the order or a held row does to an extraction's answer. No provider was called: the listener's cache
+follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. A
+cache's lifetime is not played. OpenCode's executor is not changed and was not run.

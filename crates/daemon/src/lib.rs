@@ -22218,6 +22218,8 @@ mod tests {
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]
     mod named_files_tests;
+    #[path = "outside_h432_prefix_tests.rs"]
+    mod outside_h432_prefix_tests;
     #[path = "pasted_text_tests.rs"]
     mod pasted_text_tests;
     #[path = "pi_native_serving_tests.rs"]
