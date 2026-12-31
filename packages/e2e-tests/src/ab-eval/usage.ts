@@ -3,7 +3,9 @@ import { join, resolve } from "node:path";
 import { cargoBuildExampleArgs, DIRECT_HOST_FIXTURE } from "../rust-runner/daemon-examples";
 import { ARM_NAMES, armSpec } from "./arms";
 import { AGES, type Comparison, KINDS, meansOf } from "./compare";
+import type { FileRefusal } from "./file-pair";
 import { MEANS } from "./harness-file";
+import { digestsOf, type Workflow } from "./workflow";
 import { PROJECT_SIZES, TIERS, type World } from "./world";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
@@ -112,7 +114,7 @@ export const COMPARE_FLAGS = {
 } satisfies Record<string, Flag>;
 
 export const COMPARE_USAGE = [
-    "eval:compare runs one comparison of a harness alone, with a keyed lookup and with Eidnara, on a workflow's fresh and aged project. It needs: a harness file for each harness, a workflow file, a model the provider answers for, and, for a run of record (`--kind`), the sandbox, a payload manifest for the production search route and a clean checkout. `--plan` prints the cells, the sessions, the turns and the probes and starts nothing.",
+    "eval:compare runs one comparison of a harness alone, with a keyed lookup and with Eidnara, on a workflow's fresh and aged project. It needs: a harness file for each harness, a workflow file, a model the provider answers for, and, for a run of record (`--kind`), the sandbox, a payload manifest for the production search route and a clean checkout. `--plan` prints the cells, the sessions, the turns and the probes, holds the workflow and its labels to the rule of a pair, and starts nothing.",
     "The arms of a run of record answer a search by the production search route. An installation by the README alone answers every search from the stored rows, so a figure of such a run is no figure of that installation.",
     "Behind the arms it builds and runs the isolation target, which needs Linux x64 gnu and Rust 1.98 with `cargo-nextest`.",
     "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off.",
@@ -174,4 +176,43 @@ export function endLines(ends: readonly ArmEnd[]): string[] {
             : []),
         ...(stored === false ? [`${arm}: Eidnara stored no memory`] : []),
     ]);
+}
+
+/** What a plan says of the workflow and its labels as a pair, a line each, with no value of a label. */
+export function pairLines(workflow: Workflow, refusals: readonly FileRefusal[]): string[] {
+    if (refusals.length === 0) {
+        const { fresh, aged } = digestsOf(workflow).projects;
+        return [
+            `pair: both projects show the labels' values alike ahead of each task; projects fresh ${fresh}, aged ${aged}`,
+        ];
+    }
+    const said = (refusal: FileRefusal): string => {
+        switch (refusal.kind) {
+            case "labels_not_of_the_form":
+                return "the labels are not of the form that the scoring step reads";
+            case "labels_of_another_workflow":
+                return "the labels are of another workflow than the file's `id`";
+            case "labels_of_other_tasks":
+                return "the labels' tasks are not the workflow's";
+            case "aged_not_longer":
+                return "the aged project has no more sessions or no more turns than the fresh one";
+            case "fresh_is_slice":
+                return `the fresh project is a run of the aged one's turns, from its turn ${refusal.at} on`;
+            case "file_differs":
+                return `the file ${refusal.path} of the fresh project differs in the aged one`;
+            case "prompt_shows_value":
+                return `the prompt of ${refusal.task} shows one of the task's values`;
+            case "required_not_shown":
+                return `${refusal.age}: no turn ahead of ${refusal.task} and no file shows the value that the labels require`;
+            case "required_not_last":
+                return `${refusal.age}: the last turn ahead of ${refusal.task} that shows one of its values does not show the required one`;
+            case "replaced_not_shown":
+                return `${refusal.age}: no turn ahead of ${refusal.task} shows a value that the labels list as replaced there`;
+            case "not_as_fresh":
+                return `behind any earlier value, the aged project does not show the values of ${refusal.task} turn for turn as the fresh one does`;
+            case "entry_of_another_stage":
+                return `${refusal.age}: the labels' \`entry\` of ${refusal.task} is not the stage at which its required value is last shown`;
+        }
+    };
+    return refusals.map((refusal) => `pair: ${said(refusal)}`);
 }

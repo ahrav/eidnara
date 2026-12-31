@@ -83,7 +83,8 @@ function holds(world: World, fact: Fact, last: Map<string, Turn>): boolean {
 }
 
 /** A command of the two scripts, with the numbers where each script reads them. */
-const LOG = /^\.\/scripts\/(test(?!.* --t)|logs(?=.* --t))\.sh (\S+)(?: --tail \d+)? --run (\d+)$/;
+export const LOG =
+    /^\.\/scripts\/(test(?!.* --t)|logs(?=.* --t))\.sh (\S+)(?: --tail \d+)? --run (\d+)$/;
 
 /** Whether `turn` shows `value` in its text or in the log file that its `bash` step prints. */
 function shows(world: World, turn: Turn, value: string): boolean {

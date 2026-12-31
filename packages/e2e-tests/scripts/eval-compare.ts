@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import * as driver from "../src/ab-eval/compare";
+import { checkFiles } from "../src/ab-eval/file-pair";
 import { providerUpstream, type Upstream } from "../src/ab-eval/gateway";
 import * as files from "../src/ab-eval/harness-file";
 import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
@@ -238,7 +239,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const inputs = readAs(asked.inputs, files.parseInputs);
     if (asked.plan) {
         console.log(usage.comparePlan({ workflow, harnesses, means }));
-        return 0;
+        // A plan starts nothing, so it can open the labels, which a run never does.
+        const refusals = checkFiles(workflow, readAs(asked.labels, JSON.parse));
+        for (const line of usage.pairLines(workflow, refusals)) console.log(line);
+        return Number(refusals.length > 0);
     }
     const platform = (given.platform ?? checkPlatform)();
     if (!platform.ok)

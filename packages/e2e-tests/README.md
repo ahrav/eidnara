@@ -606,7 +606,9 @@ which it hands to the scoring step by path and does not open, and an output dire
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
 The form of
 the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
-turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
+turns and the probes, holds the workflow and its labels to the rule of a pair as far as the two files show it
+(`docs/evaluator.md`, "A workflow as a file"), and starts nothing; it ends at status 1, with a line for each ground, where
+they are no pair. No command writes a workflow file or its labels file: `splitPair`
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
 pair.
 

@@ -5099,8 +5099,31 @@ more sessions, no more turns or no more competing statements than the fresh one;
 (`src/ab-eval/world.ts`) generates a pair from a seed, a tier, a count of components
 and a `History`, and `splitPair` writes the workflow file and the labels file of a
 pair that `checkPair` accepts, with the digests of the two projects, which a run's
-manifest states under `evidence`. No command calls them, and the reader of a
-workflow file holds it to none of this: a run takes any file of the form.
+manifest states under `evidence`. No command calls them, and a run reads a workflow
+file by its form alone.
+
+`--plan` reads both files, which a run never does, and holds them to what they can
+show of that rule (`checkFiles`, `src/ab-eval/file-pair.ts`). A turn counts for a
+task by the labels' values that it shows, as a whole word in the user's text, in a
+text step or in a log that a `bash` step prints. The plan names every ground, each on
+a line that opens `pair:` and repeats no value, and ends at status 1 where there is
+one: labels of another workflow or of other tasks; an aged project with no more
+sessions or no more turns than the fresh one; a fresh project that is a run of the
+aged one's turns; a file of the fresh project that differs in the aged one; a prompt
+that shows one of its task's values; a project in which no turn ahead of a task and
+no file shows the required value, or in which the last turn ahead of the task that
+shows one of its values does not show the required one; a replaced value of an age
+that no turn of that project shows ahead of the task; an `entry` that is not the
+stage at which the required value is last shown, `capture` for an earlier session
+and `model_input` otherwise; and an aged project that does not show a task's values
+turn for turn as the fresh one does, behind any earlier value. For a pair that it
+accepts it prints the digests of the two projects, which are those of the manifest's
+`evidence`. The check goes by the values that the labels name. It does not see a
+later value that a project settles in a turn that shows none of them, a replaced
+value that the labels leave out, labels that state nothing settled for a task that
+the projects settle, or the labels of two tasks under each other's id: those need the
+facts, which `checkPair` reads from a generated pair and a file of this form does not
+hold.
 
 ### A harness as a file
 

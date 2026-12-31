@@ -902,17 +902,24 @@ describe("eval:compare", () => {
         };
         const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
         const { projects, ...rest } = WORKFLOW;
-        const sessions = [[turn("Hello."), turn("Go on.")], ...PROJECT.sessions];
-        const workflow = { ...rest, projects: { ...projects, aged: { ...PROJECT, sessions } } };
+        const [settles = [], asks = []] = PROJECT.sessions;
+        // A session of history ahead of each of the fresh project's, so that the fresh one is no run of the aged one's turns.
+        const sessions = [[turn("Hello."), turn("Go on.")], settles, [turn("An aside.")], asks];
+        const aged = { ...PROJECT, sessions };
+        const workflow = { ...rest, projects: { ...projects, aged } };
         writeFileSync(given.files.workflow, JSON.stringify(workflow));
         expect(await command(["--plan", ...ofRecord()], change)).toBe(0);
+        const sha256 = (value: unknown) =>
+            createHash("sha256").update(JSON.stringify(value)).digest("hex");
         // By hand from the invented workflow: a session of one turn, then one of a turn and the task; the aged project
-        // has one of two turns ahead of them.
+        // has a session of two turns ahead of the first and one of one turn ahead of the second. The labels' one value
+        // stands in the turn that both projects share, and each digest is of a project as the file writes it.
         expect(heard.join("\n").split("\n")).toEqual([
             "cell outside, fresh: none, keyed",
             "cell outside, aged: none, keyed",
             "fresh: 2 sessions, 3 turns an arm, 1 of them probes",
-            "aged: 3 sessions, 5 turns an arm, 1 of them probes",
+            "aged: 4 sessions, 6 turns an arm, 1 of them probes",
+            `pair: both projects show the labels' values alike ahead of each task; projects fresh ${sha256(PROJECT)}, aged ${sha256(aged)}`,
         ]);
         expectUntouched();
     });
