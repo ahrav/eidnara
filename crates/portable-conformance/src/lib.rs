@@ -28,8 +28,10 @@
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]), each of which is
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
-//! left it. A `write` step can send an earlier one that was `written` again ([`AgainCall`]), which is held to the first answer
-//! where its binding allows it and the store stands.
+//! left it. A `write` step can send an earlier one of `memory` that was `written` again ([`AgainCall`]), which is held to the
+//! first answer where its binding allows it and the store stands. A `write` of `host_references` states the host's own key and revision,
+//! and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
+//! of that source to a pair that stands for its binding's workspace and principal, with no label and no provenance.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
 //! answers of it, which the provider's own stand-in writes ([`Provider::infer`]); a Find then counts the statements that
 //! read as the user's own ([`FindExpect::user_stated`]). A build lists its capabilities for each version alone, so the
@@ -39,16 +41,19 @@
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them, and the gateway of the same commit, which serves `write`, those that need none of
-//! the four; a case of these words holds what Bind's answer names under `unsupported`
-//! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
-//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-two of
+//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
+//! of `memory`, those that need none of the four and no `host_references`; a case of these words holds what Bind's answer
+//! names under `unsupported`
+//! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. Each
+//! that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind [`ThroughClient`], which carries
+//! version 1 alone. A case that
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-three of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
-//! record of `memory`. `class-of-each-source` and `shared-case-3-transient-input` expect a
-//! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
+//! record of `memory` and of a reference.
+//! `class-of-each-source`, `shared-case-3-transient-input` and `reference-capability` expect a
+//! retention class of a capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
 //! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
 //! Find behind the `write`s of each of these but the shared case, and of `write-again-by-two-principals`, expects `current`,
@@ -78,14 +83,14 @@
 //! client that keeps the contract's rules reads each answer as it stands.
 //!
 //! [`ThroughProgram`] asks the same of a client that is a program, in any language, that speaks the contract on
-//! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
-//! behind a launcher of [`BuildProvider`], whose calls [`Launch`] lists. The page of [`ThroughProgram`] has its rules
-//! and its limits: Unix hosts (`sh`, `cat`, `mkfifo`,
+//! both sides as the example `client_filter`, a client of version 1, does; the same program stands in a gateway's place on
+//! a real build, behind a launcher of [`BuildProvider`], whose calls [`Launch`] lists. The page of [`ThroughProgram`] has
+//! its rules and its limits: Unix hosts (`sh`, `cat`, `mkfifo`,
 //! `kill`); the lines the contract's decoding refuses are the program's own, so they reach no provider; nothing
 //! checks the request id it uses inside, or the lines it writes to its gateway, which [`ThroughClient`] lists for a
 //! client it holds; the wait for its gateway command is bounded; and in a gateway's place the
 //! build identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input
-//! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each Find or Read
+//! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each request's
 //! deadline from relay hand-off, so the time of the wrapped provider's call counts.
 
 #![forbid(unsafe_code)]
@@ -115,10 +120,10 @@ pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
     Case, CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall,
-    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed,
-    PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
-    RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect,
-    WriteStep, load_cases,
+    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef, LabelWord,
+    Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect,
+    ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,

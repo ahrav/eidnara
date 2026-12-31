@@ -8,14 +8,15 @@ use serde_json::json;
 use super::reach::{Bound, Workspaces, bind_of};
 use super::scripted::read_request;
 
-/// The three forms of a `write` of the source, those with a pair for the key.
-pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
+/// The four forms of a `write` of the source, those with a pair for the key.
+pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
     let pair = format!(r#""key":"{key}","revision":1"#);
     let content = r#""content":{"category":"DECISION","summary":"a velvet harbor","rationale":"a copper lantern"}"#;
     [
         format!(r#""put":{{{content}}}"#),
         format!(r#""correct":{{{pair},{content}}}"#),
         format!(r#""retire":{{{pair}}}"#),
+        format!(r#""refer":{{{pair},"order":1,"fields":["a velvet harbor"]}}"#),
     ]
     .map(|form| {
         let line = format!(
@@ -26,8 +27,9 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
 }
 
 /// A binding of version 2 whose Bind listed no `write`, for a stored key and one that was never written, one of version 1
-/// whose Bind did, one that lists an alias and no `memory`, one that lists `host_records` alone, and one that lists all
-/// three, for a mapped alias and under
+/// whose Bind did, one that lists an alias and no `memory`, one that lists `host_records` alone, and one that lists `write`,
+/// `memory`, an alias and `host_references`, for a mapped alias, for `host_references`, for a `refer` of `memory`, which is
+/// no form of that source, and under
 /// another handle: every `write` is `denied`, with no call. The Read
 /// behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
 #[tokio::test]
@@ -35,7 +37,7 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
     let double = Workspaces::default();
     double.write("ws-own", 1, "own", "alpha");
     double.write("w-a", 1, "in-a", "alpha");
-    let mut bind = bind_of("ws-own", &["a"]);
+    let mut bind = bind_of("ws-own", &["a", "host_references"]);
     let mut unlisted = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
     bind.operations.push("write".to_owned());
     let mut listed = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
@@ -60,18 +62,31 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
         let (_, answers, _) = bound.serve(&sent.concat()).await;
         assert_eq!(
             answers,
-            vec![json!({"request_id": "w-1", "outcome": "denied"}); 6]
+            vec![json!({"request_id": "w-1", "outcome": "denied"}); 8]
         );
         assert_eq!(double.store().seam_calls, before, "{refused:?}");
     }
     for (bound, sources) in [
-        (&mut unlisted, [("memory", "own"), ("memory", "unwritten")]),
-        (&mut listed, [("a", "in-a"), ("a", "unwritten")]),
+        (
+            &mut unlisted,
+            &[("memory", "own"), ("memory", "unwritten")][..],
+        ),
+        (
+            &mut listed,
+            &[
+                ("a", "in-a"),
+                ("a", "unwritten"),
+                ("host_references", "own"),
+            ][..],
+        ),
     ] {
         let handle = bound.handle.clone();
-        let named = sources.map(|(source, key)| writes(&handle, source, key));
+        let named = sources.iter();
+        let named = named.flat_map(|(source, key)| writes(&handle, source, key));
+        let [.., refer_of_memory] = writes(&handle, "memory", "own");
         let requests = [
-            &named.concat()[..],
+            &Vec::from_iter(named)[..],
+            &[refer_of_memory],
             &writes("another-handle", "memory", "own"),
         ]
         .concat();

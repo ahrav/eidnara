@@ -885,8 +885,8 @@ pub struct Capability {
 }
 
 impl Capability {
-    /// The class a client reads: the one named, else [`Retention::Durable`]. What the contract says that a provider
-    /// keeps of `host_records`, which is nothing, holds whether or not its class is named.
+    /// The class a client reads: the one named, else [`Retention::Durable`]. What the contract says that a provider keeps of
+    /// `host_records`, which is nothing, and of `host_references` holds whether or not its class is named.
     #[must_use]
     pub fn retention_class(&self) -> Retention {
         self.retention.unwrap_or(Retention::Durable)
@@ -987,7 +987,8 @@ pub struct FindResult {
     )]
     pub label: Option<Label>,
     /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
-    /// version 1 binding is sent none, and a result of `host_records`, which names a record of the host's own, carries none.
+    /// version 1 binding is sent none, and a result of `host_records` or of `host_references`, which names a record of the
+    /// host's own, carries none.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1233,18 +1234,24 @@ pub enum WriteBody {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum WriteOutcome {
-    /// The write took effect, now or when it was first sent: the new record's first pair, the corrected record's new
-    /// pair or the pair that was retired.
+    /// Of `memory`, the write took effect, now or when it was first sent: the new record's first pair, the corrected record's
+    /// new pair or the pair that was retired. Of `host_references`, the pair sent is acknowledged: a `refer` leaves the
+    /// caller nothing to do, and behind a `retire` no reference stands under the key. It does not say that this send
+    /// changed anything.
     Written { key: String, revision: u64 },
-    /// A `correct` or a `retire` wrote nothing: the record is current under this key and revision.
+    /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
+    /// and revision.
     Changed { key: String, revision: u64 },
-    /// A `correct` or a `retire` wrote nothing: a Read of its pair answers `missing`.
+    /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
+    /// under the host's key.
     Missing,
     /// The binding forbids the `write` or was created while memory was off, or its workspace is archived. An earlier `write`
     /// with the same `write_id` may have taken effect.
     Denied,
-    /// The write may have taken effect or may still take effect. A caller sends the same `write` again to settle the write, in
-    /// the same store and under the same workspace identity, principal and `write_id`.
+    /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
+    /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
+    /// again a bounded number of times, is judged against what stands then and does not settle whether the first send took
+    /// effect: a `retire` can take out a later hand-in of the same revision.
     #[serde(other)]
     Unavailable,
 }

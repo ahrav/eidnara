@@ -1,5 +1,5 @@
-//! What a run of version 2's cases reports on this build, whose gateway lists none of `capture`, `select`, `summarize` and
-//! `edit`, over the gateway library and over the real build alike.
+//! What a run of version 2's cases reports on this build, whose gateway lists no `host_references` and none of
+//! `capture`, `select`, `summarize` and `edit`, over the gateway library and over the real build alike.
 
 use std::path::Path;
 
@@ -11,8 +11,10 @@ use portable_contract::Operation;
 use serde_json::{Value, json};
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
-/// their paths. Each file that sends a `write` passes.
-const UNSERVED: [(&str, Operation); 15] = [
+/// their paths: the fifteen of the four words, and
+/// the ten that send a `write` of `host_references`, whose names begin `reference-`. Each file that sends a `write` of
+/// `memory` alone passes.
+const UNSERVED: [(&str, Operation); 25] = [
     ("capture-alone", Operation::Capture),
     ("capture-answered", Operation::Capture),
     ("capture-by-no-author", Operation::Capture),
@@ -23,6 +25,16 @@ const UNSERVED: [(&str, Operation); 15] = [
     ("capture-without-infer", Operation::Capture),
     ("capture-work-of-another-binding", Operation::Capture),
     ("edit-alone", Operation::Edit),
+    ("reference-beside-a-memory", Operation::Write),
+    ("reference-capability", Operation::Write),
+    ("reference-fields-bound", Operation::Write),
+    ("reference-forms-of-each-source", Operation::Write),
+    ("reference-handed-in-again", Operation::Write),
+    ("reference-of-its-principal", Operation::Write),
+    ("reference-order", Operation::Write),
+    ("reference-read", Operation::Write),
+    ("reference-stale", Operation::Write),
+    ("reference-under-a-scan-bound", Operation::Write),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
     ("summarize-alone", Operation::Summarize),
@@ -32,21 +44,27 @@ const UNSERVED: [(&str, Operation); 15] = [
 
 /// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
 /// does not hold, and holds the whole report: each case once, in
-/// order, passes but those of [`UNSERVED`],
-/// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
-/// here, so a case file that names another word fails it.
+/// order, passes but the twenty-five of [`UNSERVED`],
+/// and the report lists exactly those as not served, each for want of its operation on `memory` or on `host_references`.
+/// The names are pinned here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(
     provider: &mut dyn Provider,
     host_revision: &str,
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 73);
+    assert_eq!(cases.len(), 84);
     cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
-        let source = "memory".to_owned();
+        let of_references = file.starts_with("reference-");
+        let source = if of_references {
+            "host_references"
+        } else {
+            "memory"
+        }
+        .to_owned();
         let capability = Needed { source, operation };
         let case = case["name"].as_str().expect("a case name").to_owned();
         NotServed { case, capability }

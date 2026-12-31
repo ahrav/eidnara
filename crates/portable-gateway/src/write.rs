@@ -87,6 +87,8 @@ fn request_digest(form: &WriteForm) -> String {
             revision = retire.revision.to_string();
             vec!["retire", &retire.key, &revision]
         }
+        // [`Gateway::write`](crate::Gateway::write) denies a `refer` ahead of this module, so none is sent.
+        WriteForm::Refer(_) => vec!["refer"],
     };
     if let WriteForm::Put(PutForm { content }) | WriteForm::Correct(CorrectForm { content, .. }) =
         form
@@ -163,6 +165,7 @@ impl<D: Daemon> Sending<'_, D> {
             WriteForm::Put(PutForm { content }) => return self.put(content).await,
             WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
             WriteForm::Retire(it) => (&it.key, it.revision, None),
+            WriteForm::Refer(_) => return Some(WriteBody::Answered(WriteOutcome::Denied)),
         };
         self.change(Change {
             key,
