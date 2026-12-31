@@ -1409,8 +1409,7 @@ A `work` response contains:
 The lease lasts 180 seconds from the `work` response and belongs to the
 claiming route's project, harness, session, and, where it names one, principal. A ready lease can expire and
 be replaced. One whose claiming route is gone is replaced by the next claim of its
-queue (below) that gets work, with no wait for the 180 seconds. A claim that
-gets none leaves it as it was, and its answer is taken until it is replaced. An
+queue (below) that gets work, with no wait for the 180 seconds. A claim that finds as its work the very reading or change reading which that lease holds ends the lease, hands out nothing and is answered `pending` (`memory.statement_reading`, below). Any other claim that gets none leaves it as it was, and its answer is taken until it is replaced or ended. An
 answer that arrives while such a claim looks for work waits for the end of that
 claim. Preparing or submitting work remains reserved until its store
 work finishes, even when the request itself is cancelled first.
@@ -1500,9 +1499,8 @@ awaits extraction when its work is handed out, and it counts as issued at
 that moment; what this paragraph says of a reading holds for a change
 reading, whose answer names changes; a
 `next` request cancelled before then hands out nothing and counts nothing.
-It records no dispatch and leaves the source's attempt count and backoff
-unchanged. While the daemon holds the source's reading (below) it is issued
-at most twice. A submitted answer settles the reading and is answered
+It records no dispatch and leaves the source's attempt count unchanged. An issue submitted as `cancelled` or `provider_unavailable`, or whose lease ends, by a claim or by running out, while its claiming route is gone, is taken back and does not count. The source then waits, a second behind the first such end of its readings and twice as long behind each further one, up to 128 seconds, and no `next` hands out work of it within that wait. An issue whose lease runs out while its claiming route is still there counts, and the second such issue of a reading gives it up: the source is extracted without it, the daemon logs one line that names the kind of reading, and the source keeps the error `reading_given_up`, or `change_reading_given_up` for a change reading, until a later error of the source replaces it. Once six hours have passed since the source's first enqueue, by the host's clock, the claim that would issue again a reading with an issue taken back gives the reading up the same way. Both counts, of the ends and of the issues, and the fact that an issue was taken back, last while the daemon holds the source's reading (below).
+A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
 source among the sources at the failure stage of the window's first source
@@ -1510,12 +1508,10 @@ source among the sources at the failure stage of the window's first source
 reading of a source among them that awaits one, and, once each is settled,
 an extraction of as many of them as its prompt holds, so a
 harness drain goes on to the next `next` after `processed` whether it
-submitted an answer or an error; the drain's bound of 160 work items per
-invocation counts readings and extraction batches alike, and holds the
-statement readings and change readings of a full window, each issued at
-most twice, and its extraction. A `cancelled` or
-`provider_unavailable` error is answered `pending` and leaves the reading to
-be issued again within that count. The answer is recorded when its source
+submitted an answer or an error;
+the drain's bound of 160 work items per invocation counts readings and extraction batches alike, and holds the statement readings and change readings of a full window and its extraction.
+A `cancelled` or `provider_unavailable` error is answered `pending` and leaves the reading to be issued again, or given up, behind the source's wait (above).
+The answer is recorded when its source
 still awaits extraction at the submit; an answer for a source that has left
 the queue or holds a frozen plan is dropped and still answered `processed`,
 and a store that cannot be read then answers `store_failed`. A reading is
@@ -2437,7 +2433,9 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
-restore of an archived project abandoned (Section 7.20), which count as neither. Completed
+restore of an archived project abandoned (Section 7.20), which count as neither.
+A completed source keeps no error but `reading_given_up` or `change_reading_given_up`, and counts as `completed`, not as `failed`.
+Completed
 sources may contain zero facts. `memory.auto_capture`
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
 process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
