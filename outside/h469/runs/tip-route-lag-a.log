@@ -1,0 +1,31 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 13.67s
+     Running tests/h469_route_lag.rs (target/release/deps/h469_route_lag-30037c34da7be823)
+
+running 1 test
+2026-12-31T19:02:26Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:02:26Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:02:26Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=0 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=8.580
+2026-12-31T19:02:26Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:02:26Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:02:26Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=2 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.472
+2026-12-31T19:02:26Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:02:26Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:02:26Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+
+thread 'h469_route_lag_table' (23698) panicked at crates/daemon/tests/support/query_route.rs:343:9:
+MaterializationReport { target: 5, bootstrapped: 0, scanned: 0, acknowledged_through: 3, commits_consumed: 0, published: 0, replayed: 0, retired: 0, exclusions: [], scan: false, end: Blocked(Stream(OversizedCommit { commit_seq: 4, rows: 99, payload_bytes: 57972 })) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test h469_route_lag_table ... FAILED
+
+failures:
+
+failures:
+    h469_route_lag_table
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+error: test failed, to rerun pass `-p daemon --test h469_route_lag`
+exit=101

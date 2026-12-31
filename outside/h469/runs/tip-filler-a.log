@@ -1,0 +1,33 @@
+    Finished `release` profile [optimized] target(s) in 0.21s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 1 test
+h469 version=1 kind=filler made=0 seeding_s=0.0 find=term-8 results={8} outcome="complete" gap=null first_ms=3.025 median_ms=0.828 least_ms=0.797
+h469 version=1 kind=filler made=0 seeding_s=0.0 find=term-16 results={8} outcome="complete" gap=null first_ms=0.921 median_ms=0.817 least_ms=0.775
+h469 version=1 kind=filler made=0 seeding_s=0.0 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.158 median_ms=0.142 least_ms=0.135
+h469 version=1 kind=filler made=0 seeding_s=0.0 page rows=8 first_ms=1.163 median_ms=0.228 least_ms=0.212
+h469 version=1 kind=filler made=8 seeding_s=0.0 find=term-8 results={8} outcome="complete" gap=null first_ms=2.483 median_ms=0.845 least_ms=0.804
+h469 version=1 kind=filler made=8 seeding_s=0.0 find=term-16 results={8} outcome="complete" gap=null first_ms=0.898 median_ms=0.824 least_ms=0.794
+h469 version=1 kind=filler made=8 seeding_s=0.0 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.150 median_ms=0.157 least_ms=0.146
+h469 version=1 kind=filler made=8 seeding_s=0.0 page rows=16 first_ms=0.499 median_ms=0.277 least_ms=0.258
+h469 version=1 kind=filler made=80 seeding_s=0.0 find=term-8 results={8} outcome="complete" gap=null first_ms=1.576 median_ms=0.922 least_ms=0.886
+h469 version=1 kind=filler made=80 seeding_s=0.0 find=term-16 results={8} outcome="complete" gap=null first_ms=0.923 median_ms=0.907 least_ms=0.875
+h469 version=1 kind=filler made=80 seeding_s=0.0 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.214 median_ms=0.211 least_ms=0.196
+h469 version=1 kind=filler made=80 seeding_s=0.0 page rows=88 first_ms=1.029 median_ms=0.819 least_ms=0.749
+h469 version=1 kind=filler made=800 seeding_s=0.1 find=term-8 results={8} outcome="complete" gap=null first_ms=2.998 median_ms=1.341 least_ms=1.295
+h469 version=1 kind=filler made=800 seeding_s=0.1 find=term-16 results={8} outcome="complete" gap=null first_ms=1.341 median_ms=1.337 least_ms=1.297
+h469 version=1 kind=filler made=800 seeding_s=0.1 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.616 median_ms=0.612 least_ms=0.588
+h469 version=1 kind=filler made=800 seeding_s=0.1 page rows=808 first_ms=8.125 median_ms=5.945 least_ms=5.480
+h469 version=1 kind=filler made=8000 seeding_s=0.8 find=term-8 results={8} outcome="complete" gap=null first_ms=14.156 median_ms=6.195 least_ms=5.511
+h469 version=1 kind=filler made=8000 seeding_s=0.8 find=term-16 results={8} outcome="complete" gap=null first_ms=6.223 median_ms=6.137 least_ms=5.565
+h469 version=1 kind=filler made=8000 seeding_s=0.8 find=absent-8 results={0} outcome="complete" gap=null first_ms=5.172 median_ms=5.240 least_ms=5.124
+h469 version=1 kind=filler made=8000 seeding_s=0.8 page rows=8008 first_ms=86.398 median_ms=52.241 least_ms=49.861
+h469 version=1 kind=filler made=80000 seeding_s=8.1 find=term-8 results={8} outcome="complete" gap=null first_ms=130.151 median_ms=66.644 least_ms=66.054
+h469 version=1 kind=filler made=80000 seeding_s=8.1 find=term-16 results={8} outcome="complete" gap=null first_ms=66.274 median_ms=66.798 least_ms=66.385
+h469 version=1 kind=filler made=80000 seeding_s=8.1 find=absent-8 results={0} outcome="complete" gap=null first_ms=65.632 median_ms=63.860 least_ms=63.436
+h469 version=1 kind=filler made=80000 seeding_s=8.1 page rows=8192 first_ms=78.146 median_ms=56.872 least_ms=54.584
+test h469_dead_rows::h469_dead_rows_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 383 filtered out; finished in 16.02s
+
+exit=0

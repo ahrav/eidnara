@@ -1,0 +1,25 @@
+    Finished `release` profile [optimized] target(s) in 0.22s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 1 test
+h469 version=1 kind=retired made=0 seeding_s=0.0 find=term-8 results={8} outcome="complete" gap=null first_ms=3.013 median_ms=0.876 least_ms=0.832
+h469 version=1 kind=retired made=0 seeding_s=0.0 find=term-16 results={8} outcome="complete" gap=null first_ms=0.867 median_ms=0.853 least_ms=0.834
+h469 version=1 kind=retired made=0 seeding_s=0.0 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.159 median_ms=0.148 least_ms=0.142
+h469 version=1 kind=retired made=0 seeding_s=0.0 page rows=8 first_ms=1.262 median_ms=0.254 least_ms=0.227
+h469 version=1 kind=retired made=0 seeding_s=0.0 store kernel_bytes=901120 wal_bytes=263712
+h469 version=1 kind=retired made=80000 seeding_s=12.7 find=term-8 results={8} outcome="complete" gap=null first_ms=3.488 median_ms=0.950 least_ms=0.894
+h469 version=1 kind=retired made=80000 seeding_s=12.7 find=term-16 results={8} outcome="complete" gap=null first_ms=0.891 median_ms=0.901 least_ms=0.876
+h469 version=1 kind=retired made=80000 seeding_s=12.7 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.178 median_ms=0.160 least_ms=0.147
+h469 version=1 kind=retired made=80000 seeding_s=12.7 page rows=8 first_ms=8.285 median_ms=4.315 least_ms=4.087
+h469 version=1 kind=retired made=80000 seeding_s=12.7 store kernel_bytes=438378496 wal_bytes=4939912
+test h469_dead_rows::h469_dead_rows_table has been running for over 60 seconds
+h469 version=1 kind=retired made=800000 seeding_s=131.4 find=term-8 results={8} outcome="complete" gap=null first_ms=2.707 median_ms=0.978 least_ms=0.904
+h469 version=1 kind=retired made=800000 seeding_s=131.4 find=term-16 results={8} outcome="complete" gap=null first_ms=0.923 median_ms=0.948 least_ms=0.890
+h469 version=1 kind=retired made=800000 seeding_s=131.4 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.177 median_ms=0.178 least_ms=0.152
+h469 version=1 kind=retired made=800000 seeding_s=131.4 page rows=8 first_ms=66.324 median_ms=40.274 least_ms=37.812
+h469 version=1 kind=retired made=800000 seeding_s=131.4 store kernel_bytes=4414926848 wal_bytes=7234752
+test h469_dead_rows::h469_dead_rows_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 383 filtered out; finished in 133.17s
+
+exit=0

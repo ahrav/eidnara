@@ -1,0 +1,26 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 31.83s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 1 test
+h469 version=1 kind=retired made=0 seeding_s=0.0 find=term-8 results={8} outcome="complete" gap=null first_ms=3.444 median_ms=0.861 least_ms=0.815
+h469 version=1 kind=retired made=0 seeding_s=0.0 find=term-16 results={8} outcome="complete" gap=null first_ms=0.881 median_ms=0.829 least_ms=0.809
+h469 version=1 kind=retired made=0 seeding_s=0.0 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.154 median_ms=0.148 least_ms=0.135
+h469 version=1 kind=retired made=0 seeding_s=0.0 page rows=8 first_ms=0.922 median_ms=0.244 least_ms=0.221
+h469 version=1 kind=retired made=0 seeding_s=0.0 store kernel_bytes=901120 wal_bytes=263712
+h469 version=1 kind=retired made=80000 seeding_s=12.7 find=term-8 results={8} outcome="complete" gap=null first_ms=3.202 median_ms=0.896 least_ms=0.841
+h469 version=1 kind=retired made=80000 seeding_s=12.7 find=term-16 results={8} outcome="complete" gap=null first_ms=0.920 median_ms=0.864 least_ms=0.831
+h469 version=1 kind=retired made=80000 seeding_s=12.7 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.163 median_ms=0.155 least_ms=0.138
+h469 version=1 kind=retired made=80000 seeding_s=12.7 page rows=8 first_ms=8.499 median_ms=4.261 least_ms=4.034
+h469 version=1 kind=retired made=80000 seeding_s=12.7 store kernel_bytes=438378496 wal_bytes=4939912
+test h469_dead_rows::h469_dead_rows_table has been running for over 60 seconds
+h469 version=1 kind=retired made=800000 seeding_s=130.7 find=term-8 results={8} outcome="complete" gap=null first_ms=2.664 median_ms=0.923 least_ms=0.878
+h469 version=1 kind=retired made=800000 seeding_s=130.7 find=term-16 results={8} outcome="complete" gap=null first_ms=0.895 median_ms=0.900 least_ms=0.856
+h469 version=1 kind=retired made=800000 seeding_s=130.7 find=absent-8 results={0} outcome="complete" gap=null first_ms=0.171 median_ms=0.160 least_ms=0.137
+h469 version=1 kind=retired made=800000 seeding_s=130.7 page rows=8 first_ms=67.374 median_ms=40.921 least_ms=38.795
+h469 version=1 kind=retired made=800000 seeding_s=130.7 store kernel_bytes=4416319488 wal_bytes=9785032
+test h469_dead_rows::h469_dead_rows_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 383 filtered out; finished in 132.40s
+
+exit=0

@@ -1,0 +1,12 @@
+  > 515 │                             value={formatTailHygiene(s()!.tailHygiene!)}
+        │                                                      ^^^^^^^^^^^^^^^^^
+    516 │                             warning={s()?.tailHygiene?.evaluable === false}
+    517 │                         />
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 16.
+Checked 561 files in 508ms. No fixes applied.
+Found 35 warnings.
+Found 1 info.
+exit=0

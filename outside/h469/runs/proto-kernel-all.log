@@ -1,0 +1,1930 @@
+    Finished `release` profile [optimized] target(s) in 0.16s
+     Running unittests src/lib.rs (target/release/deps/kernel-236ac266cd76522e)
+
+running 209 tests
+test admission::tests::a_correction_requires_its_predecessor_sensitivity ... ok
+test admission::tests::a_denied_transition_reports_denial_even_when_state_is_unchanged ... ok
+test admission::tests::a_dispute_with_evidence_never_raises_standing_across_the_grid ... ok
+test admission::tests::a_self_approving_record_decays_once_its_accepted_status_is_gone ... ok
+test admission::tests::an_accepted_adr_roots_authority_only_from_an_accepted_decision_object ... ok
+test admission::tests::an_authority_event_requires_approval_even_at_an_unchanged_rung ... ok
+test admission::tests::an_authority_event_on_a_held_rung_is_denied_not_replayed ... ok
+test admission::tests::an_event_that_names_a_disposition_keeps_its_own_outcome ... ok
+test admission::tests::approval_revocation_requires_and_preserves_remaining_support ... ok
+test admission::tests::byte_parsing_matches_text_parsing_for_every_vocabulary ... ok
+test admission::tests::correction_and_replacement_are_distinct_effects ... ok
+test admission::tests::distinct_denied_events_are_each_recorded ... ok
+test admission::tests::enforce_without_evidence_is_invalid_regardless_of_approval ... ok
+test admission::tests::every_legal_source_taint_pair_enforces_its_automatic_ceiling ... ok
+test admission::tests::inference_ceiling_requires_authority_and_lifts_only_to_event_target ... ok
+test admission::tests::leaving_a_restricted_disposition_requires_authority ... ok
+test admission::tests::non_active_dispositions_withdraw_effective_support ... ok
+test admission::tests::only_closed_auto_admit_event_set_avoids_approval ... ok
+test admission::tests::personal_and_unclassifiable_never_resolve_to_normal ... ok
+test admission::tests::prior_with_effective_above_historical_is_rejected ... ok
+test admission::tests::relaxing_a_restrictive_disposition_requires_approval ... ok
+test admission::tests::repeated_events_keep_their_requested_outcome ... ok
+test admission::tests::restrictive_disposition_and_origin_classification_are_sticky ... ok
+test admission::tests::revoked_authority_cannot_carry_support_above_the_automatic_ceiling ... ok
+test admission::tests::served_row_projects_a_replaced_own_row_without_the_stored_trigger_fold ... ok
+test admission::tests::served_row_projects_a_replaced_own_row_under_the_stored_lineage_and_sensitivity ... ok
+test admission::tests::support_loss_demotes_effective_maturity_without_rewriting_history ... ok
+test admission::tests::visibility_matrix_and_sensitivity_ceiling_are_total ... ok
+test applicability::cache::tests::reinserting_an_existing_key_does_not_rotate ... ok
+test admission::tests::vocabularies_round_trip_and_reject_unknown_tokens ... ok
+test applicability::cache::tests::rotation_preserves_one_generation_and_hits_promote ... ok
+test applicability::checkout::tests::a_linked_budget_follows_its_parents_cancellation_but_not_the_reverse ... ok
+test applicability::checkout::tests::an_empty_dirty_set_pins_the_dirty_fingerprint_v7_preimage ... ok
+test applicability::checkout::tests::bounded_by_keeps_the_earlier_deadline_and_shares_the_interrupt ... ok
+test admission::tests::policy_revision_matches_policy_content ... ok
+test applicability::checkout::tests::an_execute_only_ancestor_still_resolves ... ok
+test applicability::checkout::tests::a_swapped_ancestor_cannot_redirect_a_pinned_parent ... ok
+test admission::tests::the_served_fold_is_under_the_serving_digest ... ok
+test applicability::checkout::tests::open_regular_no_follow_admits_only_regular_files ... ok
+test cas::error_kind_tests::all_names_every_variant_once ... ok
+test cas::ingest::tests::a_full_device_and_a_write_at_the_file_size_limit_exhaust_storage ... ok
+test applicability::engine::tests::a_poisoned_cache_guard_is_recovered ... ok
+test cas::ingest::tests::exact_retention_is_the_metadata_written_for_no_detections ... ok
+test cas::lattice_tests::egress_merge_keeps_the_more_restrictive_class ... ok
+test cas::lattice_tests::sensitivity_merge_keeps_the_more_restrictive_class ... ok
+test claim_causality::tests::every_causal_class_has_its_own_code ... ok
+test cas::lattice_tests::unrecognized_stored_classes_read_back_restrictive ... ok
+test applicability::checkout::tests::the_watchdog_forwards_a_parents_cancellation_into_the_linked_flag ... ok
+test durable_fs::tests::a_refused_descriptor_is_a_kind_of_its_own_at_an_open_alone ... ok
+test durable_fs::tests::storage_errors_separate_exhaustion_from_other_io ... ok
+test eligibility::tests::an_exact_project_term_is_judged_by_its_stored_text_value_alone ... ok
+test envelope::tests::prefix_upper_bound_brackets_exactly_the_prefixed_ids ... ok
+test open::budget_tests::cancellation_does_not_relabel_an_unknown_commit_error ... ok
+test admission::tests::history_fold_ranks_rows_as_the_served_sql_does ... ok
+test local_file::tests::a_purge_degraded_pin_does_not_keep_a_lapsed_capture ... ok
+test local_file::tests::expiry_candidate_cost_does_not_grow_with_retired_history ... ok
+test commit_record::tests::a_record_that_appears_ahead_of_the_publication_is_kept_and_refuses_the_store_below_it ... ok
+test durable_fs::tests::same_directory_publish_syncs_once ... ok
+test durable_fs::tests::exclusive_create_refuses_symlink_destination ... ok
+test open::budget_tests::sqlite_cancelled_rollback_probe ... ok
+test applicability::checkout::tests::a_fresh_repository_pins_the_repo_state_v1_preimage ... ok
+test durable_fs::tests::secure_directory_creation_refuses_symlink_destination ... ok
+test durable_fs::tests::a_directory_occupied_while_being_created_is_not_adopted ... ok
+test open::tests::a_fifo_that_holds_bytes_is_neither_read_as_a_header_nor_drained ... ok
+test open::tests::a_failed_read_of_the_header_is_told_from_a_file_without_one ... ok
+test open::tests::a_private_dir_is_prepared_through_the_descriptor_it_returns ... ok
+test open::tests::a_root_replaced_while_open_is_refused ... ok
+test open::tests::a_symlinked_root_is_refused_and_its_target_left_alone ... ok
+test open::tests::all_lists_every_variant ... ok
+test durable_fs::tests::a_created_append_file_is_returned_through_the_descriptor_that_created_it ... ok
+test durable_fs::tests::durable_unlink_is_idempotent_when_absent ... ok
+test durable_fs::tests::occupied_publish_preserves_destination_and_temp ... ok
+test durable_fs::tests::durable_publish_happy_path ... ok
+test durable_fs::tests::a_batched_name_that_is_not_an_owner_only_directory_refuses_and_leaves_no_temporary ... ok
+test durable_fs::tests::a_created_directory_is_returned_through_the_descriptor_that_created_it ... ok
+test durable_fs::tests::batched_directories_are_owner_only_and_a_name_taken_first_is_opened ... ok
+test durable_fs::tests::created_directories_and_files_are_owner_only ... ok
+test open::tests::the_identity_check_answers_a_failed_call_by_its_primary_code ... ok
+test open::tests::the_header_is_read_through_no_link_and_without_waiting_on_a_fifo ... ok
+test open::tests::the_read_ahead_of_the_check_ends_where_the_header_cannot_be_read ... ok
+test open::tests::a_directory_made_under_a_holder_moved_meanwhile_is_kept_by_a_sync_of_the_new_one ... ok
+test durable_fs::tests::cross_directory_publish_syncs_destination_and_source ... ok
+test open::tests::the_read_ahead_of_the_check_names_each_byte_to_its_bound_once_and_a_window_ahead_of_each_piece ... ok
+test open::tests::the_read_ahead_of_the_check_takes_the_file_to_its_length_and_refuses_a_link_and_a_fifo ... ok
+test pooled::tests::a_marked_slot_is_replaced_a_second_behind_its_last_replacement_and_not_before ... ok
+test open::tests::the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts ... ok
+test pooled::tests::the_mapping_notes_the_corrupt_class_alone ... ok
+test open::tests::a_quick_check_that_could_not_read_a_page_is_no_finding ... ok
+test durable_fs::tests::concurrent_syncs_cover_every_file_and_report_a_failure ... ok
+test scope::tests::version_matching_agrees_with_semver ... ok
+test envelope::tests::a_rekeyed_intent_is_the_intent_built_with_its_key ... ok
+test cas::ingest::verify_object_tests::differing_bytes_are_corruption_on_both_publication_outcomes ... ok
+test cas::ingest::verify_object_tests::a_pre_existing_object_that_hashes_to_the_digest_yet_differs_is_a_collision ... ok
+test cas::ingest::verify_object_tests::identical_bytes_verify_on_both_publication_outcomes ... ok
+test applicability::repair::tests::a_detected_secret_never_reaches_the_payload_document ... ok
+test source_descriptor::narrowing_tests::holds_decides_each_row_may_hold_admits ... ok
+test redaction::tests::clean_identity_verdict_matches_identity ... ok
+test applicability::repair::tests::evidence_is_bounded_on_a_character_boundary ... ok
+test admission::tests::the_page_statement_reads_the_commit_index_in_commit_order ... ok
+test source_hold::tests::partial_milliseconds_cannot_hide_hold_expiry ... ok
+test source_identity::tests::a_parent_is_the_whole_buffer_lineage_shared_by_every_span_of_one_source ... ok
+test source_identity::tests::digest_checks_accept_exactly_the_lowercase_spelling ... ok
+test source_identity::tests::identity_matching_requires_the_complete_exact_prefix ... ok
+test source_identity::tests::identity_order_and_names_decide_the_refusal ... ok
+test source_identity::tests::lineage_checks_agree_with_the_derived_lineage ... ok
+test source_identity::tests::the_identity_prefix_agrees_with_re_encoding_the_head_and_tail ... ok
+test source_identity::tests::the_occurrence_id_agrees_with_the_full_encoding ... ok
+test source_identity::tests::values_and_revisions_keep_their_spelling_rules ... ok
+test open::tests::the_read_ahead_of_the_check_takes_the_file_to_its_length_beside_a_log ... ok
+test envelope::tests::a_storage_error_of_the_settling_write_alone_is_no_refusal_for_storage ... ok
+test admission::tests::served_classes_for_named_ids_seek_the_registry ... ok
+test admission::tests::served_classes_for_one_domain_seek_the_domain_index ... ok
+test open::budget_tests::commit_clears_interrupt_before_sql_and_rearms_it_for_connection_reuse ... ok
+test admission::tests::approval_validity_judges_each_distinct_approval_once ... ok
+test open::budget_tests::sql_progress_cancels_scan_and_cleans_pooled_connection_on_error_and_unwind ... ok
+test admission::tests::a_chunk_checks_its_own_scope_in_its_one_read_transaction ... ok
+test admission::tests::a_named_read_returns_each_object_once_however_often_it_is_named ... ok
+test admission::tests::a_slot_keeps_the_most_scopes_it_may_of_principals_ids ... ok
+test admission::tests::a_key_another_scope_holds_runs_the_seeks_of_a_key_nobody_wrote ... ok
+test admission::tests::a_row_numbered_minus_one_holds_no_unwritten_id ... ok
+test cas::ingest::tests::a_cleanup_that_cannot_start_its_transaction_owes_its_reservation ... ok
+test admission::tests::a_slot_holds_no_list_past_its_bytes_and_none_that_was_stopped ... ok
+test cas::ingest::verify_object_tests::an_oversized_object_is_corruption_on_both_publication_outcomes ... ok
+test open::budget_tests::a_budgeted_preview_raised_inside_its_closure_answers_deadline_whatever_the_closure_returns ... ok
+test open::budget_tests::saved_sqlite_busy_timeout_can_expire_before_a_live_caller_budget ... ok
+test open::budget_tests::exhausted_limits_refuse_free_reader_and_writer_guards ... ok
+test source_hold::tests::consumer_hold_queries_do_not_scan_other_consumers ... ok
+test admission::tests::a_page_by_scope_commits_seeks_the_commit_index_and_keeps_its_order ... ok
+test admission::tests::the_latest_own_row_at_a_shared_commit_is_the_greater_identifier ... ok
+test open::budget_tests::a_replacement_retry_checks_the_direct_stop_after_a_busy_sqlite_lock ... ok
+test open::budget_tests::a_stopped_sqlite_wait_restores_the_writer_timeout ... ok
+test open::budget_tests::a_direct_stop_ends_the_writer_mutex_wait_without_cancelling_the_budget ... ok
+test open::budget_tests::a_budgeted_preview_stops_its_statements_and_keeps_the_readers ... ok
+test admission::tests::a_surface_aware_read_omits_only_hidden_rows ... ok
+test open::budget_tests::cancellation_after_mutex_acquisition_refuses_sql_and_releases_the_guard ... ok
+test envelope::tests::the_budgeted_log_and_lineage_reads_end_at_a_spent_budget ... ok
+test open::tests::owned_read_connections_are_query_only ... ok
+test open::budget_tests::interrupted_capture_pin_release_reports_deadline_and_keeps_writer_usable ... ok
+test commit_refusal::tests::the_observer_is_told_whether_the_artifact_store_is_latched_at_its_call ... ok
+test envelope::changed_since_tests::a_classification_change_inside_the_look_leaves_no_generation ... ok
+test open::budget_tests::a_stop_after_begin_rolls_back_and_restores_the_admitted_writer_timeout ... ok
+test envelope::tests::a_refusal_settles_the_log_only_under_the_writers_own_fence ... ok
+test open::tests::stale_writer_fence_blocks_the_operation ... ok
+test open::tests::pooled_readers_memory_map_the_database ... ok
+test envelope::tests::a_commit_result_repeating_a_reserved_receipt_is_redacted_like_any_result ... ok
+test open::tests::failed_writer_operation_leaves_no_partial_write ... ok
+test admission::tests::the_seeks_of_a_held_object_open_no_table ... ok
+test slice::read::scope_decisions_plan_tests::a_page_statement_with_its_bound_in_the_text_is_prepared_once ... ok
+test pooled::tests::a_limit_stopped_during_a_replacement_answers_deadline_on_both_bounded_hand_outs ... ok
+test envelope::tests::a_refusal_reads_the_fence_behind_the_write_lock ... ok
+test slice::read::scope_decisions_plan_tests::an_interrupted_tip_query_is_a_deadline ... ok
+test open::budget_tests::interrupted_fence_read_reports_deadline_not_fence_loss ... ok
+test pooled::tests::a_guard_taken_inside_another_guards_use_leaves_the_outer_note ... ok
+test open::budget_tests::a_read_without_a_budget_ends_with_the_one_of_its_thread ... ok
+test open::tests::store_connections_run_delete_triggers_for_replace ... ok
+test slice::read::scope_decisions_plan_tests::the_scope_decision_page_seeks_the_commit_sequence_index ... ok
+test slice::read::scope_decisions_plan_tests::the_source_decision_page_seeks_the_registry_source_index ... ok
+test envelope::tests::a_refusal_settles_the_log_for_the_io_class_alone ... ok
+test open::tests::the_classification_reads_ahead_behind_its_refusal_and_ignores_a_failed_read ... ok
+test cas::ingest::tests::a_log_that_is_no_regular_file_has_no_known_length ... ok
+test use_outcome::tests::a_record_retired_after_selection_at_another_cutoff_is_skipped ... ok
+test local_file::tests::a_replayed_expiry_receipt_is_not_counted_as_a_retirement ... ok
+test cas::ingest::tests::a_replays_classification_commit_refused_for_a_failed_write_is_not_retriable ... ok
+test use_outcome::tests::the_sweep_and_the_reads_use_their_indexes ... ok
+test cas::ingest::tests::a_refused_batch_owes_each_reservation_once ... ok
+test envelope::tests::commits_are_counted_by_producer_and_key_range_up_to_a_limit ... ok
+test admission::tests::a_read_by_ids_costs_the_same_beside_other_workspaces ... ok
+test open::tests::a_commit_position_that_the_engine_refuses_to_read_is_no_io_failure ... ok
+test use_outcome::tests::a_replayed_page_reports_the_cited_rows_its_scan_read ... ok
+test use_outcome::tests::a_record_kept_at_a_cutoff_retires_at_that_cutoff_once_uncited ... ok
+test use_outcome::tests::a_record_cited_after_selection_is_kept ... ok
+test local_file::tests::a_caller_cannot_seat_a_receipt_the_expiry_would_replay ... ok
+test use_outcome::tests::a_page_another_sweep_committed_at_the_same_cutoff_replays ... ok
+test admission::tests::a_read_by_ids_from_a_slot_serves_the_rows_of_the_read_without_one ... ok
+test local_file::tests::a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept ... ok
+test admission::tests::the_domain_commit_list_holds_the_commits_of_the_rows_the_domain_read_keeps ... ok
+test open::budget_tests::precommit_exhaustion_rolls_back_and_restores_writer_settings ... ok
+test local_file::tests::a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept ... ok
+test commit_refusal::tests::a_commit_of_the_observer_on_another_store_leaves_the_refused_commits_note ... ok
+test envelope::tests::a_storage_error_of_either_alignment_read_is_noted ... ok
+test local_file::tests::a_refused_harness_capture_rolls_back_alone_inside_its_page_commit ... ok
+test retention::tests::candidate_sweep_cost_does_not_grow_with_abandoned_history ... ok
+test open::budget_tests::a_budgeted_preview_stops_the_walks_cached_reads_within_the_handlers_interval ... ok
+test local_file::tests::a_capture_pinned_after_it_was_selected_for_expiry_is_kept ... ok
+test envelope::changed_since_tests::a_change_is_told_for_the_commits_behind_the_one_that_is_asked_of ... ok
+test pooled::tests::a_restore_replaces_no_connection_and_leaves_none_marked ... ok
+test envelope::changed_since_tests::a_forgotten_address_that_shows_a_hidden_rule_moves_the_generation ... ok
+test source_hold::tests::held_pages_seek_without_sorting_the_inventory ... ok
+test envelope::changed_since_tests::the_tip_and_the_look_at_the_events_are_of_one_snapshot ... ok
+test admission::tests::a_read_lists_a_bounded_number_of_scopes_and_fails_on_a_listing_it_cannot_recover ... ok
+test admission::tests::a_slot_lists_again_behind_a_new_scope_another_store_or_another_term_alone ... ok
+test commit_refusal::tests::a_commits_cause_is_its_first_storage_error ... ok
+test admission::tests::a_chunk_after_a_position_does_not_read_the_newer_commits ... ok
+test admission::tests::a_continued_chunk_by_scope_commits_lists_no_commit_newer_than_its_position ... ok
+test admission::tests::a_chunk_the_newest_commit_fills_does_not_read_the_older_commits ... ok
+test admission::tests::support_citation_cost_does_not_scale_with_own_history ... ok
+test admission::tests::lineage_history_cost_does_not_scale_with_own_history ... ok
+test cas::ingest::tests::a_corrupt_page_at_a_reservation_or_its_removal_replaces_the_writer ... ok
+test source_descriptor::narrowing_tests::a_single_value_page_does_not_scan_unrelated_history ... ok
+test cas::ingest::tests::a_statement_of_the_ingest_keeps_the_class_of_the_engines_error ... ok
+test admission::tests::the_served_fold_judges_own_history_consistency_as_the_authority_sql_does ... ok
+test source_hold::tests::acknowledgement_expiring_during_coverage_preserves_checkpoint ... ok
+test envelope::changed_since_tests::a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event ... ok
+test admission::tests::a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes ... ok
+test open::budget_tests::a_budgeted_outbox_lag_raised_inside_its_backlog_scan_ends_as_deadline_and_keeps_the_readers ... ok
+test open::budget_tests::a_chunk_read_raised_inside_its_statement_ends_as_deadline_and_keeps_the_readers ... ok
+test open::budget_tests::the_limited_decision_reads_raised_inside_their_statement_end_as_deadline_and_keep_the_readers ... ok
+test open::budget_tests::a_read_by_ids_raised_inside_its_statement_ends_as_deadline_and_keeps_the_readers ... ok
+test admission::tests::the_domain_rule_compares_the_stored_decisions_the_prefilter_keeps_with_half_the_domain ... ok
+
+test result: ok. 209 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.65s
+
+     Running tests/cas_fault_injection.rs (target/release/deps/cas_fault_injection-4e0931e4ee61a2a7)
+
+running 38 tests
+test crash_child_entrypoint_reexecuted_by_the_parent ... ok
+test protocol_descriptor_ids_are_unique ... ok
+test an_ingest_whose_reservation_a_file_size_limit_refuses_is_retriable_and_is_stored_behind_the_limit ... ok
+test a_purge_whose_intent_append_the_file_size_limit_refuses_is_exhaustion_and_is_served_behind_the_limit ... ok
+test an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_limit ... ok
+test a_batch_ingest_past_the_file_size_limit_latches_nothing_and_is_served_behind_the_limit ... ok
+test a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root ... ok
+test a_reservation_whose_removal_a_file_size_limit_refuses_is_in_no_purges_way_behind_the_limit ... ok
+test commit_failure_cleanup_preserves_a_surviving_dedup_reservation ... ok
+test a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure ... ok
+test startup_leaves_reservations_whose_digest_still_has_reference_history ... ok
+test a_lost_fence_met_at_an_owed_removal_ends_a_collectors_pass_and_a_batch ... ok
+test a_reservation_left_inside_a_collectors_pass_is_gone_behind_its_next_reclaim ... ok
+test the_reservations_of_a_batch_whose_operation_panics_are_in_no_purges_way ... ok
+test a_reservation_left_by_a_rolled_back_cleanup_leaves_with_the_next_ingest_and_a_purge_completes ... ok
+test a_scan_of_a_shard_held_under_another_name_owes_no_sync_of_the_object_tree ... ok
+test a_release_that_commits_leaves_a_refused_cleanups_reservation_owed ... ok
+test expired_reference_history_reclaims_past_a_prior_epoch_reservation_lease ... ok
+test startup_retires_a_live_reservation_whose_bytes_are_already_gone ... ok
+test readmission_preview_names_tombstoned_and_pending_unlink_digests_and_writes_nothing ... ok
+test the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again ... ok
+test another_processs_live_reservation_refuses_a_purge_until_the_next_open_removes_it ... ok
+test the_reservations_a_refused_batch_leaves_are_gone_behind_the_next_batch ... ok
+test a_full_device_at_a_new_shards_rename_hides_no_failed_sync_of_the_object_tree ... ok
+test deletion_return_faults_separate_intent_envelope_and_unlink_outcomes ... ok
+test the_removal_of_owed_reservations_takes_no_other_row ... ok
+test a_temporary_refused_for_lack_of_a_descriptor_latches_nothing ... ok
+test the_codes_of_a_refused_descriptor_latch_at_a_purges_removal ... ok
+test the_codes_of_a_refused_descriptor_latch_at_the_collectors_removal ... ok
+test return_value_fault_table_latches_eio_and_never_publishes_a_reference ... ok
+test purge_and_gc_fault_table_preserves_pending_work_and_converges ... ok
+test a_batchs_cleanup_latches_only_for_a_failure_other_than_exhausted_storage ... ok
+test crash_windows_recover_idempotently_and_match_no_crash_execution ... ok
+test a_cleanup_that_fails_for_another_reason_latches_the_store ... ok
+test the_codes_of_a_refused_descriptor_latch_at_a_sync_and_at_a_rename ... ok
+test no_reference_commits_through_a_shard_whose_entry_no_sync_covers ... ok
+test fixed_seed_selected_failpoints_replay_the_full_lifecycle ... ok
+test a_cleanup_refused_for_lack_of_space_latches_nothing_and_leaves_nothing_in_the_way ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.56s
+
+     Running tests/eligibility_spec.rs (target/release/deps/eligibility_spec-d7584a810f293c41)
+
+running 3 tests
+test every_adjacent_transposition_of_the_order_disagrees_with_the_table ... ok
+test the_kernel_fixture_and_the_evaluator_table_pin_one_digest_in_judge_order ... ok
+test the_reducer_agrees_with_the_kernel_on_the_hand_authored_fact_tuple_table ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/eval_identity.rs (target/release/deps/eval_identity-59a8a27ff423e4e0)
+
+running 2 tests
+test a_later_message_time_changes_the_occurrence_but_not_the_lineage ... ok
+test the_core_encoder_reproduces_every_identity_golden_and_the_kernel_encoder ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/kernel_admission.rs (target/release/deps/kernel_admission-0beb148146e27fa3)
+
+running 101 tests
+test candidate_payload_mismatch_rolls_back_admission ... ok
+test a_retired_subject_cannot_acquire_new_visibility ... ok
+test a_config_observation_authorizes_only_a_config_event ... ok
+test an_invalidated_observation_cannot_authorize ... ok
+test candidate_admission_is_atomic_and_receipt_replay_is_effect_free ... ok
+test a_trigger_whose_evidence_is_gone_cannot_admit ... ok
+test a_successful_resubmission_with_new_evidence_is_recorded ... ok
+test a_row_rejected_by_the_commit_that_created_it_is_told_from_one_rejected_later ... ok
+test a_decision_older_than_its_subject_grants_no_standing ... ok
+test a_revocation_reason_survives_without_dependents ... ok
+test an_invalidated_approval_still_serves_at_its_own_snapshot ... ok
+test an_approval_from_another_policy_revision_cannot_authorize ... ok
+test taint_sensitivity_floor_applies_to_existing_canonical_objects ... ok
+test same_envelope_subject_decision_after_admission_uses_the_recorded_prior ... ok
+test retiring_an_approval_demotes_its_dependents ... ok
+test both_latest_decision_formulations_choose_the_same_row ... ok
+test observation_from_another_source_cannot_authorize_candidate ... ok
+test candidate_scoped_correction_and_replacement_are_rejected ... ok
+test an_unvisited_descendant_of_a_revoked_root_grants_nothing ... ok
+test an_accepted_decision_grants_nothing_once_its_lineage_approval_is_gone ... ok
+test duplicate_rejection_appends_and_keeps_the_first_audit_row ... ok
+test a_bogus_citation_neither_demotes_nor_replaces_the_supporting_approval ... ok
+test same_envelope_prior_and_double_digit_ordinal_choose_the_last_decision ... ok
+test an_unused_valid_citation_does_not_replace_the_supporting_approval ... ok
+test correction_preserves_predecessor_history_and_emits_both_changes ... ok
+test unvalidated_observation_denies_without_materializing_candidate ... ok
+test serving_reads_seek_source_decisions_by_lineage_not_by_null_subject ... ok
+test a_self_admitting_record_does_not_inherit_a_revoked_approval ... ok
+test preview_judges_like_a_commit_and_writes_nothing ... ok
+test an_observation_at_another_source_revision_cannot_authorize ... ok
+test injected_failure_rolls_back_domain_decision_events_outbox_and_receipt ... ok
+test candidates_sharing_an_extraction_run_admit_independently ... ok
+test the_admission_payload_carries_the_subject_and_the_requested_event_kind ... ok
+test a_materialized_candidate_cannot_receive_candidate_keyed_decisions ... ok
+test a_candidate_materializes_at_most_one_canonical_object ... ok
+test superseding_a_quarantined_predecessor_is_rejected ... ok
+test rejection_survives_candidate_retention_and_applies_to_re_staged_source ... ok
+test a_new_candidate_id_cannot_reset_a_lineage_rejection ... ok
+test the_durable_candidate_binding_lookup_is_indexed ... ok
+test replacement_preserves_predecessor_history_and_leaves_successor_unadmitted ... ok
+test an_own_restriction_in_history_outranks_a_permissive_lineage_row ... ok
+test superseded_replacement_serves_only_after_its_own_decision ... ok
+test approval_revocation_fans_out_support_demotion_without_rewriting_history ... ok
+test decisions_bound_to_another_source_lineage_never_serve ... ok
+test visible_reads_exclude_decisionless_objects_and_apply_maturity_rows ... ok
+test source_level_rejection_shadows_a_previously_admitted_object ... ok
+test only_an_accepted_decision_object_self_approves ... ok
+test dispositions_and_sensitivity_only_reduce_visibility ... ok
+test a_materialization_binding_survives_staging_cleanup ... ok
+test an_object_restriction_survives_a_later_lineage_admission ... ok
+test an_admitted_object_carries_the_class_of_its_trigger_and_the_evidence_behind_it ... ok
+test a_refused_decision_does_not_consume_approval_capacity ... ok
+test a_caller_cannot_manufacture_an_approval_revocation ... ok
+test preview_projects_the_row_the_commit_writes_without_the_stored_trigger_fold ... ok
+test an_object_admitted_by_a_trigger_serves_no_lower_than_that_trigger_reads_today ... ok
+test generic_object_replacement_is_rejected_without_canonical_effect ... ok
+test newer_policy_revision_fails_closed_while_older_still_serves ... ok
+test every_non_active_disposition_has_the_contracted_surface_row ... ok
+test governing_decision_sensitivity_hides_an_object_the_registry_calls_normal ... ok
+test an_ordinary_lineage_observation_leaves_an_approval_and_its_dependents_alone ... ok
+test only_a_decision_object_holds_its_own_accepted_authority ... ok
+test retiring_a_dependent_releases_approval_capacity ... ok
+test malformed_stored_policy_and_sensitivity_fail_closed_without_read_error ... ok
+test stored_classifications_the_evaluator_forbids_never_serve ... ok
+test a_later_event_does_not_strip_an_adrs_self_earned_support ... ok
+test revocation_survives_a_dependent_on_a_superseded_policy_revision ... ok
+test an_inert_citation_does_not_consume_approval_capacity ... ok
+test quarantining_an_approval_demotes_its_dependents_and_ends_its_authority ... ok
+test a_materializing_decision_is_not_cached_as_its_lineage_prior ... ok
+test quarantining_a_supported_subject_records_a_quarantine_not_a_demotion ... ok
+test a_failed_domain_admission_still_cascades_authority_loss ... ok
+test revoking_an_approval_demotes_the_source_scoped_promotion_and_the_candidate_it_covered ... ok
+test a_hidden_approval_is_not_authority ... ok
+test preview_refuses_an_operation_whose_authority_an_earlier_one_changed ... ok
+test a_lineage_rejection_demotes_what_the_rejected_authority_supported ... ok
+test missing_classification_rolls_back_commit_and_all_effects ... ok
+test preview_refuses_an_operation_whose_lineage_authority_an_earlier_one_changed ... ok
+test revocation_cascades_through_dependent_approvals_and_strips_their_authority ... ok
+test visibility_is_time_travel_safe_across_support_loss ... ok
+test revocation_demotes_a_lineage_whose_candidate_the_sweep_removed ... ok
+test an_admission_records_the_class_that_its_project_gave_the_observed_bytes ... ok
+test a_cyclic_citation_is_denied_and_leaves_both_links_authority_and_visibility_intact ... ok
+test revocation_demotes_descendants_reached_through_a_deferred_dependent ... ok
+test an_approval_needs_standing_of_its_own_not_its_lineage ... ok
+test an_approval_restoring_clamped_support_becomes_the_recorded_authority ... ok
+test materialization_refuses_internal_and_succession_events ... ok
+test unreadable_ledger_rows_are_refused_not_defaulted ... ok
+test a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes ... ok
+test a_candidate_from_a_terminated_run_cannot_reach_canonical_state ... ok
+test an_own_history_the_evaluator_could_not_have_written_fails_closed_on_every_surface ... ok
+test revocation_demotes_a_lineage_whose_run_has_since_ended ... ok
+test unbacked_support_above_the_automatic_ceiling_never_serves_whatever_its_outcome ... ok
+test an_authority_chain_past_the_depth_bound_is_refused ... ok
+test the_lineage_bearer_bound_is_enforced_where_authority_is_granted_not_withdrawn ... ok
+test lineage_rows_that_hide_an_approval_also_strip_its_authority ... ok
+test a_projects_class_restricts_what_its_record_rests_on_today ... ok
+test preview_stops_waiting_for_a_reader_at_its_deadline ... ok
+test approval_dependent_capacity_blocks_new_grants_and_keeps_revocation_possible ... ok
+test an_approval_over_evidence_tightened_since_grants_nothing ... ok
+test staged_lineage_dependents_consume_approval_capacity ... ok
+test a_revocation_past_the_demotion_cap_traverses_deferred_approvals_and_stops_serving_them ... ok
+
+test result: ok. 101 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.67s
+
+     Running tests/kernel_alignment.rs (target/release/deps/kernel_alignment-5acc7f9a04f3ad81)
+
+running 12 tests
+test slice_receipt_replay_repairs_projection_without_reentering_writer_lock ... ok
+test derivation_reads_stored_observation_payloads_that_gained_fields ... ok
+test corrected_dependency_chains_follow_successors_and_retirement_clears_projection ... ok
+test rebuild_is_deterministic_and_historical_derivation_is_stable ... ok
+test completed_deletion_replay_reports_the_durable_write_when_repair_fails ... ok
+test purge_replay_rebuild_failure_preserves_pending_artifact ... ok
+test replay_of_affecting_commit_reports_the_durable_write_when_repair_fails ... ok
+test deleted_predecessor_evidence_still_resolves_eligible_successor ... ok
+test deletion_replay_repairs_projection ... ok
+test decision_event_commits_leave_the_projection_untouched ... ok
+test projection_failure_rolls_back_the_canonical_mutation_and_receipt ... ok
+test corrupt_stored_decision_and_observation_payloads_are_reported_as_canonical_corruption ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/kernel_anchor.rs (target/release/deps/kernel_anchor-e1c14135df00cb3a)
+
+running 11 tests
+test corrupt_capture_payload_only_disables_fallback_rungs ... ok
+test deployment_and_config_revisions_hold_fail_and_stay_uncertain ... ok
+test exact_anchor_compares_against_the_context_token ... ok
+test platform_version_coerces_non_semver_context_values ... ok
+test git_kinds_decode_into_resolution_requests ... ok
+test platform_version_evaluates_at_range_edges ... ok
+test redacted_platform_version_is_uncertain ... ok
+test redaction_placeholders_evaluate_uncertain_never_current ... ok
+test rows_populating_another_kinds_column_fail_decode ... ok
+test unknown_kind_and_missing_values_fail_decode ... ok
+test wall_clock_interval_is_half_open ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/kernel_anchor_resolution.rs (target/release/deps/kernel_anchor_resolution-e61312eb5ab7d580)
+
+running 31 tests
+test kernel_store_sources_contain_no_subprocess_usage ... ok
+test an_exhausted_budget_yields_no_capture_at_all ... ok
+test unreadable_candidate_blobs_leave_resolution_uncertain ... ok
+test gitlink_changes_keep_a_patch_identity ... ok
+test opposite_mode_transitions_have_distinct_patch_ids ... ok
+test exhaustion_beats_every_patch_id_shape ... ok
+test absent_anchor_without_resolution_is_uncertain_and_tree_hash_rescues ... ok
+test patch_id_ignores_repository_diff_configuration ... ok
+test exhausted_budget_makes_ancestry_verdicts_uncertain ... ok
+test reachable_between_verdicts_for_unreachable_and_unresolvable_endpoints ... ok
+test shallow_ancestry_is_positive_when_reached_and_stops_on_cancellation ... ok
+test sha256_length_anchors_stay_uncertain_on_a_sha1_build ... ok
+test a_reached_end_settles_reachable_between_without_resolving_the_start ... ok
+test patch_id_is_stable_across_parents_and_whitespace_and_absent_for_merges ... ok
+test an_empty_commit_does_not_resolve_from_its_parent_tree ... ok
+test old_algorithm_capture_still_resolves_through_the_tree_rung ... ok
+test binary_contents_are_framed_unambiguously_and_keep_whitespace_in_patch_identities ... ok
+test symlink_targets_are_not_whitespace_normalized ... ok
+test mode_only_change_resolves_through_the_patch_id_rung ... ok
+test rebase_merged_through_a_second_parent_still_resolves ... ok
+test unreadable_capture_fallbacks_are_uncertain_not_unreachable ... ok
+test reachable_from_holds_on_descendants_and_fails_on_foreign_branches ... ok
+test shallow_boundaries_make_negative_ancestry_uncertain ... ok
+test non_utf8_changed_paths_do_not_block_patch_resolution ... ok
+test criss_cross_histories_answer_deterministically ... ok
+test an_unreadable_patch_rung_still_reaches_the_tree_rung ... ok
+test shallow_ancestry_still_reaches_the_fallback_rungs ... ok
+test an_unreadable_captured_path_is_uncertain_not_unreachable ... ok
+test rebase_fixture_resolves_through_patch_id_and_duplicates_stay_uncertain ... ok
+test reachable_between_is_half_open_over_independent_ancestry_tests ... ok
+test true_match_outside_the_candidate_window_stays_unresolved ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running tests/kernel_anchor_write.rs (target/release/deps/kernel_anchor_write-96ac8b9803f37ba5)
+
+running 11 tests
+test a_raw_row_with_an_unowned_column_is_conflicting_columns ... ok
+test a_decision_failure_after_the_anchor_rolls_back_both ... ok
+test a_missing_domain_is_not_found ... ok
+test a_decision_inserted_before_its_anchor_is_not_found_and_the_commit_rolls_back ... ok
+test git_anchors_with_an_empty_capture_list_store_a_null_payload ... ok
+test a_written_reachable_from_anchor_holds_through_descendants_and_not_after_a_rewrite ... ok
+test a_duplicate_anchor_id_is_a_conflict_within_and_across_commits ... ok
+test an_envelope_reads_the_anchors_live_at_the_tip_it_extends ... ok
+test invalid_anchors_are_refused_as_invalid_input_with_a_typed_cause ... ok
+test every_anchor_kind_commits_a_row_the_engine_decodes_and_a_decision_can_reference ... ok
+test the_anchor_read_returns_the_decoded_condition_and_refuses_an_undecodable_row ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/kernel_applicability_acceptance.rs (target/release/deps/kernel_applicability_acceptance-bfce338e855d6a04)
+
+running 4 tests
+test acceptance_work_stays_bounded_and_cancellable ... ok
+test acceptance_patch_id_fallback_resolves_moved_commits ... ok
+test acceptance_cache_hits_do_no_git_work_and_nothing_spawns ... ok
+test acceptance_matrix_distinguishes_every_state ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/kernel_applicability_engine.rs (target/release/deps/kernel_applicability_engine-b1271cf843532e15)
+
+running 71 tests
+test the_default_object_spec_round_trips ... ok
+test a_chmod_is_not_a_change_when_core_filemode_is_off ... ok
+test malformed_inputs_stay_uncertain_and_do_not_poison_the_batch ... ok
+test a_checked_path_under_a_symlinked_ancestor_is_never_read ... ok
+test a_check_path_under_a_missing_ancestor_is_definitely_absent ... ok
+test an_expired_verdict_cannot_confirm_an_existing_cache_entry ... ok
+test only_cached_classifications_claim_a_pending_append ... ok
+test scope_context_dimension_values_gate_matching ... ok
+test a_payload_with_many_checks_keeps_its_cache_contract_across_budgets ... ok
+test a_checked_path_that_is_a_symlink_never_reads_its_target ... ok
+test an_affected_check_path_edited_after_the_snapshot_reads_as_dirty ... ok
+test an_excluding_scope_is_decided_before_check_inputs_are_read ... ok
+test a_config_key_resolves_by_yaml_structure ... ok
+test anchor_rows_sharing_an_id_and_payload_do_not_share_a_cache_entry ... ok
+test a_cached_uncertain_verdict_claims_no_pending_append ... ok
+test unreadable_payloads_are_uncertain_rather_than_current ... ok
+test unreadable_missing_and_non_file_check_paths_take_distinct_verdicts ... ok
+test an_affected_check_path_under_eol_conversion_stays_current ... ok
+test unsupported_symbol_checks_are_uncertain_and_failed_checks_go_stale ... ok
+test an_expired_budget_beats_a_cached_verdict ... ok
+test an_oversized_anchor_payload_is_uncertain_without_being_decoded ... ok
+test a_candidate_sharing_a_tainted_anchor_verdict_is_not_cached ... ok
+test classifies_dirty_overlap_and_leaves_disjoint_paths_unaffected ... ok
+test anchor_rows_sharing_an_id_are_evaluated_separately ... ok
+test a_graph_verdict_is_not_retained_when_the_shallow_boundary_moves ... ok
+test an_empty_payload_does_not_share_a_cache_key_with_an_absent_one ... ok
+test anchor_uncertainty_from_an_absent_object_is_not_cached ... ok
+test a_byte_named_file_gates_its_declared_ancestor_but_not_its_utf8_twin ... ok
+test a_file_exists_check_on_an_unmaterialized_sparse_path_reports_stale ... ok
+test noncanonical_affected_paths_still_overlap_the_dirty_entry ... ok
+test a_rendered_ancestor_component_does_not_alias_a_utf8_directory ... ok
+test an_affected_check_path_chmodded_after_the_snapshot_reads_as_dirty ... ok
+test check_paths_outside_the_checkout_are_uncertain ... ok
+test an_aliased_check_path_still_overlaps_its_affected_path ... ok
+test a_config_key_resolves_in_single_line_json ... ok
+test duplicate_anchor_captures_are_uncertain_rather_than_last_wins ... ok
+test unconstrained_objects_do_not_claim_an_anchor_held ... ok
+test oversized_object_ids_and_request_contexts_are_refused_before_hashing ... ok
+test unknown_check_kinds_degrade_without_voiding_the_payload ... ok
+test an_oversized_payload_is_uncertain_without_being_decoded ... ok
+test an_expired_budget_classifies_the_whole_batch_uncertain_without_poisoning_the_cache ... ok
+test unknown_payload_fields_are_undecodable_at_any_depth_but_an_unknown_kind_is_not ... ok
+test distinct_anchor_rows_never_share_a_cached_classification ... ok
+test rows_sharing_an_anchor_id_decode_independently ... ok
+test an_unverifiable_affected_observation_does_not_count_as_clean ... ok
+test an_affected_check_path_edited_and_staged_after_the_snapshot_reads_as_dirty ... ok
+test a_check_verdict_is_keyed_on_the_content_the_check_read ... ok
+test oversized_scope_terms_are_uncertain_without_being_hashed ... ok
+test every_candidate_sharing_an_absent_object_declines_to_cache ... ok
+test cache_hit_performs_zero_object_database_operations ... ok
+test lifecycle_invalidated_objects_skip_evaluation ... ok
+test a_file_exists_verdict_is_keyed_on_the_observed_path_shape ... ok
+test changing_sparse_patterns_invalidates_the_object_cache ... ok
+test dirty_edit_to_a_checked_file_invalidates_the_check_verdict ... ok
+test an_assume_valid_entry_trips_the_dirty_gate_only_when_its_bytes_change ... ok
+test git_reachable_scope_terms_use_the_wired_graph_oracle ... ok
+test a_later_walk_revalidates_the_boundary_the_earlier_one_matched ... ok
+test window_walk_uncertainty_from_an_absent_commit_is_not_cached ... ok
+test an_unplaceable_affected_path_is_uncertain_on_a_clean_checkout ... ok
+test a_toml_multiline_string_leaves_the_key_undecided ... ok
+test changing_the_shallow_boundary_invalidates_both_caches ... ok
+test overlapping_edit_invalidates_the_cached_classification ... ok
+test head_movement_invalidates_prior_generation ... ok
+test unrelated_edit_preserves_cached_classifications ... ok
+test a_query_local_exclusion_claims_no_durable_append ... ok
+test reverting_an_overlapping_edit_restores_the_original_cache_entry ... ok
+test an_affected_check_path_inside_a_submodule_is_validated_against_the_nested_index ... ok
+test a_config_file_at_the_size_cap_is_still_read ... ok
+test an_unborn_repository_leaves_every_candidate_uncertain ... ok
+test truncation_probe_failure_from_an_absent_commit_is_not_cached ... ok
+test a_batch_retains_no_more_config_bytes_than_the_cache_cap ... ok
+
+test result: ok. 71 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/kernel_applicability_identities.rs (target/release/deps/kernel_applicability_identities-273592b2721a83bd)
+
+running 5 tests
+test checkout_identity_digest_matches_a_recorded_value ... ok
+test observation_kind_literals_are_pinned_and_distinct ... ok
+test stored_identity_literals_are_pinned ... ok
+test object_payload_round_trips_under_the_recorded_schema_id ... ok
+test repair_operation_key_derivation_is_pinned ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/kernel_artifact_usage.rs (target/release/deps/kernel_artifact_usage-0172a1cb8b168170)
+
+running 18 tests
+test bytes_removed_outside_the_store_fail_the_next_admission_closed ... ok
+test an_open_whose_census_fails_admits_once_a_later_walk_succeeds ... ok
+test a_census_settled_during_an_older_walk_is_kept ... ok
+test a_refused_ingest_leaves_no_reservation_and_no_object ... ok
+test a_removal_larger_than_the_count_fails_the_next_admission_closed ... ok
+test deduplicated_bytes_add_zero_at_exactly_the_cap ... ok
+test the_open_census_sums_every_shard_when_shards_outnumber_its_workers ... ok
+test a_walk_counts_only_regular_files_at_both_levels ... ok
+test a_reconciliation_walk_that_fails_leaves_admission_on_the_held_count ... ok
+test bytes_added_outside_the_store_fail_the_next_admission_closed ... ok
+test failed_reference_cleanup_subtracts_the_bytes_it_published ... ok
+test an_unrecovered_publish_counts_until_startup_recovery_removes_it ... ok
+test an_object_grown_outside_the_store_and_purged_latches_at_the_next_pass ... ok
+test a_batch_counts_each_distinct_payload_once_and_a_refused_batch_subtracts_it ... ok
+test a_reconciliation_walks_without_the_writer_and_skips_a_count_that_moved_under_it ... ok
+test drift_latches_once_raced_reconciliations_reach_their_bound ... ok
+test reclaim_purge_and_a_retried_unlink_subtract_the_bytes_they_remove ... ok
+test a_restore_reconciles_the_count_it_held_and_keeps_admission_open ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/kernel_artifact_usage_descriptors.rs (target/release/deps/kernel_artifact_usage_descriptors-d8654e1b7168edac)
+
+running 10 tests
+test a_refused_reopen_of_a_batch_hides_no_failed_sync_of_the_object_tree ... ok
+test a_store_opens_while_its_census_shares_a_small_descriptor_table ... ok
+test a_purge_refused_the_open_of_a_shard_stays_pending_and_leaves_the_store_open_to_the_next ... ok
+test a_reclaim_refused_the_open_of_a_shard_stays_owed_and_leaves_the_store_open_to_the_next ... ok
+test a_sweep_refused_its_open_stays_owed_and_leaves_the_store_open_to_the_next ... ok
+test an_admission_walk_refused_every_descriptor_leaves_the_store_open_to_the_next ... ok
+test an_admission_walk_short_of_descriptors_counts_the_tree_one_shard_at_a_time ... ok
+test an_admission_walk_whose_workers_run_out_of_descriptors_repeats_on_one_thread ... ok
+test an_ingest_refused_for_lack_of_a_descriptor_leaves_the_store_open_to_the_next ... ok
+test an_ingest_refused_the_open_of_its_shard_leaves_the_store_open_to_the_next ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.50s
+
+     Running tests/kernel_backup.rs (target/release/deps/kernel_backup-14a6b4b1524dc6bd)
+
+running 57 tests
+test in_a_process_that_ends::a_process_restores_a_backup_and_ends ... ignored, child role; the parent tests launch it
+test threshold_size_restore_rto ... ignored, writes about 3 GiB; run with: cargo test -p kernel --features test-support --test kernel_backup threshold_size_restore_rto -- --ignored --nocapture
+test sensitivity_classification_scans_every_table_carrying_the_column ... ok
+test unsafe_destinations_and_restore_sources_are_rejected_before_live_touch ... ok
+test an_orphaned_recovery_directory_is_reclaimed_on_the_next_open ... ok
+test an_unrecognized_sensitivity_label_classifies_the_backup_as_secret ... ok
+test backup_reports_deadline_rather_than_blocking_on_a_held_writer ... ok
+test a_destination_swapped_before_the_copy_receives_no_database_pages ... ok
+test a_backup_whose_temporary_name_is_taken_removes_nothing_it_did_not_create ... ok
+test restore_into_fresh_store_family_allows_immediate_mutation ... ok
+test an_oversized_or_special_restore_marker_is_refused_before_it_is_read ... ok
+test a_directory_whose_suffix_is_no_number_is_left_untouched ... ok
+test scratch_cleanup_spares_files_the_store_could_not_have_written ... ok
+test a_restores_directory_is_reclaimed_under_a_root_that_hands_on_its_group_bit ... ok
+test orphan_cleanup_does_not_follow_symlinks_out_of_the_store_root ... ok
+test backup_deadline_interrupts_verification_sql ... ok
+test a_forged_restore_marker_fails_closed_instead_of_moving_the_family ... ok
+test restore_interrupted_after_sidecars_move_keeps_the_live_main_file ... ok
+test staging_sensitivity_marks_backup_sensitive ... ok
+test a_partially_completed_rollback_keeps_the_members_already_restored ... ok
+test fresh_store_backup_has_zero_tip_and_no_capture_pin ... ok
+test backup_name_collision_preserves_preexisting_file ... ok
+test restore_interrupted_before_displacement_keeps_the_live_family ... ok
+test a_store_root_swapped_during_a_restore_is_not_adopted ... ok
+test a_restore_whose_marker_removal_fails_moves_no_family_and_the_next_open_serves_the_backup ... ok
+test a_secret_row_classifies_the_backup_secret_not_merely_sensitive ... ok
+test restore_verifies_the_staged_copy_so_a_mutated_source_cannot_install ... ok
+test timeout_and_pre_publish_fault_leave_no_artifacts_and_retry_succeeds ... ok
+test restore_rejects_lost_fence_before_displacement ... ok
+test a_restore_names_its_directory_and_its_scratch_file_by_twenty_digits ... ok
+test a_dangling_reference_is_refused_even_when_integrity_check_passes ... ok
+test a_recovery_directory_swapped_for_a_symlink_fails_closed_on_reopen ... ok
+test a_backup_whose_evidence_was_purged_after_capture_cannot_be_restored ... ok
+test an_orphan_sweep_leaves_a_restore_in_progress_alone ... ok
+test a_restore_reports_a_purge_unlink_it_could_not_complete ... ok
+test unrecoverable_restore_poisons_the_handle_then_reopen_rolls_the_family_back ... ok
+test a_restore_in_progress_is_not_rolled_back_by_a_second_opener ... ok
+test a_restore_completes_the_purge_unlink_the_backup_recorded_as_pending ... ok
+test an_orphan_that_holds_what_a_restore_displaced_is_reclaimed_whole_and_kept_with_a_note ... ok
+test backup_restores_exact_snapshot_and_reclaims_writer_fence ... ok
+test failed_restore_after_displacement_recovers_live_family ... ok
+test a_lone_wal_mode_main_file_is_refused_as_a_restore_source ... ok
+test a_backup_whose_required_object_fails_verification_cannot_be_restored ... ok
+test a_restore_removes_bytes_the_restored_history_recorded_as_purged ... ok
+test published_artifact_is_self_contained_and_restores_from_read_only_media ... ok
+test a_restore_advances_the_egress_generation_even_when_the_tip_is_unchanged ... ok
+test in_a_process_that_ends::a_restore_with_no_fault_makes_the_calls_through_its_directories_that_it_made ... ok
+test a_restore_holds_the_database_write_lock_until_the_family_is_displaced ... ok
+test a_backup_cannot_reverse_a_purge_the_target_has_committed ... ok
+test a_restore_sweeps_staging_temps_of_a_purge_whose_object_is_already_gone ... ok
+test a_restore_whose_marker_unlink_fails_is_rolled_back_by_the_next_open ... ok
+test evidence_manifest_pin_release_and_stale_reap_are_typed ... ok
+test queued_writer_waits_for_backup_coordinator_then_proceeds ... ok
+test a_staged_restore_file_swapped_after_verification_is_not_installed ... ok
+test a_backup_that_does_not_carry_a_purge_the_target_committed_cannot_be_restored ... ok
+test in_a_process_that_ends::a_restore_whose_marker_unlink_fails_and_whose_process_is_then_killed_is_rolled_back ... ok
+test in_a_process_that_ends::a_restore_whose_marker_sync_fails_and_whose_process_is_then_killed_is_served_as_the_backup ... ok
+
+test result: ok. 55 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 1.20s
+
+     Running tests/kernel_canonical_read.rs (target/release/deps/kernel_canonical_read-29df65126a0e7346)
+
+running 15 tests
+test a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns ... ok
+test a_commit_reports_the_time_it_was_recorded ... ok
+test a_chunk_holds_a_payload_up_to_the_inline_size ... ok
+test a_batch_of_commits_reports_the_time_each_was_recorded ... ok
+test the_domain_read_by_a_scopes_commits_serves_a_decision_kind_artifact ... ok
+test the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact ... ok
+test a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot ... ok
+test the_domain_selection_reads_no_row_of_another_domains_payload_pressure ... ok
+test the_domain_selection_equals_the_filtered_full_read ... ok
+test a_chunk_carries_each_decision_object_with_its_decision ... ok
+test a_chunk_after_a_position_serves_exactly_the_rows_that_follow_it ... ok
+test a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_it_holds ... ok
+test chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary ... ok
+test the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order ... ok
+test a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budget ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.27s
+
+     Running tests/kernel_cas.rs (target/release/deps/kernel_cas-43c571ba6d64d7f0)
+
+running 70 tests
+test the_class_rule_for_a_destination_has_one_source ... ok
+test a_first_ingest_whose_commit_record_was_not_written_keeps_its_object ... ok
+test a_secret_longer_than_the_match_bound_rejects_the_payload_instead_of_storing_it ... ok
+test uninspectable_payload_never_persists_a_recognized_secret ... ok
+test read_rejects_malformed_digests_without_path_derivation ... ok
+test a_damaged_payload_of_the_build_before_is_not_acknowledged ... ok
+test an_open_store_keeps_publishing_into_the_tree_it_opened ... ok
+test oversized_text_fields_are_rejected_before_staging ... ok
+test a_failed_ingest_removes_its_bytes_before_another_writer_can_take_over ... ok
+test malformed_intent_digest_is_rejected_before_staging ... ok
+test reopen_reclaims_stale_temps ... ok
+test secret_in_an_identity_or_provenance_field_is_refused_rather_than_redacted ... ok
+test a_payload_no_build_before_committed_is_not_scanned_as_it_did ... ok
+test commit_failure_cleans_reference_and_errors_never_leak_payload ... ok
+test a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip ... ok
+test an_absent_payload_of_the_build_before_is_named_and_not_written_again ... ok
+test replayed_intent_returns_the_committed_reference ... ok
+test secret_in_artifact_metadata_raises_the_classification_and_reaches_the_ledger ... ok
+test a_forgotten_address_is_no_payload_of_the_build_before ... ok
+test cap_error_reports_usage_and_cap_and_counts_an_invalidated_retained_object ... ok
+test usage_totaling_skips_symlinks_and_nested_directories_under_objects ... ok
+test swapped_objects_directory_is_not_followed_when_reading ... ok
+test a_project_whose_references_are_all_ended_reads_no_live_reference ... ok
+test a_classification_tightening_reaches_the_outbox_for_every_row_it_changes ... ok
+test a_purge_is_told_to_no_project_whose_address_was_overwritten ... ok
+test unproven_normal_and_non_utf8_are_clamped_sensitive ... ok
+test directory_sync_failure_latches_ingestion_but_keeps_reads_available ... ok
+test repeated_fence_loss_stages_no_surviving_payload ... ok
+test ingest_publishes_sharded_redacted_bytes_and_commits_live_reference ... ok
+test a_row_this_build_wrote_is_no_commit_of_the_build_before ... ok
+test a_payload_the_build_before_committed_is_replayed_under_its_digest ... ok
+test a_purge_is_told_by_no_reference_whose_address_was_overwritten ... ok
+test cap_sized_binary_payload_is_inspected_whole ... ok
+test a_tightening_asserted_while_no_reference_is_live_governs_the_next_one ... ok
+test invalidated_classification_still_restricts_re_admission_of_identical_bytes ... ok
+test a_replaced_objects_directory_does_not_receive_an_ingest ... ok
+test replayed_intent_over_different_bytes_publishes_no_unreferenced_object ... ok
+test a_caller_cannot_reach_the_classification_receipt_namespace ... ok
+test egress_candidates_line_up_by_index_when_ids_and_digests_repeat ... ok
+test a_replaced_shard_directory_does_not_receive_an_ingest ... ok
+test a_projects_own_rows_fold_to_the_strictest_on_each_axis ... ok
+test failed_repopulation_commit_keeps_invalidated_retained_object_bytes ... ok
+test tombstoned_is_told_to_a_project_that_held_the_bytes_alone ... ok
+test intents_that_split_the_same_text_differently_derive_distinct_classification_keys ... ok
+test eligibility_matrix_includes_secret_unknown_and_tombstone ... ok
+test old_rows_govern_their_own_workspaces_new_references ... ok
+test an_ingest_under_a_forgotten_receipt_publishes_nothing_beside_a_retired_twin ... ok
+test a_replayed_stricter_classification_reaches_the_served_surface ... ok
+test a_reference_with_no_readable_holder_is_read_by_every_project ... ok
+test detection_dense_payloads_are_rejected_before_staging_on_both_scan_paths ... ok
+test an_artifact_address_is_forgotten_in_retired_evidence_alone ... ok
+test a_repeat_tightens_the_rows_it_is_asked_about ... ok
+test the_configured_model_reads_every_class_short_of_secret ... ok
+test an_unverifiable_object_at_the_digest_path_is_neither_admitted_nor_replaced ... ok
+test an_ended_reference_governs_a_live_row_of_no_readable_holder ... ok
+test an_overwritten_reference_leaves_its_class_on_the_references_beside_it ... ok
+test a_receipt_that_names_evidence_of_another_commit_replays_no_ingest ... ok
+test evidence_retirement_preserves_tightened_classification ... ok
+test a_damaged_class_governs_its_holders_next_reference_alone ... ok
+test a_damaged_class_is_the_strictest_to_its_holder_and_nothing_to_another ... ok
+test egress_facts_carry_the_eligibility_verdict_and_the_stored_class ... ok
+test read_rejects_missing_corrupt_oversized_and_fifo_swapped_objects ... ok
+test only_a_secret_found_in_stored_bytes_crosses_holders ... ok
+test an_address_that_an_overwrite_would_leave_in_part_is_kept ... ok
+test another_holders_reference_changes_no_answer_and_writes_no_change ... ok
+test an_address_is_kept_while_the_artifact_is_found_by_it ... ok
+test payload_limit_is_inclusive_at_the_artifact_cap ... ok
+test cap_sized_payload_is_redacted_in_windows_and_the_digest_names_the_redacted_bytes ... ok
+test a_holder_cannot_lower_its_own_class ... ok
+test a_payload_that_redaction_takes_past_the_cap_is_still_replayed ... ok
+
+test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+
+     Running tests/kernel_checkout_snapshot.rs (target/release/deps/kernel_checkout_snapshot-4b2641807dd14113)
+
+running 31 tests
+test a_directory_that_is_not_a_checkout_fails_to_open ... ok
+test an_unborn_repository_has_no_head ... ok
+test interrupt_and_deadline_yield_typed_cancellation ... ok
+test fixture_kit_builds_branched_rebase_and_cherry_pick_histories ... ok
+test repository_local_filter_drivers_never_run_during_a_snapshot ... ok
+test checkout_identities_tag_their_encoding ... ok
+test a_symlinked_shallow_file_refuses_the_snapshot ... ok
+test a_flagged_entry_under_eol_conversion_ignores_the_mode_when_filemode_is_off ... ok
+test only_the_owner_bit_classifies_executability ... ok
+test assume_valid_entries_are_content_hashed ... ok
+test a_skip_worktree_entry_under_an_unresolvable_ancestor_is_not_exempt ... ok
+test symlinks_hash_their_target_without_reading_the_pointee ... ok
+test conflict_stage_changes_alter_the_fingerprint ... ok
+test unreadable_sparse_patterns_fail_the_scan ... ok
+test a_utf8_name_cannot_alias_a_non_utf8_path ... ok
+test staged_entry_modes_distinguish_file_kinds ... ok
+test linked_worktree_has_distinct_identity_and_own_head ... ok
+test a_flagged_entry_under_eol_conversion_is_bookkeeping_until_edited ... ok
+test a_mode_change_on_an_already_dirty_file_moves_the_fingerprint ... ok
+test untracked_directory_contents_change_the_fingerprint ... ok
+test skip_worktree_entries_key_their_materialization ... ok
+test shallow_boundaries_alter_the_fingerprint ... ok
+test sparse_checkout_state_alters_the_fingerprint ... ok
+test flagged_entries_report_modified_when_the_worktree_diverges_from_the_index ... ok
+test large_sparse_pattern_files_key_by_content ... ok
+test a_flagged_gitlink_with_a_dirty_worktree_reports_modified ... ok
+test submodule_worktree_edits_move_the_gitlink_hash ... ok
+test clean_repo_has_stable_fingerprint_and_content_changes_it ... ok
+test dirty_submodules_fingerprint_their_head ... ok
+test a_finite_deadline_does_not_add_watchdog_latency ... ok
+test large_files_are_content_hashed_so_same_length_edits_differ ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/kernel_chunk_budget.rs (target/release/deps/kernel_chunk_budget-667c9c7414fb0a59)
+
+running 5 tests
+test a_rows_count_is_its_stored_bytes ... ok
+test an_unheld_rows_count_is_its_stored_bytes ... ok
+test a_commit_of_heavy_kinds_holds_no_more_than_its_budget ... ok
+test a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit ... ok
+test a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s
+
+     Running tests/kernel_claim_causality.rs (target/release/deps/kernel_claim_causality-6baa166de7596e0f)
+
+running 11 tests
+test causality_object_ids_are_reserved_across_every_registry_writer ... ok
+test records_inherit_the_subjects_scope_and_sensitivity ... ok
+test a_fold_in_the_subjects_own_commit_leaves_its_insert_operation_intact ... ok
+test a_detail_that_redaction_would_rewrite_is_refused_and_keeps_the_prior_record ... ok
+test a_predecessor_folded_in_later_keeps_the_subjects_insert_operation ... ok
+test detail_operation_and_parent_list_must_agree_with_the_registry ... ok
+test forged_records_and_copied_strings_grant_nothing ... ok
+test derived_reinjection_rests_on_exact_live_parents ... ok
+test oversized_payloads_read_as_unknown_and_records_survive_reopen ... ok
+test direct_observation_rests_on_live_exact_evidence ... ok
+test replay_is_effect_free_and_conflicting_or_unsupported_records_are_unknown ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/kernel_claim_facts.rs (target/release/deps/kernel_claim_facts-e07284e99f46a988)
+
+running 14 tests
+test a_registry_class_this_build_cannot_read_is_an_error_not_a_secret_default ... ok
+test a_lineage_admission_binds_every_object_on_the_lineage ... ok
+test causality_in_facts_equals_the_causal_reader_at_every_snapshot ... ok
+test a_forgotten_address_changes_two_fields_of_an_earlier_snapshot ... ok
+test corrected_claims_report_succession_and_serving_standing_at_the_snapshot ... ok
+test supporting_approval_is_copied_with_its_validity_at_the_snapshot ... ok
+test a_partial_span_publication_is_outside_the_whole_buffer_inventory ... ok
+test served_facts_follow_the_cited_evidence_class_read_today ... ok
+test bounds_apply_before_decoding_and_malformed_required_fields_fail_explicitly ... ok
+test claim_facts_copy_stored_values_and_stay_bound_to_their_snapshot ... ok
+test facts_survive_reopen ... ok
+test facts_at_a_target_refuse_another_incarnation ... ok
+test claim_standing_matches_the_claim_facts_it_shares_at_each_target ... ok
+test occurrence_facts_refuse_a_detail_that_disagrees_with_its_guarded_rows ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/kernel_claim_standing.rs (target/release/deps/kernel_claim_standing-f5009b9e03d9bf11)
+
+running 2 tests
+test every_standing_equals_the_claim_facts_of_its_claim_at_every_snapshot ... ok
+test standing_refusals_match_the_claim_facts_refusals ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/kernel_commit_read.rs (target/release/deps/kernel_commit_read-357d19cf2ea52d61)
+
+running 9 tests
+test verifying_complete_commits_paginates_like_reading_them_without_selecting_payloads ... ok
+test every_commit_kind_reads_back_as_the_ledger_predicts_regardless_of_publication ... ok
+test an_identified_capture_reads_the_tip_identity_and_incarnation_of_one_snapshot ... ok
+test acknowledgement_and_pruning_bound_what_a_consumer_may_still_read ... ok
+test retries_keep_the_captured_target_and_the_wrong_reader_fails_closed ... ok
+test missing_rows_and_malformed_ordinals_fail_and_leave_progress_untouched ... ok
+test admission_precedes_materialization_and_refusal_moves_nothing ... ok
+test acknowledgement_and_deregistration_refuse_a_displaced_incarnation ... ok
+test a_restore_under_the_same_handle_is_a_new_incarnation ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running tests/kernel_commit_record_trace.rs (target/release/deps/kernel_commit_record_trace-871dfbfb79b9354b)
+
+running 5 tests
+test traced_child_entrypoint_reexecuted_by_the_parent ... ok
+test a_record_of_no_bytes_is_synced_with_its_directory_where_it_is_made_whole ... ok
+test the_record_is_synced_where_it_is_made_and_once_behind_the_writers_close_and_at_no_commit ... ok
+test a_restore_moves_the_record_out_ahead_of_the_main_file_and_back_behind_it ... ok
+test a_restore_syncs_the_record_of_the_family_it_installs_ahead_of_its_markers_removal ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/kernel_current_input.rs (target/release/deps/kernel_current_input-e8def2dfd0fb9677)
+
+running 6 tests
+test deleted_evidence_is_retracted_unless_the_binding_is_wrong_scope ... ok
+test a_descriptor_whose_evidence_digest_disagrees_is_corrupt ... ok
+test a_corrupt_stored_descriptor_is_refused_rather_than_granted ... ok
+test registry_and_observation_metadata_must_agree_with_the_descriptor ... ok
+test every_stale_dimension_is_named_and_retains_the_writer_until_dropped ... ok
+test the_guard_excludes_canonical_mutations_until_it_drops_and_times_out_behind_a_held_writer ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/kernel_deletion.rs (target/release/deps/kernel_deletion-d10b56472eeb1e65)
+
+running 32 tests
+test purge_unreferenced_present_object_works ... ok
+test a_secret_bearing_evidence_selector_cannot_reach_a_placeholder_named_artifact ... ok
+test a_conflicting_operation_key_is_rejected_on_the_idempotent_deletion_short_circuit ... ok
+test a_conflicting_operation_key_leaves_no_durable_purge_record ... ok
+test a_foreign_receipt_replay_never_unlinks_the_artifact ... ok
+test caller_supplied_evidence_id_selects_the_digest_and_reissue_has_no_effects ... ok
+test non_capacity_purge_unlink_failure_latches_ingestion_and_keeps_pending_work ... ok
+test artifact_byte_length_agrees_with_read_artifact_on_liveness ... ok
+test a_replayed_deletion_reports_the_generation_it_committed ... ok
+test purge_audit_fields_are_redacted_in_every_durable_sink_and_recorded_in_the_ledger ... ok
+test deregistering_a_caught_up_consumer_clears_its_barrier_and_keeps_its_acknowledgement ... ok
+test abandoning_two_colliding_consumer_ids_in_one_commit_succeeds ... ok
+test barrier_specific_consumer_abandonment_records_operator_barrier_and_time ... ok
+test a_delete_receipt_cannot_authorize_a_purge_unlink ... ok
+test a_receipt_for_another_artifact_is_rejected_on_the_idempotent_deletion_short_circuit ... ok
+test purge_removes_actual_digest_temp_from_concurrent_dedup_ingest ... ok
+test a_short_circuited_replay_reports_the_outcome_its_own_receipt_committed ... ok
+test a_purge_retires_an_expired_live_reservation ... ok
+test purging_after_a_completed_delete_barrier_mints_a_new_barrier ... ok
+test purge_tombstones_unlinks_degrades_pins_and_is_idempotent ... ok
+test retirement_leaves_a_barrier_past_the_certificate_to_the_successor ... ok
+test a_retried_noop_delete_does_not_invalidate_references_ingested_since ... ok
+test a_caller_cannot_seat_a_deletion_receipt_ahead_of_the_deletion ... ok
+test purge_reissue_after_simulated_restore_recreates_control_facts_and_effects ... ok
+test deletion_invalidates_every_reference_in_one_commit_and_emits_complete_target_work ... ok
+test every_invalid_purge_request_is_refused_before_its_intent_is_durable ... ok
+test abandoning_a_consumer_clears_every_barrier_it_blocks ... ok
+test abandonment_does_not_satisfy_a_later_deletion_of_the_same_digest ... ok
+test purge_intent_failure_has_no_commit_and_commit_before_unlink_recovers_on_reopen ... ok
+test barrier_uses_recorded_consumers_and_requires_explicit_empty_set_abandonment ... ok
+test purge_storage_exhaustion_is_retriable_and_does_not_latch_ingestion ... ok
+test a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+     Running tests/kernel_eligibility.rs (target/release/deps/kernel_eligibility-d371418678143a9b)
+
+running 9 tests
+test a_scope_names_a_project_only_through_an_exact_project_term ... ok
+test the_other_project_sees_its_own_rows_and_nothing_of_the_first ... ok
+test every_verdict_class_and_precedence_pair_matches_the_expected_table ... ok
+test a_tightened_classification_changes_the_verdict_and_the_snapshot_identity ... ok
+test racing_test_holders_never_hold_the_window_together ... ok
+test each_candidates_facts_and_verdict_are_those_of_its_digests_rows ... ok
+test a_batch_never_mixes_snapshots_while_a_writer_flips_candidates_and_scopes ... ok
+test over_bound_and_malformed_batches_are_refused_before_any_read ... ok
+test a_production_opener_waits_for_the_held_test_window ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.21s
+
+     Running tests/kernel_envelope.rs (target/release/deps/kernel_envelope-8fa7afda5cf8ef35)
+
+running 23 tests
+test a_blank_alignment_kind_cannot_replace_a_valid_projection ... ok
+test retire_and_correct_refuse_a_non_domain_object ... ok
+test a_caught_callback_panic_leaves_the_store_usable ... ok
+test an_empty_rebuild_still_orders_later_replacements ... ok
+test fault_after_events_rolls_back_canonical_rows_events_outbox_and_receipt ... ok
+test a_stale_projection_rebuild_cannot_regress_a_newer_one ... ok
+test a_constraint_violation_is_a_conflict_rather_than_an_io_failure ... ok
+test a_lookup_key_carrying_a_detected_secret_is_rejected_not_redacted ... ok
+test projection_replace_repeats_when_a_field_carries_a_detected_secret ... ok
+test change_event_identity_distinguishes_two_producers_sharing_an_operation_key ... ok
+test an_empty_rebuild_is_publishable_through_the_clear_path ... ok
+test a_domain_correction_cannot_relabel_the_predecessor_below_its_class ... ok
+test multi_object_commit_allocates_one_sequence_and_atomic_outbox ... ok
+test stale_writer_is_rejected_before_user_operation ... ok
+test projection_full_replace_is_coordinator_side_and_creates_no_commit_or_events ... ok
+test two_live_domains_cannot_share_a_name_and_a_retired_name_is_reusable ... ok
+test historical_lookup_exposes_only_invalidation_metadata_known_by_requested_commit ... ok
+test a_swallowed_mutation_error_cannot_commit_a_partial_correction ... ok
+test two_distinct_secret_bearing_names_are_rejected_not_collapsed ... ok
+test receipt_replay_is_effect_free_and_digest_conflict_is_typed ... ok
+test envelope_persists_declared_sensitivity_across_canonical_and_outbox_rows ... ok
+test known_as_of_matches_reference_history_and_masks_future_metadata ... ok
+test randomized_history_matches_reference_model ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/kernel_evidence_holder.rs (target/release/deps/kernel_evidence_holder-c1a05c9d81c20c6d)
+
+running 7 tests
+test a_descriptor_whose_commit_is_missing_names_nobody ... ok
+test a_batch_folds_its_own_rows_by_the_holders_its_writer_named ... ok
+test a_damaged_row_or_descriptor_names_no_holder ... ok
+test a_held_ingest_the_store_cannot_read_back_commits_nothing ... ok
+test a_held_batch_names_a_full_device_under_each_of_its_commits ... ok
+test only_a_writers_own_words_name_a_holder ... ok
+test a_descriptor_folds_its_row_by_the_holder_that_the_commit_leaves ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running tests/kernel_exact_artifacts.rs (target/release/deps/kernel_exact_artifacts-5a4b18843ad7dfec)
+
+running 11 tests
+test a_refused_receipt_poisons_the_envelope_and_a_poisoned_envelope_records_nothing ... ok
+test an_empty_batch_commits_its_operation_and_recorded_receipts_replay ... ok
+test a_damaged_object_at_the_offered_digest_is_refused_as_corruption_without_replacement ... ok
+test cas_only_objects_stay_outside_the_source_inventory_and_get_swept ... ok
+test a_batch_retains_each_payload_once_and_every_request_replays_alone ... ok
+test replaying_an_exact_ingest_after_reopen_returns_the_receipt_without_a_second_object ... ok
+test a_refused_batch_commits_nothing_and_removes_only_the_bytes_it_added ... ok
+test oversized_and_non_utf8_payloads_are_refused_before_materialization ... ok
+test a_secret_is_refused_before_persistence_with_a_reason_that_names_no_content ... ok
+test native_fixtures_round_trip_through_exact_retention_with_identical_bytes_and_digests ... ok
+test a_batch_of_many_payloads_stages_in_chunks_and_a_refusal_leaves_a_clean_store ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/kernel_facts.rs (target/release/deps/kernel_facts-f01b08f29fad0d89)
+
+running 6 tests
+test family_sizes_describe_the_store_the_connections_serve_after_a_root_swap ... ok
+test main_file_bytes_names_the_main_file_and_family_bytes_adds_every_sidecar ... ok
+test no_consumers_report_absent_lag_rather_than_zero_and_count_retained_rows ... ok
+test lag_excluding_a_consumer_is_the_lag_of_the_rest ... ok
+test lag_uses_slowest_consumer_and_oldest_age_grows_exactly ... ok
+test lag_uses_outbox_positions_and_the_required_consumer_minimum ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/kernel_first_open_killed.rs (target/release/deps/kernel_first_open_killed-08ecd024c2901892)
+
+running 4 tests
+test a_process_opens_a_root_and_ends ... ignored, child role; the parent test launches it
+test a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name ... ok
+test a_root_whose_first_open_was_killed_at_a_sync_opens_again ... ok
+test a_root_whose_recovering_open_was_killed_at_a_sync_opens_again ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.91s
+
+     Running tests/kernel_gc.rs (target/release/deps/kernel_gc-0f39bad5fbda81f6)
+
+running 30 tests
+test reservation_honors_stored_and_renewed_lease_expiry ... ok
+test one_unreclaimable_candidate_does_not_starve_the_rest ... ok
+test a_held_shard_renamed_to_another_name_is_not_reclaimed_under_it ... ok
+test natural_orphan_reclaim_recovers_without_an_mtime_snapshot ... ok
+test an_unreclaimable_candidate_does_not_block_store_open ... ok
+test a_named_artifact_stays_behind_a_lost_fence ... ok
+test orphan_mtime_grace_and_budget_facts_are_reconciled_from_objects ... ok
+test overflowing_grace_deadline_keeps_artifact ... ok
+test reclaimed_digests_stop_being_gc_candidates ... ok
+test released_pin_references_are_pruned_after_the_reclaim_grace ... ok
+test pending_purge_unlinks_a_live_reference_and_sweeps_its_digest_temps ... ok
+test ordinary_reclaim_leaves_a_concurrent_ingest_staging_alone ... ok
+test a_fence_raised_before_the_unlink_leaves_the_bytes_in_place ... ok
+test facts_read_the_count_and_abandon_a_fallback_walk_once_cancelled ... ok
+test retain_until_is_an_absolute_floor_not_an_extra_grace_start ... ok
+test re_reference_between_snapshot_and_recheck_survives ... ok
+test invalidated_artifact_reclaims_after_grace_but_backward_clock_keeps_it ... ok
+test active_capture_pin_and_pin_release_grace_protect_artifact ... ok
+test referenced_and_recently_invalidated_artifacts_survive ... ok
+test a_named_artifact_leaves_its_staged_bytes_and_can_be_published_again ... ok
+test a_named_reclaim_ends_what_a_failed_one_left ... ok
+test reclaiming_blocks_delayed_commit_and_startup_converges ... ok
+test reclaim_frees_capacity_for_next_write ... ok
+test ingestion_and_reclaim_keep_the_count_without_walking_the_object_tree ... ok
+test maintenance_preserves_only_the_grace_remaining_after_pin_expiry ... ok
+test a_named_artifact_waits_for_the_consumers_of_its_descriptor ... ok
+test released_references_collapse_to_the_latest_release_per_evidence ... ok
+test a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold ... ok
+test a_named_reclaim_ends_its_wait_for_a_reader ... ok
+test repeated_captures_keep_references_bounded_by_evidence ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.69s
+
+     Running tests/kernel_identity_read_faults.rs (target/release/deps/kernel_identity_read_faults-6d08902873719719)
+
+running 1 test
+test a_short_read_of_the_log_under_any_statement_of_the_identity_check_is_an_io_failure ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/kernel_matching.rs (target/release/deps/kernel_matching-56fc0a9baf6f0a54)
+
+running 26 tests
+test a_walk_whose_budget_is_cancelled_reads_no_further_payload ... ok
+test a_walk_that_does_not_give_way_hands_its_test_the_payloads_in_serving_order ... ok
+test a_lone_kept_scope_of_another_project_has_no_decision_tested ... ok
+test a_walk_that_gives_way_to_the_commit_index_asks_about_each_decision_once ... ok
+test a_row_out_of_order_in_the_newest_commit_is_tested_past_a_spent_bound ... ok
+test a_walk_of_one_scopes_rows_whose_budget_is_cancelled_tests_no_further_decision ... ok
+test a_candidate_carries_the_bytes_of_its_served_texts_and_of_its_unserved_ids ... ok
+test a_walk_reads_nothing_of_the_decisions_it_passes_over ... ok
+test a_payload_too_long_to_read_with_its_row_is_read_by_its_row_and_tested ... ok
+test a_principals_scope_leaves_the_other_readers_walks_to_one_scope ... ok
+test a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested ... ok
+test a_walk_checks_the_own_scope_it_is_passed ... ok
+test a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it ... ok
+test a_walk_past_the_listed_scopes_judges_each_scope_it_meets ... ok
+test a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retirement ... ok
+test the_kernel_writes_decisions_in_the_order_of_their_commits ... ok
+test a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested ... ok
+test a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound ... ok
+test the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serving_order ... ok
+test a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_that_meets_it ... ok
+test a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alone ... ok
+test walks_that_go_on_behind_each_cut_list_each_candidate_once ... ok
+test a_walk_behind_a_position_inside_a_commit_lists_the_rest_of_the_commit ... ok
+test a_row_out_of_commit_order_sends_the_walk_through_the_commit_index ... ok
+test many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_the_commits ... ok
+test a_commit_of_more_short_payloads_than_a_walk_holds_is_tested_whole ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+
+     Running tests/kernel_memory_reviewer_holds.rs (target/release/deps/kernel_memory_reviewer_holds-4f8615ac207b3ef6)
+
+running 26 tests
+test acquisition_bounds_its_input_before_scanning_covered_ids ... ok
+test an_empty_execution_hold_is_admitted_counts_as_active_and_grows_by_extension ... ok
+test memory_reviewer_captures_must_carry_a_finite_acquisition_reference ... ok
+test one_envelope_stages_seals_and_moves_retention_to_the_review_hold ... ok
+test a_refused_seal_writes_nothing_of_the_envelope ... ok
+test a_transfer_refused_after_its_writes_rolls_back_to_the_savepoint ... ok
+test acquisition_retry_recovers_the_hold_after_a_covered_row_is_invalidated ... ok
+test a_transferred_generation_acquires_no_further_execution_hold ... ok
+test a_refused_transfer_leaves_the_proposal_sealed_and_the_execution_hold_live ... ok
+test acquisition_reuses_the_live_hold_of_a_binding ... ok
+test a_transfer_retry_recovers_a_purge_degraded_review_hold ... ok
+test a_degraded_hold_is_recovered_but_gains_no_references ... ok
+test review_transfer_requires_the_execution_generation_and_a_live_proposal_deadline ... ok
+test review_transfer_requires_the_hold_to_cover_every_disclosed_input ... ok
+test review_transfer_requires_a_sealed_proposal_row_covered_by_the_review_window ... ok
+test extension_grows_the_union_without_moving_the_deadline_or_double_charging ... ok
+test run_buffers_load_each_artifact_once_and_refuse_at_the_exact_boundary ... ok
+test purged_bytes_stop_charging_the_backing_quota ... ok
+test stored_hold_kinds_and_capture_class_are_recognized_by_their_on_disk_text ... ok
+test quota_refusal_retains_nothing_and_admits_exactly_at_the_bound ... ok
+test acquisition_is_atomic_and_bounded_and_reads_back_after_reopen ... ok
+test review_transfer_acquires_before_releasing_and_moves_only_live_memory_reviewer_references ... ok
+test expiry_purge_and_reclamation_follow_the_capture_pin_contract ... ok
+test a_committed_capture_replays_after_its_retention_deadline ... ok
+test deadlines_are_judged_by_the_clock_inside_the_write_transaction ... ok
+test a_live_read_that_waits_for_a_reader_across_the_queue_deadline_is_expired ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.33s
+
+     Running tests/kernel_open.rs (target/release/deps/kernel_open-5c5dac224c90c39f)
+
+running 54 tests
+test a_process_opens_a_kernel_store_and_keeps_it ... ignored, child role; the parent test launches it
+test kernel_identity_pragmas_match_every_other_eidnara_store ... ok
+test a_cut_first_open_is_left_as_it_is_while_another_opener_holds_the_lease ... ok
+test unsupported_engine_is_rejected_before_creating_lease_or_database_files ... ok
+test a_database_file_swapped_during_bootstrap_receives_no_schema ... ok
+test a_sibling_family_with_the_kernel_application_id_is_refused_and_left_untouched ... ok
+test foreign_family_is_refused_before_sqlite_can_touch_it ... ok
+test non_sqlite_bytes_are_refused_and_left_untouched ... ok
+test a_store_with_a_damaged_page_is_inconclusive_and_keeps_its_bytes ... ok
+test a_lock_on_the_record_that_is_let_go_inside_the_wait_fails_no_commit ... ok
+test a_record_damaged_under_an_open_store_acknowledges_no_further_commit_and_keeps_its_bytes ... ok
+test a_lease_file_left_empty_reopens_above_the_durable_fence ... ok
+test a_handle_that_lost_the_fence_cannot_lower_its_successors_record ... ok
+test a_foreign_database_beside_a_journal_of_no_page_keeps_its_bytes ... ok
+test second_opener_is_held_without_touching_database_family ... ok
+test writer_and_sidecars_are_owner_only ... ok
+test a_pristine_root_replaced_before_bootstrap_receives_no_database ... ok
+test a_store_whose_file_cannot_be_read_is_an_io_failure_and_opens_once_it_can ... ok
+test a_first_open_cut_between_its_page_writes_is_made_again ... ok
+test a_commit_whose_record_was_not_written_is_acknowledged_by_no_answer_until_it_is ... ok
+test a_root_replaced_before_its_classification_keeps_the_replacements_modes ... ok
+test a_cut_first_open_whose_rollback_fails_is_an_io_failure_and_keeps_its_bytes ... ok
+test an_open_reads_the_store_through_ahead_of_its_page_check ... ok
+test fresh_open_and_exact_reopen_preserve_identity_and_advance_fence ... ok
+test kernel_with_uncheckpointed_wal_opens_and_preserves_rows ... ok
+test a_store_with_a_page_that_its_check_cannot_read_is_an_io_failure_and_opens_once_it_can ... ok
+test a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log ... ok
+test an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens ... ok
+test a_store_refused_as_read_only_opens_once_its_file_is_writable_again ... ok
+test a_root_whose_holder_cannot_be_read_is_an_io_failure ... ok
+test a_swapped_lease_directory_cannot_seat_a_second_writer_beside_the_first ... ok
+test an_open_behind_an_empty_lease_file_never_lets_its_lock_go ... ok
+test a_store_whose_only_commit_has_a_negative_key_opens_again_beside_the_record_it_was_given ... ok
+test a_first_open_cut_in_the_switch_to_wal_keeps_its_store ... ok
+test a_root_replaced_before_the_first_write_is_refused_before_it_is_stamped ... ok
+test malformed_marker_is_inconclusive_and_untouched ... ok
+test a_cut_publication_that_left_its_name_as_a_second_link_of_the_record_refuses_no_whole_store ... ok
+test a_root_left_in_the_dead_end_opens ... ok
+test a_journal_that_names_another_file_is_not_rolled_back ... ok
+test a_store_refused_behind_its_log_beside_a_read_only_sidecar_keeps_every_commit ... ok
+test every_conclusive_kernel_mismatch_is_refused_and_left_untouched ... ok
+test a_restore_installs_a_record_of_its_own_and_a_rolled_back_one_keeps_the_displaced_record ... ok
+test a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_state ... ok
+test a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal ... ok
+test a_store_beside_a_sidecar_that_is_a_link_leaves_the_file_behind_it_alone ... ok
+test a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back ... ok
+test a_family_created_under_the_previous_baseline_is_refused_untouched ... ok
+test a_store_that_lost_an_acknowledged_commit_with_its_log_is_refused_and_a_whole_one_opens ... ok
+test a_lock_on_the_record_kept_past_the_quarter_second_fails_the_commit_and_does_not_hold_it ... ok
+test a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes ... ok
+test a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_the_store ... ok
+test a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal ... ok
+test a_store_whose_log_is_locked_past_the_busy_timeout_is_busy_and_opens_behind_the_lock ... ok
+test a_truncating_checkpoint_says_whether_it_left_an_empty_log ... ok
+
+test result: ok. 53 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 10.41s
+
+     Running tests/kernel_outbox.rs (target/release/deps/kernel_outbox-a85dd2f845bb2a80)
+
+running 17 tests
+test a_consumer_id_that_redaction_rewrites_is_rejected ... ok
+test argument_validation_is_separate_from_checkpoint_rejection ... ok
+test empty_required_set_refuses_prune_and_empty_outbox_registration_uses_pre_registration_tip ... ok
+test consumer_insert_maps_only_constraint_failures_to_conflict ... ok
+test every_outbox_and_retention_entry_point_checks_the_writer_fence ... ok
+test a_negative_retirement_certificate_is_rejected_before_the_checkpoint_comparison ... ok
+test a_lookup_id_that_redaction_rewrites_cannot_alias_onto_another_consumer ... ok
+test pending_outbox_reads_unpublished_rows_in_order_with_commit_boundaries ... ok
+test publication_marks_rows_through_the_position_and_leaves_later_rows_unpublished ... ok
+test one_snapshot_reports_the_tip_identity_and_checkpoint_that_separate_reads_report ... ok
+test a_retired_consumer_leaves_past_commits_after_its_certified_checkpoint ... ok
+test publication_stays_idempotent_after_the_rows_are_pruned ... ok
+test deregistration_uses_commit_tip_without_publication_and_abandonment_records_four_facts ... ok
+test acknowledgements_use_commit_boundaries_through_commit_log_tip ... ok
+test slow_consumer_sets_commit_prune_horizon_and_registration_sees_oldest_retained_commit ... ok
+test a_checkpoint_above_the_tip_prunes_nothing ... ok
+test derived_projection_discard_preserves_exact_checkpoints_and_receipts ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running tests/kernel_power_cut_states.rs (target/release/deps/kernel_power_cut_states-7bf13d36568f571f)
+
+running 6 tests
+test a_process_finds_an_unsynced_root_and_takes_a_commit ... ignored, child role; the parent test launches it
+test a_process_opens_a_root_behind_a_cut ... ignored, child role; the parent test launches it
+test a_process_opens_the_found_root_behind_a_cut ... ignored, child role; the parent test launches it
+test a_process_takes_commits_and_artifacts_and_ends ... ignored, child role; the parent test launches it
+test the_states_a_power_cut_may_leave_open_and_hold_what_the_run_was_answered ... ok
+test the_states_behind_a_root_the_open_found_hold_what_the_run_was_answered ... ok
+
+test result: ok. 2 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 15.55s
+
+     Running tests/kernel_proofs/main.rs (target/release/deps/kernel_proofs-527a8a2177365bb2)
+
+running 53 tests
+test obligations::o9_egress::expected_policy_never_widens_when_a_reference_joins_a_referenced_artifact ... ok
+test obligations::o9_egress::the_first_reference_widens_remote_only_for_a_remote_allowed_normal_class ... ok
+test obligations::o3_branch::head_on_a_disconnected_root_reaches_nothing_from_the_other_component ... ok
+test canonical_state_proofs::cross_root_compared_clock_columns_are_pinned ... ok
+test obligations::o5_correction::correction_naming_an_unknown_predecessor_lands_nothing ... ok
+test obligations::o2_atomic_repair::two_observations_in_one_envelope_share_one_commit_seq ... ok
+test obligations::o1_staging::canonical_object_without_an_admission_decision_stays_off_automatic_surfaces ... ok
+test canonical_state_proofs::a_lease_entry_the_store_would_reject_changes_the_digest ... ok
+test canonical_state_proofs::digested_table_set_equals_schema_inventory ... ok
+test harness::tests::replay_returns_the_original_receipt_without_running_the_operation ... ok
+test harness::tests::open_while_held_fails_and_restart_takes_the_handle_first ... ok
+test harness::tests::fault_on_three_object_correction_lands_no_events_and_keeps_known_as_of ... ok
+test obligations::o2_atomic_repair::faulted_three_object_correction_lands_no_object_and_survives_restart ... ok
+test harness::tests::fault_on_domain_insert_leaves_no_trace_before_or_after_restart ... ok
+test canonical_state_proofs::a_leaked_staging_temp_changes_the_digest_by_content_not_name ... ok
+test obligations::o9_egress::tombstone_denies_before_any_reference_is_consulted ... ok
+test obligations::o7_stale::retracted_subject_is_excluded_at_tip_but_served_at_its_admission_snapshot ... ok
+test obligations::o9_egress::unknown_and_dereferenced_digests_allow_local_and_deny_remote ... ok
+test obligations::o7_stale::superseded_subject_is_excluded_at_tip_but_served_at_its_admission_snapshot ... ok
+test obligations::o2_atomic_repair::concurrent_reader_never_observes_a_partial_three_object_correction ... ok
+test obligations::o1_staging::staged_candidate_is_invisible_on_every_surface_until_admitted_across_restart ... ok
+test obligations::o9_egress::admission_hides_sensitive_subjects_on_remote_capable_surfaces ... ok
+test canonical_state_proofs::a_format_marker_whose_created_at_was_rewritten_fails_the_digest - should panic ... ok
+test obligations::o8_restart_backup::outbox_position_never_regresses_or_reuses_across_prune_and_reopen ... ok
+test canonical_state_proofs::cross_root_digest_refuses_an_unresolved_identity_reference - should panic ... ok
+test canonical_state_proofs::a_marker_that_names_a_short_number_rolls_its_restore_back ... ok
+test obligations::o6_deletion::deletion_fault_before_commit_leaves_references_live_and_no_barrier_across_restart ... ok
+test canonical_state_proofs::same_root_digest_survives_reopen_and_detects_one_insert ... ok
+test obligations::o8_restart_backup::seeded_state_digest_survives_reopen ... ok
+test obligations::o6_deletion::deletion_invalidates_references_and_emits_complete_work_across_restart ... ok
+test obligations::o10_idempotency::history_without_envelope_operations_still_proves_equivalence ... ok
+test canonical_state_proofs::cross_root_recovery_marker_naming_another_roots_database_is_invalid ... ok
+test canonical_state_proofs::identical_histories_in_two_roots_agree_cross_root_and_differ_same_root ... ok
+test canonical_state_proofs::cross_root_recovery_markers_compare_by_validity_not_presence ... ok
+test obligations::o3_branch::ladder_matches_breadth_first_reachability_on_random_dags ... ok
+test obligations::o10_idempotency::chained_supersession_replays_and_restarts_identically ... ok
+test canonical_state_proofs::cross_root_reopen_abandonment_compares_by_terminal_presence_not_instant ... ok
+test obligations::o10_idempotency::delete_after_ingest_propagates_identically_under_duplicates_and_restart ... ok
+test canonical_state_proofs::cross_root_capture_pins_compare_by_release_presence_not_instant ... ok
+test obligations::o10_idempotency::empty_target_fallbacks_under_fault_and_restart_replay_identically ... ok
+test canonical_state_proofs::cross_root_capture_pins_compare_by_expiry_presence_not_instant ... ok
+test obligations::o8_restart_backup::backup_and_restore_reproduce_every_database_table_and_the_commit_seq ... ok
+test canonical_state_proofs::cross_root_rename_keeps_cardinality_swaps_and_payload_references ... ok
+test obligations::o8_restart_backup::each_restore_fault_rolls_back_to_the_pre_restore_state ... ok
+test obligations::o9_egress::merging_a_reference_rewrites_every_live_row_of_its_holder_to_the_restrictive_class ... ok
+test obligations::o9_egress::a_restrictive_reference_past_the_matrix_edge_still_governs ... ok
+test obligations::o5_correction::correction_chains_preserve_every_prior_snapshot_and_predecessor ... ok
+test obligations::o9_egress::eligibility_matrix_is_exhaustive ... ok
+test obligations::o9_egress::o9_matrix_in_one_holder ... ok
+test obligations::o9_egress::o9_matrix_split_over_two_holders ... ok
+test obligations::o9_egress::o9_one_reference_with_no_holder_governs_both ... ok
+test obligations::o9_egress::eligibility_ignores_the_order_references_were_ingested_in ... ok
+test obligations::o10_idempotency::perturbed_history_matches_clean_run_and_reference_model ... ok
+
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.36s
+
+     Running tests/kernel_read_repair.rs (target/release/deps/kernel_read_repair-f9a271c62bc544a9)
+
+running 39 tests
+test future_known_as_of_is_a_typed_error ... ok
+test partial_commit_rolls_back_completely_under_fault_injection ... ok
+test moved_head_between_snapshot_and_commit_discards_the_repair ... ok
+test a_repair_commit_does_not_rebuild_the_alignment_projection ... ok
+test an_implements_observation_still_rebuilds_the_alignment_projection ... ok
+test a_secret_shaped_checkout_path_still_matches_its_own_block ... ok
+test an_already_recorded_verdict_skips_the_commit ... ok
+test same_commit_observations_reduce_in_insertion_order ... ok
+test moved_head_before_a_replayed_receipt_discards_the_repair ... ok
+test a_foreign_source_id_is_not_a_repair_identity ... ok
+test an_unresolvable_oversized_check_path_still_vetoes ... ok
+test the_reduction_reports_the_sequence_it_read_at ... ok
+test repair_inherits_the_target_domain_and_sensitivity ... ok
+test a_moved_head_with_the_same_failure_still_appends ... ok
+test a_worktree_edit_after_the_snapshot_is_superseded_by_the_next_evaluation ... ok
+test an_unreadable_row_degrades_only_its_own_object ... ok
+test a_secret_shaped_check_path_leaves_the_stored_payload_decodable ... ok
+test a_retired_domain_discards_the_repair_instead_of_failing_the_evaluation ... ok
+test a_replay_behind_a_newer_same_kind_record_counts_as_landed ... ok
+test a_confirmed_cache_entry_still_repairs_after_a_clear ... ok
+test an_interrupted_budget_stops_the_reducer_before_it_reads ... ok
+test passing_reevaluation_clears_the_block_bitemporally ... ok
+test duplicate_repair_replays_the_receipt_without_new_rows ... ok
+test a_retired_unreadable_row_is_not_authoritative ... ok
+test an_observation_whose_payload_disagrees_with_its_kind_is_corrupt ... ok
+test a_fully_invalidated_history_needs_no_clearing_append ... ok
+test deadline_missed_append_retries_on_the_next_evaluation ... ok
+test a_repair_built_against_a_superseded_reduction_is_discarded ... ok
+test corrupt_latest_observation_payload_fails_the_reducer_closed ... ok
+test an_older_unreadable_row_does_not_discard_a_newer_verdict ... ok
+test refailure_after_a_clear_appends_instead_of_replaying_the_pre_clear_receipt ... ok
+test retiring_a_clearing_record_lets_the_next_clear_land ... ok
+test an_invalidation_older_than_the_kind_change_still_moves_the_generation ... ok
+test failed_check_appends_observation_event_and_job_in_one_commit ... ok
+test a_held_reader_pool_does_not_outlast_the_evaluation_deadline ... ok
+test a_held_reader_pool_does_not_outlast_a_reducer_deadline_or_a_raised_interrupt ... ok
+test an_empty_batch_does_not_wait_for_the_store ... ok
+test an_interrupt_only_budget_stops_a_blocked_writer_acquisition ... ok
+test the_repair_pass_stops_when_the_deadline_expires_mid_batch ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
+
+     Running tests/kernel_redaction.rs (target/release/deps/kernel_redaction-ef04e6a27e427e90)
+
+running 18 tests
+test run_identity_fields_reject_blank_and_secret_bearing_values ... ok
+test commit_intent_text_that_is_blank_or_too_large_to_inspect_is_rejected ... ok
+test a_far_future_heartbeat_cannot_outrun_the_reaper ... ok
+test lease_durations_are_rejected_at_zero_and_beyond_the_one_hour_ceiling ... ok
+test staging_metadata_retains_no_verifier_for_a_redacted_secret ... ok
+test staging_run_reuse_with_changed_immutable_metadata_is_a_typed_conflict ... ok
+test a_changed_candidate_kind_is_not_an_idempotent_replay ... ok
+test a_terminal_candidate_is_not_replayed_under_a_live_run ... ok
+test a_run_whose_lease_expires_exactly_now_is_not_resurrected ... ok
+test a_secret_bearing_candidate_is_not_replayed_from_a_lossy_payload ... ok
+test staging_run_is_inserted_once_and_renewed_by_candidates_of_different_classifications ... ok
+test a_reused_candidate_id_does_not_collide_with_deleted_redaction_rows ... ok
+test an_identical_restage_replays_and_renews_the_candidate_lease_with_its_run ... ok
+test envelope_redacts_before_bind_and_never_leaks_secret_to_storage_or_errors ... ok
+test a_terminal_or_expired_run_refuses_further_candidates ... ok
+test staging_requires_affirmative_repository_provenance_for_normal ... ok
+test opening_a_store_strips_a_legacy_pre_redaction_digest ... ok
+test the_legacy_rewrite_commits_in_batches_past_one_batch_size ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
+
+     Running tests/kernel_refused_commit.rs (target/release/deps/kernel_refused_commit-05ae313ddc15671f)
+
+running 20 tests
+test a_commit_refused_at_a_statement_ahead_of_its_commit_is_refused_for_storage ... ok
+test a_panic_of_the_observer_changes_no_commits_answer ... ok
+test a_batch_of_one_that_a_reopen_recovers_behind_its_refusal_reads_its_bytes ... ok
+test a_batch_of_two_that_a_reopen_recovers_behind_its_refusal_reads_its_bytes ... ok
+test a_candidate_behind_a_refused_owed_removal_is_not_reclaimed ... ok
+test a_refused_cleanup_of_restored_bytes_owes_its_reservation ... ok
+test a_single_ingest_that_a_reopen_recovers_behind_its_refusal_reads_its_bytes ... ok
+test an_open_whose_log_sync_fails_leaves_no_record_of_the_commits_it_recovered ... ok
+test a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_same_store ... ok
+test a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands ... ok
+test a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen ... ok
+test a_corrupt_page_at_the_commit_of_a_reservation_or_of_an_owed_removal_replaces_the_writer ... ok
+test two_commits_refused_in_a_row_while_every_log_sync_fails_are_absent_after_a_reopen ... ok
+test the_bytes_kept_behind_a_refused_commit_with_no_reservation_are_the_collectors ... ok
+test a_deletions_replay_waits_for_no_owed_removal ... ok
+test the_bytes_of_a_refused_commit_that_no_reopen_recovers_go_with_their_reservation ... ok
+test a_batch_refused_on_a_device_that_stays_full_gives_its_bytes_back ... ok
+test an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync ... ok
+test the_bytes_of_a_committed_purge_wait_for_no_owed_removal ... ok
+test no_new_artifact_write_lands_behind_a_refused_owed_removal ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+     Running tests/kernel_retention.rs (target/release/deps/kernel_retention-1d35eda859b8cca4)
+
+running 23 tests
+test maintenance_rejects_a_negative_clock_reading ... ok
+test a_lease_that_expires_at_its_own_instant_is_rejected ... ok
+test remediation_rejects_an_unknown_object_and_a_non_domain_kind ... ok
+test staging_a_candidate_cannot_reach_back_before_the_run_heartbeat ... ok
+test a_renewal_cannot_revive_a_lease_the_store_clock_has_already_expired ... ok
+test renew_rejects_an_unknown_run_a_backwards_heartbeat_and_an_expired_lease ... ok
+test the_operator_placeholder_is_not_an_insertable_domain_name ... ok
+test a_run_cannot_be_completed_once_the_store_clock_has_expired_its_lease ... ok
+test renewals_cannot_walk_a_lease_past_the_store_clock ... ok
+test staging_into_a_live_run_extends_the_candidates_already_in_it ... ok
+test finishing_requires_the_lease_to_still_cover_the_terminal_instant ... ok
+test finish_rejects_a_terminal_time_before_the_run_lifecycle ... ok
+test remediation_supports_two_live_domains_and_keeps_receipt_as_caller_result ... ok
+test candidate_payload_too_large_to_inspect_is_rejected_rather_than_replaced ... ok
+test first_day_31_sweep_abandons_incomplete_run_without_deleting_it ... ok
+test staging_a_candidate_cannot_revive_a_run_whose_lease_expired ... ok
+test deleting_aged_runs_removes_their_secret_location_rows ... ok
+test renew_advances_the_lease_and_never_shortens_it ... ok
+test completed_staging_survives_day_29_and_is_deleted_day_31 ... ok
+test remediation_reaches_retired_domains_and_repeats_without_failing ... ok
+test halted_consumer_does_not_block_staging_cleanup_or_lose_unacked_outbox_rows ... ok
+test open_runs_staging_sweep_after_fencing ... ok
+test staging_cleanup_preserves_exact_denormalized_admission_facts ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/kernel_review_acceptance.rs (target/release/deps/kernel_review_acceptance-f345eb4271158f3f)
+
+running 38 tests
+test a_revise_of_a_target_past_the_lineage_bound_refuses_and_writes_nothing ... ok
+test a_malformed_caller_intent_is_refused_as_invalid ... ok
+test a_revise_of_a_target_at_the_last_source_revision_refuses_and_writes_nothing ... ok
+test a_run_of_another_kernel_incarnation_is_unavailable_before_any_replay ... ok
+test a_union_read_under_another_question_template_revision_refuses_and_writes_nothing ... ok
+test a_descriptor_member_naming_an_ordinary_observation_refuses_and_writes_nothing ... ok
+test the_accepted_decision_namespace_is_reserved_for_acceptance ... ok
+test a_reference_naming_another_incarnation_than_its_run_is_invalid_settled_or_not ... ok
+test retire_runs_the_existing_retirement_and_reports_its_cascade ... ok
+test concurrent_acceptances_of_one_proposal_settle_it_once ... ok
+test an_owner_at_another_revision_or_a_target_at_another_change_token_refuses_and_writes_nothing ... ok
+test the_read_of_a_remediated_memory_waits_for_a_reader_within_its_budget ... ok
+test a_quarantined_owner_refuses_without_being_invalidated ... ok
+test an_approval_is_not_revised_into_model_written_text ... ok
+test a_revise_of_a_target_at_the_lineage_bound_applies ... ok
+test create_inserts_one_decision_admitted_as_model_inference_with_durable_support ... ok
+test a_caller_key_that_committed_other_work_conflicts_even_when_its_result_reads_as_a_settlement ... ok
+test an_erase_takes_only_the_payload_that_its_settlement_names ... ok
+test a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is ... ok
+test a_selection_past_the_queue_deadline_is_expired_but_a_settlement_still_replays ... ok
+test retiring_an_approval_reports_the_dependents_its_cascade_demoted ... ok
+test an_incomplete_union_refuses_and_writes_nothing ... ok
+test retain_settles_once_without_a_canonical_change_and_replays_across_keys_and_after_the_hold ... ok
+test a_settlement_survives_a_reopen_and_replays_under_a_new_key ... ok
+test cleanup_and_purge_after_acceptance_keep_the_settlement_and_the_originals ... ok
+test a_create_commits_only_when_each_disclosed_capture_member_stands_at_its_digest ... ok
+test create_cites_each_support_row_in_its_own_ordered_event ... ok
+test create_needs_a_scope_of_the_runs_project_and_no_change_on_a_subject_writes_nothing ... ok
+test a_caller_key_reused_for_another_proposal_conflicts ... ok
+test a_stale_descriptor_or_a_hidden_owner_beside_the_target_refuses_and_writes_nothing ... ok
+test an_erased_decision_takes_the_text_of_the_proposal_that_wrote_it ... ok
+test revise_writes_a_fresh_successor_that_inherits_no_maturity_and_supersedes_the_target ... ok
+test every_memory_action_refuses_a_target_that_moved_after_the_proposal ... ok
+test the_committing_caller_key_replays_its_own_settlement_and_conflicts_for_another_target ... ok
+test an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today ... ok
+test an_acceptance_reads_no_class_that_another_projects_row_alone_carries ... ok
+test a_moved_target_another_project_a_released_hold_and_changed_evidence_refuse_and_write_nothing ... ok
+test a_capture_member_stands_only_as_a_disclosed_capture_with_a_live_reference ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/kernel_review_staging.rs (target/release/deps/kernel_review_staging-058e35f36f34d856)
+
+running 17 tests
+test payload_bounds_are_enforced_at_the_boundary ... ok
+test public_staging_cannot_use_a_review_candidate_kind ... ok
+test proposal_identity_is_bound_to_job_and_generation ... ok
+test public_lease_limits_and_private_queue_limits_stay_separate ... ok
+test secrets_and_placeholders_are_refused_rather_than_redacted ... ok
+test scope_digest_incarnation_and_missing_refusals_are_distinct ... ok
+test changed_bytes_binding_or_deadline_are_reported_as_changed ... ok
+test sealing_a_run_floors_terminal_at_by_every_active_candidate ... ok
+test queued_subject_survives_maintenance_and_reopen_past_the_public_lease_until_its_deadline ... ok
+test reference_source_order_does_not_change_identity_and_bounds_hold ... ok
+test schema_illegal_proposals_are_refused_at_decode ... ok
+test only_sealed_subjects_read_and_reads_carry_sensitive_classification ... ok
+test exact_replay_returns_the_same_reference_without_refreshing_deadlines ... ok
+test staged_review_rows_are_invisible_to_canonical_reads_and_inadmissible ... ok
+test the_store_clock_bounds_a_deadline_the_caller_clock_would_accept ... ok
+test renewal_refuses_a_review_run_by_its_witness_kind_alone ... ok
+test stored_bytes_that_no_longer_decode_are_refused_by_a_real_store_read ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running tests/kernel_schema.rs (target/release/deps/kernel_schema-7c2ead2f5d62006c)
+
+running 46 tests
+test a_nonpositive_busy_timeout_is_refused_instead_of_removing_the_busy_handler ... ok
+test kernel_profile_is_strict_and_verified ... ok
+test relaxed_synchronous_and_trusted_schema_each_fail_kernel_verification ... ok
+test bootstrap_refuses_a_database_holding_foreign_objects ... ok
+test every_kernel_table_is_strict_and_enforces_types_and_foreign_keys ... ok
+test format_marker_rejects_update_and_delete ... ok
+test an_unstamped_writer_fence_reads_as_a_typed_epoch ... ok
+test kernel_schema_has_one_ordered_full_shape ... ok
+test bootstrap_stamps_the_direct_format_epoch ... ok
+test kernel_schema_digest_is_pinned_to_the_frozen_v1_shape ... FAILED
+test admission_decisions_carries_the_batch_k1_citation_and_reporter_columns ... ok
+test bootstrap_refuses_a_header_only_database ... ok
+test commit_log_rejects_update_and_delete ... ok
+test commit_log_requires_an_explicit_operation_identity ... ok
+test consumer_checkpoints_advance_but_never_retreat ... ok
+test commit_history_identity_is_immutable_and_undeletable ... ok
+test candidate_delete_cascades_scores_but_preserves_admission_audit ... ok
+test canonical_evidence_delete_is_refused_while_referenced ... ok
+test inverted_and_empty_validity_intervals_are_refused ... ok
+test late_bootstrap_failure_leaves_no_partial_schema ... ok
+test commit_receipt_and_change_identity_shapes_are_not_overconstrained ... ok
+test consumers_checkpoint_independent_outbox_positions ... ok
+test malformed_incarnation_ids_are_refused ... ok
+test capture_references_survive_until_released ... ok
+test kernel_schema_object_inventory_is_pinned_by_kind_and_name ... ok
+test a_negative_marker_timestamp_is_refused_before_any_schema_is_installed ... ok
+test the_domains_ddl_spells_the_same_placeholder_the_code_compares_against ... ok
+test cas_control_tables_and_lookup_indexes_are_frozen ... ok
+test writer_fence_singleton_cannot_be_deleted ... ok
+test replace_cannot_bypass_the_append_only_guards ... ok
+test staging_leases_must_outlive_their_heartbeat ... ok
+test staging_terminal_state_and_timestamp_are_set_together ... ok
+test staging_timestamps_must_be_chronological ... ok
+test one_source_revision_admits_many_objects_of_one_kind ... ok
+test cas_control_rows_preserve_reclaim_purge_and_backfill_state ... ok
+test canonical_parents_refuse_deletion_instead_of_cascading ... ok
+test use_outcome_classification_and_identity_shapes_are_checked ... ok
+test plain_delete_backfill_barrier_does_not_require_a_purge_tombstone ... ok
+test active_capture_pin_must_be_released_before_deletion ... ok
+test audit_and_event_identity_are_immutable_and_undeletable ... ok
+test staging_terminal_state_columns_reject_values_outside_the_vocabulary ... ok
+test invalidated_alias_can_be_reintroduced_for_the_same_entity ... ok
+test superseded_domain_and_relation_names_are_reusable_once_invalidated ... ok
+test superseded_predicate_schema_replacement_reuses_its_name ... ok
+test an_admission_citation_names_a_recorded_use_outcome_and_never_changes ... ok
+test use_outcome_identity_and_served_set_are_never_rewritten ... ok
+
+failures:
+
+---- kernel_schema_digest_is_pinned_to_the_frozen_v1_shape stdout ----
+
+thread 'kernel_schema_digest_is_pinned_to_the_frozen_v1_shape' (151386) panicked at crates/kernel/tests/kernel_schema.rs:603:5:
+assertion `left == right` failed
+  left: "c632af9e7b0327670af3a0501d06ce4381326f18fcf889c9cfcaeee15e5b4e75"
+ right: "7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    kernel_schema_digest_is_pinned_to_the_frozen_v1_shape
+
+test result: FAILED. 45 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+error: test failed, to rerun pass `-p kernel --test kernel_schema`
+     Running tests/kernel_scope.rs (target/release/deps/kernel_scope-523724795c27a8bb)
+
+running 17 tests
+test no_kernel_source_changes_a_stored_scope ... ok
+test insert_scope_reports_missing_domain_and_duplicate_identity_as_typed_errors ... ok
+test insert_scope_orders_terms_and_redacts_values ... ok
+test insert_scope_refuses_terms_the_scope_algebra_cannot_canonicalize ... ok
+test a_swallowed_scope_insert_error_cannot_commit_an_orphan_registry_row ... ok
+test scope_terms_read_back_in_ordinal_order_with_redacted_values_as_placeholders ... ok
+test a_chunk_checks_the_own_scope_it_is_passed ... ok
+test a_domain_read_keeps_the_decisions_of_a_scope_whose_project_term_is_unreadable ... ok
+test a_matching_scope_id_that_is_no_utf8_keeps_its_bytes_and_leaves_the_scoped_reads_served ... ok
+test the_read_by_commits_takes_both_bounds_of_its_rule_inclusively ... ok
+test a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain ... ok
+test a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reaches_it ... ok
+test a_payload_scan_reads_one_domain_and_scope_and_only_the_commits_after_its_start ... ok
+test a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match ... ok
+test a_payload_scan_ends_at_its_own_time_or_fails_at_the_callers ... ok
+test a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain ... ok
+test the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadline ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.33s
+
+     Running tests/kernel_scope_algebra.rs (target/release/deps/kernel_scope_algebra-0c5b04a9493b0a8b)
+
+running 33 tests
+test a_redacted_checkout_head_is_uncertain_before_the_oracle_is_asked ... ok
+test canonicalization_is_idempotent_and_order_insensitive ... ok
+test coerce_version_pads_and_demotes_suffixes ... ok
+test contradictory_version_ranges_are_empty_sets ... ok
+test definitive_mismatch_skips_later_graph_terms ... ok
+test duplicate_dimension_rows_are_malformed ... ok
+test every_redaction_token_family_decodes_as_a_placeholder_term ... ok
+test git_terms_decide_through_a_graph_oracle ... ok
+test inverted_or_empty_ranges_are_malformed ... ok
+test glued_vendor_suffix_keeps_every_later_component ... ok
+test malformed_version_range_is_malformed_scope ... ok
+test missing_context_value_for_constrained_dimension_is_uncertain ... ok
+test operator_owning_wrong_columns_is_malformed ... ok
+test placeholder_terms_decode_on_every_operator_carrier ... ok
+test prerelease_comparators_follow_the_approximation_rule ... ok
+test placeholder_terms_never_match_or_subsume ... ok
+test reserved_payload_column_makes_a_term_malformed ... ok
+test prerelease_requirement_matches_the_prerelease_value ... ok
+test redacted_bounds_and_requirements_decode_uncertain ... ok
+test round_trips_every_dimension_operator_combination ... ok
+test undecidable_pairs_follow_the_approximation_rule_both_ways ... ok
+test unknown_vocabulary_is_malformed ... ok
+test version_range_containment_uses_interval_normalization ... ok
+test version_range_subsumes_matching_exact_value ... ok
+test absent_dimension_scope_subsumes_added_term ... ok
+test constructed_widening_subsumes_and_preserves_matches ... ok
+test equivalence_is_reflexive_and_symmetric ... ok
+test overlap_is_symmetric ... ok
+test equivalence_is_transitive ... ok
+test subsumption_of_matchable_scope_implies_overlap ... ok
+test subsumption_preserves_matches ... ok
+test subsumption_is_transitive ... ok
+test law_generators_reach_nontrivial_subsumption_pairs ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/kernel_scope_decisions.rs (target/release/deps/kernel_scope_decisions-c9e77dbe8e8b06f9)
+
+running 3 tests
+test a_row_bound_past_i64_max_reads_the_page ... ok
+test the_registry_source_page_walks_a_scopes_live_decisions_of_one_source_kind_in_source_order ... ok
+test the_page_walks_a_scopes_live_decisions_in_commit_order_after_the_cursor ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/kernel_slice.rs (target/release/deps/kernel_slice-b1e77e06f09cb48e)
+
+running 46 tests
+test a_poisoned_envelope_refuses_every_later_slice_mutation ... ok
+test an_observations_successor_stands_under_its_predecessors_scope ... ok
+test corrections_reject_cross_domain_replacements ... ok
+test decision_pages_examine_a_bounded_row_count_and_cut_before_the_byte_bound ... ok
+test live_dependent_observations_are_ordered_by_commit_then_object_id ... ok
+test an_envelope_reads_the_decisions_live_at_the_tip_it_extends ... ok
+test inserts_slice_rows_atomically_and_replay_is_effect_free ... ok
+test the_budgeted_lineage_and_log_reads_each_take_a_limited_reader ... ok
+test a_decisions_text_is_overwritten_once_and_its_row_kept ... ok
+test corrections_preserve_old_rows_and_reauthor_observation_dependencies ... ok
+test a_project_batch_with_no_row_judges_its_arguments_and_the_envelope ... ok
+test a_secret_bearing_slice_identifier_is_refused_rather_than_redacted ... ok
+test a_secret_bearing_selector_cannot_reach_another_decision ... ok
+test supersede_decision_refuses_a_quarantined_predecessor ... ok
+test a_key_prefix_that_has_no_bound_is_refused ... ok
+test a_project_batch_refuses_a_scope_that_names_another_project_too ... ok
+test live_dependent_observations_follow_the_dependency_edge_and_drop_retired_rows ... ok
+test a_commit_of_a_daemon_producer_replays_behind_a_remediation ... ok
+test a_fold_refuses_a_quarantined_survivor ... ok
+test decisions_for_objects_as_of_returns_only_requested_live_rows ... ok
+test a_decision_commit_bounds_its_object_id_and_its_lineage ... ok
+test an_attribution_with_a_secret_is_refused_at_an_insert_and_a_correction ... ok
+test slice_payloads_redact_before_storage_and_missing_parents_are_typed ... ok
+test events_allocate_per_decision_ordinals_replay_and_reject_dead_decisions ... ok
+test a_decision_citing_evidence_is_classified_no_lower_than_that_evidence ... ok
+test evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted ... ok
+test a_correction_cannot_relabel_a_predecessor_below_its_class ... ok
+test the_newest_decisions_of_a_lineage_are_the_ones_of_its_greatest_revisions ... ok
+test evidence_cited_in_refuses_a_deleted_evidence_row_that_live_decisions_still_cite ... ok
+test decision_event_preserves_valid_evidence_identifier ... ok
+test supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor ... ok
+test linked_decision_evidence_reads_only_the_newest_event_window ... ok
+test a_fact_an_earlier_build_stored_past_a_bound_takes_no_successor_and_retires ... ok
+test a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text ... ok
+test a_decision_serves_no_lower_than_its_cited_evidence_reads_today ... ok
+test an_attribution_is_stored_and_read_by_its_named_members ... ok
+test an_envelope_reads_the_decisions_cited_evidence_at_the_tip_it_extends ... ok
+test linked_decision_evidence_breaks_ties_by_evidence_id ... ok
+test linked_decisions_evidence_answers_each_decision_as_its_own_read_does ... ok
+test an_accepted_anchor_check_costs_the_same_however_many_rows_name_it ... ok
+test linked_decision_evidence_is_the_decisions_own_citations_newest_first_and_bounded ... ok
+test a_project_batch_refuses_a_row_whose_tables_disagree ... ok
+test an_accepted_evidence_check_costs_the_same_however_long_the_citation_history ... ok
+test evidence_cited_in_matches_the_citation_model_under_seeded_citers ... ok
+test linked_decision_evidence_matches_the_window_model_under_seeded_citations ... ok
+test a_project_batch_is_bounded_by_the_bytes_of_its_changes ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s
+
+     Running tests/kernel_slice_fixtures.rs (target/release/deps/kernel_slice_fixtures-a91c6d1353c63d1f)
+
+running 4 tests
+test branch_alignment_then_main_acceptance_supersedes_lru_decision ... ok
+test false_lru_classification_is_corrected_append_only ... ok
+test staged_candidate_never_enters_canonical_state ... ok
+test canonical_slice_and_projection_are_restart_identical ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/kernel_snapshot_read.rs (target/release/deps/kernel_snapshot_read-d8a467c907c0b2a3)
+
+running 3 tests
+test read_at_refuses_before_and_after_its_closure_runs ... ok
+test one_descriptor_statement_answers_each_cited_row_as_its_single_call_read ... ok
+test the_decision_standing_equals_the_standing_read_without_its_serving_facts_at_every_snapshot ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/kernel_source_budgets.rs (target/release/deps/kernel_source_budgets-2e8f4466de12c8aa)
+
+running 9 tests
+test database_identity_is_authoritative_and_survives_reopen ... ok
+test export_cancellation_after_snapshot_returns_no_cursor_or_artifact_and_releases_readers ... ok
+test cancellation_at_capture_admission_and_ack_authorization_leaves_no_mutation ... ok
+test bounded_release_and_reconciliation_close_only_their_holds ... ok
+test sqlite_writer_contention_uses_original_deadline_not_connection_busy_timeout ... ok
+test status_cancellation_stops_before_next_artifact_and_releases_readers ... ok
+test bounded_capture_export_complete_commits_and_ack_preserve_fencing ... ok
+test status_and_export_reacquire_readers_with_the_original_budget ... ok
+test all_source_apis_refuse_cancelled_free_guards_and_held_guards_without_progress ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+     Running tests/kernel_source_descriptors.rs (target/release/deps/kernel_source_descriptors-2c62c6e342bc0a87)
+
+running 34 tests
+test public_encoder_canonicalizes_whole_buffer_selection ... ok
+test the_kernel_encoder_matches_golden_identifiers_and_string_payload_refusals ... ok
+test every_request_in_a_batch_proves_its_buffer_against_the_artifact ... ok
+test a_swallowed_refusal_still_fails_the_commit ... ok
+test name_only_remediation_changes_no_descriptor_input ... ok
+test git_descriptors_require_source_policy_provenance ... ok
+test a_lineage_id_never_replaces_native_identity ... ok
+test generic_observation_writes_cannot_mint_or_replace_descriptors ... ok
+test evidence_liveness_answers_each_requested_position ... ok
+test a_writer_reads_the_live_descriptors_of_some_identity_values ... ok
+test evidence_whose_object_is_of_another_kind_is_not_retirable ... ok
+test a_tool_descriptor_stores_a_validated_outcome_record ... ok
+test a_narrowed_page_examines_at_most_its_bound ... ok
+test retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence ... ok
+test a_writer_reads_one_identity_value_past_its_decoys ... ok
+test descriptors_match_an_independent_ledger_and_identical_text_stays_distinct ... ok
+test a_writer_reads_the_live_revision_of_one_lineage ... ok
+test a_narrowed_read_applies_evidence_liveness_to_its_candidates ... ok
+test concurrent_successors_serialize_into_one_chain ... ok
+test representations_and_spans_of_one_source_are_separate_lineages ... ok
+test a_sessions_captures_without_a_live_descriptor_are_listed_and_ended_evidence_is_not ... ok
+test retirement_preserves_domain_ownership_without_reusing_old_revision_ids ... ok
+test malformed_requests_fail_closed_before_any_row_is_written ... ok
+test a_successor_invalidates_exactly_its_predecessor_in_one_commit_and_replays_from_its_receipt ... ok
+test the_evidence_keyed_read_returns_the_live_document_descriptor_citing_the_evidence ... ok
+test lineage_heads_compare_revisions_as_integers_across_digit_boundaries ... ok
+test duplicate_lineages_are_refused_explicitly_within_one_commit ... ok
+test an_occurrence_id_never_aliases_unequal_tuple_bytes ... ok
+test lineage_collision_checks_include_other_source_classes ... ok
+test repository_document_revisions_exceed_the_historical_head_including_retired_rows ... ok
+test the_evidence_keyed_read_follows_document_supersession ... ok
+test every_object_writer_preserves_descriptor_registry_ownership ... ok
+test descriptor_bound_covers_all_calls_in_the_envelope ... ok
+test a_narrowed_read_finds_every_escaped_value_in_its_own_field ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+
+     Running tests/kernel_source_export.rs (target/release/deps/kernel_source_export-1f8a1c424180ef8b)
+
+running 15 tests
+test cached_artifact_length_is_checked_for_each_evidence_row ... ok
+test delta_coverage_is_proved_over_the_step_not_the_whole_catch_up ... ok
+test delta_pages_carry_exactly_one_step_of_the_catch_up_window ... ok
+test snapshot_pages_hide_invalidations_after_s ... ok
+test catch_up_pages_bound_invalidation_metadata_by_through ... ok
+test export_revalidates_descriptor_identity_and_selected_payload ... ok
+test terminal_page_rechecks_hold_after_the_read_transaction ... ok
+test logical_admission_precedes_materialization_and_decode ... ok
+test a_stored_outcome_the_commit_would_refuse_is_a_malformed_row ... ok
+test continuations_are_bound_to_their_hold_and_window ... ok
+test export_rejects_lifecycle_drift_even_when_observation_filters_would_hide_it ... ok
+test byte_admission_stops_raw_candidate_reads_at_the_deferred_row ... ok
+test dead_holds_and_lost_history_prevent_completion_and_a_reopen_needs_a_new_s ... ok
+test catch_up_pages_cover_the_window_through_t_and_bytes_outlive_acknowledgement ... ok
+test concatenated_pages_equal_the_five_class_ledger_at_s_while_sources_mutate ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+     Running tests/kernel_source_holds.rs (target/release/deps/kernel_source_holds-6cf1924dc633fe4a)
+
+running 29 tests
+test a_disappearing_object_is_missing_rather_than_an_io_failure ... ok
+test reclaim_cleanup_does_not_treat_an_unreadable_object_as_absent ... ok
+test capture_expiring_during_admission_rolls_back_pin_and_references ... ok
+test natural_reclaim_recovery_keeps_unacknowledged_descriptor_evidence ... ok
+test natural_reclaim_rechecks_historical_hold_extensions_and_purge_overrides_them ... ok
+test capture_work_is_bounded_independently_of_shared_evidence ... ok
+test extension_after_window_deletion_distinguishes_purge_from_logical_delete ... ok
+test hold_status_requires_revalidation_after_restore_replaces_equal_count_refs ... ok
+test reclaim_cleanup_retires_absent_objects_despite_replay_protection ... ok
+test hold_status_expires_while_verifying_objects ... ok
+test admission_precedes_reference_materialization_and_refusal_leaves_no_partial_hold ... ok
+test backup_release_refuses_source_holds_without_changing_their_references ... ok
+test acknowledgement_authorization_outlives_the_checkpoint_commit ... ok
+test delayed_maintenance_reclaims_from_the_stored_hold_deadline ... ok
+test repeated_purges_preserve_the_first_hold_degradation ... ok
+test an_empty_consumer_set_names_no_safe_horizon_so_replay_evidence_is_kept ... ok
+test purge_expiry_missing_bytes_and_release_invalidate_the_hold_without_moving_the_consumer ... ok
+test a_new_incarnation_reconciles_old_holds_and_captures_a_new_s ... ok
+test restored_hold_with_missing_history_fails_verification ... ok
+test a_hold_equals_the_five_class_ledger_at_s_and_needs_a_registered_consumer ... ok
+test replay_evidence_created_after_s_survives_publication_pruning_and_gc_until_acknowledged ... ok
+test hold_status_observes_invalidation_during_object_verification ... ok
+test retention_is_capped_and_a_removed_consumer_leaves_no_hold_behind ... ok
+test hold_status_requires_revalidation_after_extension ... ok
+test writer_serialized_capture_leaves_no_gap_between_s_and_protection_under_concurrent_gc ... ok
+test extension_expiring_during_admission_preserves_hold_and_checkpoint ... ok
+test maintenance_releases_expired_obligations_before_capture_admission_recovers ... ok
+test extension_is_bounded_idempotent_and_gates_acknowledgement ... ok
+test future_release_times_do_not_extend_hold_retention ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.14s
+
+     Running tests/kernel_use_outcome.rs (target/release/deps/kernel_use_outcome-d28a4e636684ab29)
+
+running 25 tests
+test session_roles_round_trip_and_the_served_set_digest_is_order_free ... ok
+test the_staleness_check_answers_for_null_or_earlier_values_and_writes_nothing ... ok
+test the_advance_takes_no_pooled_reader ... ok
+test a_repeated_serve_intent_replays_and_a_rebound_key_conflicts ... ok
+test counts_are_of_the_snapshot_that_judged_the_object ... ok
+test a_serve_creates_no_registry_or_evidence_row_and_its_class_denies_remote ... ok
+test expiry_retires_an_expired_record_under_a_reserved_receipt ... ok
+test served_set_answers_records_and_distinguishes_no_record_from_an_empty_serve ... ok
+test served_sessions_are_ordered_by_creating_commit ... ok
+test a_tie_on_the_served_sequence_links_the_greater_record_id ... ok
+test a_session_is_recorded_once_and_its_decision_rows_copy_their_record ... ok
+test disputed_after_serve_is_judged_against_each_serve ... ok
+test duplicate_and_malformed_serves_are_refused_without_rows ... ok
+test a_session_delete_marks_each_live_record_once ... ok
+test an_expired_record_cited_by_a_live_report_is_retained ... ok
+test last_transform_at_advances_live_records_without_a_commit ... ok
+test a_dispute_links_the_reporting_sessions_latest_prior_serve_of_its_subject ... ok
+test disputed_after_serve_counts_only_later_committed_disputes_on_the_same_lineage ... ok
+test an_outside_file_lock_bounds_the_advance_at_begin ... ok
+test a_held_reader_pool_bounds_the_count_read ... ok
+test a_held_writer_bounds_the_advance_and_an_idle_session_skips_it ... ok
+test the_cited_count_covers_the_rows_read_before_the_page_fills ... ok
+test an_expiry_backlog_drains_one_page_per_call ... ok
+test reporter_columns_are_dispute_only_and_checked_by_the_schema ... ok
+test the_stored_link_equals_the_record_join_definition ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.65s
+
+     Running tests/kernel_wrong_bytes_once.rs (target/release/deps/kernel_wrong_bytes_once-4aa1a695c2aa1bc1)
+
+running 22 tests
+test the_chain_routes_preview_serves_again_behind_one_use_over_wrong_bytes ... ok
+test a_replaced_connection_is_refused_behind_a_copy_renamed_over_the_store_file ... ok
+test the_plain_reader_serves_again_behind_one_use_over_wrong_bytes ... ok
+test the_plain_reader_serves_again_behind_a_bounded_read_over_wrong_bytes ... ok
+test the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_alone ... ok
+test a_replaced_connection_is_refused_behind_a_link_in_the_store_files_place ... ok
+test a_replaced_connection_is_refused_behind_another_root_in_the_roots_place ... ok
+test a_store_with_no_fault_replaces_no_connection ... ok
+test the_health_samplers_facts_serve_again_behind_one_use_over_wrong_bytes ... ok
+test the_gates_bounded_reader_serves_again_behind_one_use_over_wrong_bytes ... ok
+test the_writer_serves_again_behind_one_use_over_wrong_bytes ... ok
+test a_replaced_connection_is_refused_behind_a_hard_link_to_the_store_file_in_another_root ... ok
+test a_replacement_put_into_service_writes_no_byte ... ok
+test a_replayed_repair_serves_again_behind_wrong_bytes_in_its_target_read ... ok
+test a_commit_after_the_interval_is_written_behind_a_fault_that_spans_two_commits ... ok
+test a_bounded_replacement_waits_on_a_lock_under_its_budget ... ok
+test a_writer_opened_for_reading_alone_is_not_put_into_service ... ok
+test failing_commits_under_a_standing_fault_replace_the_writer_once_an_interval ... ok
+test a_bounded_read_marks_the_slot_of_the_reader_it_took ... ok
+test a_writer_whose_fence_names_another_epoch_is_not_put_into_service ... ok
+test each_read_serves_again_on_readers_replaced_once ... ok
+test failing_reads_under_a_standing_fault_replace_each_reader_once_an_interval ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.55s
+
+     Running tests/restore_orphan_sweep.rs (target/release/deps/restore_orphan_sweep-e1c23b8a42eafcc9)
+
+running 16 tests
+test a_process_opens_a_root_and_ends ... ignored, child role; the parent tests launch it
+test entries_whose_names_are_not_utf8_are_kept_and_the_store_opens ... ok
+test scratch_files_of_the_stores_widths_are_removed ... ok
+test directories_of_an_earlier_builds_width_that_hold_the_family_alone_are_removed ... ok
+test an_empty_directory_of_a_short_number_and_files_of_no_scratch_name_are_kept ... ok
+test a_directory_of_an_earlier_builds_width_keeps_a_foreign_entry_and_all_beside_it ... ok
+test scratch_files_of_numbers_the_sweep_does_not_take_are_kept ... ok
+test entries_with_text_ahead_of_the_stores_name_are_kept ... ok
+test a_directory_named_by_a_date_keeps_its_copy_alone ... ok
+test a_directory_named_by_a_date_keeps_its_copy_and_its_note ... ok
+test directories_with_an_entry_of_a_family_name_that_is_no_file_are_kept ... ok
+test directories_of_numbers_the_sweep_does_not_take_are_kept ... ok
+test directories_of_a_mode_no_restore_gives_are_kept ... ok
+test a_directory_whose_mode_changes_ahead_of_the_sweeps_lock_is_kept ... ok
+test entries_added_behind_the_sweeps_read_are_kept ... ok
+test a_sweep_syncs_the_root_ahead_of_its_first_removal_and_removes_nothing_where_that_fails ... ok
+
+test result: ok. 15 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/search_projection_construction_inputs.rs (target/release/deps/search_projection_construction_inputs-e4996adcf6105fb7)
+
+running 18 tests
+test contracts_freeze_the_hook_gate_map ... ok
+test contracts_freeze_capability_dispositions_for_both_harnesses ... ok
+test contracts_freeze_the_six_classes ... ok
+test every_acceptance_criterion_and_seam_has_a_required_cell ... ok
+test fixture_payloads_and_spans_round_trip_exactly ... ok
+test every_cell_names_scenarios_oracle_control_integration_and_owner ... ok
+test fixture_records_keep_distinct_occurrences_over_shared_payloads ... ok
+test cell_prose_cites_only_contract_records_that_exist ... ok
+test limit_manifest_interface_names_every_limit_and_approves_no_number ... ok
+test invalid_fixture_records_are_refused_in_contract_order ... ok
+test fixture_records_match_their_golden_identities ... ok
+test fixture_records_share_a_lineage_only_across_revisions ... ok
+test matrix_cells_are_the_defined_markers_in_definition_order ... ok
+test fault_maps_define_each_marker_once_and_mention_no_undefined_marker ... ok
+test gate_cells_enumerate_every_hook_entry_point_and_evidence_state ... ok
+test result_marker_is_recorded_once_and_is_not_a_required_cell ... ok
+test traceability_map_restates_matrix_coverage_per_property ... ok
+test markdown_matrix_restates_the_fixture_exactly ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/stage1_canonical_state.rs (target/release/deps/stage1_canonical_state-d403b60f918fa3fe)
+
+running 2 tests
+test outbox_events_replayed_from_the_first_position_rebuild_the_live_registry ... ok
+test every_domain_mutation_is_read_back_after_close_and_reopen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+   Doc-tests kernel
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p kernel --test kernel_schema`
+exit=101

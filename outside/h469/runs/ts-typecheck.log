@@ -1,0 +1,2 @@
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+exit=0

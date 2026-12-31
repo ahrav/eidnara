@@ -1,0 +1,56 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-search/h469-stale-places.test.ts:
+h469-legacy answer at stale=64 limit=3:
+Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+
+Found 3 results for "backup":
+
+[1] [memory] score=1.00 id=mem_00000000000000000000000000000009 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Backup rule 9.
+
+[2] [memory] score=1.00 id=mem_00000000000000000000000000000008 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Backup rule 8.
+
+[3] [memory] score=1.00 id=mem_00000000000000000000000000000007 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Backup rule 7.
+h469-legacy stale=0 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=10 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=54 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=55 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=60 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=63 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=64 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=100 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=640 limit=3 places=3 live=3 of 3 stale_in_answer=0 chain_calls=11 read_calls=11 said=[]
+h469-legacy stale=0 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=10 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=54 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=55 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=60 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=63 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=64 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=100 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=640 limit=10 places=10 live=10 of 10 stale_in_answer=0 chain_calls=11 read_calls=11 said=[]
+h469-legacy stale=0 limit=32 places=10 live=10 of 10 stale_in_answer=0 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=10 limit=32 places=20 live=10 of 10 stale_in_answer=10 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=54 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=1 read_calls=1 said=[]
+h469-legacy stale=55 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=60 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=63 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=64 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=2 read_calls=2 said=[]
+h469-legacy stale=100 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=3 read_calls=2 said=[]
+h469-legacy stale=640 limit=32 places=32 live=10 of 10 stale_in_answer=22 chain_calls=11 read_calls=11 said=[]
+h469-legacy stale=2000 limit=10 places=10 live=0 of 10 stale_in_answer=10 chain_calls=18 read_calls=1 said=["Memory: more labeled memories hold these words than the search asked about for a stale mark; one that still holds can stand behind those shown."]
+(pass) h469: the places of a search by words as stale marks grow [80.66ms]
+h469-route-tool status=complete memories=0 calls=["retrieval.query"]
+Memory: the fused ranking is degraded: lexical incomplete (scan_bound).
+
+No results found for "zeta" in the memories of /tmp/h469.
+(pass) h469: the tool's words where the ranking is empty and its lexical lane stopped at its scan bound [1.17ms]
+
+ 2 pass
+ 0 fail
+ 2 expect() calls
+Ran 2 tests across 1 file. [533.00ms]
+exit=0

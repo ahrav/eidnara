@@ -1,0 +1,21 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-search/h469-stale-places.test.ts:
+h469-route-tool status=complete memories=2 calls=["retrieval.query","kernel.read","kernel.chain"]
+Memory: the ranking held no memory and its lexical lane stopped at its scan bound, so rows that the store no longer serves can stand ahead of the ones it does; this answer reads the stored rows.
+
+Found 2 results for "zeta":
+
+[1] [memory] score=1.00 id=mem_00000000000000000000000000000001 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  The zeta rule holds for module 1.
+
+[2] [memory] score=1.00 id=mem_00000000000000000000000000000000 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  The zeta rule holds for module 0.
+(pass) h469: the tool's words where the ranking is empty and its lexical lane stopped at its scan bound [9.11ms]
+
+ 1 pass
+ 1 filtered out
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [464.00ms]
+exit=0

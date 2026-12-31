@@ -1,0 +1,15 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-search/h469-stale-places.test.ts:
+h469-route-tool status=complete memories=0 calls=["retrieval.query"]
+Memory: the fused ranking is degraded: lexical incomplete (scan_bound).
+
+No results found for "zeta" in the memories of /tmp/h469.
+(pass) h469: the tool's words where the ranking is empty and its lexical lane stopped at its scan bound [5.37ms]
+
+ 1 pass
+ 1 filtered out
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [456.00ms]
+exit=0

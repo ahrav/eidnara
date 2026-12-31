@@ -1,0 +1,41 @@
+    Finished `release` profile [optimized] target(s) in 0.21s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 33 tests
+test find::at_limit_1_a_record_hidden_after_the_cut_leaves_no_result ... ok
+test read::a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request ... ok
+test read::denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable ... ok
+test read::a_correction_under_a_long_id_is_read_under_its_key ... ok
+test matching::heads_of_one_plan_come_in_the_order_of_their_keys ... ok
+test matching::a_captures_record_ranks_by_what_was_said_in_it_through_ranked_pages ... ok
+test find::expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable ... ok
+test find::the_answer_follows_the_budget_the_page_and_the_lookup ... ok
+test read::a_daemon_over_a_first_open_cut_in_the_schemas_commit_serves ... ok
+test read::merged_and_folded_keys_name_the_survivor_and_a_retired_key_is_missing ... ok
+test matching::a_record_of_a_term_in_its_own_words_alone_is_counted_last_and_no_result ... ok
+test read::content_is_the_stored_text_and_a_correction_answers_changed ... ok
+test find::two_terms_most_rows_hold_outrank_one_term_a_single_row_holds ... ok
+test read::foreign_and_hidden_keys_answer_as_an_unwritten_key ... ok
+test matching::a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds ... ok
+test matching::the_scan_bound_counts_the_memories_that_hold_a_term ... ok
+test read::a_read_racing_a_correction_answers_from_one_state ... ok
+test matching::a_first_page_asked_again_whole_reads_the_snapshot_of_its_ranked_one ... ok
+test find::rows_of_another_workspace_do_not_move_the_scan_bound ... ok
+test matching::a_memory_with_a_masked_secret_ranks_by_its_served_text_through_ranked_pages ... ok
+test find::a_find_sees_its_own_workspace_and_no_hidden_row ... ok
+test find::a_scan_reads_one_snapshot_while_the_store_moves ... ok
+test find::writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable ... ok
+test matching::a_page_the_daemon_does_not_rank_answers_as_a_whole_page ... ok
+test matching::hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound ... ok
+test matching::a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass ... ok
+test matching::rows_no_scan_counts_move_no_stop_of_a_ranked_scan ... ok
+test find::a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves ... ok
+test matching::generated_queries_of_version_2_answer_in_the_order_of_the_keys ... ok
+test matching::a_find_through_matching_pages_answers_as_a_scan_of_every_row ... ok
+test read::a_key_of_a_chain_of_1026_links_answers_changed ... ok
+test matching::generated_queries_answer_through_ranked_pages_as_through_whole_pages ... ok
+test read::a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 351 filtered out; finished in 14.10s
+
+exit=0

@@ -1,0 +1,135 @@
+   Compiling smallvec v1.16.0
+   Compiling typenum v1.20.1
+   Compiling rustix v1.1.4
+   Compiling linux-raw-sys v0.12.1
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.151
+   Compiling hashbrown v0.16.1
+   Compiling cc v1.4.4
+   Compiling num-traits v0.2.19
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand v0.9.5
+   Compiling parking_lot_core v0.9.12
+   Compiling rand_chacha v0.9.0
+   Compiling parking_lot v0.12.5
+   Compiling dashmap v6.2.1
+   Compiling prodash v31.0.0
+   Compiling generic-array v0.14.7
+   Compiling clru v0.6.3
+   Compiling hashlink v0.11.1
+   Compiling libsqlite3-sys v0.37.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling sha1 v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling sha1-checked v0.10.0
+   Compiling thiserror-impl v2.0.20
+   Compiling serde_derive v1.0.229
+   Compiling thiserror v2.0.20
+   Compiling gix-path v0.12.6
+   Compiling gix-packetline v0.22.2
+   Compiling gix-zlib v0.1.0
+   Compiling gix-macros v0.1.6
+   Compiling gix-features v0.49.1
+   Compiling gix-command v0.10.1
+   Compiling gix-config-value v0.19.1
+   Compiling gix-url v0.38.0
+   Compiling tempfile v3.27.0
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling rusty-fork v0.3.1
+   Compiling gix-hash v0.26.2
+   Compiling gix-fs v0.22.1
+   Compiling gix-glob v0.27.1
+   Compiling gix-transport v0.59.2
+   Compiling proptest v1.11.0
+   Compiling gix-tempfile v24.0.0
+   Compiling gix-hashtable v0.16.0
+   Compiling gix-commitgraph v0.39.0
+   Compiling gix-refspec v0.45.1
+   Compiling gix-attributes v0.35.0
+   Compiling gix-ignore v0.22.1
+   Compiling gix-object v0.64.1
+   Compiling gix-lock v24.0.0
+   Compiling gix-shallow v0.13.0
+   Compiling gix-pathspec v0.20.0
+   Compiling serde_norway v0.9.42
+   Compiling storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+   Compiling gix-revwalk v0.35.0
+   Compiling gix-ref v0.67.1
+   Compiling gix-filter v0.34.0
+   Compiling gix-pack v0.74.2
+   Compiling gix-traverse v0.61.0
+   Compiling gix-revision v0.49.1
+   Compiling gix-index v0.55.0
+   Compiling secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+   Compiling gix-discover v0.55.0
+   Compiling gix-config v0.60.0
+   Compiling gix-protocol v0.65.1
+   Compiling gix-odb v0.84.0
+   Compiling gix-worktree v0.56.0
+   Compiling context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+   Compiling gix-dir v0.29.1
+   Compiling gix-diff v0.67.1
+   Compiling gix-submodule v0.34.0
+   Compiling eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+   Compiling gix-status v0.34.1
+   Compiling gix v0.87.1
+   Compiling rusqlite v0.39.0
+   Compiling storage v0.3.2 (/data/tsw/checkout/crates/storage)
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+    Finished `release` profile [optimized] target(s) in 45.55s
+     Running tests/kernel_matching.rs (target/release/deps/kernel_matching-56fc0a9baf6f0a54)
+
+running 26 tests
+test a_walk_whose_budget_is_cancelled_reads_no_further_payload ... ok
+test a_walk_that_does_not_give_way_hands_its_test_the_payloads_in_serving_order ... ok
+test a_lone_kept_scope_of_another_project_has_no_decision_tested ... ok
+test a_walk_that_gives_way_to_the_commit_index_asks_about_each_decision_once ... ok
+test a_walk_of_one_scopes_rows_whose_budget_is_cancelled_tests_no_further_decision ... ok
+test a_walk_reads_nothing_of_the_decisions_it_passes_over ... ok
+test a_candidate_carries_the_bytes_of_its_served_texts_and_of_its_unserved_ids ... ok
+test a_row_out_of_order_in_the_newest_commit_is_tested_past_a_spent_bound ... ok
+test a_payload_too_long_to_read_with_its_row_is_read_by_its_row_and_tested ... ok
+test a_principals_scope_leaves_the_other_readers_walks_to_one_scope ... ok
+test a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested ... ok
+test a_walk_checks_the_own_scope_it_is_passed ... ok
+test a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it ... ok
+test a_walk_past_the_listed_scopes_judges_each_scope_it_meets ... ok
+test a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retirement ... ok
+test a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested ... ok
+test the_kernel_writes_decisions_in_the_order_of_their_commits ... ok
+test a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_that_meets_it ... ok
+test the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serving_order ... ok
+test a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alone ... ok
+test a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound ... ok
+test walks_that_go_on_behind_each_cut_list_each_candidate_once ... ok
+test a_walk_behind_a_position_inside_a_commit_lists_the_rest_of_the_commit ... ok
+test a_row_out_of_commit_order_sends_the_walk_through_the_commit_index ... ok
+test many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_the_commits ... ok
+test a_commit_of_more_short_payloads_than_a_walk_holds_is_tested_whole ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+     Running tests/kernel_scope_decisions.rs (target/release/deps/kernel_scope_decisions-c9e77dbe8e8b06f9)
+
+running 3 tests
+test a_row_bound_past_i64_max_reads_the_page ... ok
+test the_registry_source_page_walks_a_scopes_live_decisions_of_one_source_kind_in_source_order ... ok
+test the_page_walks_a_scopes_live_decisions_in_commit_order_after_the_cursor ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/kernel_snapshot_read.rs (target/release/deps/kernel_snapshot_read-d8a467c907c0b2a3)
+
+running 3 tests
+test read_at_refuses_before_and_after_its_closure_runs ... ok
+test the_decision_standing_equals_the_standing_read_without_its_serving_facts_at_every_snapshot ... ok
+test one_descriptor_statement_answers_each_cited_row_as_its_single_call_read ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+exit=0
