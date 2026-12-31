@@ -4,7 +4,7 @@
 //
 //   bun outside/h419-system/run.ts --out <dir> [--harness opencode|pi] [--means none,keyed,eidnara,eidnara_off]
 //       [--policy tip|earn] [--reads 32] [--read-bytes 3200] [--window 96000] [--without tool,tool] [--no-write]
-//       [--project-file <path>=<text>] [--world <seed>]
+//       [--project-file <path>=<text>] [--world <seed> [--tier xs|s]]
 //
 // `--policy tip` is the scripted model as the default branch has it, which calls the search of a keyed arm and no tool
 // of Eidnara's; `earn` lets it search Eidnara's memory once where a task's request shows none of the task's values.
@@ -51,7 +51,7 @@ const world = option("world");
 const { workflow, labels, truth, inputs } =
     world === undefined
         ? makeDay(day)
-        : makeWorldDay(Number(world), harness, day.window, day.without);
+        : makeWorldDay(Number(world), harness, day.window, day.without, option("tier") ?? "xs");
 
 const started = Date.now();
 const fixtureBin = join(REPO, "target/debug/examples/direct_host_fixture");
@@ -95,11 +95,19 @@ const run = {
     day:
         world === undefined
             ? day
-            : { world: Number(world), harness, window: day.window, without: day.without },
+            : {
+                  world: Number(world),
+                  tier: option("tier") ?? "xs",
+                  harness,
+                  window: day.window,
+                  without: day.without,
+              },
     means,
     policy,
     overlay: process.env.H419_OVERLAY ?? "",
     no_capture_wait: Boolean(process.env.H419_NO_CAPTURE_WAIT),
+    live_through_compaction: Boolean(process.env.H419_LIVE_THROUGH_COMPACTION),
+    harness_compacts: Boolean(process.env.H419_HARNESS_COMPACTS),
     lived_ms: lived,
     failure,
     scoring,

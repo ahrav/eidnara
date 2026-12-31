@@ -18,9 +18,13 @@ for (const name of readdirSync(root).sort()) {
     const day =
         run.day.world === undefined
             ? `the seat's, ${run.day.reads} reads`
-            : `generated, seed ${run.day.world}`;
+            : `generated${run.day.tier && run.day.tier !== "xs" ? ` (tier ${run.day.tier})` : ""}, seed ${run.day.world}`;
+    const member = (run.overlay as string)
+        .replace(/[{}"]/g, "")
+        .replace(/:false$/, "")
+        .replaceAll(":", ".");
     const off = [
-        run.overlay,
+        member,
         ...(run.day.without?.length ? [`without ${run.day.without.join(",")}`] : []),
         ...(run.day.noWrite ? ["no write in the history"] : []),
         ...Object.keys(run.day.projectFiles ?? {}).map((path) => `the project's ${path}`),

@@ -17,9 +17,27 @@ interface Row {
     model_calls: { owner: string; tokens_in: number | null }[];
     tool_calls: { name: string }[];
 }
-interface Carried {
+export interface Carried {
     carrier: string;
     text: string;
+}
+
+/**
+ * The parts of each task's last request in the record `file` of the run in `dir`: the row's own member `carried`,
+ * or for a run of the seat's first form the file of the same name under `carriers/`. A search's results stand under
+ * `search:<source>` in the first and in one part `tool:eidnara_search` in the second.
+ */
+export function carriedOf(dir: string, file: string): Map<string, Carried[]> {
+    const rows = jsonl(join(dir, "records", file)).slice(1) as {
+        task: string;
+        carried?: Carried[];
+    }[];
+    const stated = rows.flatMap(({ task, carried }): [string, Carried[]][] =>
+        carried ? [[task, carried]] : [],
+    );
+    if (stated.length > 0) return new Map(stated);
+    const beside = join(dir, "carriers", file);
+    return new Map(existsSync(beside) ? jsonl(beside).map(({ task, parts }) => [task, parts]) : []);
 }
 
 /** The rule by which `eval-core` grades: `value` byte for byte, with no ASCII letter, digit or `_` beside it. */
@@ -66,12 +84,7 @@ export function cellsOf(dir: string): Cell[] {
         .sort()
         .flatMap((name) => {
             const [head, ...rows] = jsonl(join(dir, "records", name)) as [any, ...Row[]];
-            const carriersFile = join(dir, "carriers", name);
-            const carried = new Map<string, Carried[]>(
-                existsSync(carriersFile)
-                    ? jsonl(carriersFile).map(({ task, parts }) => [task, parts])
-                    : [],
-            );
+            const carried = carriedOf(dir, name);
             return rows.map((row): Cell => {
                 const label = labels[row.task] as Label;
                 const age = head.age as "fresh" | "aged";

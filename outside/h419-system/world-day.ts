@@ -39,10 +39,11 @@ export function makeWorldDay(
     harness: "opencode" | "pi",
     window: number,
     without: string[],
+    tier = "xs",
 ): { workflow: Workflow; labels: Labels; truth: ScriptedTruth; inputs: GivenInputs } {
-    const pair = buildPair(seed, "xs", 16, { sessions: 1, turns: 5, replaced: 1, others: 1 });
+    const pair = buildPair(seed, tier, 16, { sessions: 1, turns: 5, replaced: 1, others: 1 });
     const split = splitPair(pair, {
-        id: `h419-world-${seed}`,
+        id: `h419-world-${tier}-${seed}`,
         commitDate: "2026-01-02T03:04:05Z",
         invented: true,
     });

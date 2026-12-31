@@ -6,9 +6,9 @@
 //   bun outside/h419-system/attribute.ts <directory of the runs> <plan: opencode-earn | opencode-tip | pi-earn>
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Cell, cellsOf, shows } from "./table";
+import { carriedOf, type Cell, cellsOf, shows } from "./table";
 
-interface Held {
+export interface Held {
     /** `block`, `summary`, `hint`, `updates`, `tool:<name>` or `history`. */
     road: string;
     /** `capture`, `write`, `fold`, `harness`, or `unknown`. */
@@ -206,12 +206,6 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
     },
 };
 
-const jsonl = (path: string) =>
-    readFileSync(path, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line));
-
 const HINT_OF_FOLD = process.argv.includes("--hint-of-fold");
 
 /** Where a search's answer says a result came from: the head of a memory that the agent wrote, or capture's record. */
@@ -223,13 +217,16 @@ function searchSource(result: string): string {
 }
 
 /** Each carrier that holds `value` in the task's last request, with the source that its own text names. */
-function heldBy(dir: string, { harness, age, means, task }: Cell, value: string): Held[] {
-    const file = join(dir, "carriers", `${harness}-${age}-${means}.jsonl`);
-    if (!existsSync(file)) return [];
-    const parts: { carrier: string; text: string }[] =
-        jsonl(file).find((line) => line.task === task)?.parts ?? [];
-    return parts.flatMap(({ carrier, text }): Held[] => {
+export function heldBy(dir: string, { harness, age, means, task }: Cell, value: string): Held[] {
+    const parts = carriedOf(dir, `${harness}-${age}-${means}.jsonl`).get(task) ?? [];
+    const sources: Record<string, string> = { write: "write", capture: "capture", summary: "fold" };
+    const held = parts.flatMap(({ carrier, text }): Held[] => {
         if (carrier === "system" || !shows(text, value)) return [];
+        // A row's own parts name a result's source; the search is one road whatever the source.
+        if (carrier.startsWith("search:")) {
+            const source = sources[carrier.slice("search:".length)] ?? "unknown";
+            return [{ road: "tool:eidnara_search", source }];
+        }
         if (carrier === "block") return [{ road: carrier, source: "capture" }];
         if (carrier === "summary") return [{ road: carrier, source: "fold" }];
         if (carrier === "history") return [{ road: carrier, source: "harness" }];
@@ -241,6 +238,12 @@ function heldBy(dir: string, { harness, age, means, task }: Cell, value: string)
         const results = text.split(/^(?=\[\d+\] \[)/m).filter((result) => shows(result, value));
         return [...new Set(results.map(searchSource))].map((source) => ({ road: carrier, source }));
     });
+    // One entry for each road and source.
+    const names = new Set<string>();
+    return held.filter(({ road, source }) => {
+        const name = `${road} ${source}`;
+        return names.has(name) ? false : Boolean(names.add(name));
+    });
 }
 
 const said = (held: Held[]) =>
@@ -251,7 +254,7 @@ const said = (held: Held[]) =>
  * (`w07oe-ctrl`, and `-capt`, `-blk_`, `-fold`, `-hint` with one switch off each).
  */
 export function planOf(name: string): (typeof PLANS)[string] | undefined {
-    if (!/^w\d\d[op][et]$/.test(name)) return PLANS[name];
+    if (!/^[wu]\d\d[op][et]$/.test(name)) return PLANS[name];
     return {
         control: `${name}-ctrl`,
         arms: [
