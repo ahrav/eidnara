@@ -29,6 +29,8 @@ const RESTART_AT = list("H406_RESTART_AT");
 const UNDO_AT = list("H406_UNDO_AT");
 /** Tool calls that the model makes in each turn behind the first two, each a request of its own with a pass ahead of it. */
 const TOOLS = Number(process.env.H406_TOOLS ?? 0);
+/** `size`: the mock provider says that it counted each request at its bytes divided by 3.5, in place of 60,200 tokens always. */
+const USAGE_BY_SIZE = process.env.H406_USAGE === "size";
 const FILL = "The build reads its settings from a file and writes down what it found there. ".repeat(30);
 
 mkdirSync(OUT, { recursive: true });
@@ -59,6 +61,11 @@ try {
             usage: { input_tokens: 60_200, output_tokens: 20 },
         };
     });
+    if (USAGE_BY_SIZE)
+        harness.mock.addMatcher((body) => ({
+            text: `Done. ${FILL}`,
+            usage: { input_tokens: Math.ceil(JSON.stringify(body.messages ?? []).length / 3.5), output_tokens: 20 },
+        }));
     const session = await harness.createSession();
     record.session = session;
     const say = async (text: string): Promise<void> => {

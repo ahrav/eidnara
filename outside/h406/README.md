@@ -88,3 +88,11 @@ One host and one build. The daemon is the fixture example in a debug build with 
 summarizer; no provider's model ran, and the shipped `eidnara-host` did not run. The measure of "applied" is the
 pass client's own word. The count and the serve that waits stand in the daemon's memory and end with it. The paths
 in the records are those of the seat's scratch directory, which is gone.
+
+## Added behind the first table
+
+- `real-oc-many.ts`: 70 sessions in one real OpenCode server, two prompts each in turn: the tip's member names 0 of
+  70 first answers (140 of 140 passes applied), this branch's 70 of 70; with 60 sessions both name 60 of 60.
+- `scripted.ts paged`: requests that go out in pages carry the member (11 of 11).
+- `H406_USAGE=size` for `real-pi.ts` and `real-oc.ts`: the mock provider counts each request at its size; over 72
+  prompts 10 answers of the Pi session and 6 of the OpenCode session moved the boundary, and each was acknowledged.

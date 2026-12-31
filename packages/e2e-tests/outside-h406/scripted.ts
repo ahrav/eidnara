@@ -171,6 +171,8 @@ interface CaseOptions {
     retainedOutputBudgetBytes?: number;
     /** Reads the notes with `eidnara_note` behind each pass. */
     notes?: boolean;
+    /** The largest request that goes out whole; a longer one goes out in pages. The plugins' own bound where absent. */
+    unpagedTransformMaxBytes?: number;
 }
 
 async function runCase(name: string, options: CaseOptions): Promise<void> {
@@ -196,6 +198,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
         createTransformSessionClient({
             moduleClient: tap.client,
             ...(options.retainedOutputBudgetBytes === undefined ? {} : { retainedOutputBudgetBytes: options.retainedOutputBudgetBytes }),
+            ...(options.unpagedTransformMaxBytes === undefined ? {} : { unpagedTransformMaxBytes: options.unpagedTransformMaxBytes }),
         });
     let client = clientOf();
     const host: Row[] = [];
@@ -397,6 +400,8 @@ const CASES: Record<string, CaseOptions> = {
     "begun-anew": { turns: 12, disturb: (turn) => (turn % 3 === 0 ? { beginAnew: true } : {}) },
     /** The client may retain nothing of an applied output, as a process does whose retained outputs are full. */
     "nothing-retained": { turns: 12, disturb: none, retainedOutputBudgetBytes: 0 },
+    /** Every request of more than 64 KiB goes out in pages. */
+    paged: { turns: 12, disturb: none, unpagedTransformMaxBytes: 64 * 1024 },
     /** No answer is applied: the harness takes no array of any pass. */
     "never-applied": { turns: 6, disturb: () => ({ refusePublication: true }) },
     /** The agent writes a note ahead of the fourth pass; every answer is applied. */

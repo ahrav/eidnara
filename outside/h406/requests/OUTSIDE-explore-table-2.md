@@ -15,7 +15,7 @@ Seat h406 (explore, system; O5.3). The runs and their counts stand in `OUTSIDE-e
 | every answer that moved the rendered boundary, at the tip | 28, 30, 32, 64, 27, 30 in the six real sessions; 11 in each scripted case of 12 turns | the boundary moved with the daemon's answer, ahead of any word of the consumer (by design, D78) |
 | of them, answers that were applied and that the next request named | 27 of 27, 29 of 29, 32 of 32, 63 of 63 followed ones in the plain and tool sessions | confirmed one request late; the daemon of the tip reads the name for the recipe alone |
 | answers that moved the boundary and that no request ever named as applied | 3 (answer lost), 3 (publication refused), 3 (message changed in place), 4 (nothing applied), 4 (raw consumer) | not applied, and nothing at the tip records it |
-| answers that were applied and not named by the tip's member | 3 of 31 in each restarted real session; 4 of 11 (in-place growth); 11 of 11 (nothing retained); 70 of 70 (70 sessions in one process) | the confirmation that the plain case has is missing |
+| answers that were applied and not named by the tip's member | 3 of 31 in each restarted real session; 70 of 70 in a real OpenCode server with 70 sessions, and in the scripted client; 4 of 11 (in-place growth); 11 of 11 (nothing retained) | the confirmation that the plain case has is missing |
 | serves written for sessions whose requests went out without the memory | 3 of 8 Pi sessions, 2 of 6 OpenCode sessions | the serve record is written one line ahead of the answer (`crates/daemon/src/lib.rs:12349` at the tip) |
 
 **The statement's second half** (a user instruction stays distinct from untrusted tool output): no run of mine speaks to it. My bet was laid on the first half.

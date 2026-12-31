@@ -32,6 +32,8 @@ const TURNS = Number(process.env.H406_TURNS ?? 30);
 const RESTART_AT = new Set((process.env.H406_RESTART_AT ?? "").split(",").filter(Boolean).map(Number));
 /** Tool calls that the model makes in each turn behind the first two, each a request of its own with a pass ahead of it. */
 const TOOLS = Number(process.env.H406_TOOLS ?? 0);
+/** `size`: the mock provider says that it counted each request at its bytes divided by 3.5, in place of 60,200 tokens always. */
+const USAGE_BY_SIZE = process.env.H406_USAGE === "size";
 const WINDOW = 70_000;
 const FILL = "The build reads its settings from a file and writes down what it found there. ".repeat(30);
 
@@ -71,6 +73,11 @@ try {
             usage: { input_tokens: 60_200, output_tokens: 20 },
         };
     });
+    if (USAGE_BY_SIZE)
+        mock.addMatcher((body) => ({
+            text: `Done. ${FILL}`,
+            usage: { input_tokens: Math.ceil(JSON.stringify(body.messages ?? []).length / 3.5), output_tokens: 20 },
+        }));
     const options = {
         env,
         mockProviderURL: baseURL,

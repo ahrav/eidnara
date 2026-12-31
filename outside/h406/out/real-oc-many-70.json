@@ -1,0 +1,16 @@
+{
+ "cell": "real-oc-many-70",
+ "sessions": 70,
+ "counts": {
+  "sessions": 70,
+  "followed": 70,
+  "named_by_previous": 0,
+  "named_by_applied": 70,
+  "answers": 140
+ },
+ "passes": {
+  "lines": 140,
+  "applied": 140
+ },
+ "provider_requests": 210
+}

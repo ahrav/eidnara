@@ -19,6 +19,8 @@ Seat h406 (explore, system; O5.3), 31 December 2026 from 04:52 UTC. Host x86_64 
 | OpenCode, 48 tool calls | `H406_TOOLS=3 H406_TURNS=16 ... real-oc.ts` | 66 | 65 | 66 of 66 | 65 | 63 | 63 |
 | Pi, begun anew three times | `H406_RESTART_AT=8,16,24 ... real-pi.ts` | 32 | 31 | 32 of 32 | 28 | 26 | 24 |
 | OpenCode, begun anew three times | `H406_RESTART_AT=8,16,24 ... real-oc.ts` | 32 | 31 | 26 of 26 lines | 28 | 29 | 26 |
+| OpenCode, 70 sessions in one server, two prompts each in turn | `H406_SESSIONS=70 ... real-oc-many.ts` | 140 | 70 | 140 of 140 | 0 (the branch's member: 70) | 0 | 0 |
+| OpenCode, 60 sessions | `H406_SESSIONS=60 ... real-oc-many.ts` | 120 | 60 | 120 of 120 | 60 (the branch's member: 60) | 0 | 0 |
 
 Scripted sessions of the shipped pass client (`bun outside-h406/scripted.ts <case>`; 12 turns and 11 followed answers unless said; "hit" is applied and named, "miss" applied and not named, "false" not applied and named; the two members are the tip's `previous_output_revision` and my branch's `applied_output_revision`):
 
@@ -36,6 +38,7 @@ Scripted sessions of the shipped pass client (`bun outside-h406/scripted.ts <cas
 | `note-applied` (8 turns, a session note written ahead of the fourth) | 7 / 0 | 7, 0, 0 | 7, 0, 0 | 7, 6, 0; 0 `note_deliveries`, 0 `transform.ack` |
 | `many-sessions-60` (one pass each, then a second; 60 followed) | 60 / 0 | 60, 0, 0 | 60, 0, 0 | not read |
 | `many-sessions-70` (70 followed) | 70 / 0 | 0, 70, 0 | 70, 0, 0 | not read |
+| `paged` (every request of more than 64 KiB in pages; one run) | 11 / 0 | 11, 0, 0 | 11, 0, 0 | 11, 10, 0 |
 
 The two rows of many sessions were added to the finding's file at 06:16, behind the lead's answer of 06:09.
 
@@ -73,6 +76,8 @@ Acknowledgements sent with `ack`: 6 in the 16 Pi requests, 6 in the 11 OpenCode 
 |---|---|---|---|
 | Pi, plain (`real-pi.ts`) | 32 | 28 | 28 |
 | OpenCode, plain (`real-oc.ts`) | 32 | 30 | 30 |
+| Pi, 72 prompts, the provider counts each request at its size (`H406_USAGE=size H406_TURNS=70`) | 72 | 10 | 10 |
+| OpenCode, the same | 72 | 6 | 6 |
 | scripted `plain` | 12 | 11 | 11 |
 | scripted `lost-answer`, `refused-publication` | 12 | 11 | 7 each |
 | scripted `begun-anew` | 12 | 11 | 11 |
