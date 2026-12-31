@@ -1,41 +1,36 @@
-//! A host's one question for one person over the memory and over a service of the host's own that changes meanwhile: one
-//! ranked list of both, of which each result is read again before anything is printed.
+//! A host's one question for one person over the memory and over a service of the host's own that changes meanwhile:
+//! one ranked list of both, of which each result is read again before anything is printed.
 //!
 //! `live_question <service address> <person> <workspace> <query> <gateway program> [<gateway argument>...]` asks once,
-//! keeps nothing for a next run and writes no file. The service listens at `<ip>:<port>` and takes one request a
-//! connection, one JSON line of `ask`, `person` and `key`, which is `null` but for `record`. It answers one JSON line,
-//! `"denied"` where the person may not read, else `{"given":...}` with:
+//! keeps nothing for a next run and writes no file. The host vouches for the person and for the service at
+//! `<ip>:<port>`, whose connection is plain. The service takes one request a connection, a JSON line of `ask`, `person`
+//! and `key`, which is `null` but for `record`. It answers a JSON line, `"denied"` where she may read nothing, else
+//! `{"given":...}` with:
 //!
 //! - for `access`, `null`: she may read;
 //! - for `records`, `{"records":[...],"all":...}`: the records that she may read, each a `key`, a `revision` and a
 //!   `text`, and whether these are all that the service holds for her;
-//! - for `record`, the record of that key as it is now, or `null` where there is none.
+//! - for `record`, the record of that key as it is now, or `null` where there is none that she may read.
 //!
-//! The example asks `access` first and fetches nothing where she may not read. It then fetches `records`, binds the
-//! workspace with the person as principal, and sends one Find over `memory` and `host_records`, the records as its
-//! candidates. It reads each result again, a memory by a Read that follows `changed` within the client rules' bound and
-//! a record by `record`, and prints one JSON line, `{"results":[...],"sources":[...]}`, in the Find's order.
+//! The example asks `access` ahead of any fetch, then `records`. It binds the workspace, an id that maps no project,
+//! under version 2 with the person as principal, and sends a Find for at most 32 results over `memory` and
+//! `host_records`, the records as its candidates. It reads each result again, a memory by a Read that follows `changed`
+//! and a record by `record`, and prints one JSON line, `{"results":[...],"sources":[...]}`, in the Find's order.
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
-//! revision than the ranking. What is gone is left out.
+//! key or revision than the ranking. What is gone is left out, and nothing takes its place.
 //!
-//! The report for `memory` is the gateway's as it came, and speaks of no record of the service. The gateway's `complete`
-//! for `host_records` speaks of the candidates alone. In its place stands the host's word, `complete` where the service
-//! gave all and else `partial`, with `fetched_at_ms`, the Unix time at which the records were asked for. A record that
-//! repeats a key or is out of the contract's bounds for a candidate is not sent, and the word is then `partial` too.
-//! Where the service denies her at any request, the word is `denied`, and where it gives no usable answer to one within
-//! the Find's largest deadline, `unavailable`: no record is shown then, also none that was read again already, and the
-//! service is asked nothing more.
+//! Each report is the gateway's as it came, but for its `complete` for `host_records`, which speaks of the candidates
+//! alone. In its place stands the host's word, `complete` where the service gave all and else `partial`, with
+//! `fetched_at_ms`, the Unix time at which the records were asked for. A record that repeats a key, or whose key,
+//! revision or text is out of the contract's bounds, is not sent, and the word is then `partial` too. Where the service
+//! denies her at any request, the word is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`.
+//! It is asked nothing more then, and the memory is searched without the records, which so leave no gap in the list.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise. An end with 1 says what failed in one
-//! line on standard error, beside the gateway's log: `live_question: ` and one of these phrases, none of which holds a
-//! text, a key, the query or a handle.
-//!
-//! - `the service's answer is over 8 MiB`, `the service gave more than 1024 records`, `the result was not written`;
-//! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
-//! - `the Find was not served; see the gateway's log`, `the Read was not served; see the gateway's log`, the latter also
-//!   where a memory changed at every Read.
+//! line on standard error, beside the gateway's log: `live_question: ` and a phrase that holds no text, key, query or
+//! handle. Where it names the log, a value out of the contract's bounds stands in none: the client refuses it itself.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -45,10 +40,10 @@ use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    BindBody, BindReply, BindRequest, CONTRACT_VERSION_2, Candidate, Client, Coverage, DEADLINE_MS,
-    FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT,
+    BindBody, BindReply, BindRequest, CONTRACT_VERSION_2, Candidate, Capability, Client, Coverage,
+    DEADLINE_MS, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_CHANGED_FOLLOWS, MAX_REVISION, ReadBody,
-    ReadOutcome, ReadRequest, Reply,
+    ReadOutcome, ReadRequest, Reply, SourceReport,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -63,14 +58,13 @@ const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 /// How long the gateway has to exit behind the end of its input, past which it is killed.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 
-/// Why the run ends with 1: one of the phrases that the module documentation lists.
+/// The phrase that says why the run ends with 1.
 type Fault = &'static str;
 
 const UNFOUND: Fault = "the Find was not served; see the gateway's log";
-const UNWRITTEN: Fault = "the result was not written";
 
 /// What the service gave, or the outcome word for the source where it gave nothing: `denied` or `unavailable`.
-type Given<T> = Result<T, &'static str>;
+type Given<T> = Result<T, Coverage>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -156,9 +150,9 @@ impl<'a> Question<'a> {
             *all &= records.len() == count;
         }
         let (mut client, handle) = self.bound()?;
-        let line = self.answered(&mut client, handle, given, fetched_at_ms);
+        let line = self.answered(&mut client, &handle, given, fetched_at_ms);
         let _ = client.close(EXIT_WAIT);
-        writeln!(std::io::stdout(), "{}", line?).map_err(|_| UNWRITTEN)
+        writeln!(std::io::stdout(), "{}", line?).map_err(|_| "the result was not written")
     }
 
     fn ask<T: DeserializeOwned>(&self, ask: &str, key: Option<&str>) -> Result<Given<T>, Fault> {
@@ -169,12 +163,13 @@ impl<'a> Question<'a> {
         }
         Ok(match serde_json::from_slice(&line) {
             Ok(Answer::Given(given)) => Ok(given),
-            Ok(Answer::Denied) => Err("denied"),
-            Err(_) => Err("unavailable"),
+            Ok(Answer::Denied) => Err(Coverage::Denied),
+            Err(_) => Err(Coverage::Unavailable),
         })
     }
 
     fn exchange(&self, request: &str) -> std::io::Result<Vec<u8>> {
+        // No time left is a timeout of zero, which the socket refuses, and so an end of the exchange.
         let until = Instant::now() + SERVICE_WAIT;
         let left = || until.saturating_duration_since(Instant::now());
         let mut stream = TcpStream::connect_timeout(&self.service, left())?;
@@ -205,8 +200,12 @@ impl<'a> Question<'a> {
             directory: None,
             existing_project: false,
         };
+        let takes = |of: &Capability| of.candidates && of.source == HOST_RECORDS_SOURCE;
         let fault = match client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT) {
             BindReply::Answer(answer) => match answer.body {
+                BindBody::Bound { capabilities, .. } if !capabilities.iter().any(takes) => {
+                    "the gateway takes no candidates"
+                }
                 BindBody::Bound { handle, .. } => return Ok((client, handle)),
                 BindBody::Refused { .. } => "the Bind was refused; see the gateway's log",
             },
@@ -219,31 +218,31 @@ impl<'a> Question<'a> {
     fn answered(
         &self,
         client: &mut Client,
-        handle: String,
+        handle: &str,
         given: Given<Records>,
         fetched_at_ms: u64,
     ) -> Result<String, Fault> {
-        let mut outcome = given.as_ref().err().copied();
-        let mut sources = vec!["memory".to_owned()];
-        if outcome != Some("denied") {
-            sources.push(HOST_RECORDS_SOURCE.to_owned());
-        }
-        let all = given.as_ref().is_ok_and(|given| given.all);
         let candidate = |record: Record| Candidate {
             source: HOST_RECORDS_SOURCE.to_owned(),
             key: record.key,
             revision: record.revision,
             fields: vec![record.text],
         };
-        let candidates = given.map(|given| given.records.into_iter().map(candidate).collect());
+        let closed = given.as_ref().err().copied();
+        let all = given.as_ref().is_ok_and(|given| given.all);
+        let records = given.ok().map(|given| given.records.into_iter());
+        let mut sources = vec!["memory".to_owned()];
+        if closed != Some(Coverage::Denied) {
+            sources.push(HOST_RECORDS_SOURCE.to_owned());
+        }
         let find = FindRequest {
             request_id: String::new(),
-            handle: handle.clone(),
+            handle: handle.to_owned(),
             query: self.query.to_owned(),
             sources,
             limit: LIMIT.1,
             deadline_ms: DEADLINE_MS.1,
-            candidates: candidates.ok(),
+            candidates: records.map(|records| records.map(candidate).collect()),
         };
         let Reply::Answer(answer) = client.find(find) else {
             return Err(UNFOUND);
@@ -254,39 +253,40 @@ impl<'a> Question<'a> {
         let mut shown = Vec::new();
         for ranked in results {
             if ranked.source != HOST_RECORDS_SOURCE {
-                shown.extend(read(client, &handle, ranked)?);
-            } else if outcome.is_none() {
-                match self.ask::<Option<Record>>("record", Some(&ranked.key))? {
-                    Ok(Some(now)) if now.key == ranked.key => shown.push(json!({
+                shown.extend(read(client, handle, ranked)?);
+                continue;
+            }
+            let closed = match self.ask::<Option<Record>>("record", Some(&ranked.key))? {
+                Ok(Some(now)) if now.key == ranked.key => {
+                    shown.push(json!({
                         "source": ranked.source, "key": now.key, "revision": now.revision,
-                        "told": told(now.revision != ranked.revision), "text": now.text,
-                    })),
-                    Ok(Some(_)) => outcome = Some("unavailable"),
-                    Ok(None) => {}
-                    Err(closed) => outcome = Some(closed),
+                        "told": if now.revision == ranked.revision { "content" } else { "changed" },
+                        "text": now.text,
+                    }));
+                    continue;
                 }
-            }
+                Ok(None) => continue,
+                Ok(Some(_)) => Coverage::Unavailable,
+                Err(closed) => closed,
+            };
+            // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
+            // Find carries none, and its answer asks the service nothing.
+            return self.answered(client, handle, Err(closed), fetched_at_ms);
         }
-        if outcome.is_some() {
-            shown.retain(|shown| shown["source"] != HOST_RECORDS_SOURCE);
-        }
-        let of_service = match (outcome, sources.get(1)) {
-            (Some(outcome), _) => json!({"source": HOST_RECORDS_SOURCE, "outcome": outcome}),
-            (None, Some(report)) if !matches!(report.coverage, Coverage::Complete { .. }) => {
-                serde_json::to_value(report).map_err(|_| UNWRITTEN)?
-            }
-            (None, _) => {
-                let outcome = if all { "complete" } else { "partial" };
-                json!({"source": HOST_RECORDS_SOURCE, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
-            }
+        let report = |report: &SourceReport| {
+            let partial = |_| json!({"source": report.source, "outcome": "partial"});
+            serde_json::to_value(report).unwrap_or_else(partial)
         };
-        let of_memory = serde_json::to_value(&sources[0]).map_err(|_| UNWRITTEN)?;
-        Ok(json!({"results": shown, "sources": [of_memory, of_service]}).to_string())
+        let source = HOST_RECORDS_SOURCE.to_owned();
+        let of_service = match closed.unwrap_or_else(|| sources[1].coverage) {
+            Coverage::Complete { .. } => {
+                let outcome = if all { "complete" } else { "partial" };
+                json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
+            }
+            coverage => report(&SourceReport { source, coverage }),
+        };
+        Ok(json!({"results": shown, "sources": [report(&sources[0]), of_service]}).to_string())
     }
-}
-
-fn told(changed: bool) -> &'static str {
-    if changed { "changed" } else { "content" }
 }
 
 fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<Value>, Fault> {
@@ -310,7 +310,7 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
             }) => {
                 let mut shown = json!({
                     "source": read.source, "key": read.key, "revision": revision,
-                    "told": told(follow > 0), "text": content.summary,
+                    "told": if follow == 0 { "content" } else { "changed" }, "text": content.summary,
                 });
                 if let Some(label) = provenance.label {
                     shown["label"] = json!(label);
