@@ -38,7 +38,10 @@ the broker with zero bytes),
 missing or empty leading field refuses `Unsupported` at resolution),
 `a_class_tightened_after_resolution_refuses_every_destination` (a subject
 readable before the change refuses `PolicyBlocked` with zero bytes on both
-destinations once the same bytes are ingested under `Secret`),
+destinations once the same bytes are ingested under `Secret`, here for no named
+project; an ingest for the subject's own project refuses it too, and one for
+another project does not, but for the replay of an earlier build's commit that
+finds a secret in the stored bytes),
 `a_deleted_artifact_refuses_the_execution_hold` (deleted evidence refuses the
 hold `UnavailableEvidence`; the coordinator takes the hold before it builds a
 broker, so the run reads nothing).

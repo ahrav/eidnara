@@ -334,7 +334,10 @@ recording and catch-up of an authorized recovery; and the start of the
 embedding supervisor from the owner's slice, at whichever entry point each
 asks (`startup`, `reload`, `dispatch`, `explicit`). It is the work that applies the commits a
 trailing family lacks or replaces the family, so refusing it on freshness
-leaves the family refused for the life of the data home. The gate keeps both
+leaves the family refused for the life of the data home. A slice of message
+cleanup asks on the owner's thread as well and so meets the same verdict; the
+owner runs it only where it found the family at the acknowledged tip, where the
+two verdicts agree. The gate keeps both
 verdicts for each hook and selects the lifecycle-work verdict for the thread
 that holds `HookGate::lifecycle_work`, which the owner takes with its manager
 (`docs/search-projection.md`, *Lifecycle work past the freshness limit*).

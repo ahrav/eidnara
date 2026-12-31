@@ -335,6 +335,15 @@ function passOver(
     };
 }
 
+/**
+ * For tests of the wait alone: a request waits for a summary from 10,000 tokens on, and the gate stays out of it up to
+ * 20,000. No window of a model gives these two.
+ */
+const WAITS_BY_10_000 = {
+    contextLimit: 20_000,
+    fields: () => ({ model_key: "faux/faux-model", geometry: { usable_hard: 10_000 } }),
+};
+
 function transformOver(client: RustModeModuleClient, branch: PiBranchIndex) {
     return createPiTransform({
         moduleClient: client,
@@ -898,7 +907,7 @@ describe("Pi publication by return", () => {
         const run = (context: readonly Json[]) =>
             transform.run({
                 ...passOver(branchOver(context), context, branch),
-                contextLimit: 10_000,
+                ...WAITS_BY_10_000,
                 model: { provider: "faux", id: "faux-model" },
             });
         const before = await run(messages.slice(0, at));
@@ -1531,7 +1540,7 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         const applied = await isTaken([...session, long], session, 100_000);
         expect(applied?.kind).toBe("applied");
         const over_ = await isTaken([...session, long], session, 5_000);
-        expect(over_).toMatchObject({ kind: "declined", overLimit: true });
+        expect(over_).toMatchObject({ kind: "declined", overLimit: expect.anything() });
         expect((await isTaken([...session, goal], session, 5_000))?.kind).toBe("applied");
         expect(changedContext([...session, goal], session)?.otherBytes).toBe(
             Buffer.byteLength(JSON.stringify(goal)),
@@ -1634,7 +1643,7 @@ describe("a Pi request that would pass the limit of the model", () => {
             });
             const run = async (turn?: AbortSignal) => {
                 const pass = passOver(manager, agentMessages(manager), branch);
-                const inputs = { ...pass, contextLimit: 10_000, model, turn };
+                const inputs = { ...pass, ...WAITS_BY_10_000, model, turn };
                 return (await transform.run(inputs)).outcome?.kind;
             };
             expect(await run()).toBe("applied");
@@ -2530,7 +2539,7 @@ describe("Pi eviction at a reserved boundary row", () => {
         `<session-history-since>\n${blocks.join("\n")}\n</session-history-since>`;
     const PROFILE = "<new-user-profile>\nSpeaks Danish.\n</new-user-profile>";
     const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
-    // The daemon does not escape a note.
+    // An m1 of an earlier build can hold a note that is not escaped.
     const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
     /** A note with the end of each of the two blocks on a line of its own. */
     const CLOSING_NOTES =
@@ -3320,7 +3329,7 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         expect([rows.length, rows[0]?.typedLine]).toEqual([1, isAhead ? undefined : line]);
         expect(messages !== undefined).toBe(applies);
         // The limit declined it, and no other rule.
-        expect((outcome as { overLimit?: true }).overLimit).toBe(applies ? undefined : true);
+        expect(Boolean((outcome as { overLimit?: object }).overLimit)).toBe(!applies);
         // The gate logs no figure of a row ahead of the window, which its verdict alone holds. Of a row in the window it
         // logs the bytes: a record that offers nothing leaves the same entry's row its mark and no line, and the gate
         // counts the same bytes for it.

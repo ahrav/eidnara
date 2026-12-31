@@ -30,11 +30,16 @@ import {
     readSearchMemorySnapshot,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import {
+    captureStatusText,
+    memoryOffBeside,
+    memoryStatusText,
+} from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
+import { type NamedPerson, personLine } from "@eidnara/opencode/shared/named-person";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import { DISPLAY_UNSAFE, shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import {
@@ -54,7 +59,9 @@ import {
 } from "@eidnara/opencode/shared/tail-hygiene-status";
 import {
     formatWindowDerivationLine,
+    noWindowLine,
     type WindowGeometryResult,
+    windowUnderFloor,
 } from "@eidnara/opencode/shared/window-geometry";
 import packageJson from "../../package.json";
 import { resolveSessionId } from "../commands/pi-command-utils";
@@ -88,7 +95,7 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
-    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    /** Says that the plugin's own load reads memory as off. It gives way where `projectCaptureOff` is said, and stands else. */
     memoryOff?: string;
     /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
     storedMemoryOff?: string;
@@ -101,7 +108,10 @@ export interface StatusDialogDeps {
     memoryNotice?: string;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
-    /** Names a project settings file in the session's directory that Pi does not read. */
+    /**
+     * Names a project settings file in the session's directory that Pi does not read and, on a line of its own behind it,
+     * says that the user's list of transient tools cannot be read; empty where neither stands.
+     */
     unreadFileNotice?: string | undefined;
     /** Whether a new session begins with memories, by the user's settings. */
     beginsWithMemories: boolean;
@@ -110,6 +120,9 @@ export interface StatusDialogDeps {
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
+    foldsNothing?: (() => boolean) | undefined;
+    /** The person whose name the session's route was opened with. */
+    person?: ((root: string) => NamedPerson | undefined) | undefined;
 }
 
 interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
@@ -120,6 +133,7 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     history_segmentCount: number;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
     memoryProject?: { root: string; notes: string[] };
+    personLine: string;
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -131,6 +145,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     isSubagent: boolean;
     contextLimit: number;
     windowGeometry?: WindowGeometryResult;
+    /** What the model states where Eidnara reads no window for it. */
+    windowUnderFloor?: number;
     executeThreshold: number;
     /** `executeThresholdMode` identifies whether tokens or a percentage produced `executeThreshold`. */
     executeThresholdMode: "percentage" | "tokens";
@@ -157,7 +173,7 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     inactiveToolsLine: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
-    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    /** What the model calls of Eidnara took, as the text status says it, heading first; empty where it says nothing. */
     modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;
@@ -432,6 +448,8 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             ),
         );
     }
+    if (s.windowUnderFloor !== undefined)
+        lines.push(...wrapTextWithAnsi(noWindowLine(s.windowUnderFloor), innerWidth));
     if (s.tailHygiene !== undefined) {
         lines.push(`Hygiene ${formatTailHygiene(s.tailHygiene)}`);
     }
@@ -448,8 +466,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     if (tokenCountsAvailable) {
         lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
-    lines.push("");
-
+    lines.push(...wrapTextWithAnsi(s.personLine, innerWidth));
     lines.push(
         ...wrapTextWithAnsi(
             `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
@@ -575,10 +592,15 @@ export function buildPiStatusDetail(
     const daemonInputTokens = positiveNumber(daemonStatus?.usage?.current_total_input_tokens);
     const daemonContextLimit = positiveNumber(daemonStatus?.usage?.context_limit_tokens);
     const inputTokens = daemonInputTokens ?? (typeof usage?.tokens === "number" ? usage.tokens : 0);
-    const windowGeometry = resolvePiWindowGeometry({
-        rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
-        model: ctx.model,
-    });
+    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+    const windowGeometry =
+        statedWindow === undefined
+            ? resolvePiWindowGeometry({
+                  rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
+                  model: ctx.model,
+              })
+            : undefined;
     const contextLimit = daemonContextLimit ?? windowGeometry?.usableSoft ?? 0;
     const usagePercentage =
         contextLimit > 0 && inputTokens > 0 ? (inputTokens / contextLimit) * 100 : 0;
@@ -661,7 +683,13 @@ export function buildPiStatusDetail(
     const memoryText =
         [
             deps.standingNotice,
-            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+            memoryStatusText(
+                daemonStatus,
+                deps.memoryNotice,
+                deps.projectCaptureOff,
+                undefined,
+                deps.foldsNothing?.(),
+            ),
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
@@ -680,6 +708,7 @@ export function buildPiStatusDetail(
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
+        personLine: personLine(deps.person?.(root)),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
@@ -689,6 +718,7 @@ export function buildPiStatusDetail(
         isSubagent: false,
         contextLimit,
         windowGeometry: displayedWindowGeometry,
+        windowUnderFloor: statedWindow,
         executeThreshold: threshold.percentage,
         executeThresholdMode: threshold.mode,
         executeThresholdClamped: threshold.clamped,
@@ -715,7 +745,7 @@ export function buildPiStatusDetail(
         // The dialog opens only while compaction is on.
         inactiveToolsLine: inactiveToolsLine(pi, false, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
-        memoryOff: deps.memoryOff,
+        memoryOff: memoryOffBeside(daemonStatus, deps.memoryOff, deps.projectCaptureOff),
         modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,

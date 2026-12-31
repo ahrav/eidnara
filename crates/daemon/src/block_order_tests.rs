@@ -256,7 +256,7 @@ fn delivered(handler: &Handler, project: &Path, budget: f64) -> Vec<CanonicalMem
 }
 
 fn contents(rows: &[CanonicalMemory]) -> Vec<String> {
-    let mut contents: Vec<String> = rows.iter().map(|row| row.content.clone()).collect();
+    let mut contents: Vec<String> = rows.iter().map(CanonicalMemory::text_and_mark).collect();
     contents.sort_unstable();
     contents
 }

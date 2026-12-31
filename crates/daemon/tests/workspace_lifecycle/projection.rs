@@ -3,8 +3,10 @@
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
+use daemon::kernel_route_fixtures::sha256_hex;
 use daemon::projection_gates::ProjectionHook;
 use daemon::projection_lifecycle::ControlState;
 use daemon::search_lifecycle_owner::SearchLifecycleOwner;
@@ -12,9 +14,10 @@ use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
 
-use super::claims::{NOW, late_publisher, materialize};
+use super::claims::{NOW, erased_record, late_publisher, materialize, object, traces};
 use super::route::write;
 use super::scene::*;
+use super::support::data_files::holding;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
 use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
 use super::support::projection_gate::{campaign_json, manifest_json, write_records};
@@ -190,8 +193,49 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     daemon.shutdown().await;
 }
 
+/// A rebuilt family keeps the receipt of the one ahead of it, with the address of each source of that time, and a disable
+/// compares the receipt with the Kernel's sources again. Behind an erase that overwrote one of these addresses the disable
+/// still ends the family. It rejects a comparison that takes the overwritten address for damage.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_names() {
+    let daemon = start().await;
+    let store = daemon.store();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    write(&daemon, "kept", vec![insert("kept", "kept")]).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    erased_record(&daemon, "note").await;
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    assert_eq!(traces(daemon.data_home(), &texts), (0, 0));
+    let address = sha256_hex(texts[0].as_bytes());
+    let named = holding(&daemon.data_home().join(FAMILIES), &[&address]);
+    assert!(!named[0].is_empty(), "the family's receipt names the text");
+
+    let ask = |method| envelope(method, daemon.project(), json!({}));
+    // A disable leaves its consumer registered where that has yet to pass a commit. The rebuild left the lifecycle's loop
+    // held, and each hold lets one slice through.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        daemon.hold_slice(|_| Some(())).await;
+        let status = daemon.call(ask("search.lifecycle.status")).await;
+        if status["progress"]["lag_commits"] == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{status}");
+    }
+    let answer = daemon.call(ask("search.lifecycle.disable")).await;
+    assert_eq!(answer["kind"], "disabled", "{answer}");
+    assert_eq!(answer["record"]["state"], "disabled", "{answer}");
+    assert_eq!(answer["record"]["deregistered"], true, "{answer}");
+    daemon.shutdown().await;
+}
+
 /// A family built behind the erase can hold the text too: one built while a late publication of it was live. Its
-/// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another.
+/// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another. Behind
+/// `done` that one's receipt still names the text's address, and the family of one more rebuild does not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let daemon = start().await;
@@ -213,7 +257,40 @@ async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert_gone(daemon.data_home(), &texts);
+
+    let address = sha256_hex(prose("note", 12).as_bytes());
+    let named = || holding(&daemon.data_home().join(FAMILIES), &[&address]).remove(0);
+    assert!(!named().is_empty(), "the family's receipt names the text");
+    rebuild(&daemon).await;
+    assert_eq!(named(), Vec::<String>::new());
     daemon.shutdown().await;
+}
+
+/// The claim consumer has passed the erase, no artifact is left and the log is clear: a projection's file of unknown origin
+/// is the one cause of `pending`. No address is overwritten beside it, so the tip stands and both rows hold theirs, and
+/// the repeat without the file overwrites them. It rejects an overwrite that waits for the claims and the log alone.
+#[tokio::test]
+async fn no_address_is_overwritten_while_a_projection_is_the_cause() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let database = root.join(FAMILIES).join("lost/search/search.sqlite");
+    std::fs::create_dir_all(database.parent().unwrap()).unwrap();
+    std::fs::write(&database, b"").unwrap();
+    let tip = daemon.tip();
+    let beside = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(beside["erase"], pending("search_projection"));
+    assert_eq!((daemon.tip(), traces(root, &texts).0), (tip, 2));
+    assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
+    std::fs::remove_file(&database).unwrap();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// A projection's file whose origin the daemon cannot tell is `pending` in each of the three places: a database of a

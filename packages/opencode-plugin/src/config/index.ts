@@ -6,6 +6,7 @@ import {
 } from "../features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "../shared/jsonc-parser";
 import { setOutputReserveConfig } from "../shared/models-dev-cache";
+import { type NamedPerson, namedPerson } from "../shared/named-person";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
@@ -46,7 +47,7 @@ import {
     type EidnaraConfigParse,
     EidnaraConfigSchema,
     keepPrincipal,
-    lostPrincipalToken,
+    lostPrincipal,
     parseEidnaraConfig,
     RefusedConfigError,
     refuseUnusablePrincipal,
@@ -92,6 +93,10 @@ export interface LoadResultDetailed {
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
+    /** The person that the user's file names. */
+    person: NamedPerson | undefined;
+    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
+    withholdsResults: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -192,7 +197,8 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
-        if (source === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
+        if (source === "user" && lostPrincipal(config.principal, substituted.failures, refusals))
+            config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -336,7 +342,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
@@ -754,6 +760,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
+        person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
+        withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,

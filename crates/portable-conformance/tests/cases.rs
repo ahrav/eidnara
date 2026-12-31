@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use portable_conformance::{BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases};
+use portable_conformance::{
+    BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases, make_directory,
+};
 use portable_contract::{
     BindRequest, FindRequest, Malformed, ReadRequest, Refusal, Request, decode_request,
 };
@@ -322,6 +324,40 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
         .collect()
 }
 
+/// The maker of a stated directory makes the entry where one is stated. A directory stated without one is made where none
+/// stands above its real path, and is refused where one does, also by a link to a directory of a checkout, whose spelled
+/// path shows none. Rejects a maker that looks at the directory alone or above the path as it is spelled.
+#[cfg(unix)]
+#[test]
+fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link() {
+    let name = format!("conformance-directory-{}", std::process::id());
+    let base = std::env::temp_dir().join(name);
+    // A killed run of the same process id leaves its directory.
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("checkout/.git")).unwrap();
+    let real = base.canonicalize().expect("the base resolves");
+    let around = real.ancestors().find(|at| at.join(".git").exists());
+    assert_eq!(around, None, "set TMPDIR outside every checkout");
+    std::fs::create_dir_all(base.join("checkout/inner")).unwrap();
+    std::os::unix::fs::symlink(base.join("checkout/inner"), base.join("link")).unwrap();
+    let made = |of: &str, has_repository| {
+        let path = base.join(of);
+        let made = make_directory(path.to_str().expect("a UTF-8 path"), has_repository);
+        (made, path.is_dir(), path.join(".git").exists())
+    };
+    assert_eq!(made("bare", false), (Ok(()), true, false));
+    assert_eq!(made("marked", true), (Ok(()), true, true));
+    assert_eq!(made("link/marked", true), (Ok(()), true, true));
+    for inside in ["checkout/bare", "link/bare", "checkout", "link"] {
+        let refused = made(inside, false).0.expect_err(inside);
+        assert!(
+            refused.0.contains("holds a .git entry"),
+            "{inside}: {refused}"
+        );
+    }
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
 #[test]
 fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -579,6 +615,19 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (r#", {"retire": {"memory": "lost"}}"#.to_owned(), "\"lost\" is not declared"),
         (r#", {"retire": {"memory": "kept"}}, {"retire": {"memory": "kept"}}"#.to_owned(), "is retired"),
         (r#", {"workspace": {"name": "b", "unresolved": true}}"#.to_owned(), "needs a directory"),
+        (r#", {"workspace": {"name": "b", "without_repository": true}}"#.to_owned(), "needs a directory"),
+        (
+            r#", {"workspace": {"name": "b", "directory": ".git"}}"#.to_owned(),
+            "is the repository entry of the case's root",
+        ),
+        (
+            r#", {"workspace": {"name": "b", "directory": "d", "unresolved": true, "without_repository": true}}"#.to_owned(),
+            "nothing is said of its repository entry",
+        ),
+        (
+            r#", {"workspace": {"name": "b", "directory": "d"}}, {"workspace": {"name": "c", "directory": "d", "without_repository": true}}"#.to_owned(),
+            "both holds a repository entry and does not",
+        ),
         (r#", {"workspace": {"name": "b", "directory": "x\u0000y"}}"#.to_owned(), "not one path component"),
     ];
     for (steps, reason) in refused {
@@ -1172,12 +1221,15 @@ const EVERY_OBJECT: &str = r#"{%"name": "t", "capability": {%"source": "derived"
   {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}},
   {"hide": {%"memory": "other"}},
   {"retire": {%"memory": "kept"}},
+  {"put": {"memory": "third", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}},
+  {"erase": {%"memory": "third"}},
+  {"delete": {%"workspace": "a"}},
   {"close": {%"gateway": "g"}}]}"#;
 
 #[test]
 fn an_unknown_member_in_any_object_of_a_case_file_is_refused() {
     let parts: Vec<&str> = EVERY_OBJECT.split('%').collect();
-    assert_eq!(parts.len(), 17, "sixteen objects");
+    assert_eq!(parts.len(), 19, "eighteen objects");
     load_text("every-object", &parts.concat()).expect("the case loads");
     for at in 1..parts.len() {
         let mut text = parts[..at].concat();
@@ -1626,7 +1678,7 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
     // A class of Reads of another source than `memory` may span the loss.
     let derived = across("h", "{}").replace(r#""source": "memory""#, r#""source": "derived""#);
     const ACROSS: &str =
-        "behind the loss of the store answers unavailable, and one ahead of it does not";
+        "to which the store is lost answers unavailable, and one to which it stands does not";
     rows(&[
         (base("", &across("g", "{}")), Some(ACROSS)),
         (
@@ -1643,11 +1695,11 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
         ),
         (
             base("", &unreachable),
-            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+            Some("no Bind at a store that stands is refused with daemon_unreachable"),
         ),
         (
             base("", &format!("{unreachable}{LOST}")),
-            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+            Some("no Bind at a store that stands is refused with daemon_unreachable"),
         ),
         (base("", &format!("{}{derived}", derived_binding())), None),
         (base("", &format!("{LOST}{unreachable}")), None),
@@ -2589,12 +2641,13 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
         )
     };
     const VERSIONS: &str = "a build serves one set of versions";
-    const WRITE: &str =
-        "no put, correction, retirement, caution or hide follows the loss of the store";
+    const WRITE: &str = "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store";
     let writes = [
         OTHER.to_owned(),
         r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#.to_owned(),
         r#", {"retire": {"memory": "kept"}}"#.to_owned(),
+        r#", {"erase": {"memory": "kept"}}"#.to_owned(),
+        r#", {"delete": {"workspace": "a"}}"#.to_owned(),
         r#", {"caution": {"memory": "kept", "label": "disputed"}}"#.to_owned(),
         r#", {"hide": {"memory": "kept"}}"#.to_owned(),
     ];
@@ -2658,37 +2711,234 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
     rows(&rows_of);
 }
 
-/// A restart of the store refuses the case where a gateway is bound at it and where it follows the loss of the store.
-/// Rejects a loader that takes either, one that looks at the last gateway alone, and one that also refuses a gateway a
-/// call started and no Bind bound, which may stand across the step and be closed behind it. Behind the step a case binds,
-/// writes and loses the store as ahead of it.
+/// A restart of the store loads behind a loss, with a gateway bound, and with both. A gateway bound ahead of it is held
+/// to what a lost store answers until its close, and one bound behind it to what a standing store does. Rejects a loader
+/// that refuses the step; one that takes it and leaves an old gateway's result, content, `changed` or `missing` open; one
+/// that holds the loss for a new gateway too, or ends it for every one; one that marks the last gateway alone, or forgets
+/// a mark at a second restart; and one that takes a Bind on an old gateway which may have ended at its last call.
 #[test]
-fn l20_a_store_restarts_where_no_gateway_is_bound_and_not_behind_its_loss() {
+fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahead_of_it() {
     const RESTARTED: &str = r#", {"store": "restarted"}"#;
-    const BOUND: &str = "a case closes each bound gateway ahead of it";
-    const LOST_FIRST: &str = "no restart follows the loss of the store";
+    const NO_CONTENT: &str = "unavailable store answers neither content nor changed";
+    const HELD: &str = "was bound ahead of a restart";
+    // The memory holds the query's word, so that a Find that expects it has an answer that meets it.
+    let case = |steps: &str| {
+        let text = base("", steps);
+        text.replacen(r#""summary": "s""#, r#""summary": "kilo""#, 1)
+    };
     let close = |gateway: &str| format!(r#", {{"close": {{"gateway": "{gateway}"}}}}"#);
     let (g, h) = (close("g"), close("h"));
-    let bound = bind("h", "[1]", r#""expect": {"bound": {}}"#);
+    let expect_bound = r#""expect": {"bound": {}}"#;
+    let bound = bind("h", "[1]", expect_bound);
     let unbound = bind(
         "h",
         "[7]",
         r#""expect": {"refused": "unsupported_version"}"#,
     );
     let retired = r#", {"retire": {"memory": "kept"}}"#;
-    rows(&[
-        (base("", RESTARTED), Some(BOUND)),
-        (base("", &format!("{bound}{g}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{bound}{h}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{unbound}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{LOST}{g}{RESTARTED}")), Some(LOST_FIRST)),
-        (base("", &format!("{g}{RESTARTED}")), None),
-        (base("", &format!("{g}{unbound}{RESTARTED}{h}")), None),
+    let corrected = r#", {"correct": {"memory": "kept", "summary": "s", "rationale": "later"}}"#;
+    // The query holds a term, so the Find reads the store.
+    let find = |gateway: &str, expect: &str| {
+        let expect = format!(r#""expect": {expect}"#);
+        find_on(gateway, r#"["memory"]"#, 5, &expect).replace(r#""s""#, r#""kilo""#)
+    };
+    let read = |gateway: &str, key: &str, expect: &str| {
+        read_on(gateway, "memory", key, &format!(r#""expect": {expect}"#))
+    };
+    let (first, latest, unwritten) = (
+        r#"{"first": "kept"}"#,
+        r#"{"latest": "kept"}"#,
+        r#""unwritten""#,
+    );
+    let content = r#"{"outcome": "content", "memory": "kept"}"#;
+    let changed = r#"{"outcome": "changed", "memory": "kept"}"#;
+    let report = |word: &str| format!(r#"{{"sources": [{{"source": "memory", {word}}}]}}"#);
+    let unavailable = report(r#""outcome": "unavailable""#);
+    let current = report(r#""outcome": "complete", "freshness": "current""#);
+    let refused = bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#);
+    let lost_calls = [
+        find("g", &unavailable),
+        read("g", latest, r#"{"outcome": "unavailable"}"#),
+    ];
+    let mut rows_of = Vec::new();
+    for ahead in ["", LOST] {
+        let mut row = |steps: String, reason| {
+            rows_of.push((case(&format!("{ahead}{RESTARTED}{steps}")), reason));
+        };
+        row(String::new(), None);
+        for (steps, old) in [
+            (find("%", r#"{"includes": ["kept"]}"#), LOSS),
+            (find("%", r#"{"count": 1}"#), LOSS),
+            (find("%", &current), "reports a source it reads unavailable"),
+            (read("%", latest, content), NO_CONTENT),
+            (
+                format!("{corrected}{}", read("%", first, changed)),
+                NO_CONTENT,
+            ),
+            (
+                read("%", unwritten, r#"{"outcome": "missing"}"#),
+                "unavailable store is not missing",
+            ),
+        ] {
+            row(steps.replace('%', "g"), Some(old));
+            row(format!("{bound}{}", steps.replace('%', "h")), None);
+            for gateway in ["g", "h"] {
+                let steps = steps.replace('%', gateway);
+                row(format!("{bound}{RESTARTED}{steps}"), Some(old));
+            }
+        }
+        row(format!("{refused}{refused}"), None);
+        for call in &lost_calls {
+            row(call.clone(), None);
+            row(format!("{call}{refused}"), Some("may have ended"));
+        }
+        let again = bind("g", "[1]", expect_bound);
+        row(again.clone(), Some("holds a binding already"));
+        row(format!("{g}{again}{}", read("g", latest, content)), None);
+        row(format!("{bound}{OTHER}{retired}{LOST}"), None);
+        row(format!("{LOST}{bound}"), Some("daemon_unreachable"));
+        let unreachable = bound.replace(r#"{"bound": {}}"#, r#"{"refused": "daemon_unreachable"}"#);
+        row(unreachable, Some("no Bind at a store that stands"));
+        // Two Reads that state no outcome meet across a correction only where the store is lost to both.
+        let open = |gateway: &str| {
+            let one = read_on(gateway, "memory", latest, r#""name": "one", "expect": {}"#);
+            let equal = read(gateway, latest, r#"{"equal_to": "one"}"#);
+            format!("{one}{corrected}{equal}")
+        };
+        row(open("g"), None);
+        row(
+            format!("{bound}{}", open("h")),
+            Some("made before a write of it"),
+        );
+        for call in [
+            r#""end": {"gateway": "g", "expect": "denied"}"#,
+            r#""reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "a"}], "expect": "denied"}"#,
+            r#""write": {"gateway": "g", "source": "memory", "write_id": "a-kite", "deadline_ms": 100,
+                "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}"#,
+            r#""capture": {"gateway": "g", "deadline_ms": 100, "form": {"offer": {"parts": [{"id": "k", "by": "user",
+                "text": "a kite"}]}}, "expect": "denied"}"#,
+        ] {
+            row(format!(", {{{call}}}"), Some(HELD));
+            let call = call.replace("\"g\"", "\"h\"");
+            row(format!("{bound}, {{{call}}}"), None);
+        }
+        let again = r#", {"write": {"gateway": "g", "again": "a-kite", "expect": "denied"}}"#;
+        row(again.to_owned(), Some(HELD));
+    }
+    let named = |expect: &str| {
+        let rest = format!(r#""name": "held", "expect": {expect}"#);
+        read_on("g", "memory", latest, &rest)
+    };
+    let (open, named) = (named("{}"), named(content));
+    let equal = |gateway: &str| read(gateway, latest, r#"{"equal_to": "held"}"#);
+    rows_of.extend([
         (
-            base("", &format!("{g}{RESTARTED}{bound}{OTHER}{retired}{LOST}")),
+            case(&format!("{named}{bound}{RESTARTED}{}", equal("g"))),
+            Some(NO_CONTENT),
+        ),
+        (
+            case(&format!("{open}{RESTARTED}{}", equal("g"))),
+            Some("one to which it stands does not"),
+        ),
+        (
+            case(&format!("{named}{LOST}{RESTARTED}{bound}{}", equal("h"))),
+            None,
+        ),
+        (case(&format!("{g}{unbound}{RESTARTED}{h}")), None),
+        (
+            case(&format!(
+                "{g}{unbound}{RESTARTED}{bound}{}",
+                read("h", latest, content)
+            )),
             None,
         ),
     ]);
+    for call in &lost_calls {
+        let met = format!("{LOST}{call}{RESTARTED}");
+        rows_of.push((case(&format!("{met}{refused}")), Some("may have ended")));
+        rows_of.push((case(&met), None));
+    }
+    rows(&rows_of);
+}
+
+/// An erase retires the memory it names and a delete each live memory of its workspace, so a later step that needs one of
+/// them live is refused and a Read of it expects `missing`. A delete of another workspace leaves them live. Rejects a
+/// loader that takes a delete for no write, one that retires the memories of every workspace, and one that lets a delete
+/// reach an existing project.
+#[test]
+fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
+    const RETIRED: &str = "\"kept\" is retired";
+    let (erase, delete) = (
+        r#", {"erase": {"memory": "kept"}}"#,
+        r#", {"delete": {"workspace": "a"}}"#,
+    );
+    let b = r#", {"workspace": {"name": "b"}}"#;
+    let delete_b = r#", {"delete": {"workspace": "b"}}"#;
+    let project = r#", {"workspace": {"name": "w", "directory": "d", "existing_project": true}}"#;
+    let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let find = find_on(
+        "g",
+        r#"["memory"]"#,
+        5,
+        r#""expect": {"includes": ["kept"]}"#,
+    );
+    let read = |outcome: &str| {
+        let expect = format!(r#""expect": {{{outcome}}}"#);
+        read_on("g", "memory", r#"{"latest": "kept"}"#, &expect)
+    };
+    let (missing, content) = (
+        read(r#""outcome": "missing""#),
+        read(r#""outcome": "content", "memory": "kept""#),
+    );
+    // Two Finds stay joined under a scan bound across a delete that takes nothing, since the one memory was gone ahead
+    // of it.
+    let without = r#""name": "x", "expect": {"excludes": ["kept"]}"#;
+    let [without, again] = [without, r#""expect": {"equal_to": "x"}"#]
+        .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
+    let bounded =
+        |text: &str| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 9, "#, 1);
+    let mut rows_of = vec![
+        (base("", &format!("{b}{delete_b}{find}{content}")), None),
+        (
+            base("", &format!("{b}{delete_b}{missing}")),
+            Some("is not missing"),
+        ),
+        (base("", &format!("{OTHER}{erase}{delete}")), None),
+        (base("", &format!("{delete}{delete}")), None),
+        (
+            bounded(&base("", &format!("{erase}{without}{delete}{again}"))),
+            None,
+        ),
+        (base("", delete_b), Some("\"b\" is not declared")),
+        (
+            base("", r#", {"erase": {"memory": "m"}}"#),
+            Some("\"m\" is not declared"),
+        ),
+        (
+            base(
+                "",
+                &format!("{project}{}", delete.replace("\"a\"", "\"w\"")),
+            ),
+            Some("that is no existing project"),
+        ),
+    ];
+    let joined = [
+        r#""name": "x", "expect": {}"#,
+        r#""expect": {"equal_to": "x"}"#,
+    ]
+    .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
+    for act in [erase, delete] {
+        rows_of.push((base("", &format!("{act}{missing}")), None));
+        let across = base("", &joined.join(act));
+        rows_of.push((bounded(&across), Some("under a scan bound")));
+        let nul = |text: String| text.replace(r#""a""#, r#""a\u0000b""#);
+        rows_of.push((nul(base("", &content)), None));
+        rows_of.push((nul(base("", act)), Some("holds a NUL")));
+        for behind in [erase, correct, &find, &content] {
+            rows_of.push((base("", &format!("{act}{behind}")), Some(RETIRED)));
+        }
+    }
+    rows(&rows_of);
 }
 
 #[test]

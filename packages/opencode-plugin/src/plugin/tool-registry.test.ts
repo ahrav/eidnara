@@ -55,6 +55,8 @@ function buildRegistry(
     registrationPromptSurface?: EidnaraPluginConfig["prompt_surface"],
 ): Record<string, ToolDefinition> {
     return createToolRegistry({
+        directory: process.cwd(),
+        named: new Map(),
         pluginConfig: {
             enabled: true,
             history_summarizer: FOLDING_SUMMARIZER,
@@ -81,6 +83,21 @@ describe("createToolRegistry — registered tool set", () => {
         const tools = buildRegistry({ memory: { enabled: false } as never });
         expect(Object.keys(tools)).toContain("eidnara_memory");
         expect(Object.keys(tools)).toContain("eidnara_search");
+    });
+
+    it("hands a note's write and read to the daemon with memory off, and gives its answer", async () => {
+        const asked: string[] = [];
+        const note: RustToolBackends["note"] = async ({ action }) => {
+            asked.push(action);
+            return `The answer to ${action}`;
+        };
+        const tools = buildRegistry({ memory: { enabled: false } as never }, { note });
+        const context = { sessionID: "ses-note", directory: "/project", callID: "call-1" } as never;
+        for (const args of [{ action: "write", content: "Ask again." }, { action: "read" }])
+            expect(await tools.eidnara_note?.execute(args, context)).toBe(
+                `The answer to ${args.action}`,
+            );
+        expect(asked).toEqual(["write", "read"]);
     });
 
     it("advertises only real ctx_* fields", () => {
@@ -353,6 +370,43 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
         expect(Object.keys(noChain).sort()).toEqual(Object.keys(modeOff).sort());
     });
 
+    it("compaction.edits keeps eidnara_reduce where Eidnara makes no summary", () => {
+        for (const config of [
+            { history_summarizer: undefined, compaction: { enabled: true, edits: true } },
+            {
+                history_summarizer: { ...FOLDING_SUMMARIZER, disable: true },
+                compaction: { enabled: true, edits: true },
+            },
+            { compaction: { enabled: false, edits: true } },
+        ] as Partial<EidnaraPluginConfig>[]) {
+            expect(Object.keys(buildRegistry(config)).sort()).toEqual(
+                [...REGISTERED_TOOL_IDS].sort(),
+            );
+        }
+    });
+
+    it("says of eidnara_reduce that a pause releases, and nothing of pressure, with compaction.edits alone", () => {
+        const described = (config: Partial<EidnaraPluginConfig>, preset: "full" | "light") =>
+            buildRegistry({ ...config, prompt_surface: { default: preset } }).eidnara_reduce
+                ?.description ?? "";
+        for (const [preset, promise] of [
+            ["full", "already under pressure"],
+            ["light", "until space is needed"],
+        ] as const) {
+            const folding = described({}, preset);
+            const alone = described({ compaction: { enabled: false, edits: true } }, preset);
+            expect(folding).toContain(promise);
+            expect(folding).not.toContain("behind such a pause");
+            expect(alone).not.toContain(promise);
+            const [before = "", behind = ""] = alone.split(
+                /A marked output stays .*? leaves it out\. While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request\./,
+            );
+            expect(folding.startsWith(before.replace(/\. $/, ""))).toBe(true);
+            expect(behind.length).toBeGreaterThan(100);
+            expect(folding.endsWith(behind)).toBe(true);
+        }
+    });
+
     it("compaction { enabled: true } is identical to default (back-compat)", () => {
         const implicit = buildRegistry({});
         const explicit = buildRegistry({ compaction: { enabled: true } as never });
@@ -523,7 +577,7 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
             const guidance = readGuidanceAsset(asset);
             expect(guidance.split("\n"), asset).toContain(
-                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
+                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; where `eidnara_memory` has the argument `forProject`, set it for a fact of the project: one that you create without it in a session that has a name is kept for this user alone, no other user's search finds it, and this user's own may not. Each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
             );
             expect(guidance, asset).not.toContain("every new session starts with them");
         }
@@ -683,5 +737,17 @@ describe("createToolRegistry — user-owned registration default", () => {
 
         expect(registry.eidnara_search.description).toBe("User-owned search description");
         expect(warnings).toEqual([]);
+    });
+});
+
+describe("createToolRegistry — eidnara_memory on an install that names a person", () => {
+    // Rejects a registry that leaves the tool without the name of the user's file.
+    it("shows eidnara_memory's forProject where the loaded configuration names a person", () => {
+        const surface = (config: Partial<EidnaraPluginConfig>) => {
+            const memory = buildRegistry(config).eidnara_memory as ToolDefinition;
+            return [memory.description, JSON.stringify(providerParameters(memory))];
+        };
+        for (const text of surface({ principal: "alice" })) expect(text).toContain("forProject");
+        for (const text of surface({})) expect(text).not.toContain("forProject");
     });
 });

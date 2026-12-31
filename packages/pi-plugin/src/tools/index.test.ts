@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fauxAssistantMessage, getCurrentTools } from "@earendil-works/pi-ai";
-import { createCodemodeExtension, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { fauxAssistantMessage, fauxToolCall, getCurrentTools } from "@earendil-works/pi-ai";
+import {
+    createCodemodeExtension,
+    type ExtensionAPI,
+    type ExtensionFactory,
+} from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -16,7 +20,11 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
-import { createTestAgentSession, openSessionFile } from "../__tests__/agent-session";
+import {
+    createTestAgentSession,
+    openSessionFile,
+    type TestAgentSession,
+} from "../__tests__/agent-session";
 import { fakeKernelResolver } from "../__tests__/test-utils";
 import { inactiveToolsLine } from "../dialogs/status-dialog";
 import eidnara, { __test } from "../index";
@@ -110,6 +118,87 @@ describe("registerEidnaraTools", () => {
         expect(described({ memoryToolEnabled: false, promptSurface })).toBe(own);
     });
 
+    const BOTH = ["eidnara_search", "eidnara_memory"];
+    const CUT_ID = `mem_${"a".repeat(32)}`;
+    const NAMED = `… [truncated] (eidnara_memory get ${CUT_ID} reads more of it)`;
+    const ALONE = "import stag… [truncated]";
+
+    async function searchesInPi(
+        tools: string[],
+        memoryToolEnabled: boolean,
+        seenBy: (pi: ExtensionAPI) => ExtensionAPI,
+        run: (search: () => Promise<string>, session: TestAgentSession["session"]) => Promise<void>,
+    ): Promise<void> {
+        const { kernel, kernelClient } = fakeKernelResolver();
+        kernel.seedDecision({
+            object_id: CUT_ID,
+            decision_kind: "PROJECT_RULES",
+            summary: "staging import ".repeat(200),
+        });
+        const cwd = mkdtempSync(join(tmpdir(), "eidnara-pi-cut-"));
+        const register: ExtensionFactory = (pi) =>
+            registerEidnaraTools(seenBy(pi), {
+                ...baseOptions,
+                kernelClient,
+                memoryToolEnabled,
+                isLoading: true,
+            });
+        const harness = await createTestAgentSession({
+            cwd,
+            extensionFactories: [register],
+            tools,
+        });
+        const search = async () => {
+            const call = fauxToolCall("eidnara_search", { query: "staging" });
+            harness.respond([fauxAssistantMessage([call], { stopReason: "toolUse" })]);
+            await harness.session.prompt("Search.");
+            const answer = harness.requests.at(-1)?.messages.at(-1);
+            return (answer as { content: { text: string }[] }).content[0]?.text ?? "";
+        };
+        try {
+            await run(search, harness.session);
+        } finally {
+            await harness.dispose();
+            rmSync(cwd, { recursive: true, force: true });
+        }
+    }
+
+    it("names the read of a cut text only where Pi keeps the memory tool beside the search", async () => {
+        for (const [memoryToolEnabled, tools, end] of [
+            [true, BOTH, NAMED],
+            [true, ["eidnara_search"], ALONE],
+            [false, BOTH, ALONE],
+        ] as const) {
+            await searchesInPi(
+                [...tools],
+                memoryToolEnabled,
+                (pi) => pi,
+                async (search) => {
+                    expect(await search()).toEndWith(end);
+                },
+            );
+        }
+    });
+
+    // Rejects an answer kept from the first search, and one that goes by the active tools.
+    it("asks Pi's registry at each search, and not the active tools", async () => {
+        let listed = ["eidnara_search"];
+        const seenBy = (pi: ExtensionAPI) =>
+            new Proxy(pi, {
+                get: (target, key) =>
+                    key === "getAllTools"
+                        ? () => target.getAllTools().filter(({ name }) => listed.includes(name))
+                        : Reflect.get(target, key),
+            });
+        await searchesInPi(BOTH, true, seenBy, async (search, session) => {
+            session.setActiveToolsByName(["eidnara_search"]);
+            expect(await search()).toEndWith(ALONE);
+            listed = BOTH;
+            expect(await search()).toEndWith(NAMED);
+            expect(session.getActiveToolNames()).toEqual(["eidnara_search"]);
+        });
+    });
+
     it("searches the summaries of a session where Eidnara folds its project, and none elsewhere", async () => {
         // One registration, whatever the project of the start says, and a session that goes from one project to another.
         for (const compactionOff of [false, true]) {
@@ -146,7 +235,7 @@ describe("registerEidnaraTools", () => {
                 { sessionId: "ses", projectRoot: "/folds", query: "gate", limit: 3 },
             ]);
             const none = 'No results found for "gate" in the summaries of this session.';
-            expect(texts).toEqual([none, expect.stringContaining("Gate\nIt opens."), none]);
+            expect(texts).toEqual([none, expect.stringContaining("  Gate\n  It opens."), none]);
             isGone = true;
             const ctx = { cwd: "/folds", sessionManager: { getSessionId: () => "ses" } };
             const args = { query: "gate", sources: ["session"] };
@@ -896,6 +985,27 @@ describe("a session that was opened without Eidnara", () => {
         const again = await open([eidnara], { tools: ["+todowrite"] });
         expect(again).toEqual([...rest, "todowrite"].sort());
         expect(logged).toEqual([]);
+    });
+
+    it("has eidnara_reduce again with compaction off where compaction.edits is true, and says where it is off", async () => {
+        const config = { compaction: { enabled: false, edits: true } };
+        expect(await open([eidnara], { config })).toEqual(NINE.toSorted());
+        await open([]);
+        const behindFirst = async (pi: Pi, session: Session) => {
+            expect(session.getActiveToolNames()).toContain("eidnara_reduce");
+            const reduce = pi.getAllTools().find(({ name }) => name === "eidnara_reduce");
+            expect(reduce?.description).toContain("behind such a pause");
+            expect(reduce?.description).not.toContain("under pressure");
+            drop("eidnara_reduce")(pi);
+            await session.prompt("/eidnara-status");
+        };
+        await open([eidnara], { config, behindFirst });
+        const said = sessionAt()
+            .getEntries()
+            .flatMap((entry) => (entry.type === "custom" ? [entry.data as { text?: string }] : []))
+            .flatMap(({ text = "" }) => text.split("\n"))
+            .filter((line) => line.startsWith("Tools of "));
+        expect(said).toEqual(["Tools of Eidnara's that are off in this session: eidnara_reduce."]);
     });
 
     // Rejects a mark that a tool which the session never had breaks.

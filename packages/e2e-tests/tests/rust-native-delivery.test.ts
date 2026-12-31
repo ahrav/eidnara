@@ -96,10 +96,9 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
             },
         );
         try {
-            h.mock.setDefault({
-                text: "ok",
-                usage: { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 },
-            });
+            // The provider states no count, so the gate goes by the bytes of each request.
+            const usage = { input_tokens: 0, output_tokens: 10, cache_creation_input_tokens: 0 };
+            h.mock.setDefault({ text: "ok", usage });
             /** Whether each provider request so far held the block. */
             const blocks = () =>
                 h.mock.requests().map((request) => JSON.stringify(request.body).includes(M0));
@@ -147,10 +146,7 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
                 },
             });
             const summary = "OC-COMPACTION-SUMMARY-3c1e";
-            h.mock.enqueue({
-                text: summary,
-                usage: { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 },
-            });
+            h.mock.enqueue({ text: summary, usage });
             await h.sendPrompt(sessionId, "a short question");
             // The refused request, OpenCode's summary, and the request again behind its compaction.
             expect(blocks().slice(sent)).toEqual([true, false, true]);

@@ -1,8 +1,8 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
-//! release's files the `stale` cases, the cautions file and the two files that hide a memory alone go unserved, and of
-//! version 2's those of `version_2.rs`, the six whose `write` a binding allows among them. The lane of draws (`draws.rs`) and the
+//! release's files the `stale` cases, the cautions file and the three files that hide a memory alone go unserved, and of
+//! version 2's those that `version_2.rs` lists. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
+    make_directory, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
@@ -23,21 +24,27 @@ use portable_contract::{
     ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
-    seed_as, unmapped_root,
+    Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedError, SeedMemory,
+    SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
-use super::version_2::passes_but_for_the_operations_it_does_not_list;
+use super::version_2::{
+    makes_a_repository_entry_but_where_none_is_stated,
+    passes_but_for_the_operations_it_does_not_list,
+};
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
 /// The principal and host session of a seeded statement that names no author; one that names its author binds as it. Every
 /// principal of a workspace reads what a statement with no author writes.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// Who orders each erase and each delete.
+const OPERATOR: &str = "conformance-operator";
 
 /// The principal a statement binds as, which writes it.
 fn writer(author: Option<&String>) -> &str {
@@ -125,6 +132,14 @@ struct Held {
     _root: tempfile::TempDir,
 }
 
+impl Held {
+    /// Ends the daemon, which has not ended by itself: a crash ahead of an outage that a case states is none.
+    fn kill(&mut self) {
+        let ended = self.fixture.kill();
+        assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
+    }
+}
+
 /// The provider over the gateway library.
 pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
@@ -183,6 +198,23 @@ async fn connected(connection_file: &Path) -> Result<host_runtime::Client, Provi
     answer.map_err(|error| failed("a plugin's connection", error))
 }
 
+/// An operator's `act`, sent again for up to ten seconds while it is `pending` for a cause that a repeat can clear, or
+/// refused at a connect as [`admitted`] says of a seed. Every other answer but `done` is the error.
+async fn whole(
+    act: impl AsyncFnMut() -> Result<Value, String>,
+) -> Result<Option<Stored>, ProviderError> {
+    let again = |answer: &Result<Value, String>| match answer {
+        Ok(answer) => answer["state"] == "pending" && answer["cause"] != "search_projection",
+        Err(line) => ["daemon_busy", "daemon_unreachable"]
+            .iter()
+            .any(|word| line.contains(word)),
+    };
+    match repeated(act, again).await {
+        Ok(answer) if answer["state"] == "done" => Ok(None),
+        answer => Err(failed("an operator's act", answer)),
+    }
+}
+
 impl Library {
     pub(super) fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -238,19 +270,17 @@ impl Library {
         held.expect("the store's daemon").fixture.pid()
     }
 
-    /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
-    /// The store is one that no statement made unavailable, and its daemon has not ended by itself.
+    /// Starts another daemon on the state that the open store's daemon left. It kills that daemon first, unless a statement
+    /// that made the store unavailable did. Each gateway stands across it.
     pub(super) fn restart(&mut self) {
-        let (runtime, store) = self.standing();
+        let (runtime, store) = self.parts().expect("a store is open");
         let held = store.daemon.as_mut().expect("the store's daemon");
-        let gateways = std::mem::take(&mut store.gateways);
+        if !std::mem::take(&mut store.killed) {
+            held.kill();
+        }
         runtime.block_on(async {
-            for (_, gateway) in gateways {
-                gateway.close().await;
-            }
-            let ended = held.fixture.kill();
-            assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
-            held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
+            let config_home = held.scratch.path().join("config-home");
+            held.fixture = open_stores(held.state.path(), &config_home).await.0;
         });
     }
 
@@ -373,10 +403,10 @@ impl Provider for Library {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(format!("{directory}/.git"))
-                        .map_err(|error| failed("a project directory", error))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let stated = Workspace {
                     directory: directory.clone(),
@@ -468,6 +498,36 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
+            Statement::Erase { key, revision } => {
+                let kept = store.kept(key, *revision)?;
+                let stated = &store.workspaces[&kept.workspace];
+                let erase = RecordErase {
+                    workspace: kept.workspace.clone(),
+                    directory: (stated.directory.clone()).filter(|_| stated.existing_project),
+                    key: key.clone(),
+                    operator: OPERATOR.to_owned(),
+                    principal: None,
+                };
+                runtime.block_on(whole(async || erase.send(&config).await))
+            }
+            Statement::Delete { workspace } => {
+                let stated = store.workspaces.get(workspace);
+                if stated.is_none_or(|stated| stated.existing_project) {
+                    let refused = "a delete of no stated workspace, or of an existing project";
+                    return Err(ProviderError(refused.to_owned()));
+                }
+                let delete = MemoryOrder {
+                    act: MemoryAct::Delete,
+                    workspace: workspace.clone(),
+                    directory: None,
+                    operator: OPERATOR.to_owned(),
+                };
+                // A delete's line is the member `erase` as the daemon sent it, which is what an erase returns.
+                runtime.block_on(whole(async || {
+                    let (erase, _) = delete.send(&config).await?;
+                    Ok(serde_json::to_value(erase).expect("a delete's line is JSON"))
+                }))
+            }
             // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
             // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the
             // suite sends neither this statement nor a hide; the lane of draws sends this one, each under a key of its own.
@@ -518,8 +578,8 @@ impl Provider for Library {
                     return Err(ProviderError("another store holds the daemon".to_owned()));
                 };
                 if !store.killed {
-                    held.fixture.kill();
                     store.killed = true;
+                    held.kill();
                 }
                 Ok(())
             }
@@ -753,7 +813,7 @@ impl Provider for Library {
 }
 
 /// CF1: every case file of the conformance crate runs through the library. Every case passes but the `stale`
-/// cases, which need the derived source the library does not list, and the cautions file and the two files that hide a
+/// cases, which need the derived source the library does not list, and the cautions file and the three files that hide a
 /// memory, which need Find on the cautioned source it does not list; they are reported as not served, and the run
 /// passes.
 #[test]
@@ -787,12 +847,18 @@ fn every_case_file_runs_through_the_library() {
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
+        "shared-case-2-delayed-search",
     ]);
     assert_eq!(
         unserved, stale_names,
         "the stale cases need the derived source"
     );
-    let marked = named(&["label-cautioned", "hide", "host-records-beside-hidden"]);
+    let marked = named(&[
+        "label-cautioned",
+        "hide",
+        "host-records-beside-hidden",
+        "shared-case-3-fresh-run-behind-a-hide",
+    ]);
     let lacking = |name: &String| {
         (unserved.contains(name).then(|| stale.clone()))
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
@@ -835,6 +901,11 @@ fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
 }
 
+#[test]
+fn the_library_makes_a_repository_entry_but_where_none_is_stated() {
+    makes_a_repository_entry_but_where_none_is_stated(&mut Library::new());
+}
+
 /// One Find answers each of three people what her host granted of the six scopes, through the library.
 #[test]
 fn one_find_over_the_six_scopes_passes_through_the_library() {
@@ -842,7 +913,7 @@ fn one_find_over_the_six_scopes_passes_through_the_library() {
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
-/// leaves its daemon in place, which passes every case file.
+/// leaves its daemon in place, which passes every case file but the two of a return from an outage.
 #[test]
 fn a_restart_of_the_store_starts_another_daemon() {
     let mut library = Library::new();
@@ -852,6 +923,118 @@ fn a_restart_of_the_store_starts_another_daemon() {
     assert_ne!(library.daemon_pid(), ended);
 }
 
+/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
+/// the crash for the outage. The daemon ends by another signal than the provider's, and is seen ended ahead of the statement.
+#[test]
+#[should_panic(expected = "the daemon ended by itself")]
+fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let pid = library.daemon_pid();
+    let held = library.standing().1.daemon.as_mut();
+    held.expect("the store's daemon").fixture.signal_term();
+    let ended = || {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("it is not reaped");
+        (stat.rsplit_once(')')).is_some_and(|(_, state)| state.starts_with(" Z"))
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !ended() {
+        assert!(Instant::now() < deadline, "the daemon runs on");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = library.set_store(&StoreState::Unavailable);
+}
+
+/// Rejects a repeat at a refusal that no repeat clears, at `search_projection` or at an answer with no state, and one that
+/// takes the first `pending` for the end.
+#[tokio::test]
+async fn an_operators_act_is_sent_again_at_a_pending_and_at_a_busy_daemon_alone() {
+    let pending = |cause: &str| Ok(json!({"state": "pending", "cause": cause, "joined": []}));
+    let refused = |word: &str| Err(format!("erase refused with {word}; nothing was written"));
+    for (first, sends) in [
+        (pending("claim_artifacts"), 2),
+        (refused("daemon_busy"), 2),
+        (pending("search_projection"), 1),
+        (refused("not_found"), 1),
+        (Ok(Value::Null), 1),
+    ] {
+        let mut answers = vec![Ok(json!({"state": "done", "joined": []})), first.clone()];
+        let ended = whole(async || answers.pop().expect("an answer")).await;
+        assert_eq!(
+            (ended.is_ok(), 2 - answers.len()),
+            (sends == 2, sends),
+            "{first:?}"
+        );
+    }
+}
+
+/// Find and Read answer behind an erase and a delete as behind a retirement, so the commits of the daemon's store tell
+/// them apart. Rejects a provider that seeds a retirement in the place of either act. A delete of an existing project and one
+/// of a workspace that no statement names are refused.
+#[test]
+fn the_library_s_erase_and_delete_are_an_operator_s_commits() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let mut acts = Vec::new();
+    for workspace in ["erased", "deleted"] {
+        let stated = Statement::workspace(workspace);
+        library.seed(&stated).expect("a workspace");
+        let memory = Memory {
+            content: MemoryContent {
+                category: "DECISION".to_owned(),
+                summary: "a memory that an operator takes".to_owned(),
+                rationale: String::new(),
+            },
+            writer: "assistant".to_owned(),
+            lineage: "test".to_owned(),
+            author: None,
+            own: false,
+        };
+        let workspace = workspace.to_owned();
+        let put = Statement::Put {
+            workspace: workspace.clone(),
+            memory,
+        };
+        let Stored { key, revision } = library.seed(&put).expect("a put").expect("a pair");
+        acts.push(if workspace == "erased" {
+            Statement::Erase { key, revision }
+        } else {
+            Statement::Delete { workspace }
+        });
+    }
+    for act in &acts {
+        library.seed(act).expect("the act is done");
+    }
+    let mapped = Statement::Workspace {
+        workspace: "mapped".to_owned(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: true,
+        resolves: false,
+        has_repository: true,
+    };
+    library.seed(&mapped).expect("a workspace");
+    for workspace in ["mapped", "unstated"] {
+        let workspace = workspace.to_owned();
+        let refused = library.seed(&Statement::Delete { workspace });
+        assert!(refused.is_err_and(|error| error.0.contains("no stated workspace")));
+    }
+    let held = library.standing().1.daemon.as_ref();
+    let root = held.expect("the store's daemon").fixture.root();
+    let store = rusqlite::Connection::open_with_flags(
+        root.join("eidnara/context/kernel/kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    );
+    let store = store.expect("the kernel's store opens");
+    let sql = "SELECT cause FROM commit_log WHERE actor = 'operator' ORDER BY commit_seq";
+    let mut commits = store.prepare(sql).expect("the commits are read");
+    let causes = commits.query_map([], |row| row.get::<_, String>(0));
+    let causes: Vec<String> = causes.and_then(Iterator::collect).expect("the causes");
+    assert_eq!(
+        causes,
+        ["workspace_erase_record", "workspace_delete_memory"]
+    );
+}
+
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored
 /// memory's content, and behind each of them the same Read answers `unavailable` and a fresh Bind is refused with
 /// `daemon_unreachable`. An `end` on the gateway that found its daemon lost has no answer.
@@ -859,12 +1042,7 @@ fn a_restart_of_the_store_starts_another_daemon() {
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "w".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("w");
     library.seed(&workspace).expect("a workspace");
     let memory = Memory {
         content: MemoryContent {
