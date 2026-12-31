@@ -669,6 +669,8 @@ it.each([
     await pi.emit("agent_end");
     await eventually(() => pi.demandStart.mock.calls.length === 1);
     pi.endWait.forMs = 400;
+    const generations = join(process.env.XDG_DATA_HOME ?? "", "eidnara/lifecycle/generations");
+    mkdirSync(join(generations, "9f".repeat(32)), { recursive: true });
     if (reason === "new") await pi.emit("session_before_switch", { reason });
     const closed = pi.emit("session_shutdown", { reason });
     // The turn's call holds the lane that the close's own needs, on the transport's real lanes.

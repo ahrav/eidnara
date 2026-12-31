@@ -16,6 +16,7 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { newNameText } from "./changed-name";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
@@ -352,10 +353,7 @@ function waitingIn(
         in_other_sessions: others,
     } = record(record(status)?.[member]) ?? {};
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
-    const since = new Date(oldest).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
+    const since = shownMoment(oldest);
     const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
     return { count, since, others, text };
 }
@@ -420,10 +418,11 @@ export function captureNoStands(
 }
 
 /**
- * What a status says of memory, then what waits under no name, and last what capture gave up on. Where messages wait:
- * how many and since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and
- * then `notice` or, where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined`
- * where none of these is.
+ * What a status says of memory, then what waits under no name, then by `queue` how many messages of every project rest
+ * behind failed tries, unless capture is off here, and last what capture gave up on. Where messages wait: how many and
+ * since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or,
+ * where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these
+ * is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
  * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
@@ -441,6 +440,7 @@ export function memoryStatusText(
     projectOff?: string,
     offers?: boolean,
     isUnsummarized?: boolean,
+    queue?: CaptureQueue,
 ): string | undefined {
     const capture = record(status)?.capture;
     const isSummarized = !isUnsummarized && isStillSummarized(status);
@@ -452,6 +452,7 @@ export function memoryStatusText(
     const texts = [
         waitingStatusText(status, noticeBeside(status, notice), projectOff, isSummarized),
         waitingUnderNoNameText(status),
+        saysCaptureOff(status) ? undefined : triedMessagesText(queue)?.status,
         loss,
     ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
@@ -2095,7 +2096,12 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent. */
+ * closed mid-checkpoint, and the remaining batches were never sent.
+ * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
+ * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
+ * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
+ * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
+ * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {
@@ -2111,6 +2117,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
+        let mismatch: Error | undefined;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2169,7 +2176,11 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         ? state
                         : "invalid_response";
                 const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
-                throw Object.assign(refusal, { code });
+                Object.assign(refusal, { code });
+                if (code !== "project_mismatch") throw refusal;
+                mismatch = refusal;
+                // What was refused is not acknowledged.
+                batchKeys = [];
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);
@@ -2203,6 +2214,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             }
         }
         await send();
-        return disabled ? "disabled" : stopped ? "stopped" : "accepted";
+        if (disabled) return "disabled";
+        if (stopped) return "stopped";
+        if (mismatch) throw mismatch;
+        return "accepted";
     };
 }

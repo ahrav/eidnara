@@ -21,6 +21,7 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../../testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import {
@@ -942,6 +943,43 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("says how many messages of all projects rest behind failed tries, and until when", async () => {
+            const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+            const queue = { ...CAPTURE_QUEUE, paused: 1 };
+            const textWith = async (
+                answer: () => unknown,
+                captureQueue?: RustModeModuleClient["captureQueue"],
+            ) => {
+                const { run } = setup(answer, {}, { captureQueue });
+                return answerOf(run("eidnara-status", "ses-status-rest"));
+            };
+            for (const [status, lead] of [
+                [{ ...STATUS_RESPONSE, waiting_messages }, " "],
+                [STATUS_RESPONSE, "\n\n**Memory:** "],
+            ] as const) {
+                const today = await textWith(() => status);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => queue,
+                    ),
+                ).toBe(`${today}${lead}${ONE_RESTS}`);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => undefined,
+                    ),
+                ).toBe(today);
+            }
+            const captureQueue = mock(async () => queue);
+            const refused = await textWith(() => {
+                throw new Error("daemon unavailable");
+            }, captureQueue);
+            expect(refused).toContain("Session status is unavailable: daemon unavailable");
+            expect(refused).not.toContain("after failed tries");
+            expect(captureQueue).not.toHaveBeenCalled();
+        });
+
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {
             for (const isSubagent of [false, true]) {
                 const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "on" }), {
@@ -1719,10 +1757,13 @@ describe("createEidnaraCommandHandler", () => {
                 "  block: User stated: Always run clippy.",
                 "",
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                "The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.",
                 "Find one by words of its text or by its id:",
                 "/eidnara-memory-mark list WORDS",
                 "Take one out of the block. You confirm it first, and it stays listed here:",
                 "/eidnara-memory-mark mark_stale ID",
+                'Hide one from every list and every search. Its text stays in the store; the README\'s section "Erasing one memory" says how to take the text out:',
+                "/eidnara-memory-mark explicit_reject ID",
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
@@ -2189,7 +2230,7 @@ describe("createEidnaraCommandHandler", () => {
             const usage = await answer("show");
             expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");
             expect(usage).toContain(
-                ", or /eidnara-memory-mark show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
+                ", or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
             );
             for (const wrong of [`show ${RULE} --yes`, `show ${RULE} ${RULE}`])
                 expect(await answer(wrong)).toBe(usage);

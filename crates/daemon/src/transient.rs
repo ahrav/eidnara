@@ -8,6 +8,9 @@
 //! withheld.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
+//! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its
+//! row and the summarizer have the line with its output's size in the output's place, or whole where it gave none.
+//!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
 
 use std::borrow::Cow;
@@ -33,6 +36,8 @@ pub(crate) const IS_WITHHELD: &str = "eidnara-withheld";
 
 /// The name that a codec gives a tool whose record names none.
 pub(crate) const UNNAMED_TOOL: &str = "tool";
+/// The tool whose result the output of a shell line is that the user ran.
+const SHELL_TOOL: &str = "bash";
 
 /// The two paths that refuse a write made while a transient result waits for its answer: the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
@@ -95,9 +100,13 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds.
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or a
+    /// shell line of the user's where [`SHELL_TOOL`] is listed.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
-        matches!(block.kind(), BlockKind::ToolResult { tool_name, .. } if self.matches(tool_name))
+        match block.kind() {
+            BlockKind::ToolResult { tool_name, .. } => self.matches(tool_name),
+            _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
+        }
     }
 
     /// Lists the tools of `other` too.
@@ -152,6 +161,16 @@ impl TransientTools {
             });
             Value::Object(kept.collect())
         }
+        // Pi's own row of a shell line, which holds no parts: where [`SHELL_TOOL`] is one of these tools, its message is cut
+        // as a result is. The word of that role says nothing in a part of OpenCode, or deeper in a row.
+        let is_pis = record.get("parts").is_none();
+        let role = record.pointer("/message/role").and_then(Value::as_str);
+        if is_pis && role == Some("bashExecution") && self.matches(SHELL_TOOL) {
+            let fields = record.as_object()?.iter();
+            let cut =
+                fields.map(|(key, value)| (key.clone(), without(self, value, key == "message")));
+            return Some(Value::Object(cut.collect()));
+        }
         let parts = record
             .get("parts")
             .and_then(Value::as_array)
@@ -190,7 +209,7 @@ pub(crate) struct LastWindow<'a> {
 /// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
-    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, and the result of a call that it repeats ([`repeats_its_call`]).
+    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a call that it repeats ([`repeats_its_call`]), and a shell line of the user's that is a transient result.
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
@@ -232,7 +251,11 @@ impl TransientAnswers {
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
-            let mut withheld = withheld_before(content, stored);
+            // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
+            // role.
+            let is_line = content.iter().any(|block| block.shell_output.is_some());
+            let said = if is_line { &[] } else { stored };
+            let mut withheld = withheld_before(content, said);
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
@@ -245,6 +268,10 @@ impl TransientAnswers {
             }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
+                if block.shell_output.is_some() && tools.marks(block) {
+                    is_awaited = true;
+                    withheld.insert(index);
+                }
                 if let BlockKind::ToolResult {
                     id,
                     tool_name,
@@ -355,6 +382,12 @@ impl TransientAnswers {
             if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
                 continue;
             }
+            // No source is made of a shell line of Pi, so none is left out. A row with parts is OpenCode's, whatever else it
+            // holds.
+            let role = row.pointer("/message/role").and_then(Value::as_str);
+            if role == Some("bashExecution") && row.get("parts").is_none() {
+                continue;
+            }
             answers += 1;
             let row = Arc::make_mut(row);
             // Pi's to-do tool keeps the list here too.
@@ -413,7 +446,7 @@ impl TransientAnswers {
         (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
     }
 
-    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call.
+    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line.
     pub(crate) fn include(&self, mid: &str) -> bool {
         self.blocks.contains_key(mid)
     }
@@ -532,29 +565,32 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
     said.map(|(index, _)| index).collect()
 }
 
-/// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message.
+/// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message. A row with parts is OpenCode's, whatever else it holds.
 fn row_id<'r>(row: &'r Value, tools: &TransientTools) -> Option<Cow<'r, str>> {
-    match row.get("message") {
+    match row.get("message").filter(|_| row.get("parts").is_none()) {
         Some(_) => codec::pi::row_id(row).map(Cow::Borrowed),
         None => Some(codec::opencode::message_key(row, tools)),
     }
 }
 
-/// Whether `row`, a native row of OpenCode or Pi, is of a step that the model did not end: the person aborted it in Pi, or its process ended in OpenCode. A step that failed or was aborted in OpenCode has the codec's own mark.
+/// Whether `row`, a native row of OpenCode or Pi, is of a step that the model did not end: the person aborted it in Pi, or its process ended in OpenCode. A step that failed or was aborted in OpenCode has the codec's own mark. A row with a message and no parts is Pi's and each other row is OpenCode's, whatever else it holds, as in [`row_id`].
 fn is_not_ended(row: &Value) -> bool {
-    row.pointer("/message/stopReason").and_then(Value::as_str) == Some("aborted")
-        || (row.pointer("/info/role").and_then(Value::as_str) == Some("assistant")
+    let pis = row.get("message").filter(|_| row.get("parts").is_none());
+    pis.is_some_and(|pis| pis.get("stopReason").and_then(Value::as_str) == Some("aborted"))
+        || (pis.is_none()
+            && row.pointer("/info/role").and_then(Value::as_str) == Some("assistant")
             && row
                 .pointer("/info/time/completed")
                 .and_then(Value::as_f64)
                 .is_none())
 }
 
-/// Whether `row` is an assistant's in Pi whose content is a text and no list, or a list of nothing. The codec gives it no block, and source capture reads the text. Such a row of OpenCode can be of a request that the provider refused.
+/// Whether `row` is an assistant's in Pi whose content is a text and no list, or a list of nothing. The codec gives it no block, and source capture reads the text. Such a row of OpenCode can be of a request that the provider refused. A row with parts is none of Pi's.
 fn has_no_block(row: &Value) -> bool {
     let content = row.pointer("/message/content");
     content.is_some_and(|content| content.is_string() || content == &Value::Array(Vec::new()))
         && row.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
+        && row.get("parts").is_none()
 }
 
 /// The id of `row` where it is the message of OpenCode under which the person ran a command: the line that says so, or the command that runs in a subagent.

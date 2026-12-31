@@ -36,6 +36,7 @@ export function daemonByName() {
         /** What it answers to `session.status`. */
         status,
         client,
-        policy: { hasLaunchTarget: true, obstacle: () => undefined, demandStart },
+        // The process keeps a policy that has a launch target, for every test file behind this one.
+        policy: { hasLaunchTarget: false, obstacle: () => undefined, demandStart },
     };
 }

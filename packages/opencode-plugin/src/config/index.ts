@@ -810,7 +810,7 @@ export interface UserTierLoad {
      * The name that the file gives, and `null` where it names nobody. `undefined` where there is no file, where it gives no
      * object, and where it writes a name that no route takes.
      */
-    principal: string | null | undefined;
+    principal?: string | null | undefined;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {

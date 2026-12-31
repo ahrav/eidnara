@@ -44,6 +44,7 @@ import {
     saidWhileOff,
     writeCaptureOffFiles,
 } from "../testing/capture-off-files";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../testing/capture-queue-block";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
@@ -101,7 +102,13 @@ function register(
     admission: ConfigAdmission = ADMITTED,
     sources: LoadedOffSources = {},
     personOf?: (sessionId: string, projectRoot: string) => NamedPerson | undefined,
-): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
+): {
+    handlers: Map<string, Handler>;
+    calls: string[];
+    roots: string[];
+    looks: unknown[];
+    client: RustModeModuleClient;
+} {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
     const roots: string[] = [];
@@ -137,7 +144,7 @@ function register(
         foldAuthority,
         lifetime,
     });
-    return { handlers, calls, roots, looks };
+    return { handlers, calls, roots, looks, client: rustModeModuleClient };
 }
 
 /** OpenCode's client as the polls use it: it answers with the session's record, or fails where `named` gives `null`. */
@@ -630,6 +637,178 @@ describe("registerRpcHandlers", () => {
             sessionId: "ses-handler-loss",
         })) as unknown as StatusDetail;
         expect(detail.memoryNotice).toStartWith("Eidnara gave up on 1 message or part of a long");
+    });
+
+    test("status-detail says how many messages of all projects rest, and a poll of the sidebar asks for no queue", async () => {
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const noticeWith = async (
+            status: object,
+            captureQueue?: RustModeModuleClient["captureQueue"],
+        ) => {
+            const { handlers, client } = register(chain, { ...DAEMON_STATUS, ...status });
+            Object.assign(client, { captureQueue });
+            const read = async (method: string) =>
+                (await handlers.get(method)?.({
+                    sessionId: "ses-rests",
+                })) as unknown as StatusDetail;
+            await read("sidebar-snapshot");
+            const polled = asked;
+            return { polled, notice: (await read("status-detail")).memoryNotice };
+        };
+        let asked = 0;
+        const rests = async () => {
+            asked += 1;
+            return { ...CAPTURE_QUEUE, paused: 1 };
+        };
+        const today = await noticeWith({ waiting_messages });
+        const resting = await noticeWith({ waiting_messages }, rests);
+        expect([resting.polled, asked]).toEqual([0, 1]);
+        expect(resting.notice).toBe(`${today.notice} ${ONE_RESTS}`);
+        expect((await noticeWith({}, rests)).notice).toBe(ONE_RESTS);
+        const late = await noticeWith({ waiting_messages }, async () => undefined);
+        expect(late.notice).toBe(today.notice);
+    });
+
+    test("status-detail asks for the queue once the status has come, and not where that took two seconds", async () => {
+        let now = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        try {
+            for (const [statusMs, order] of [
+                [1_999, ["status", "queue"]],
+                [2_000, ["status"]],
+            ] as const) {
+                const { handlers, client } = register({}, DAEMON_STATUS);
+                const { call } = client;
+                const came: string[] = [];
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        await Bun.sleep(1);
+                        now += statusMs;
+                        came.push("status");
+                        return call(...args);
+                    },
+                    captureQueue: async () => void came.push("queue"),
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId: "ses-late" });
+                expect(detail?.error).toBeUndefined();
+                expect(came).toEqual([...order]);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    test("status-detail reads the status again where an event of the session came while it asked for the queue", async () => {
+        const { handlers, client, calls } = register({}, DAEMON_STATUS);
+        const { call } = client;
+        let segments = 4;
+        Object.assign(client, {
+            call: async (...args: Parameters<typeof call>) => {
+                await call(...args);
+                return { result: { ...DAEMON_STATUS, history_segment_count: segments } };
+            },
+            captureQueue: async () => {
+                segments = 9;
+                clearSessionPollCaches("ses-changed");
+                return undefined;
+            },
+        });
+        const detail = await handlers.get("status-detail")?.({ sessionId: "ses-changed" });
+        expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
+    });
+
+    // A cache drops an answer two seconds after it came, so the second read can go to the daemon with no event at all. Here
+    // the caches are emptied in place of that wait.
+    test("status-detail keeps the status it holds where the second read is late or fails", async () => {
+        let now = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        try {
+            for (const [sessionId, queueCame, second] of [
+                ["ses-slow", 2_000, () => new Promise<never>(() => undefined)],
+                ["ses-gone", 0, () => Promise.reject(new Error("the daemon is gone"))],
+                // A second event of the session, during the second read.
+                ["ses-twice", 0, async () => clearSessionPollCaches("ses-twice")],
+            ] as const) {
+                now = 0;
+                const { handlers, client, calls } = register(chain, DAEMON_STATUS);
+                const { call } = client;
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        const answer = await call(...args);
+                        if (calls.length === 1) return answer;
+                        await second();
+                        return { result: { ...DAEMON_STATUS, history_segment_count: 9 } };
+                    },
+                    captureQueue: async () => {
+                        now = queueCame;
+                        clearSessionPollCaches(sessionId);
+                        return { ...CAPTURE_QUEUE, paused: 1 };
+                    },
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                expect([detail?.error, detail?.history_segmentCount, calls.length]).toEqual([
+                    undefined,
+                    4,
+                    2,
+                ]);
+                expect(detail?.memoryNotice).toBe(ONE_RESTS);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    // A memory read that fails rejects nothing: it answers with its state and no rows.
+    test("status-detail keeps the memories it holds where the second read brings none, and takes the second status", async () => {
+        const SEARCH = "explicit_search";
+        const more = (kernel: FakeKernel) => {
+            const third = { decision_kind: "PROJECT_RULES", summary: "Use tabs." };
+            kernel.seedDecision({ object_id: `mem_${"c".repeat(32)}`, ...third });
+        };
+        const fails = (kernel: FakeKernel) =>
+            kernel.surfaceStates.set(SEARCH, unavailable("store_unavailable"));
+        const unjudged = (kernel: FakeKernel) => {
+            more(kernel);
+            kernel.gatedSurfaceStates.set(SEARCH, unavailable("no_required_consumer"));
+        };
+        for (const [sessionId, changes, shown] of [
+            ["ses-store-failed", fails, [2, "available"]],
+            // The second read is the one shown where it brings the memories, under this state too.
+            ["ses-more", more, [3, "available"]],
+            ["ses-unjudged", unjudged, [3, "unavailable:no_required_consumer"]],
+        ] as const) {
+            const kernel = new FakeKernel();
+            seedMemories(kernel);
+            const reads = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (request) => kernel.reply(request),
+            );
+            try {
+                const host = { connection_file: import.meta.path };
+                const { handlers, client, calls } = register({ host }, DAEMON_STATUS);
+                const { call } = client;
+                let segments = 4;
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        await call(...args);
+                        return { result: { ...DAEMON_STATUS, history_segment_count: segments } };
+                    },
+                    captureQueue: async () => {
+                        segments = 9;
+                        changes(kernel);
+                        clearSessionPollCaches(sessionId);
+                        return undefined;
+                    },
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                expect([detail?.memoryCount, detail?.memoryState]).toEqual([...shown]);
+                expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
+            } finally {
+                clearSessionPollCaches(sessionId);
+                reads.mockRestore();
+            }
+        }
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {

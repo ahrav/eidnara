@@ -890,6 +890,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     statusError = error instanceof Error ? error.message : String(error);
                 }
                 statusRead = rustStatus !== undefined;
+                const queue = statusRead ? await deps.moduleClient.captureQueue?.() : undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
                 const liveModel =
@@ -984,7 +985,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold),
+                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const usage = modelUsageLines(rustStatus, isRootKnown);
