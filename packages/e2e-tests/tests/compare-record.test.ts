@@ -452,7 +452,12 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                         spec: armOf(pi, "eidnara", "pi"),
                         ctx: { productionSearchManifest },
                     };
-                    const told = { searchAdmission: null, fusedSearches: [], workTurns: [] };
+                    const told = {
+                        searchAdmission: null,
+                        fusedSearches: [],
+                        workTurns: [],
+                        marks: [],
+                    };
                     return livedRun(arm as Arm, { storedCount: 0, told }).search_route;
                 };
                 const manifest = join(root, "payload-manifest.json");

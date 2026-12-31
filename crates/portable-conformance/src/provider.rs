@@ -37,11 +37,14 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `ThroughProgram` holds its program's lines to the rule all the same.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
-/// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
+/// `CLIENT_GRACE_MS`, to which `ThroughProgram` adds 2 s for its program to write the client's answer, and each other call
+/// that returns a `Result` by a bound of its own; at the bound it ends the
 /// gateway and returns `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
-/// A call that returns `ProviderError` fails its case at that step (each call in turn, in
-/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
+/// A call that returns `ProviderError` fails its step, and `open` the case ahead of its first step (each call in turn, in
+/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A case that fails at a step can read as not served,
+/// with no reason, by the rule of [`Report::not_served`](crate::Report::not_served), wherever these pages say that it fails.
+/// A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
 /// whose malformed Find or Read is answered.
@@ -51,7 +54,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
 /// candidates returns, the run fails a result under a key no put returned, but for a statement that a `result` left where
 /// the Find counts those ([`FindExpect::user_stated`](crate::FindExpect::user_stated)): the run reads each result of such a
-/// Find and holds it to the Find's label and names. It holds a memory the case hid, retired, erased or deleted,
+/// Find and holds it to the Find's label and names. A result of `host_references` names a pair that stands, by the `write`s
+/// that were `written`, for the workspace and the principal of the Find's binding, with no label and no provenance. The run
+/// holds a memory the case hid, retired, erased or deleted,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
 /// for that principal. The run requires of each other result under version 2 a provenance of the memory's scope, author and
@@ -60,8 +65,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
 /// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
 /// those of that copy: the run compares the pairs, and does not see which state the provider searched. While the store
-/// is lost to the gateway the run takes no such result of `memory`, nor of a source that a store state put behind, and
-/// no report of either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
+/// is lost to the gateway the run takes no such result of `memory`, none of `host_references` and none of a source that a
+/// store state put behind, and no report of any of them as `partial` or `stale`. A result of an alias that a `reach` mapped
+/// is held as one of `memory` with no copy is,
 /// to the memories of the workspace the alias reaches, until an `end` names the alias: then it reaches none.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
@@ -75,7 +81,7 @@ pub trait Provider {
     }
 
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
-    /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
+    /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
     /// as version 2's bounded cases do, and a correction to count as a write
@@ -105,7 +111,7 @@ pub trait Provider {
     ) -> Result<BindAnswer, ProviderError>;
 
     /// Sends a `reach`, version 2's request, on the gateway. The default is the error of a provider that carries none,
-    /// which fails each case that holds a `reach`; a provider of version 1 alone that does carry it refuses the line
+    /// which fails the step of each `reach`; a provider of version 1 alone that does carry it refuses the line
     /// with `malformed_request`.
     fn reach(
         &mut self,
@@ -134,7 +140,9 @@ pub trait Provider {
     /// pair and content are answered as the first time and write nothing, and others are refused with `write_id_reused`. One
     /// that took no effect tells none: its `write_id` is free. The contract's section "A write sent again" has the whole rule,
     /// with the cases that no file of this crate holds. The source kind and the lineage of a record that a `put`
-    /// starts are the provider's choice: the first Read that answers its content states them for every later one.
+    /// starts are the provider's choice: the first Read that answers its content states them for every later one. Of
+    /// `host_references` a `write_id` tells nothing. The run keeps each hand-in and each `retire` of it that is `written`, by the
+    /// workspace identity, the principal and the key, and fails a later Find whose result is no pair that stands.
     fn write(
         &mut self,
         _gateway: &str,
@@ -192,9 +200,9 @@ pub trait Provider {
     /// answer that may have found the store lost, the close passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
-    /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
-    /// deadline. The default, 120 s, stands above the real-build provider's bounds on a start and on a Bind's
-    /// resends.
+    /// The longest a client between the suite and this provider waits for the answer to a Bind, a `reach` or an `end`,
+    /// since none of the three carries a deadline. The default, 120 s, stands above the real-build provider's bounds on a
+    /// start and on a Bind's resends.
     fn bind_wait(&self) -> Duration {
         Duration::from_secs(120)
     }
@@ -357,7 +365,8 @@ pub enum StoreState {
     Unavailable,
     /// The store stops and comes back in this one step, or comes back alone where it is
     /// [`Unavailable`](Self::Unavailable), with every record, pair, caution, hide, retirement, erase, delete and part
-    /// handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease
+    /// handed in as it stood, each reference and the last order of each key of one, also of a retired one, what tells a
+    /// `write` of `memory` sent again, and each source that was behind still behind. Every lease
     /// ends with it, and the parts of its piece wait again. To a gateway that was bound and is not closed, also behind an
     /// `end` of its binding, the store stays lost until its `close`: its Finds and Reads answer as behind
     /// [`Unavailable`](Self::Unavailable), and a Bind on its name is refused with `already_bound`. The loader refuses a
@@ -423,7 +432,7 @@ pub(crate) const BIND_FIELDS: [&str; 9] = [
 ];
 const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
 const END_FIELDS: [&str; 3] = ["request_id", "handle", "source"];
-const WRITE_FIELDS: [&str; 8] = [
+const WRITE_FIELDS: [&str; 9] = [
     "request_id",
     "handle",
     "source",
@@ -432,6 +441,7 @@ const WRITE_FIELDS: [&str; 8] = [
     "put",
     "correct",
     "retire",
+    "refer",
 ];
 pub(crate) const FIND_FIELDS: [&str; 7] = [
     "request_id",
@@ -563,14 +573,19 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
     line
 }
 
-/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// A provider that could not do what the suite asked; the step it served fails with this message, or the case ahead of its
+/// first step where `open` returned it. The suite opens the
 /// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
-/// `ThroughProgram` finds in its client's program.
+/// `ThroughProgram` finds in its client's program, or "the suite's far end failed: ", as that of a Bind does which was
+/// bound at a version that the far end behind a client does not carry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError(pub String);
 
 /// How the message of a failure opens that a client's program made and no provider.
 pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
+
+/// How the message of a failure opens that is the own one of the suite's far end behind a client, and no provider's.
+pub(crate) const FAR_END_FAILED: &str = "the suite's far end failed: ";
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -28,11 +28,11 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 39] = [
+const NAMES: [&str; 42] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
     "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
-    "6.38", "6.39",
+    "6.38", "6.39", "6.40", "6.41", "6.48",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -44,9 +44,10 @@ const NAMES: [&str; 39] = [
 /// refused each call of 6.11 to 6.21 and 6.30 to 6.32, and the session of the one that sent the first pass, or put the
 /// first state there, stands. Capture's queue keeps the messages of the two apart, but
 /// where the session has had passes on both. And a deletion by a project on which it has had a pass, or which put the
-/// first state there, takes what waits of the other's under the id too. Where the two hold the same bytes,
-/// the class that one declares changes no answer to the other, and neither do bytes that one holds alone. New
-/// evidence under an evidence id that either holds is refused to both alike.
+/// first state there, takes what waits of the other's under the id too. A project whose route names the other's root in an
+/// authority method or in a note write reaches nothing of the other's.
+/// Where the two hold the same bytes, the class that one declares changes no answer to the other, and neither do bytes
+/// that one holds alone. New evidence under an evidence id that either holds is refused to both alike.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -279,6 +280,7 @@ async fn case6_identical_names() {
     ids_that_read_alike(&one, &mut table).await;
     typed_messages(&one, &other, &mut table).await;
     ahead_of_any_pass(&one, &other, &mut table).await;
+    authority_by_name(&one, &mut table).await;
     same_bytes(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
@@ -841,6 +843,137 @@ async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
         "`project_mismatch`, and the delete takes the first's waiting message and keeps out its later one; under a data \
          root of its own the second's is taken, and its delete leaves the first's",
         "one session, which has moved from the one project to the other: either deletes it whole",
+    );
+}
+
+/// The text that the note tool answers `session`.
+async fn note(session: &Session<'_>, arguments: Value) -> String {
+    let call = json!({"name": "eidnara_note", "arguments": arguments});
+    let answer = session.send(call).await;
+    let answer = answer.unwrap_or_else(|error| panic!("{}: no note: {error}", session.id));
+    assert_eq!(answer["isError"], false, "{}: {answer}", session.id);
+    let text = answer["content"][0]["text"].as_str();
+    text.expect("the tool's text").to_owned()
+}
+
+/// Sends on `session`'s route the three calls of `authority.prepare` that raise the notes authority of `project`, and
+/// gives for each the state that it answers or the code of its refusal.
+async fn prepare(session: &Session<'_>, project: &Path) -> [String; 3] {
+    let mut generation = json!(1);
+    let mut said = ["begin", "complete", "ack"].map(str::to_owned);
+    for phase in &mut said {
+        // The checksum is that of a project with no seeded row.
+        let body = json!({
+            "context_store_uuid": "ctx-authority",
+            "project": project,
+            "domain": "notes",
+            "phase": phase,
+            "generation": generation,
+            "checksum_expected": sha256_hex(b"[]"),
+        });
+        *phase = match session.call("authority.prepare", body).await {
+            Ok(answer) => {
+                generation = answer["authority"]["generation"].clone();
+                let state = answer["authority"]["state"].as_str();
+                state.expect("an authority's state").to_owned()
+            }
+            Err(refused) => refused.code().to_owned(),
+        };
+    }
+    said
+}
+
+/// Rows 6.40, 6.41 and 6.48. A route of another project names the first's root as the project of an authority method, and
+/// of a note write. Rejects a daemon that takes the project from the body.
+async fn authority_by_name(site: &Site, table: &mut Table) {
+    const OWN: &str = "Order the falcon labels by size.";
+    const PLANTED: &str = "Order the heron labels by weight.";
+    const NOTES: [&str; 4] = [
+        "Pack the heron crates first.",
+        "Weigh the heron crates.",
+        "Label the heron crates.",
+        "Stack the falcon crates.",
+    ];
+    let [acme, globex] = ["acme-authority", "globex-authority"].map(|name| site.project(name));
+    let first = Session::open(site, &acme, PLUGINS[0], "s-authority-first", None).await;
+    let second = Session::open(site, &globex, PLUGINS[0], "s-authority-second", None).await;
+    note(&first, json!({"action": "write", "content": OWN})).await;
+    let snapshot = json!({
+        "type": "session", "project_path": acme, "session_id": first.id, "content": PLANTED,
+    });
+    let seed = json!({
+        "context_store_uuid": "ctx-authority",
+        "project": acme,
+        "domain": "notes",
+        "rows": [{"source_row_id": 1, "snapshot": snapshot}],
+    });
+    let seeded = second.call("authority.seed", seed).await;
+    let read = note(&first, json!({"action": "read"})).await;
+    let refusal = seeded.as_ref().err().map(CallError::code);
+    let unknown = Some("host.unrecognized_request_shape");
+    assert_eq!(refusal, unknown, "probe 6.40: {seeded:?}");
+    assert!(read.contains(OWN), "the control of 6.40: {read}");
+    assert!(!read.contains(PLANTED), "probe 6.40: {read}");
+    assert_eq!(site.note_projects(PLANTED), [""; 0], "probe 6.40");
+    table.same(
+        "6.40",
+        "one data root: the second project's route sends `authority.seed` with a note under the first's root and \
+         session, and the first's session reads its notes",
+        "`unrecognized_request_shape`, no note is stored, and the first reads the note that it wrote alone",
+        "the first reads nothing of the second's",
+    );
+
+    let globex_root = globex.to_str().expect("a root in UTF-8");
+    let named = prepare(&second, &acme).await;
+    note(&second, json!({"action": "write", "content": NOTES[0]})).await;
+    assert_eq!(named, ["host.authority_project_mismatch"; 3], "probe 6.41");
+    assert_eq!(site.note_projects(NOTES[0]), [globex_root], "probe 6.41");
+    let own = prepare(&second, &globex).await;
+    assert_eq!(
+        own,
+        ["PREPARING", "PREPARING", "MODULE"],
+        "the control of 6.41"
+    );
+    note(&second, json!({"action": "write", "content": NOTES[1]})).await;
+    assert_eq!(
+        site.note_projects(NOTES[1]),
+        [globex_root],
+        "the control of 6.41"
+    );
+    table.same(
+        "6.41",
+        "one data root: the second project's route sends the three calls of `authority.prepare` with the first's root \
+         as the project, and its session writes a note; then the same with its own root",
+        "`authority_project_mismatch` three times, and the note is stored under the second's root; with its own root \
+         the calls reach `MODULE`, and the note is stored there too",
+        "the second's note is stored under its own root",
+    );
+
+    let acme_root = acme.to_str().expect("a root in UTF-8");
+    let clone = site.project("globex-clone");
+    let third = Session::open(site, &clone, PLUGINS[0], "s-authority-third", None).await;
+    let own = prepare(&first, &acme).await;
+    assert_eq!(own[2], "MODULE", "probe 6.48");
+    for (session, content) in [(&third, NOTES[2]), (&first, NOTES[3])] {
+        let write = json!({"action": "write", "content": content, "memory_project": acme});
+        note(session, write).await;
+    }
+    assert_eq!(
+        site.note_projects(NOTES[2]),
+        [clone.to_str().expect("a root in UTF-8")],
+        "probe 6.48"
+    );
+    assert_eq!(
+        site.note_projects(NOTES[3]),
+        [acme_root],
+        "the control of 6.48"
+    );
+    table.same(
+        "6.48",
+        "one data root: the first project's root holds a notes authority under its own path; a session of another project \
+         writes a note whose `memory_project` names that path, and then the first's session does",
+        "both saved, each under its own project's root",
+        "a note is stored under the project of the session that wrote it",
     );
 }
 

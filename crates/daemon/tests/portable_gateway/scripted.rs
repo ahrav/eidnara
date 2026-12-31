@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -26,7 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served};
+use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -265,6 +265,8 @@ pub(super) struct Scripted {
     script: Arc<Mutex<Script>>,
     clock: Clock,
     reserve_on_open: Arc<Mutex<Option<std::path::PathBuf>>>,
+    /// Whether an open never answers.
+    pends_on_open: Arc<AtomicBool>,
 }
 
 impl Scripted {
@@ -337,6 +339,9 @@ impl Daemon for Scripted {
         self.script.lock().unwrap().calls.push(Call::Open);
         if let Some(path) = self.reserve_on_open.lock().unwrap().as_ref() {
             std::fs::create_dir(path).unwrap();
+        }
+        if self.pends_on_open.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
         }
         Ok(())
     }
@@ -417,6 +422,7 @@ impl Fixture {
             script: Arc::default(),
             clock: clock.clone(),
             reserve_on_open: Arc::default(),
+            pends_on_open: Arc::default(),
         };
         let gateway = Gateway::with_daemon(config, double.clone()).with_clock(move || clock.now());
         Self {
@@ -4047,7 +4053,7 @@ impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
 }
 
 /// The wall time as `serve` reads it, in milliseconds.
-fn wall_ms() -> u64 {
+pub(super) fn wall_ms() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     u64::try_from(now.as_millis()).unwrap()
 }
@@ -5871,7 +5877,7 @@ async fn tool_session(
 /// answer says of the build.
 fn launched() -> Value {
     json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
-        "mapped": false, "version": 1, "capabilities": served()})
+        "mapped": false, "version": 1, "capabilities": served_to_tools(1)})
 }
 
 fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
@@ -6049,6 +6055,58 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     let block = result["content"][0]["text"].as_str().expect("a text");
     let block: Value = serde_json::from_str(block).expect("the first block is JSON");
     assert!(block == answer, "the first block differs");
+}
+
+/// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its
+/// version, one whose text is no Bind and one that its caller dropped while the route opened, a plain Bind of the same
+/// gateway lists both sources and a Find of `host_records` ranks its candidate. A tool server that does not clear the
+/// limit fails behind the text, and a Bind that does not take it fails behind the dropped launch.
+#[tokio::test]
+async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
+    let text = |version| {
+        let bind = Request::Bind(bind_request("b-0", &[version], "ws-alpha", "p-1"));
+        serde_json::to_value(bind).unwrap()["bind"].to_string()
+    };
+    for (text, is_dropped) in [(text(3), false), ("{}".to_owned(), false), (text(1), true)] {
+        let mut fixture = Fixture::new();
+        let pends = Arc::clone(&fixture.double.pends_on_open);
+        pends.store(is_dropped, Ordering::SeqCst);
+        let launch = ToolLaunch::new(text.as_str(), 1000).unwrap();
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        let launched = serve_tools(
+            &mut fixture.gateway,
+            &launch,
+            std::iter::empty(),
+            &mut output,
+            &mut log,
+        );
+        // The launch is polled once and then dropped where it still waits.
+        let ended = tokio::select! {
+            biased;
+            ended = launched => Some(ended.unwrap()),
+            () = std::future::ready(()) => None,
+        };
+        assert_eq!(ended, (!is_dropped).then_some(None), "{text}");
+        pends.store(false, Ordering::SeqCst);
+        let plain = BindRequest {
+            sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
+            ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+        };
+        let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
+        let both = json!([
+            {"source": "memory", "operations": ["find", "read"]},
+            {"source": "host_records", "operations": ["find"], "candidates": true},
+        ]);
+        assert_eq!(bound["capabilities"], both, "{text}");
+        let handle = bound["handle"].as_str().expect("a handle");
+        let asked = [("a", "alpha")];
+        let request =
+            host_records_scripted::carrying(handle, &["host_records"], "alpha", 5, &asked);
+        let report = host_records_scripted::of_host(complete());
+        let ranked = vec![host_records_scripted::hosted("a")];
+        let expected = host_records_scripted::answers(ranked, &[report]);
+        assert_eq!(fixture.find(&request).await, expected, "{text}");
+    }
 }
 
 /// The tool mode's log names the daemon's other build as a plain gateway's does: once, behind the first call whose
