@@ -36,7 +36,8 @@ use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, private_dir, read,
+    workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -1676,7 +1677,7 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
 /// digest is worked by `sha256sum` over the JSON text of the operator, the operation and the source kind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written() {
-    let state = tempfile::tempdir().expect("a state root");
+    let state = private_dir();
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let args = [
         "--workspace",

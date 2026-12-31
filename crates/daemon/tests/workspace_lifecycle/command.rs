@@ -25,7 +25,7 @@ use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, erase_command, find, gateway_command, handle_of,
-    put, read,
+    private_dir, put, read,
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
@@ -947,8 +947,9 @@ fn marked<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
 /// run then ends for want of a daemon or of the directory.
 #[test]
 fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
-    let root = tempfile::tempdir().expect("a data root");
-    let run = |args: &[&str]| ended(erase_command(root.path(), args));
+    let state = private_dir();
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let run = |args: &[&str]| ended(erase_command(&root, args));
     // Each one byte past its bound, and within it in characters.
     let long = |count| format!("zebrine{}", "\u{e9}".repeat(count));
     let (long_operator, long_name) = (long(253), long(125));
@@ -1029,7 +1030,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
         assert!(!stderr.contains("data root: "), "{args:?}: {stderr}");
     }
-    let made = std::fs::read_dir(root.path()).unwrap().count();
+    let made = std::fs::read_dir(&root).unwrap().count();
     assert_eq!(made, 0, "a usage error lays nothing under the data root");
     // Each at its bound passes the parser, and the run ends where it would with any other value: a directory of one
     // name that long resolves to none, and no daemon runs.
@@ -1051,7 +1052,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let (status, _, stderr) = run(&marked(name, &value));
         let refused =
             format!("eidnara-host workspace: erase refused with {word}; nothing was written\n");
-        let line = without_root(root.path(), &stderr);
+        let line = without_root(&root, &stderr);
         assert_eq!((status, line), (1, refused), "{name}");
     }
 }
@@ -1153,7 +1154,7 @@ impl HostHandler for Scripted {
 /// session are worked by `sha256sum`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_without_a_line_says_whether_anything_was_written() {
-    let state = tempfile::tempdir().expect("a state root");
+    let state = private_dir();
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let nothing = |words: &str| format!("{words}; nothing was written");
     let unknown = |words: &str| {
@@ -1195,7 +1196,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     check(None, erase_command(&open, &args), &nothing(&insecure));
     // What lies beneath an accepted root is the daemon's to judge. A runtime directory that others can read is a fault
     // there, which the look at the root's namespace reports; the command goes on and finds no daemon.
-    let lower = tempfile::tempdir().unwrap();
+    let lower = private_dir();
     let lower = std::fs::canonicalize(lower.path()).unwrap();
     let runtime = host_runtime::runtime_dir_path(Some(&lower)).unwrap();
     std::fs::create_dir_all(&runtime).unwrap();
