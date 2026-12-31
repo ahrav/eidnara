@@ -165,23 +165,37 @@
 //! spans the connection's handshake and the route's open, a change of the filesystem moves the identity the
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
 //! parent of the project; the gateway resolves the directory again behind the open and refuses with
-//! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
-//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. There a version 2
+//! `directory_unresolved` where the root differs. A swap that comes and goes between the two resolutions, and a
+//! difference between the daemon's view of the file system and the gateway's, are told by the daemon itself: behind
+//! each route's open the gateway sends one `kernel.project.show`, which the daemon answers with `project_mismatch`
+//! where the root it resolved is not, byte for byte, the root the gateway named, and the route is then closed and
+//! refused, with `directory_unresolved` for a mapped root and `reserved_path_present` for an unmapped one. The daemon
+//! holds its resolution since the open and resolves again for no request, so a route that passed is the named
+//! project's for every Find, Read and `write` on it.
+//!
+//! What remains is a daemon whose Kernel store is not open when the route opens: it answers that read `unavailable`
+//! ahead of the comparison, Bind still binds, as the contract says of such a daemon, and the route stands unchecked for
+//! as long as it stands. A read behind the open that fails, or whose answer is neither of those states nor the
+//! comparison's, closes the route, and the Bind answers `daemon_unreachable`. On an unchecked route whose root the daemon
+//! resolved elsewhere, once the store has opened, a
+//! version 2
 //! binding's source answers `unavailable` where a page of it holds a row, since the gateway tells a shared record and a
-//! principal's own by its own root; a page with none reads as one of a workspace with no record.
+//! principal's own by its own root; a page with none reads as one of a workspace with no record; a `put` is stored in
+//! the project that the daemon resolved and answers `written`, and a `correct` or a `retire` answers from that
+//! project's state.
 //! For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
-//! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryOrder::send`],
+//! The gateway probes before the open and again behind it, and the daemon's answer to the read behind the open tells a
+//! path that comes and goes inside the window; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryOrder::send`],
 //! [`WorkspaceShow::send`] and [`WorkspaceExport::send`] call, and for each
 //! entry of a `reach`, whose
 //! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
 //! where both processes see
-//! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
-//! identity it admitted, carried in the route's admission facts.
+//! one filesystem. The cure for the residual of a store that is not open, which a later release may take, is the daemon
+//! refusing at the route's open a root that it resolved elsewhere than its caller did.
 
 #![forbid(unsafe_code)]
 // The library writes no log line: no print or debug macro, and no call of a standard stream or of the host's log

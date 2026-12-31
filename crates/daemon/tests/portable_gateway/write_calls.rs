@@ -660,8 +660,12 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
         assert_eq!(answer["outcome"], "unavailable");
     }
     let sent = host.script.requests.lock().unwrap().clone();
+    assert_eq!(
+        sent[0]["method"], "kernel.project.show",
+        "behind Bind's open"
+    );
     let (asked, sent): (Vec<Value>, Vec<Value>) =
-        (sent.into_iter()).partition(|body| body["method"] == "kernel.read");
+        (sent.into_iter().skip(1)).partition(|body| body["method"] == "kernel.read");
     assert_eq!(asked.len(), 3, "each asks for the switch");
     let commit = |digest: &str, tokens: Value, operation: Value, left: u32| {
         json!({"method": "kernel.commit", "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT,

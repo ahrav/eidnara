@@ -482,6 +482,7 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
         answer: Arc::new(Mutex::new(Ok(Value::Null))),
         requests: Arc::default(),
         routes: Arc::default(),
+        unshown: Arc::default(),
     };
     let args = ["--workspace", "workspace-a"];
     let (stop, running) = host.serve(&root, Some("0".repeat(64))).await;

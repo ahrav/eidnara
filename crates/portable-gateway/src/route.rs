@@ -21,10 +21,10 @@ use portable_contract::Refusal;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::GatewayConfig;
 use crate::find::Met;
 use crate::identity::Identity;
 use crate::seed::{Intent, body_of};
+use crate::{AVAILABLE, GatewayConfig};
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
@@ -57,6 +57,9 @@ pub enum Unreachable {
     /// or not, or the daemon did not open the route, which the internal client retries itself and whose last error
     /// does not show whether the cause passes by itself. No attempt follows.
     Down(Cause),
+    /// The route opened, and the daemon resolved its root to another project than the root names: a read behind the open
+    /// asks the daemon, which holds its own resolution since the open. The route is closed, and no attempt follows.
+    Moved,
 }
 
 /// Why an attempt ended [`Unreachable::Down`], as the gateway's log names it behind `daemon_unreachable`: the step that
@@ -532,7 +535,8 @@ pub struct Route {
 /// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
 /// refused where it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for
 /// a mapped one where its directory no longer resolves to the root the route was opened with. A change that comes
-/// and goes between the two resolutions is the residual the crate's documentation names.
+/// and goes between the two resolutions is told by the daemon's own resolution, which [`Unreachable::Moved`] reports
+/// and which is refused with the same word; what remains is the residual the crate's documentation names.
 pub(crate) async fn open<D: Daemon>(
     daemon: &D,
     config: &GatewayConfig,
@@ -620,6 +624,7 @@ async fn open_at<R>(
             Err(Unreachable::Down(cause)) => {
                 return Err((Refusal::DaemonUnreachable, Some(cause)));
             }
+            Err(Unreachable::Moved) => return Err((identity.moved(), None)),
             Err(Unreachable::Busy) => {
                 let paused = tokio::time::Instant::now() + PAUSE;
                 tokio::time::sleep_until(paused.min(started + BUSY_WINDOW)).await;
@@ -677,6 +682,14 @@ impl Route {
 
     /// A route on the connection `client` at `root` with `session`; the connection stays as it is where the route does
     /// not open. Its daemon is of this build, as [`Route::opened`] found it.
+    ///
+    /// Behind the open, one `kernel.project.show` asks the daemon whether the root it resolved is `root`, byte for byte:
+    /// the daemon holds that resolution for as long as the route stands and reads the file system for no later request,
+    /// so a route that passes is the named project's for every read and write on it. The answer `project_mismatch`
+    /// closes the route as one that [`Unreachable::Moved`]. An `unavailable` state, as of a store that is not open, which
+    /// the daemon answers ahead of the comparison, leaves the route standing and unchecked, since the contract says that
+    /// Bind binds such a daemon. Every other end of that read, a call that failed and an answer of no such shape among
+    /// them, closes the route as one that did not open.
     async fn on(
         client: &Arc<Client>,
         root: &Path,
@@ -699,14 +712,25 @@ impl Route {
             credential_fingerprints: Default::default(),
             provider_addresses: Default::default(),
         };
-        match client.open_route(target, route_identity).await {
-            Ok(route) => Ok(Self {
+        let route = match client.open_route(target, route_identity).await {
+            Ok(route) => Self {
                 client: Arc::clone(client),
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
-            }),
-            Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
+            },
+            Err(_) => return Err(Unreachable::Down(Cause::RouteNotOpened)),
+        };
+        let shown = route.request(&route.body("kernel.project.show")).await;
+        let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
+        if matches!(state["kind"].as_str(), Some(AVAILABLE | "unavailable")) {
+            return Ok(route);
+        }
+        let moved = json!({"kind": "invalid", "reason": "project_mismatch"});
+        let _ = client.close_route(route.route).await;
+        match *state == moved {
+            true => Err(Unreachable::Moved),
+            false => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
     }
 
@@ -793,6 +817,7 @@ mod tests {
         let read = |code| match connect_failed(code) {
             Unreachable::Busy => None,
             Unreachable::Down(cause) => Some(serde_json::to_value(cause).unwrap()),
+            Unreachable::Moved => unreachable!("a connect opens no route"),
         };
         let cases = [
             ("setup_failed", None),
@@ -1018,6 +1043,9 @@ mod tests {
             (Refusing::new([Busy, Busy]), Ok(()), vec![0, 5, 10], 10),
             (Refusing::new([Busy, Down(dial), Busy]), unreachable(dial), vec![0, 5], 5),
             (Refusing::new([Down(Cause::RouteNotOpened)]), unreachable(Cause::RouteNotOpened), vec![0], 0),
+            // A root that the daemon resolved elsewhere is refused at once, for a workspace of its own identity with the
+            // word of the reserved path.
+            (Refusing::new([Busy, Unreachable::Moved, Busy]), Err((Refusal::ReservedPathPresent, None)), vec![0, 5], 5),
             (Refusing::new([Busy; 1000]), busy, always_busy, 60),
             (Refusing::timed([(ms(25), Err(Busy)); 10]), busy, vec![0, 30], 60),
             (Refusing::timed([(ms(27), Err(Busy)), (ms(25), Err(Busy))]), busy, vec![0, 32], 60),

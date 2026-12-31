@@ -48,6 +48,8 @@ mod matching;
 mod memory_off;
 #[path = "portable_gateway/own.rs"]
 mod own;
+#[path = "portable_gateway/pinned.rs"]
+mod pinned;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]
@@ -2140,6 +2142,9 @@ struct Script {
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
+    /// The answer to the read that the gateway sends behind a route's open, `kernel.project.show`, where it is not the
+    /// daemon's for a root that it resolved as its caller did.
+    shown: Mutex<Option<String>>,
     /// The requests the host answers with `invalid_params`.
     refuses: Mutex<Option<Refuses>>,
     /// Whether the host takes requests yet.
@@ -2200,11 +2205,16 @@ impl HostHandler for Scripted {
         let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
         let refuses = *self.0.refuses.lock().unwrap();
         let refused = refuses.is_some_and(|refuses| refuses(&request));
+        let is_shown = request["method"] == "kernel.project.show";
         self.0.requests.lock().unwrap().push(request);
         if refused {
             return RequestOutcome::error("invalid_params", "invalid kernel.read");
         }
-        let answer = self.0.answer.lock().unwrap().clone();
+        let compared = || json!({"state": {"kind": "available"}}).to_string();
+        let answer = match is_shown {
+            true => (self.0.shown.lock().unwrap().clone()).unwrap_or_else(compared),
+            false => self.0.answer.lock().unwrap().clone(),
+        };
         let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
             return RequestOutcome::error("internal_error", "no output buffer");
         };
@@ -2487,7 +2497,8 @@ async fn a_tool_servers_log_names_a_daemon_of_another_build_once() {
         (host_runtime::wire_digest(), Some(Served::Ended), at_a_call),
     ] {
         let host = ScriptedHost::of_wire(Some(word));
-        *host.script.refuses.lock().unwrap() = Some(|_| true);
+        *host.script.refuses.lock().unwrap() =
+            Some(|request| request["method"] != "kernel.project.show");
         let mut gateway = Gateway::new(host.config());
         let arrivals = [1, 2].map(|_| {
             let (line, at) = (Some(call.to_string().into_bytes()), Instant::now());
@@ -2604,13 +2615,18 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
         "a seed's route carries what Bind's does"
     );
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent.len(), 1);
-    let object_id = sent[0]["operations"][0]["spec"]["object_id"]
+    // Behind each of the two opens, Bind's and the seed's, goes the read that asks where the daemon resolved the root.
+    let shown = |sent: &Value| {
+        (sent["method"] == "kernel.project.show") && sent["project_root"] == ALPHA_ROOT
+    };
+    assert!(shown(&sent[0]) && shown(&sent[1]), "{sent:?}");
+    assert_eq!(sent.len(), 3);
+    let object_id = sent[2]["operations"][0]["spec"]["object_id"]
         .as_str()
         .expect("the commit names its memory")
         .to_owned();
     // The ids and the key are digests of the root and the statement; every other member is fixed.
-    let mut commit = sent[0].clone();
+    let mut commit = sent[2].clone();
     for derived in ["operation_key", "request_digest"] {
         assert!(commit["intent"][derived].is_string(), "{derived}");
         commit["intent"][derived] = Value::Null;
