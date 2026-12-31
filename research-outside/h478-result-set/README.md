@@ -66,6 +66,7 @@ test files).
 - `shape.ts`: the edges of the shape as answer lines (the words that are none, a number, 129 bytes, no term,
   `host_records`, version 1).
 - `reach.ts`: a Find over Bind's own memory and an alias that a `reach` maps, with the state it expects.
+- `resumed.ts`: the client rule "For a task that will start again" with the state in it, beside the rule as it stands.
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the second, `*-prod-*` from the
   production payloads.

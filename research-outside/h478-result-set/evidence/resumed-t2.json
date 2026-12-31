@@ -1,0 +1,12 @@
+{
+ "nothing": {
+  "as_it_stands": "the harbor opens at six",
+  "the_find_with_the_saved_state": "unchanged",
+  "with_the_state": "the harbor opens at six"
+ },
+ "a put that matches the saved query": {
+  "as_it_stands": "the harbor opens at six",
+  "the_find_with_the_saved_state": "a whole answer",
+  "with_the_state": "the harbor opens at nine from January; the opening at six has ended"
+ }
+}
