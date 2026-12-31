@@ -11,9 +11,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use portable_conformance::{
-    BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Memory,
-    Needed, NotServed, Opened, Provider, ProviderError, ReadWord, Report, ScriptedProvider, Sent,
-    Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
+    BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Lacked,
+    Memory, Needed, NotServed, Opened, Provider, ProviderError, ReadWord, Report, ScriptedProvider,
+    Sent, Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, EndBody,
@@ -113,7 +113,9 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
     let report = release_run(&mut ScriptedProvider::memory_only());
     for case in &report.cases {
         let expected = match lacking(&case.name) {
-            Some(capability) => CaseResult::NotServed { capability },
+            Some(capability) => CaseResult::NotServed {
+                capability: Lacked::Capability(capability),
+            },
             None => CaseResult::Pass,
         };
         assert_eq!(case.result, expected, "{}", case.name);
@@ -129,7 +131,10 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
         .filter_map(|case| {
             let capability = lacking(&case.name)?;
             let case = case.name.clone();
-            Some(NotServed { case, capability })
+            Some(NotServed {
+                case,
+                capability: Lacked::Capability(capability),
+            })
         })
         .collect();
     assert_eq!(report.not_served, unserved);
@@ -2543,7 +2548,9 @@ fn a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider
         let capability = cautioned_find();
         assert_eq!(
             case.result,
-            CaseResult::NotServed { capability },
+            CaseResult::NotServed {
+                capability: Lacked::Capability(capability)
+            },
             "{}",
             case.name
         );

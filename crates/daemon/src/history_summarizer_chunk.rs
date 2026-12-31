@@ -1026,6 +1026,7 @@ impl AssembledHistorySummarizerFiring {
             completion_now_ms: crate::now_ms,
             publication_fence: None,
             retired: None,
+            cancelled: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             summarizer_run: None,
@@ -1451,18 +1452,14 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
-            BlockKind::Text { .. } if block.transient => {
-                let shown = block
-                    .shown_text(message.blocks.iter().copied())
-                    .into_owned();
-                (!shown.is_empty()).then_some((shown, None))
-            }
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
-                let cleaned = if message.role == "user" {
-                    clean_user_text(text)
+                let shown = block.shown_text(message.blocks.iter().copied());
+                // A shell line's command is the user's own, whatever it holds.
+                let cleaned = if message.role == "user" && !block.transient {
+                    clean_user_text(&shown)
                 } else {
-                    text.trim().to_string()
+                    shown.trim().to_string()
                 };
                 let normalized = normalize_text(&cleaned);
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.

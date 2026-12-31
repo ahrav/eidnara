@@ -46,7 +46,12 @@ import {
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
-import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
+import {
+    DISABLED_KEEPS_OUT,
+    type EidnaraModes,
+    projectModeWarning,
+    readEidnaraModes,
+} from "../lib/eidnara-modes";
 import { type FileWrite, trackFiles, type WrittenFiles, writeOverRead } from "../lib/file-snapshot";
 import {
     assertJsoncConfigsParseable,
@@ -60,7 +65,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -99,6 +104,7 @@ function resolveWriterModes(
         log.warn(
             `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
+        log.info(DISABLED_KEEPS_OUT);
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
     const warning = projectModeWarning(
@@ -569,6 +575,9 @@ export async function runSetup(
         io.outro("Setup stopped: put the user configuration right as said above and rerun setup.");
         return 1;
     }
+
+    const store = storeFromBeforeText(loadUserTierConfigText(eidnaraConfig, user.text ?? "{}"));
+    if (store !== undefined) log.info(store);
 
     const s = io.spinner();
     s.start("Checking OpenCode installation");
