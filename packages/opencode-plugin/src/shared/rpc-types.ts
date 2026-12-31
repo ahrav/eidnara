@@ -228,7 +228,7 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The compaction-timing lines `/eidnara-status` prints, heading first; absent when the daemon reported no summarizer timeline. */
     compactionTiming?: string[];
     foldAuthorityLines?: string[];
-    /** What the model calls of Eidnara's daemon took, as `/eidnara-status` prints it, heading first; absent where the daemon counts none. */
+    /** What the model calls of Eidnara took, as `/eidnara-status` prints it, heading first; absent where it says nothing. */
     modelUsage?: string[];
     awsCredentials: string;
     /** The daemon's search admission line; absent when the status carries no search admission block. */
@@ -236,6 +236,8 @@ export interface StatusDetail extends SidebarSnapshot {
     memoryNotice?: string;
     /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
     captureStatus?: string;
+    /** What `personLine` says of the person whose name the session's route was opened with. */
+    personLine?: string;
     /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
     checkoutNotice?: string;
 }

@@ -382,6 +382,31 @@ pub fn check_render(bytes: &[u8], alias: Option<&Alias>) -> Result<(), Refusal> 
     Ok(())
 }
 
+/// What stands between two texts that the render check reads in one: it ends an assignment that has no value and a quote that is left open, so neither takes the next text for its value.
+pub(super) const APART: &str = "\n;\\\n";
+
+/// [`check_render`] of a text the review writes or reads as JSON. Behind a credential's name and `=`, the scan of the whole text reads the backslash that JSON puts before a double quote as the value. So a refusal stands only where the text is no JSON or where its strings, unescaped as their reader takes them, are refused: each member's name and value, a repeated member's too, by itself and all in one text, since a key block can stand in two of them ([`APART`]). A name and its value are not read as a pair. A fence around the JSON is taken off, as the readers of an answer do.
+pub(super) fn check_json(text: &str) -> Result<(), Refusal> {
+    let Err(refusal) = check_render(text.as_bytes(), None) else {
+        return Ok(());
+    };
+    let mut rest = super::steps::unfenced(text);
+    if serde_json::from_str::<serde::de::IgnoredAny>(rest).is_err() {
+        return Err(refusal);
+    }
+    let mut strings = Vec::new();
+    while let Some(start) = rest.find('"') {
+        let mut literals = serde_json::Deserializer::from_str(&rest[start..]).into_iter::<String>();
+        let Some(Ok(string)) = literals.next() else {
+            return Err(refusal);
+        };
+        check_render(string.as_bytes(), None)?;
+        strings.push(string);
+        rest = &rest[start + literals.byte_offset()..];
+    }
+    check_render(strings.join(APART).as_bytes(), None)
+}
+
 /// The whole-artifact form of [`check_render`]: an artifact may exceed the scanner's single-pass input limit, so secrets are detected in windows, the same way ingest checked the bytes. A scan that cannot prove the buffer secret-free refuses.
 pub(crate) fn check_whole_artifact(bytes: &[u8], alias: Option<&Alias>) -> Result<(), Refusal> {
     let text = std::str::from_utf8(bytes).map_err(|_| refuse(alias, RefusalCode::Undecodable))?;
@@ -1388,7 +1413,7 @@ impl EvidenceBroker {
         })
     }
 
-    /// The Kernel's egress verdict folds every live reference to the digest for this destination; default-Sensitive policy means unproven evidence never reaches a remote model.
+    /// The Kernel's egress verdict folds, for this destination, the live references to the digest that the run's project counts: its own and those with no readable holder. Default-Sensitive policy means unproven evidence never reaches a remote model. The Kernel's verdict allows a local reader bytes with no such reference, which another project may hold, so they are refused here as evidence that no longer stands.
     fn egress_allowed(
         &self,
         store: &KernelStore,
@@ -1397,13 +1422,16 @@ impl EvidenceBroker {
     ) -> Result<(), Refusal> {
         // A digest with no live reference is a denial, not an error; the errors left are a malformed digest and a store that could not answer.
         let facts = store
-            .artifact_egress_facts(handle, self.binding.destination)
+            .artifact_egress_facts_for(&self.project, handle, self.binding.destination)
             .map_err(|error| match error.kind() {
                 ArtifactErrorKind::InvalidInput => refuse(alias, RefusalCode::ExpectationChanged),
                 _ => refuse(alias, RefusalCode::Store),
             })?;
         if facts.eligibility != ArtifactEligibility::Allowed {
             return Err(refuse(alias, RefusalCode::PolicyBlocked));
+        }
+        if facts.stored_class.is_none() {
+            return Err(refuse(alias, RefusalCode::ExpectationChanged));
         }
         Ok(())
     }

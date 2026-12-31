@@ -14,6 +14,7 @@ import {
 import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
+    editsAloneText,
     foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
@@ -24,8 +25,11 @@ import {
     captureStatusText,
     editorPromptMark,
     markOpenCodeCommandParts,
+    memoryOffBeside,
     memoryStatusText,
+    type sessionMemoryOff,
     TYPED_AT,
+    unreadCommandLinesText,
 } from "../../shared/memory-capture";
 import {
     listedMemory,
@@ -34,6 +38,7 @@ import {
     type MemoryListRequest,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
@@ -52,6 +57,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
+import { personLine } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -561,6 +567,7 @@ async function executeMemoryMark(
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
         readListed: () => listedMemory(client, parsed.args.objectId, signal),
+        readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
@@ -604,11 +611,14 @@ async function executeMemoryList(
         const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
         return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
     }
+    const isSubagent = await deps.isSubagentSession(sessionId);
+    // As the status asks it, a subagent's session aside.
+    const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: deps.memoryNotice,
+        memoryNotice: offers === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -644,18 +654,20 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
-    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
-    memoryOffUnread?: string;
+    /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
+    memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
     standingNotice?: (sessionId: string) => string | undefined;
     /** Whether the session's requests are refused and go out with the block of memories that was served last. */
     keepsOldBlock?: (sessionId: string) => boolean;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture?: () => boolean;
+    /** Whether this instance hands in what is said in the session, its subagents aside. */
+    offersCapture?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
+    /** How many of the session's typed lines were passed over since no listing names their command. */
+    unreadCommandLines?: (sessionId: string) => number | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -671,8 +683,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isNamedDaemon?: () => boolean;
     /** Whether the daemon can make no summary for this instance's sessions. */
     foldsNothing?: (sessionId: string) => boolean;
-    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
-    offerCommandLine?: (sessionId: string, line: string) => void;
+    /** Takes the words typed behind the name of a command that runs in a subagent, whose message cannot carry them. */
+    offerCommandLine?: (sessionId: string, words: string) => void;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
@@ -737,14 +749,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
-                // the mark as the message's text, or as nothing where the line cannot carry it.
-                const line = markOpenCodeCommandParts(
+                // the mark for the message's text, or as nothing where the line cannot carry it.
+                const words = markOpenCodeCommandParts(
                     input.command,
                     input.arguments,
                     output.parts ?? [],
                     deps.servesEditor?.(),
                 );
-                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
+                if (words !== undefined) deps.offerCommandLine?.(input.sessionID, words);
                 return;
             }
 
@@ -857,7 +869,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     sessionLog(sessionId, "rust session.status failed:", error);
                     // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
                     if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                        const staysOff = deps.memoryOffUnread ? STAYS_OFF_STATUS : "";
+                        const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
                         reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
                     statusError = error instanceof Error ? error.message : String(error);
@@ -888,7 +900,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
+                        editsAloneText(deps.foldAuthority, "OpenCode", rustStatus?.summary) ??
+                            `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
@@ -933,16 +946,21 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
-                const offers = deps.offersCapture?.() === true && !isSubagent;
+                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const noFold =
+                    isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
+                const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
-                    deps.memoryOffUnread,
+                    unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
+                    captureStatusText(rustStatus, offers === true),
+                    unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const named = await deps.namedProjectRoot?.(sessionId);

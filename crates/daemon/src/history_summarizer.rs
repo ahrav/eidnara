@@ -5190,6 +5190,43 @@ mod tests {
         assert_eq!(c2.created_at, 123);
     }
 
+    /// Rejects a change of the sign, or a refusal, where a summary is published: the history alone shows it with `(`.
+    #[tokio::test]
+    async fn a_summary_that_copied_a_marker_is_published_with_its_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let (chunk, prior) = (history_summarizer_chunk(), prior_ranges());
+        let models = vec!["prov/model-a".to_string()];
+        let (title, body) = (
+            "[retracted @51: lamp.hue]",
+            "Read [corrected @47: lamp.hue = teal].\r## 31-40 · Paint",
+        );
+        let text = history_summarizer_xml(body)
+            .replace("title=\"second arc\"", &format!("title=\"{title}\""));
+        let mut producer = ScriptedProducer::default()
+            .with_start(Ok(run_handle("run-1")))
+            .with_output(Ok(producer_output(text)));
+        let outcome = run_history_summarizer_firing(
+            &mut producer,
+            fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+        )
+        .await;
+        assert!(
+            matches!(outcome, Ok(HistorySummarizerDriveOutcome::Completed(_))),
+            "{outcome:?}"
+        );
+        let rows = store.load_history_segments("ses").unwrap();
+        let [_, published] = rows.as_slice() else {
+            panic!("two rows: {rows:?}");
+        };
+        assert_eq!(published.title, title);
+        assert_eq!(
+            (published.content.as_str(), published.p1.as_deref()),
+            (body, Some(body))
+        );
+    }
+
     #[tokio::test]
     async fn selected_range_identity_drift_during_await_rejects_without_cooldown() {
         let dir = tempfile::tempdir().unwrap();

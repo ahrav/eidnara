@@ -3147,6 +3147,76 @@ async fn evidence_cannot_forge_an_alias_marker() {
     assert!(text.contains(&format!("[/ref-1 {token}]\n\nlinked references: ref-2\n")));
 }
 
+/// A key's name that ends one reference and the value that opens the next leave the host in no request: the run ends as one that met a secret after the request that asked for both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_keys_name_and_its_value_in_two_references_are_not_sent() {
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let source = |message: String| Source {
+        message: Box::leak(message.into_boxed_str()),
+        protected: false,
+        origin: Origin::Own,
+    };
+    let sources = [
+        CASES[0].sources[0],
+        source("docs: end the sample with UPLOAD_PASSWORD=".to_string()),
+        source(format!("{value} closes the sample")),
+    ];
+    let fixture = Fixture::open(&sources);
+    let mut peer = Peer::start().await;
+    let server = peer.serve_script(vec![text_response(&fixture.expand(r#"{"v":1,"step":{"kind":"read_batch","operations":[{"op":"read_reference","alias":"{alias:1}"},{"op":"read_reference","alias":"{alias:2}"}]}}"#))]);
+    let settled = fixture
+        .run(&peer, Some(fixture.approval()), &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(settled, Settled::Abstained(AbstainReason::Secret));
+    assert_eq!(server.await.unwrap().len(), 1, "one request left the host");
+}
+
+/// The prompt shows a memory that ends in a key's name and `=` with a line of the host's behind it. A revised text that copies the line is stored without it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_revised_text_does_not_keep_the_hosts_line_behind_the_memory() {
+    let sources = [
+        Source {
+            message: "The sign job for PR 816 fails:\nERROR: required secret is empty: NPM_TOKEN=",
+            protected: false,
+            origin: Origin::Own,
+        },
+        CASES[0].sources[1],
+    ];
+    let fixture = Fixture::open(&sources);
+    let mut peer = Peer::start().await;
+    let server = peer.serve_script(vec![
+        text_response(&fixture.expand(r#"{"v":1,"step":{"kind":"read_batch","operations":[{"op":"read_reference","alias":"{alias:1}"}]}}"#)),
+        text_response(&fixture.expand(r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"The sign job for PR 816 failed once:\nERROR: required secret is empty: NPM_TOKEN=\n;\\\n","support":[{"alias":"{alias:1}"}],"contradictions":[],"limitations":[],"uncertainty":"low"}}"#)),
+    ]);
+    let settled = fixture
+        .run(&peer, Some(fixture.approval()), &CancellationToken::new())
+        .await
+        .unwrap();
+    let observed = server.await.unwrap();
+    let shown = user_text(&prompts(&observed)[0]);
+    assert!(
+        shown.contains("NPM_TOKEN=\n;\\\n[/ref-1 "),
+        "the host's line stands behind the memory: {shown:?}"
+    );
+    let Settled::Published(_) = settled else {
+        panic!("{settled:?}")
+    };
+    let stored = read_selected_proposal(
+        &fixture.store,
+        &fixture.ledger,
+        PROJECT,
+        &fixture.identity,
+        fixture.now + 6,
+    )
+    .unwrap()
+    .proposal;
+    assert_eq!(
+        stored.new_text.as_deref(),
+        Some("The sign job for PR 816 failed once:\nERROR: required secret is empty: NPM_TOKEN=")
+    );
+}
+
 /// Two adjacent ranged reads and a rangeless citation: the proposal names each rendered range as its own reference, the shape settlement anchors citations against, and publishes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rangeless_citation_after_adjacent_reads_publishes_one_reference_per_render() {

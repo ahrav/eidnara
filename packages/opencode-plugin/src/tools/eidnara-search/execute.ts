@@ -21,6 +21,7 @@ import { searchProjectLead } from "../../shared/memory-project";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
+    continueLines,
     describeQueryBoundsViolation,
     type ExplicitQueryPreparation,
     MAX_RENDERED_RESULT_TOKENS,
@@ -102,7 +103,8 @@ function invalidSourcesError(sources: unknown): string | null {
                 typeof source === "string"
                     ? JSON.stringify(boundDynamicField(source))
                     : boundDynamicField(JSON.stringify(source) ?? String(source)),
-            );
+            )
+            .map((source) => continueLines(source, " "));
         const elided = unknown.length - echoed.length;
         const more = elided > 0 ? `, and ${elided} more` : "";
         return `Error: unknown source${unknown.length === 1 ? "" : "s"}: ${echoed.join(", ")}${more}. Supported sources: ${[...VALID_SOURCES].join(", ")}.`;
@@ -217,16 +219,17 @@ export async function executeEidnaraSearch(
     let wordless: FoundSummaries | undefined;
     const completeFrom = async (
         results: KernelMemorySearchResult[],
-        memoryNote?: string,
+        note?: string,
         isScanned = false,
     ): Promise<EidnaraSearchExecution> => {
         const found = await summaries;
+        const hasGet = deps.hasGet?.();
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
             wordless = isScanned && words.terms.length === 0 ? found : undefined;
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, wordless);
+            packed = packSearchResults(query, results, projectRoot, note, budget, hasGet, wordless);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -286,7 +289,7 @@ export async function executeEidnaraSearch(
             const text = !asks("session")
                 ? "No results found: no source was named, so nothing was searched."
                 : found.length === 0
-                  ? `No results found for "${boundDynamicField(query)}" in the summaries of this session.`
+                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.`
                   : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
             return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
         } catch (error) {

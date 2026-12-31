@@ -390,6 +390,30 @@ describe("RPC server project gate in the plugin entry", () => {
             }
         });
 
+        // Rejects a hidden agent without the key, with another value of it, and one that has it where the user set none.
+        test("the hidden researcher is handed maxTokens as the user's file gives it", async () => {
+            for (const extra of [{}, { maxTokens: 4_096 }]) {
+                writeFileSync(
+                    join(directory, "opencode.json"),
+                    JSON.stringify({ compaction: { auto: false, prune: false } }),
+                );
+                writeUserConfig({ context_researcher: { model: "provider/model", ...extra } });
+                const hooks = await (await freshPluginServer())({
+                    directory,
+                    client: fakeClient(),
+                });
+                try {
+                    const config: { agent?: Record<string, Record<string, unknown>> } = {};
+                    await (hooks.config as (config: unknown) => Promise<void>)(config);
+                    const agent = config.agent?.["context-researcher"] ?? {};
+                    expect(agent).toMatchObject({ model: "provider/model", ...extra });
+                    expect("maxTokens" in agent).toBe("maxTokens" in extra);
+                } finally {
+                    await disposeInstance(hooks, directory);
+                }
+            }
+        });
+
         const missing =
             "no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart";
         test("the descriptions of three commands name the cause that keeps compaction off", async () => {

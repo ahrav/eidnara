@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectPluginConfig } from "../config";
@@ -13,7 +13,7 @@ import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
-import { HostModuleTransport } from "../hooks/context/module-transport";
+import { configurePrincipal, HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
@@ -28,6 +28,7 @@ import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import { refreshModelLimitsFromApi } from "../shared/models-dev-cache";
+import type { NamedPerson } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
     formatMemoryCount,
@@ -37,10 +38,16 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
-import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
+import {
+    CAPTURE_IS_OFF as CAPTURE_OFF,
+    CAPTURE_OFF_FILES,
+    saidWhileOff,
+    writeCaptureOffFiles,
+} from "../testing/capture-off-files";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import { ALICE, ALICE_LINE, evenBlanks } from "../testing/named-person";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
@@ -93,6 +100,7 @@ function register(
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
     sources: LoadedOffSources = {},
+    personOf?: (sessionId: string, projectRoot: string) => NamedPerson | undefined,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -104,6 +112,7 @@ function register(
         },
     } as unknown as EidnaraRpcServer;
     const rustModeModuleClient: RustModeModuleClient = {
+        personOf,
         async call(args) {
             calls.push(args.method);
             roots.push(args.projectRoot);
@@ -250,6 +259,41 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail says the name that the session's route was opened with, or that there is none", async () => {
+        const sessionId = "ses-handler-person";
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        try {
+            for (const [person, line] of [
+                [ALICE, ALICE_LINE],
+                [undefined, "Name: none"],
+            ] as const) {
+                const none = [undefined, undefined, undefined, undefined, undefined] as const;
+                const asked: unknown[] = [];
+                const { handlers } = register(
+                    {},
+                    DAEMON_STATUS,
+                    ...none,
+                    undefined,
+                    undefined,
+                    (...session) => {
+                        asked.push(session);
+                        return person;
+                    },
+                );
+                // The sidebar shows no name, so its poll looks for none.
+                await handlers.get("sidebar-snapshot")?.({ sessionId });
+                expect(asked).toEqual([]);
+                const detail = (await handlers.get("status-detail")?.({
+                    sessionId,
+                })) as unknown as StatusDetail;
+                expect(evenBlanks(detail.personLine ?? "")).toBe(line);
+                expect(asked).toEqual([[sessionId, process.cwd()]]);
+            }
+        } finally {
+            configurePrincipal(undefined);
+        }
+    });
+
     test("status-detail carries the daemon's search admission only when the status reports it", async () => {
         const cases = [
             ["absent", undefined, undefined],
@@ -319,30 +363,66 @@ describe("registerRpcHandlers", () => {
         expect(await noticeOf("ses-other")).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
     });
 
-    // The daemon that cannot read the file either says that capture is off, and a user has to hear why.
-    test("status-detail says that memory is off since a settings file cannot be read, and not for a switch that somebody wrote", async () => {
+    test("status-detail counts the typed lines that were passed over, also where the daemon gives no status", async () => {
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.unreadCommandLines.set("ses-one", new Map([["msg-1", "ship"]]));
+        const two = new Map([
+            ["msg-1", "ship"],
+            ["msg-2", "ship"],
+        ]);
+        liveSessionState.unreadCommandLines.set("ses-two", two);
+        const ONE = "1 typed line was passed over: its command is no longer listed.";
+        const TWO = "2 typed lines were passed over: their commands are no longer listed.";
+        for (const [status, member, behind] of [
+            [DAEMON_STATUS, "memoryNotice", ` ${MEMORY_EXTRACTION_WAITS_NOTICE}`],
+            [new Error("no answer"), "stillHolds", ""],
+        ] as const) {
+            const { handlers } = register({}, status, liveSessionState);
+            const said = async (sessionId: string) =>
+                ((await handlers.get("status-detail")?.({ sessionId })) as Record<string, unknown>)[
+                    member
+                ];
+            expect(await said("ses-one")).toBe(`${ONE}${behind}`);
+            expect(await said("ses-two")).toBe(`${TWO}${behind}`);
+            expect(await said("ses-none")).toBe(behind.trim() || undefined);
+        }
+    });
+
+    // The daemon that cannot read the file either says that capture is off, and a user has to hear why. Rejects a dialog
+    // that says it under an answer alone.
+    test("status-detail says that memory is off since a settings file cannot be read, or by the switch that somebody wrote", async () => {
         const capture = "Automatic capture is off";
         for (const [unread, said] of [
             [true, "Memory is off (Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara"],
-            [undefined, capture],
+            [
+                undefined,
+                "Memory is off (memory.enabled = false in your own file /u/eidnara.jsonc), and nothing",
+            ],
         ] as const) {
             const source = { tier: "user" as const, shownPath: "/u/eidnara.jsonc", unread };
-            const { handlers } = register(
-                { memory: { enabled: false } },
-                { ...DAEMON_STATUS, capture: "off" },
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                { memoryOffSources: [source] },
-            );
-            const detail = (await handlers.get("status-detail")?.({
-                sessionId: "ses-handler-memory-off",
-            })) as unknown as StatusDetail;
-            expect(detail.memoryNotice).toStartWith(said);
-            expect(detail.memoryNotice).toContain(capture);
+            const answerTo = async (status: Parameters<typeof register>[1]) => {
+                const { handlers } = register(
+                    { memory: { enabled: false } },
+                    status,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    { memoryOffSources: [source] },
+                );
+                const sessionId = "ses-handler-memory-off";
+                return (await handlers.get("status-detail")?.({ sessionId })) as never as {
+                    memoryNotice?: string;
+                    stillHolds?: string;
+                };
+            };
+            const { memoryNotice } = await answerTo({ ...DAEMON_STATUS, capture: "off" });
+            expect(memoryNotice).toStartWith(said);
+            expect(memoryNotice).toContain(capture);
+            const { stillHolds } = await answerTo(new Error("route closed"));
+            expect(stillHolds).toStartWith(said);
         }
     });
 
@@ -356,21 +436,41 @@ describe("registerRpcHandlers", () => {
             const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
             const { memory, memoryOffSources, captureOffSources, isOffByUser } =
                 inspectPluginConfig(root).config;
+            const liveSessionState = createLiveSessionState();
+            liveSessionState.subagentSessions.add("ses-handler-child");
+            liveSessionState.subagentSessions.add("ses-handler-child-below");
+            // A checkout, and a directory below its root in which no instance runs.
+            const below = join(root, "below");
+            for (const made of [join(root, ".git"), below]) mkdirSync(made);
             const { handlers } = register(
                 { memory },
                 { ...DAEMON_STATUS, capture: "off" },
+                liveSessionState,
                 undefined,
                 undefined,
-                undefined,
-                undefined,
-                undefined,
+                root,
+                (id) => (id.endsWith("below") ? below : root),
                 undefined,
                 { memoryOffSources, captureOffSources, isOffByUser },
             );
-            const detail = (await handlers.get("status-detail")?.({
-                sessionId: "ses-handler-capture-off",
-            })) as unknown as StatusDetail;
-            expect(detail.memoryNotice).toBe(files.said(file));
+            const noticeOf = async (sessionId: string) =>
+                ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                    .memoryNotice;
+            const user = join(root, "config", "eidnara", "eidnara.jsonc");
+            const both = { user, project: file };
+            for (const sessionId of ["ses-handler-capture-off", "ses-handler-below"])
+                expect([sessionId, await noticeOf(sessionId)]).toEqual([
+                    sessionId,
+                    saidWhileOff(files, files.said(file), both),
+                ]);
+            // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
+            const own =
+                "Automatic capture is off: it takes nothing from what you say in this session now.";
+            for (const sessionId of ["ses-handler-child", "ses-handler-child-below"])
+                expect([sessionId, await noticeOf(sessionId)]).toEqual([
+                    sessionId,
+                    saidWhileOff(files, own, both),
+                ]);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
@@ -428,7 +528,95 @@ describe("registerRpcHandlers", () => {
                 sessionId: `ses-handler-capture-${auto_capture}`,
             })) as unknown as StatusDetail;
             expect(detail.captureStatus?.startsWith("Capture is on: ") === true).toBe(auto_capture);
-            expect(detail.memoryNotice).toBeUndefined();
+            expect(detail.memoryNotice).toBe(auto_capture ? undefined : CAPTURE_OFF);
+        }
+    });
+
+    const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+    const UNANSWERED =
+        "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    const PROJECT_OFF =
+        "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
+    test.each<[string, string | undefined, string[], string[]]>([
+        // The daemon's answer, and what the dialog says while the project's line stands and once it is out.
+        ["the user's own", "on", [CAPTURE_OFF], [CAPTURE_ON]],
+        [
+            "the user's own with no summarizer model",
+            "on",
+            [CAPTURE_OFF],
+            [CAPTURE_ON, MEMORY_EXTRACTION_WAITS_NOTICE],
+        ],
+        ["the user's own", "unanswered", [CAPTURE_OFF], [UNANSWERED]],
+        ["the user's own", "off", [PROJECT_OFF], [PROJECT_OFF]],
+        ["the user's own", undefined, [], []],
+        ["a subagent's", "on", [], []],
+        ["a subagent's", "unanswered", [], []],
+    ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
+        const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const model = whose.endsWith("no summarizer model") ? undefined : "provider/summarizer";
+            const chain = model === undefined ? {} : { history_summarizer: { model } };
+            const directory = join(root, "project");
+            const file = writeCaptureOffFiles(
+                {
+                    name: "the project's line",
+                    beside: chain,
+                    project: { auto_capture: false },
+                    said: () => "",
+                },
+                process.env.XDG_CONFIG_HOME,
+                directory,
+            );
+            const { memory, memoryOffSources, captureOffSources, isOffByUser } =
+                inspectPluginConfig(directory).config;
+            const sessionId = `ses-handler-switch-${whose}-${capture}`;
+            const live = createLiveSessionState();
+            if (whose === "a subagent's") live.subagentSessions.add(sessionId);
+            const { handlers } = register(
+                { memory, ...chain },
+                { ...DAEMON_STATUS, capture },
+                live,
+                undefined,
+                undefined,
+                directory,
+                undefined,
+                undefined,
+                { memoryOffSources, captureOffSources, isOffByUser },
+            );
+            const said = async () => {
+                const answer = await handlers.get("status-detail")?.({ sessionId });
+                const detail = answer as unknown as StatusDetail;
+                // A status that failed says nothing of capture either.
+                expect(detail.inputTokens).toBe(42_000);
+                const texts = [detail.captureStatus, detail.memoryNotice];
+                return texts.flatMap((text) => text?.replace(file, "FILE") ?? []);
+            };
+            expect(await said()).toEqual(under);
+            rmSync(file);
+            expect(await said()).toEqual(out);
+            // Text that goes under another folder's route is held back, also where OpenCode names this one by now.
+            live.sessionDirectoryBySession.set(sessionId, root);
+            expect(await said()).toEqual(under);
+            live.sessionDirectoryBySession.set(sessionId, directory);
+            // Under the host's flag the plugin hands nothing in, whatever the files say.
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            expect(await said()).toEqual(under);
+            // So it is once the user's own file says no at its top.
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            writeFileSync(
+                join(root, "config", "eidnara", "eidnara.jsonc"),
+                JSON.stringify({ ...chain, enabled: false }),
+            );
+            expect(await said()).toEqual(under);
+        } finally {
+            if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
         }
     });
 
@@ -460,6 +648,63 @@ describe("registerRpcHandlers", () => {
         };
         return { authority, published };
     }
+
+    // Rejects the sentence where no summary can come, and its loss where a model is asked.
+    test("status-detail says that a session is still summarized while capture is off only where a summary can come", async () => {
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const both = `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`;
+        const [here, nowhere] = [process.cwd(), join(tmpdir(), "eidnara-no-instance")];
+        for (const [at, foldsNothing, startup, sessionId, said] of [
+            [here, false, "eidnara", "ses-main", both],
+            [here, true, "eidnara", "ses-main", off],
+            [here, false, "native", "ses-main", off],
+            [here, false, "eidnara", "ses-child", off],
+            // The daemon that answers for a session of no instance is the one that this instance speaks with.
+            [nowhere, false, "eidnara", "ses-elsewhere", both],
+            [nowhere, true, "eidnara", "ses-elsewhere", off],
+        ] as const) {
+            const live = createLiveSessionState();
+            live.foldsNothing = () => foldsNothing;
+            live.subagentSessions.add("ses-child");
+            const authority = {
+                ...foldAuthority([]),
+                startup: { kind: startup, reason: "a cause" },
+            };
+            const status = { ...DAEMON_STATUS, capture: "off" as const, summary };
+            const { handlers } = register({}, status, live, authority, undefined, here, () => at);
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId,
+            })) as never as StatusDetail;
+            expect([at, foldsNothing, startup, sessionId, detail.memoryNotice]).toEqual([
+                at,
+                foldsNothing,
+                startup,
+                sessionId,
+                said,
+            ]);
+            // A daemon answers the same for a session with `compaction.edits` alone, which nothing summarizes: the
+            // sentence names its condition, and none says flatly that the session is summarized.
+            expect(detail.memoryNotice).not.toContain("summarized by the summarizer model,");
+            if (said === both) expect(detail.memoryNotice).toContain("where summaries are on");
+        }
+        // A session of another instance goes by that one's.
+        const [mine, theirs] = [createLiveSessionState(), createLiveSessionState()];
+        mine.foldsNothing = () => true;
+        const authority = {
+            ...foldAuthority([]),
+            startup: { kind: "eidnara" as const, reason: "a cause" },
+        };
+        const status = { ...DAEMON_STATUS, capture: "off" as const, summary };
+        const ends = new AbortController();
+        const there = tmpdir();
+        register({}, status, theirs, authority, ends.signal, there, () => there);
+        const { handlers } = register({}, status, mine, authority, undefined, here, () => there);
+        const detail = await handlers.get("status-detail")?.({ sessionId: "ses-theirs" });
+        expect((detail as never as StatusDetail).memoryNotice).toBe(both);
+        ends.abort();
+    });
 
     test("a pending authority reaches both RPCs, and the poll alone raises a warn conflict", async () => {
         const { authority, published } = recordedAuthority();
@@ -531,6 +776,28 @@ describe("registerRpcHandlers", () => {
         expect(detail.foldAuthorityLines).toContain(
             "- On disk: OpenCode's native compaction folds (no summarizer model is configured)",
         );
+    });
+
+    test("says who compacts where the agent has its drops alone, and not that compaction is disabled", async () => {
+        for (const [applied, isSaid] of [
+            ["eidnara", true],
+            ["native", false],
+        ] as const) {
+            const { handlers } = register(
+                {},
+                statusWith(`fold authority ${applied}; user config none; session ses: idle`),
+                createLiveSessionState(),
+                { ...foldAuthority([]), editsAlone: true },
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: `ses-handler-edits-${applied}`,
+            })) as unknown as StatusDetail;
+            const lines = detail.foldAuthorityLines ?? [];
+            const said =
+                "- Eidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.";
+            expect(lines.includes(said)).toBe(isSaid);
+            expect(lines.some((line) => line.startsWith("- Compaction is disabled"))).toBe(!isSaid);
+        }
     });
 
     test("a stalled summarizer and an unknown daemon path render without a conflict", async () => {
@@ -621,7 +888,9 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "off" } = {},
+            status: { summary?: string; capture?: "on" | "off" } = {},
+            /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
+            memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
             const ends = new AbortController();
             const instance = (
@@ -641,13 +910,35 @@ describe("registerRpcHandlers", () => {
                     directory,
                     named,
                     undefined,
-                    { captureOffSources: [{ tier: "project", shownPath }] },
+                    {
+                        captureOffSources: [{ tier: "project", shownPath }],
+                        ...(memoryOff && {
+                            isOffByUser: true,
+                            memoryOffSources: [
+                                {
+                                    tier: "user",
+                                    shownPath: memoryOff.user,
+                                    ...(memoryOff.unread === "user" && { unread: true }),
+                                },
+                                {
+                                    tier: "project",
+                                    shownPath,
+                                    ...(directory === terminalAt &&
+                                        memoryOff.unread === "project" && { unread: true }),
+                                },
+                            ],
+                        }),
+                    },
                 );
                 return { live, handlers, calls, published };
             };
             const chain = { history_summarizer: { model: "provider/summarizer" } };
             const terminal = instance(terminalAt, 70, { memory: { enabled: false } });
-            const other = instance(otherAt, 40, { ...chain, cache_ttl: "10m" });
+            const other = instance(otherAt, 40, {
+                ...chain,
+                cache_ttl: "10m",
+                ...(memoryOff && { memory: { enabled: false } }),
+            });
             const poll = async (sessionId: string) => {
                 const params = { sessionId, directory: terminalAt };
                 const snapshot = await terminal.handlers.get("sidebar-snapshot")?.(params);
@@ -712,6 +1003,64 @@ describe("registerRpcHandlers", () => {
                 "Automatic capture is off: it takes nothing",
             );
             end();
+        });
+
+        // Rejects the terminal's project file in the dialog of a session of another project, and a user's no that is lost there.
+        test("is told of the user's own file that turned memory off wherever it runs, and of its own project's file alone", async () => {
+            const user = "in your own file /u/eidnara.jsonc";
+            const and = (at: string) =>
+                `${user} and in the project's file ${join(at, "eidnara.jsonc")}`;
+            // Below the root of the terminal's own project, where no instance runs.
+            const beside = join(terminalAt, "beside");
+            for (const made of [join(terminalAt, ".git"), beside]) mkdirSync(made);
+            for (const [at, said, unread] of [
+                [otherAt, `memory.enabled = false ${and(otherAt)}`],
+                [beside, `memory.enabled = false ${and(terminalAt)}`],
+                [join(work, "elsewhere"), `memory.enabled = false ${user}`],
+                [null, `memory.enabled = false ${user}`],
+                // Another project's file that cannot be read takes nothing from the user's own no.
+                [join(work, "elsewhere"), `memory.enabled = false ${user}`, "project"],
+                [
+                    beside,
+                    `Eidnara cannot read the project's file ${join(terminalAt, "eidnara.jsonc")}; \`eidnara doctor\` says why, and memory.enabled = false ${user}`,
+                    "project",
+                ],
+                // The user's own file counts there also where it cannot be read.
+                [
+                    join(work, "elsewhere"),
+                    "Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara doctor` says why",
+                    "user",
+                ],
+            ] as const) {
+                const memoryOff = { user: "/u/eidnara.jsonc", ...(unread && { unread }) };
+                const { poll, end } = two(() => at, { capture: "off" }, memoryOff);
+                const { notice } = await poll(`ses-memory-off-${at?.length}`);
+                expect(notice).toStartWith(`Memory is off (${said}), and`);
+                end();
+                // The daemon's "on" for the session ends what an instance that does not run it read. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, {}] as const) {
+                    const now = two(() => at, status, memoryOff);
+                    const later = await now.poll(`ses-memory-now-${at?.length}`);
+                    const isSaid = at === otherAt || !("capture" in status);
+                    expect(`${later.notice}`.startsWith(`Memory is off (${said})`)).toBe(isSaid);
+                    now.end();
+                }
+            }
+        });
+
+        test("is said to be captured or not by the instance that runs it alone", async () => {
+            for (const [at, said] of [
+                [otherAt, CAPTURE_ON],
+                [join(work, "elsewhere"), undefined],
+            ] as const) {
+                const { terminal, end } = two(() => at, { capture: "on" });
+                const params = { sessionId: `ses-on-${at.length}`, directory: terminalAt };
+                const answer = await terminal.handlers.get("status-detail")?.(params);
+                const detail = answer as never as StatusDetail;
+                expect(detail.inputTokens).toBe(42_000);
+                expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
+                end();
+            }
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
@@ -2072,7 +2421,7 @@ describe("buildStatusDetail", () => {
             "- Publish to activation: max unknown over 0 (none), 1 pending",
         ]);
         expect(timed.modelUsage?.slice(0, 2)).toEqual([
-            "### Model calls of Eidnara's daemon since it started",
+            "### Model calls of Eidnara since its daemon started",
             "- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.",
         ]);
         const project = [{ ...row, kind: "sorting" }];

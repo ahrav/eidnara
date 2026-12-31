@@ -17,7 +17,7 @@ const REACH: &str = r#"{"request_id":"h-1","outcome":"reached","later":[-1,"\u00
 const END: &str = r#"{"request_id":"h-2","outcome":"ended","later":{"x":"\u00e9"}}"#;
 const WRITE: &str =
     r#"{"request_id":"w-1","outcome":"written","key":"k\u00e9","revision":7,"later":[null]}"#;
-const CAPTURE: &str = r#"{"request_id":"c-1","outcome":"accepted","later":"\u00e9"}"#;
+const CAPTURE: &str = r#"{"request_id":"c-1","outcome":"work","work_id":"w\u00e9","system":"s","prompt":"p\n","max_output_tokens":7,"lease_ms":80,"later":"\u00e9"}"#;
 
 fn decoded<T: Answer>(line: &[u8]) -> Option<T> {
     decode_answer(line)

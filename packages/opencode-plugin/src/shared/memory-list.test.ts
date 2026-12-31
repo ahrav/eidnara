@@ -8,13 +8,19 @@ import {
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import { ALICE, ALICE_REACH, aliceScopeId } from "../testing/named-person";
 import {
     CONTEST_EXCERPT_CHARS,
     contestMemoryId,
 } from "../tools/eidnara-search/kernel-memory-search";
+import { Deadline } from "./host-client";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
-import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
+import {
+    FakeKernel,
+    FakeKernelTransport,
+    fakeProjectScopeId,
+} from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
 import {
     BLOCK_CATEGORIES,
@@ -23,9 +29,11 @@ import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "./memory-list";
 import { parseMemoryMarkArgs } from "./memory-mark-command";
+import { renderMemoryShow } from "./memory-show";
 
 const PROJECT = "/repo/project";
 
@@ -33,7 +41,7 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 /** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.";
 
 /** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
 function quotedAsItself(): string {
@@ -55,10 +63,12 @@ type ListInput = Parameters<typeof renderMemoryList>[0];
 function harness(enabled = true, projectRoot = PROJECT) {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    // Its clock stands still, so each budget is whole.
-    const clock = () => 0;
+    // Its clock stands still, so each budget is whole, until a test moves it.
+    const time = { ms: 0 };
+    const clock = () => time.ms;
     const scope = { sessionId: "ses-list", projectRoot };
     const client = new KernelClient({ transport, enabled, clock, ...scope });
+    kernel.memoryOff = !enabled;
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
@@ -87,7 +97,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, client, capture, byTool, answer, list };
+    return { kernel, transport, client, time, capture, byTool, answer, list };
 }
 
 describe("countMemories", () => {
@@ -154,6 +164,70 @@ const pages = async (h: ReturnType<typeof harness>, count: number) => {
     for (let page = 1; page <= count; page += 1) texts.push(await h.list(`list ${page}`));
     return texts.join("\n");
 };
+describe("projectMemoryReach", () => {
+    // Rejects a sentence for every mark, and a look for the row in the list's read, which ends ahead of an older one.
+    test("names the reach of a mark on a memory of the project alone, also of one that no list reads", async () => {
+        const h = harness();
+        h.transport.person = ALICE;
+        // The first is for the search alone, as what the memory tool writes, and the search index lags.
+        for (const n of [1, 2, 3]) h.capture(n, `User stated: Rule ${n}.`, n === 1);
+        h.kernel.gatedSurfaceStates.set("explicit_search", {
+            kind: "stale",
+            lag_positions: 4,
+            oldest_unconsumed_age_ms: 61_000,
+        });
+        h.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+        h.kernel.scopeIds.set(id(3), null);
+        h.kernel.readRowCap = 1;
+        expect(await h.list()).not.toContain(id(1));
+
+        expect(await projectMemoryReach(h.client, id(1))).toBe(ALICE_REACH);
+        // Kept under the name, of another form, and not served.
+        for (const n of [2, 3, 9])
+            expect(await projectMemoryReach(h.client, id(n)), id(n)).toBeUndefined();
+        // The list leaves out one that has expired, and a mark changes it all the same.
+        h.kernel.readRowCap = 100;
+        h.kernel.seedDecision({
+            object_id: id(4),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "t",
+                rejectedStrategy: "s",
+                rejectionReason: "r",
+                expiresAt: 1,
+            }),
+        });
+        expect(await listedMemory(h.client, id(4))).toBeUndefined();
+        expect(await projectMemoryReach(h.client, id(4))).toBe(ALICE_REACH);
+        h.kernel.readRowCap = 1;
+        // As a read of the user's question, it keeps no token for the agent's tool.
+        expect(h.client.tokens.size(PROJECT)).toBe(0);
+        expect(h.kernel.receipts.size).toBe(0);
+        // The read opened the route anew, behind another instance's load of the user file.
+        const reply = h.kernel.reply.bind(h.kernel);
+        for (const [now, said] of [
+            [{ ...ALICE, name: "bob" }, ALICE_REACH.replace("alice", "bob")],
+            [undefined, undefined],
+        ] as const) {
+            h.transport.person = ALICE;
+            h.kernel.reply = (call) => {
+                h.transport.person = now;
+                return reply(call);
+            };
+            expect(await projectMemoryReach(h.client, id(1))).toBe(said);
+        }
+        h.kernel.reply = reply;
+        h.transport.person = ALICE;
+        h.transport.failWith = new Error("the daemon went");
+        expect(await projectMemoryReach(h.client, id(1))).toBeUndefined();
+
+        h.transport.failWith = null;
+        h.transport.person = undefined;
+        h.transport.calls.length = 0;
+        expect(await projectMemoryReach(h.client, id(1))).toBeUndefined();
+        expect(h.transport.methods()).toEqual([]);
+    });
+});
 
 /** The listed ids, in order. */
 const ids = (page: string) => [...page.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
@@ -332,6 +406,145 @@ describe("renderMemoryList", () => {
         );
     });
 
+    // Rejects a list that marks every row `yours`, or every row `the project's`, and one that counts a row of neither as the project's.
+    test("says under whose name the session reads, and of each row whether it is kept under that name or for the project", async () => {
+        const h = harness();
+        h.transport.person = ALICE;
+        h.capture(1, "User stated: Pin the toolchain to version seven.", false);
+        h.capture(2, "User stated: Indent with tabs.", false);
+        h.capture(3, "Deploy on Fridays only.", true);
+        h.capture(4, "User stated: Wrap lines at 80 columns.", false);
+        h.capture(5, "User stated: Sign each commit.", false);
+        h.capture(6, "User stated: Name branches by ticket.", false);
+        for (const n of [2, 4]) h.kernel.scopeIds.set(id(n), aliceScopeId(PROJECT));
+        h.kernel.scopeIds.set(id(5), null);
+        h.kernel.scopeIds.set(id(6), `workspace:${"a".repeat(64)}`);
+
+        expect(await h.list("list 1")).toContain(
+            [
+                "",
+                `- ${id(6)}`,
+                "  block: User stated: Name branches by ticket.",
+                `- ${id(5)}`,
+                "  block: User stated: Sign each commit.",
+                `- ${id(4)}`,
+                "  block, yours: User stated: Wrap lines at 80 columns.",
+                "",
+            ].join("\n"),
+        );
+        expect(await h.list("list 2")).toBe(
+            [
+                "6 memories of /repo/project, page 2 of 2.",
+                'This session reads as "alice": 2 of them are kept under that name, 2 for the project.',
+                "",
+                `- ${id(2)}`,
+                "  block, yours: User stated: Indent with tabs.",
+                `- ${id(1)}`,
+                "  block, the project's: User stated: Pin the toolchain to version seven.",
+                `- ${id(3)}`,
+                "  not in block, the project's: Deploy on Fridays only.",
+                "",
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',
+                '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
+                "Find one by words of its text or by its id:",
+                "/eidnara-memory-mark list WORDS",
+                "Take one out of the block. You confirm it first, and it stays listed here:",
+                "/eidnara-memory-mark mark_stale ID",
+            ].join("\n"),
+        );
+        // A form that begins as one of the two is neither, and so is one that ends as one, or whose digest is in capitals.
+        const capitals = (scope: string) =>
+            scope.replace(/[0-9a-f]{64}$/, (digest) => digest.toUpperCase());
+        for (const other of [
+            `${aliceScopeId(PROJECT)}0`,
+            `${fakeProjectScopeId(PROJECT)}:entity:team`,
+            "project:a:principal:nobody",
+            `project:${"a".repeat(63)}`,
+            `workspace:${fakeProjectScopeId(PROJECT)}`,
+            `x${aliceScopeId(PROJECT)}`,
+            capitals(fakeProjectScopeId(PROJECT)),
+            capitals(aliceScopeId(PROJECT)),
+        ]) {
+            h.kernel.scopeIds.set(id(6), other);
+            const page = await h.list("list 1");
+            expect(page, other).toContain(`- ${id(6)}\n  block: User stated: Name`);
+            expect(page, other).toContain('"alice": 2 of them are kept under that name, 2 for the');
+        }
+        // The counts are of what the line above them counts: each memory, whatever the page, or those that hold a word.
+        for (const [args, mine, project] of [
+            ["list", 2, 2],
+            ["list 2", 2, 2],
+            ["list user", 2, 1],
+        ] as const)
+            expect((await h.list(args)).split("\n")[1]).toBe(
+                `This session reads as "alice": ${mine} of them are kept under that name, ${project} for the project.`,
+            );
+        // The read of the rows, and the question for the stale ones behind it, can open the route anew under another name. A
+        // page is of one reader, so it is read once more, and refused where the name changes again.
+        const reply = h.kernel.reply.bind(h.kernel);
+        const bob = { ...ALICE, name: "bob" };
+        for (const method of ["kernel.read", "kernel.chain"]) {
+            h.transport.calls.length = 0;
+            h.kernel.reply = (call) => {
+                if (call.method === method) h.transport.person = bob;
+                return reply(call);
+            };
+            expect(await h.list("list 2")).toContain('\nThis session reads as "bob": ');
+            const reads = h.transport.methods().filter((name) => name === "kernel.read");
+            expect(reads, method).toHaveLength(2);
+            h.transport.person = ALICE;
+        }
+        h.kernel.reply = (call) => {
+            if (call.method === "kernel.chain")
+                h.transport.person = h.transport.person === bob ? ALICE : bob;
+            return reply(call);
+        };
+        expect(await h.list("list 2")).toEndWith("(unavailable:snapshot_diverged)");
+        h.kernel.reply = reply;
+        h.transport.person = ALICE;
+        // The memory that a mark's question shows has the same word.
+        expect(await listedMemory(h.client, id(2))).toBe(
+            `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,
+        );
+        // A session under no name is told of none, also where its rows are of these forms.
+        h.transport.person = undefined;
+        for (const page of ["list", "list 2"])
+            expect(await h.list(page)).not.toMatch(/yours|the project's|reads as/);
+        expect(await listedMemory(h.client, id(2))).toBe(
+            `- ${id(2)}\n  block: User stated: Indent with tabs.`,
+        );
+        // One that is marked stale keeps the word on whose it is.
+        h.transport.person = ALICE;
+        await h.client.commit({
+            actor: "user",
+            cause: "mark",
+            operationKey: "mark-1",
+            operations: [{ op: "disposition", object_id: id(1), event: "mark_stale" }],
+        });
+        expect(await listedMemory(h.client, id(1))).toStartWith(
+            `- ${id(1)}\n  stale, not in block, the project's: `,
+        );
+        // Another person can have marked it, and what this one states again is this one's.
+        expect(await h.list("list toolchain")).toContain(
+            '\n"stale": it was marked so. To have it back, state the rule again in a session that is captured: it is then kept under that session\'s name, or for the project where it has none.\n',
+        );
+        h.transport.person = undefined;
+        expect(await h.list("list toolchain")).toContain(
+            '\n"stale": you marked it so. To have it back, state the rule again.\n',
+        );
+    });
+
+    test("shows a name that is long, or that would break the line, in its bounds and escaped", async () => {
+        const h = harness();
+        h.transport.person = { ...ALICE, name: `a\n${"b".repeat(256)}` };
+        h.capture(1, "User stated: Indent with tabs.", false);
+        const shown = `a\\u000a${"b".repeat(53)}…`;
+        expect((await h.list()).split("\n")[1]).toBe(
+            `This session reads as "${shown}": 0 of them are kept under that name, 1 for the project.`,
+        );
+    });
+
     test("names the memory that replaced a rule, as the list writes an id", async () => {
         const h = harness();
         for (const [n, memory, shown] of [
@@ -352,6 +565,139 @@ describe("renderMemoryList", () => {
             // The read of the rows and the lookup of the stale marks, each time: the replacing memory is not asked for.
             const once = ["kernel.read", "kernel.chain"];
             expect(h.transport.methods()).toEqual([...once, ...once]);
+        }
+    });
+
+    test("says that a statement read late was typed before the rule that stands, and names that rule", async () => {
+        const h = harness();
+        const late = (named: string) => ({ lifetime: "request", typed_before: named });
+        const row = (n: number, rule?: number) => {
+            const said = `- ${id(n)}\n  not in block: User stated: Use port 4321.`;
+            if (rule === undefined) return said;
+            return `${said}\n  kept for search: typed before the rule ${id(rule)} that stands`;
+        };
+        h.capture(1, "User stated: Use port 5000.", false);
+        h.capture(2, "User stated: Use port 4321.", true, late(id(1)));
+        // The rule stands on the page that was read, so behind the page's own two calls it is not asked for again.
+        h.transport.calls.length = 0;
+        expect(`${await h.list()}\n`).toContain(`\n${row(2, 1)}\n`);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        // Kept for search for another reason, and one whose rule no read serves.
+        h.capture(3, "User stated: Use port 4321.", true, { lifetime: "request" });
+        h.capture(4, "User stated: Use port 4321.", true, late(id(99)));
+        // The two reads that ask for a rule which no page holds have at most two seconds each.
+        h.transport.calls.length = 0;
+        await listedMemory(h.client, id(4));
+        expect(h.transport.calls.map((call) => call.timeoutMs).slice(2)).toEqual([2_000, 2_000]);
+        // A member that is no text or no plain id names no rule and asks nothing, and so does one of a row that can
+        // enter the block.
+        for (const [labeled, named] of [
+            [false, id(1)],
+            [true, "mem one"],
+            [true, 1],
+        ] as const) {
+            h.capture(6, "User stated: Use port 4321.", labeled, { typed_before: named });
+            h.transport.calls.length = 0;
+            expect(await listedMemory(h.client, id(6))).not.toContain("typed before");
+            // The read of the row, and the lookup of the marks of a labeled one.
+            const asked = labeled ? ["kernel.read", "kernel.chain"] : ["kernel.read"];
+            expect(h.transport.methods()).toEqual(asked);
+        }
+        const lists = async (rows: string[]) => {
+            const pages = `${await h.list("list 1")}\n${await h.list("list 2")}`;
+            for (const listed of rows) {
+                const [shown] = ids(listed);
+                expect(`${pages}\n`).toContain(`\n${listed}\n`);
+                expect(await listedMemory(h.client, shown as string)).toBe(listed);
+            }
+            expect(pages.match(/typed before/g)?.length ?? 0).toBe(
+                rows.filter((listed) => listed.includes("typed before")).length,
+            );
+        };
+        await lists([row(2, 1), row(3), row(4)]);
+
+        // The rule under a new id, as a contest or a further correction gives it.
+        h.kernel.seedCorrection(id(1), {
+            object_id: id(5),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Use port 5000.",
+            labeled: false,
+            rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+        });
+        await lists([row(2, 5), row(3), row(4)]);
+        // The chain still leads to it, and no read serves it.
+        await h.client.commit({
+            actor: "user",
+            cause: "mark",
+            operationKey: "mark-5",
+            operations: [{ op: "disposition", object_id: id(5), event: "explicit_reject" }],
+        });
+        await lists([row(2), row(3), row(4)]);
+    });
+
+    test("asks for the rules of one page within two seconds together", async () => {
+        const h = harness();
+        for (const n of [1, 2, 3])
+            h.capture(n, "User stated: Use port 4321.", true, { typed_before: id(90 + n) });
+        const call = h.transport.call.bind(h.transport);
+        h.transport.call = async (request) => {
+            h.time.ms += 700;
+            return call(request);
+        };
+        expect(ids(await h.list())).toEqual([3, 2, 1].map(id));
+        // Behind the page's own two calls, three find time and the rest are not sent.
+        const times = h.transport.calls.map((sent) => sent.timeoutMs);
+        expect(times.slice(2)).toEqual([2_000, 1_300, 600]);
+    });
+
+    test("names no rule behind a statement read late where that rule does not stand", async () => {
+        const said = "kept for search: typed before the rule";
+        const end = { memory: id(9), session: "s2" };
+        for (const [what, rule, disposition, named] of [
+            ["kept for search itself", { lifetime: "request" }, "active", true],
+            ["in the block", {}, "active", true],
+            ["stale", {}, "stale", false],
+            ["disputed", {}, "disputed", false],
+            ["replaced", { changed_by: WHOLE_CHANGE }, "active", false],
+            ["ended", { lifetime: "current_work", ended_by: end }, "active", false],
+            ["typed before another", { typed_before: id(9) }, "active", false],
+            ["no record of capture's", { source: "another" }, "active", false],
+        ] as const) {
+            const h = harness();
+            const isLabeled = what !== "in the block";
+            h.capture(1, "User stated: Use port 5000.", isLabeled, rule).disposition = disposition;
+            const late = h.capture(2, "User stated: Use port 4321.", true, { typed_before: id(1) });
+            const lists = async () => [await h.list(), await listedMemory(h.client, id(2))];
+            const line = `\n  ${said} ${id(1)} that stands`;
+            for (const text of await lists()) {
+                if (named) expect(text, what).toContain(line);
+                else expect(text, what).not.toContain(said);
+            }
+            if (!named) continue;
+            // Without the marks nothing says that a labeled rule, or the late statement itself, is not marked stale.
+            const call = h.transport.call.bind(h.transport);
+            h.transport.call = async (request) =>
+                request.method === "kernel.chain"
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : call(request);
+            for (const text of await lists()) expect(text).not.toContain(said);
+            h.transport.call = call;
+            // The question for the rule's own marks goes out behind the page's, and for a labeled rule alone. Without
+            // its answer nothing says that the rule is not marked stale, so it is not said to stand.
+            h.transport.call = async (request) => {
+                const { ids } = request.body as { ids?: string[] };
+                return request.method === "kernel.chain" && ids?.join() === id(1)
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : call(request);
+            };
+            for (const text of await lists()) {
+                if (isLabeled) expect(text, what).not.toContain(said);
+                else expect(text, what).toContain(line);
+            }
+            h.transport.call = call;
+            // A statement that the user marked stale says that alone.
+            late.disposition = "stale";
+            for (const text of await lists()) expect(text).not.toContain(said);
         }
     });
 
@@ -528,6 +874,12 @@ describe("renderMemoryList", () => {
             h.capture(1, "User stated: Always run clippy.", false);
             const named = await h.list("", undefined, { projectRoot: tree.plain });
             expect(named).toContain(`\n${today}\n`);
+            // Where memory is off none of it can be given to the agent, and a second worktree is a project of its own still.
+            const off = harness(false, tree.linked);
+            off.capture(1, "User stated: Always run clippy.", false);
+            const page = await off.list();
+            expect(page).toContain(`\n${OWN_PROJECT_SENTENCE}\n`);
+            expect(page).not.toContain("This checkout was made");
         } finally {
             tree.remove();
         }
@@ -584,13 +936,24 @@ describe("renderMemoryList", () => {
         );
         expect(found).not.toContain('"no room in block"');
         // What memory still holds is not stored again, so the shorter form comes behind the mark.
-        expect(page).toContain("To shorten a long rule, mark it stale first and then state it");
+        const shorter =
+            " To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.\n";
+        expect(page).toContain(shorter);
+        // The project's memory does not keep out what a person states, so the reason is told of her own alone.
+        transport.person = ALICE;
+        const named = await list();
+        transport.person = undefined;
+        expect(named).toContain(`- ${id(2)}\n  no room in block, the project's: `);
+        expect(named).toContain(
+            " To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale leaves the block of every session, and what you state then is kept under the name of the session that captures it, or for the project where it has none.\n",
+        );
+        expect(named).not.toContain(shorter);
         kernel.blockLeftOut = undefined;
         const untold = await list();
         expect(untold).not.toContain("no room");
         expect([page, untold].map((text) => text.includes(CANNOT_TELL))).toEqual([false, true]);
         const asked = transport.calls.map(({ body }) => (body as { block_room?: true }).block_room);
-        expect(asked).toStrictEqual([true, true, true]);
+        expect(asked).toStrictEqual([true, true, true, true]);
         expect(ids(await list("list 2"))).toEqual([id(4)]);
     });
 
@@ -1149,7 +1512,7 @@ describe("renderMemoryList", () => {
         for (const word of listed) expect(ids(await h.list(`list ${word}`))).toEqual([word]);
     });
 
-    test("finds an id as it is stored and as it is listed, and pages for a number that stands alone", async () => {
+    test("finds an id as it is stored, as it is listed and as a search shows it, and pages for a number that stands alone", async () => {
         const h = harness();
         const seed = (object_id: string, summary: string) =>
             h.kernel.seedDecision({
@@ -1158,11 +1521,14 @@ describe("renderMemoryList", () => {
                 summary,
                 source_id: "memory_capture",
             });
-        for (const object_id of ["café", "id:rule", "42"]) seed(object_id, "Always run clippy.");
+        for (const object_id of ["café", "id:rule", "42", 'two "words'])
+            seed(object_id, "Always run clippy.");
         for (let n = 1; n <= 5; n += 1) seed(`mem_${n}`, "Use tabs.");
         for (const [word, listed] of [
             ["café", "--id=caf%C3%A9"],
             ["--id=caf%C3%A9", "--id=caf%C3%A9"],
+            ['"café"', "--id=caf%C3%A9"],
+            ['"two \\"words"', "--id=two%20%22words"],
             ["id:rule", "id:rule"],
             ["--id=42", "--id=42"],
             ["42 clippy", "--id=42"],
@@ -1263,6 +1629,136 @@ describe("renderMemoryList", () => {
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
 
+    /** What the list prints behind the state of a memory whose stored text is `text`. */
+    async function shownOf(text: string): Promise<string> {
+        const h = harness();
+        h.capture(1, text, false);
+        const row = (await h.list()).split("\n").find((line) => line.startsWith("  block: "));
+        return row?.slice("  block: ".length) ?? "no row";
+    }
+    const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+    const WORD = "\u091C\u094D\u200D\u091E\u093E\u0928";
+
+    // Rejects a list that escapes each joiner and variation selector, as a path's display does.
+    test("prints joined emoji and letters as written", async () => {
+        for (const text of [
+            `Ship only after ${FAMILY} signs.`,
+            `Keep the name ${WORD}`,
+            // The zero-width non-joiner of a Persian word.
+            "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+            // The joiner's nearest visible code point stands ahead of a variation selector.
+            "Mark it \u2764\uFE0F\u200D\u{1F525} when done.",
+            // A Han character with the selector of its written form, which lies above U+FFFF.
+            "Spell it \u845B\u{E0100} here.",
+            // The joiner passes over a selector above U+FFFF as well.
+            "Mark \u845B\u{E0100}\u200D\u{1F525} it.",
+        ]) {
+            expect(await shownOf(text)).toBe(text);
+        }
+    });
+
+    /** Runs `judge` with every deadline on a clock that stands still, so a stalled runner cannot run out the time of the check of a contest. */
+    async function onStillClock(judge: () => Promise<void>): Promise<void> {
+        const start = Deadline.start.bind(Deadline);
+        const still = spyOn(Deadline, "start").mockImplementation((ms) => start(ms, () => 0));
+        try {
+            await judge();
+        } finally {
+            still.mockRestore();
+        }
+    }
+
+    // Rejects a line under a row that escapes the joiners which the row prints, and one that lets a bidi control through.
+    test("prints joined emoji as written where one memory of the list quotes another", async () => {
+        await onStillClock(async () => {
+            const h = harness();
+            h.capture(1, `Assistant reported: Ship ${FAMILY} \u202Eon Friday.`, true);
+            h.capture(2, `User stated: Ship ${FAMILY} on Monday.`, false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            expect(await h.list()).toContain(
+                `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
+            );
+        });
+    });
+
+    // Rejects a joiner kept for the quotation mark or the cut's ellipsis behind it, and one escaped ahead of the writer's own ellipsis.
+    test("judges a joiner at the end of the words that a contested row quotes by those words alone", async () => {
+        await onStillClock(async () => {
+            // The 240th character of the third report is the first joiner of the emoji.
+            const letters = "a".repeat(218);
+            for (const [report, own, quoted] of [
+                ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
+                [
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                ],
+                [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
+            ] as const) {
+                const h = harness();
+                h.capture(1, `Assistant reported: ${report}`, true);
+                h.capture(2, "User stated: Ship on Monday.", false, {
+                    contested_by: { memory: id(1), stated_seq: 1 },
+                });
+                const page = await h.list();
+                expect(page).toContain(`  not in block: Assistant reported: ${own}\n`);
+                expect(page).toContain(
+                    `  contested by ${id(1)}: "Assistant reported: ${quoted}"\n`,
+                );
+            }
+        });
+    });
+
+    // Rejects a cut between code points, and one inside an escape.
+    test("cuts a long text between clusters, and never behind a kept joiner", async () => {
+        const letters = (count: number) => "a".repeat(count);
+        expect(await shownOf(`${letters(85)}${FAMILY}`)).toBe(`${letters(85)}…`);
+        expect(await shownOf(`${letters(79)}${FAMILY}x`)).toBe(`${letters(79)}${FAMILY}…`);
+        // The skin tone stands wholly behind the 90th unit, and its hand is left out with it.
+        expect(await shownOf(`${letters(88)}\u{1F44D}\u{1F3FD}`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(87)}${WORD}`)).toBe(`${letters(87)}…`);
+        // The cluster of the first Persian letter ends in the non-joiner, at 90 units.
+        expect(await shownOf(`${letters(88)}\u06CC\u200C\u062E`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(88)}\u202Eb`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(84)}\u202Eb`)).toBe(`${letters(84)}\\u202e…`);
+        // A first cluster that is longer than the row is left out whole.
+        expect(await shownOf(`a${"\u0301".repeat(90)} b`)).toBe("…");
+        // The tags of a flag are escaped, so it takes 56 units. It fits behind 76 letters as written, and behind 86 its base alone fits.
+        const flag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        const tags = "\\u{e0067}\\u{e0062}\\u{e0065}\\u{e006e}\\u{e0067}\\u{e007f}";
+        expect(await shownOf(flag)).toBe(`\u{1F3F4}${tags}`);
+        for (const count of [76, 86]) {
+            expect(await shownOf(`${letters(count)}${flag}`)).toBe(`${letters(count)}…`);
+        }
+    });
+
+    // Rejects a list that lets the whole class through, or every joiner and selector.
+    test("escapes a bidi control, and a joiner or variation selector that joins nothing", async () => {
+        for (const [text, shown] of [
+            ["a\u202Eb", "a\\u202eb"],
+            ["a\u2066b", "a\\u2066b"],
+            ["a\u200Fb", "a\\u200fb"],
+            ["a\u200Bb", "a\\u200bb"],
+            ["a \u200D b", "a \\u200d b"],
+            ["a\u200C b", "a\\u200c b"],
+            ["a \u200Cb", "a \\u200cb"],
+            ["\u200Dab", "\\u200dab"],
+            ["ab\u200D", "ab\\u200d"],
+            ["a\u200D\u200Db", "a\\u200d\\u200db"],
+            // The joiner joins past the selector, and the selector stands behind no visible code point.
+            ["a\u200D\uFE0Fb", "a\u200D\\ufe0fb"],
+            ["a \uFE0Fb", "a \\ufe0fb"],
+            ["a\uFE0F\uFE0Fb", "a\uFE0F\\ufe0fb"],
+        ] as const) {
+            expect(await shownOf(text)).toBe(shown);
+        }
+        const arabic = "ادمج الفرع بعد مراجعة واحدة.";
+        const h = harness();
+        h.capture(1, arabic, false);
+        expect(await h.list()).toContain(`\n- ${id(1)}\n  block: ${arabic}\n`);
+    });
+
     test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
         const empty =
@@ -1328,21 +1824,29 @@ describe("renderMemoryList", () => {
         }
     });
 
+    // Rejects a hint behind an answer that does not say `off`, and a list that says it nowhere.
     test("nothing_waits_nothing_is_said", async () => {
         const waiting_messages = { count: 3, oldest_at_ms: 7 };
         const h = harness();
         const today = await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE);
-        expect(today).toContain(DAEMON_MAY_READ_OFF);
+        expect(today).toContain(`\n${DAEMON_MAY_READ_OFF}\n`);
         for (const readStatus of [
-            async () => ({}),
-            async () => ({ capture: "on" }),
-            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+            async () => ({ capture: "off" }),
             async () => ({ waiting_messages, capture: "off" }),
             async () => {
                 throw new Error("the daemon is gone");
             },
         ])
             expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(today);
+        for (const readStatus of [
+            async () => ({}),
+            async () => ({ capture: "on" }),
+            async () => ({ capture: "unanswered" }),
+            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+        ])
+            expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(
+                today.replace(`${DAEMON_MAY_READ_OFF}\n`, ""),
+            );
 
         const readStatus = mock(async () => ({ waiting_messages }));
         // A read that the daemon cut may have left a memory out, so nobody can say that there is none.
@@ -1354,6 +1858,32 @@ describe("renderMemoryList", () => {
             expect(await h.list(args, undefined, { readStatus })).not.toContain("wait");
         expect(await harness(false).list("", undefined, { readStatus })).not.toContain("wait");
         expect(readStatus).not.toHaveBeenCalled();
+    });
+
+    // The daemon fixes the switch for each route as it opens, and the status goes over another one than the rows. Rejects a
+    // list that goes by the status alone, and one that takes each answer without a word on the room for a route that is off.
+    test("says that memory may be off where the rows' own route is off, whatever the status says", async () => {
+        for (const capture of [undefined, "on", "unanswered"]) {
+            const readStatus = async () => ({ ...(capture && { capture }) });
+            const h = harness();
+            expect(await h.list("", undefined, { readStatus })).not.toContain(DAEMON_MAY_READ_OFF);
+            // Such a route answers a page of no row at snapshot 0, and says nothing of the room.
+            h.kernel.blockLeftOut = undefined;
+            expect(await h.list("", undefined, { readStatus })).toContain(DAEMON_MAY_READ_OFF);
+            // So does a store with nothing in it yet where the block is off, and memory is on then.
+            const blockOff = { readStatus, autoInject: false };
+            expect(await h.list("", undefined, blockOff)).not.toContain(DAEMON_MAY_READ_OFF);
+            // Memory is on, and the room is not told for another cause: the store has the memory of another project.
+            h.kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                projectRoot: "/repo/other",
+            });
+            const text = await h.list("", undefined, { readStatus });
+            expect(text).toStartWith("/repo/project has no memory to list.");
+            expect(text).not.toContain(DAEMON_MAY_READ_OFF);
+        }
     });
 
     test("answers nothing where the session ends while the status is read", async () => {
@@ -1376,7 +1906,24 @@ describe("renderMemoryList", () => {
         });
         const text = await h.list();
         expect(text).toStartWith("/repo/project has no memory to list.");
-        expect(text).not.toContain("may read memory as off");
+        expect(text).not.toContain("The daemon may read memory");
+    });
+
+    test("says under whose name it looked where a page has no row to count, and nothing under no name", async () => {
+        const reads = '\nThis session reads as "alice".';
+        const h = harness();
+        const said = async (args: string) => {
+            h.transport.person = undefined;
+            const plain = await h.list(args);
+            h.transport.person = ALICE;
+            expect(await h.list(args), args).toBe(`${plain}${reads}`);
+            return plain;
+        };
+        expect(await said("")).toStartWith("/repo/project has no memory to list.");
+        h.capture(1, "User stated: Always run clippy.", false);
+        expect(await said("list tabs")).toStartWith('No memory of /repo/project has "tabs".');
+        h.kernel.readTruncated = true;
+        expect(await said("list tabs")).toStartWith("The newest rows of /repo/project hold no");
     });
 
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {
@@ -1409,22 +1956,131 @@ describe("renderMemoryList", () => {
         );
     });
 
-    test("answers with the state when memory is off or the daemon is away", async () => {
-        const off = harness(false);
-        off.capture(1, "User stated: Always run clippy.", false);
+    test("answers with the state when the daemon is away, also where memory is off", async () => {
         const title = "Eidnara Memory: Unavailable";
-        expect(await off.answer()).toEqual({
-            title,
-            text: "Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
-        });
-        const away = harness();
-        away.transport.fileExists = false;
-        expect(await away.answer()).toEqual({
-            title,
-            text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
-        });
+        for (const away of [harness(), harness(false)]) {
+            away.transport.fileExists = false;
+            expect(await away.answer()).toEqual({
+                title,
+                text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
+            });
+        }
         // An empty list was read, so its heading says nothing of a failure.
         expect((await harness().answer())?.title).toBe("Eidnara Memory");
+    });
+
+    describe("where the plugin reads memory as off", () => {
+        const FIRST = "Memory is off for this project: memory.enabled = false.";
+        const reads = ({ transport }: ReturnType<typeof harness>) =>
+            transport.calls.map(({ method, body }) => {
+                const { user_list, object_ids } = body as Record<string, unknown>;
+                return { method, user_list, object_ids };
+            });
+        const LIST_READ = { method: "kernel.read", user_list: true, object_ids: undefined };
+
+        test("lists the rows under a line that counts those of the page and says that no session is given them", async () => {
+            const [off, on] = [harness(false), harness()];
+            for (const h of [off, on]) {
+                for (const n of [1, 2, 3, 4]) h.capture(n, `User stated: Rule ${n}.`, false);
+                h.kernel.blockLeftOut = undefined;
+            }
+            const readStatus = mock(async () => ({}));
+            const page = await off.answer("", undefined, { readStatus });
+            expect(page?.title).toBe("Eidnara Memory");
+            const [first, place, ...rest] = (page?.text ?? "").split("\n");
+            expect(first).toBe(`${FIRST} The 3 memories listed here are given to no session.`);
+            expect(place).toBe("4 memories of /repo/project, page 1 of 2.");
+            expect(rest).toContain(`- ${id(4)}`);
+            expect((await off.list("list 2")).split("\n")[0]).toBe(
+                `${FIRST} The 1 memory listed here is given to no session.`,
+            );
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(await off.answer("", undefined, { autoInject: false })).toEqual(page);
+
+            // What the page says of the block with memory on is not so here, and every other line stands.
+            const untold =
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+            const others = (await on.list()).split("\n");
+            expect(others).toContain(untold);
+            expect(others).toContain(CANNOT_TELL);
+            expect([place, ...rest]).toEqual(
+                others.filter((line) => line !== untold && line !== CANNOT_TELL),
+            );
+            expect(on.transport.calls[0]?.body).not.toHaveProperty("user_list");
+        });
+
+        test("says the first sentence alone over an empty list, which asks for no status", async () => {
+            const off = harness(false);
+            const readStatus = mock(async () => ({
+                waiting_messages: { count: 3, oldest_at_ms: 7 },
+            }));
+            const empty = (await off.list("", undefined, { readStatus })).split("\n");
+            const standing = (await harness().list()).split("\n");
+            expect(standing).toContain(DAEMON_MAY_READ_OFF);
+            expect(empty).toEqual([
+                FIRST,
+                ...standing.filter((line) => line !== DAEMON_MAY_READ_OFF),
+            ]);
+            off.capture(1, "User stated: Always run clippy.", false);
+            expect(await off.list("list tabs")).toStartWith(`${FIRST}\nNo memory of /repo/project`);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+        });
+
+        test("in a session that names a person, says whose each row is and whom a mark on the project's reaches", async () => {
+            const off = harness(false);
+            off.transport.person = ALICE;
+            for (const n of [1, 2]) off.capture(n, `User stated: Rule ${n}.`, false);
+            off.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+            const page = await off.list();
+            expect(page).toStartWith(
+                `${FIRST} The 2 memories listed here are given to no session.\n`,
+            );
+            expect(page).toContain(", yours: User stated: Rule 2.");
+            expect(page).toContain(", the project's: User stated: Rule 1.");
+            expect(await projectMemoryReach(off.client, id(1))).toBe(ALICE_REACH);
+            expect(await projectMemoryReach(off.client, id(2))).toBeUndefined();
+            const asked = [1, 2].map((n) => ({ ...LIST_READ, object_ids: [id(n)] }));
+            expect(reads(off)).toEqual([LIST_READ, ...asked]);
+        });
+
+        test("reads what contests a listed statement in the user's name, and asks for no marks", async () => {
+            const off = harness(false);
+            off.capture(1, "Assistant reported: The limit is 500.", true);
+            off.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            off.kernel.readRowCap = 1;
+            const line = "  block, may be contested: User stated: The limit is 300.";
+            expect((await off.list()).split("\n")).toContain(line);
+            const contesting = { ...LIST_READ, object_ids: [id(1)] };
+            expect(reads(off)).toEqual([LIST_READ, contesting]);
+            expect(await listedMemory(off.client, id(2))).toBe(`- ${id(2)}\n${line}`);
+            expect(reads(off).slice(2)).toEqual([
+                { ...LIST_READ, object_ids: [id(2)] },
+                contesting,
+            ]);
+
+            // A labeled row can be a stale one, and no answer on the marks comes here.
+            off.kernel.readRowCap = null;
+            expect((await off.list()).split("\n")).toContain(
+                "Which of these are marked stale could not be read.",
+            );
+
+            off.kernel.readRowCap = 1;
+            off.transport.calls.length = 0;
+            let daemon = 0;
+            Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
+            const call = off.transport.call.bind(off.transport);
+            off.transport.call = async (request) => {
+                const reply = await call(request);
+                if ((request.body as Record<string, unknown>).object_ids) daemon += 1;
+                return reply;
+            };
+            expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
+            expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
+        });
     });
 
     test("lists the stored rows while the search index lags", async () => {
@@ -1493,6 +2149,11 @@ describe("a rule marked stale", () => {
         expect(await h.list("list 2")).toContain(`\n\n${second.join("\n")}\n\n`);
         for (const [at, row] of [...first, ...second].entries())
             expect(await listedMemory(h.client, id([9, 4, 3, 2, 1][at] as number))).toBe(row);
+        // A named person reads whose it is behind what the tool's writing says of it.
+        h.transport.person = ALICE;
+        expect(await h.list()).toContain(
+            `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: ${RULE}\n`,
+        );
     });
 
     test("puts no answer of one daemon beside the rows of another", async () => {
@@ -1611,4 +2272,31 @@ describe("a rule marked stale", () => {
         expect(page).not.toContain(LEGEND);
         expect(await listedMemory(h.client, id(1))).toBe(`- ${id(1)}\n  not in block: ${RULE}`);
     });
+});
+
+// Rejects a list that leaves out what the memory tool wrote for one person, to which the README sends her, and one that
+// says that a search finds it: a ranked search shows it to nobody.
+test("the list shows a note that the agent wrote for one person as hers, and says that a ranked search does not", async () => {
+    const h = harness();
+    h.transport.person = ALICE;
+    h.byTool(1, "Made up: use tabs.");
+    h.byTool(2, "Made up: cut releases on Tuesdays.");
+    h.kernel.scopeIds.set(id(1), aliceScopeId(PROJECT));
+    const hers = "written with the memory tool; the list and get show it, a ranked search does not";
+    const everybodys = "written with the memory tool; a search finds it";
+    const page = await h.list();
+    expect(page).toContain(
+        [
+            "",
+            `- ${id(2)}`,
+            `  not in block (${everybodys}), the project's: Made up: cut releases on Tuesdays.`,
+            `- ${id(1)}`,
+            `  not in block (${hers}), yours: Made up: use tabs.`,
+            "",
+        ].join("\n"),
+    );
+    expect(page).toContain("\nA memory written with the memory tool is not in the block. To have");
+    const shown = async (n: number) => (await renderMemoryShow(h.client, PROJECT, id(n))).text;
+    expect(await shown(1)).toContain(`It cannot enter the block: ${hers}.`);
+    expect(await shown(2)).toContain(`It cannot enter the block: ${everybodys}.`);
 });

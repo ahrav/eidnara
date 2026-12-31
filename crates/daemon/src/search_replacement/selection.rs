@@ -277,6 +277,22 @@ impl SearchSelection {
         self.selected.load().is_some()
     }
 
+    /// Whether the selected family's source hold was captured under `lease_epoch`. A hold belongs to one lease, so one of an earlier lease is lost; the certificate keeps the capture's epoch, which answers without an episode.
+    pub(crate) fn hold_is_of_lease(&self, lease_epoch: u64) -> bool {
+        self.selected.load().as_ref().is_some_and(|family| {
+            let capture = family.certificate.intent.replacement_capture.as_deref();
+            capture.is_some_and(|capture| capture.lease_epoch == lease_epoch)
+        })
+    }
+
+    /// The selected family's projection without a pin's rehash of the seed, for the owner's own work in a slice that has already judged the family.
+    pub(crate) fn selected_projection(&self) -> Option<Arc<SearchProjection>> {
+        self.selected
+            .load()
+            .as_ref()
+            .map(|family| Arc::clone(&family.projection))
+    }
+
     pub fn holds_operation(&self, intent: &LifecycleIntent) -> bool {
         self.selected
             .load()
@@ -1368,7 +1384,7 @@ fn deadline(budget: &EvalBudget) -> Result<std::time::Instant, BuildError> {
 /// not in evidence. `None` keeps the cached `Arc`: dropping it would release this manager's file
 /// lease while reader clones keep theirs, and the next `reopen` would then fail with
 /// `LeaseError::Held` until every reader drained.
-fn family_damage(error: &BuildError) -> Option<QuarantineKind> {
+pub(crate) fn family_damage(error: &BuildError) -> Option<QuarantineKind> {
     match error {
         BuildError::Projection(SearchProjectionError::Store(store)) => {
             match classify_store_failure(store) {

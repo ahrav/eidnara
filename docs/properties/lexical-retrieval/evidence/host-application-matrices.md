@@ -41,11 +41,11 @@ Host wire and application:
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
-  (`packages/opencode-plugin/src/tools/eidnara-search/route-search.ts:76`)
+  (`packages/opencode-plugin/src/tools/eidnara-search/route-search.ts:77`)
   is the application step both hosts share: it sends `retrieval.query`,
   folds entries by `canonical.decision_object_id` while collecting their
-  lanes (`:105`), and reads the selected decisions through
-  `readObjectRowsChunked` on the `explicit_search` surface (`:150`). Payload
+  lanes (`:106`), and reads the selected decisions through
+  `readObjectRowsChunked` on the `explicit_search` surface (`:151-153`). Payload
   text therefore loads after the route answers, through the daemon's read
   surface, never from the lexical lane. `routeFieldsOf`
   (`packages/opencode-plugin/src/tools/eidnara-search/render.ts#routeFieldsOf`) renders the collected lanes as
@@ -164,7 +164,7 @@ is unset.
 
 ### Q: Is "no denied payload" structurally enforced on the host path?
 
-- Sources examined: `route-search.ts:105` through `:158`;
+- Sources examined: `route-search.ts:106` through `:159`;
   `retrieval-reads-no-payload` for the daemon side.
 - Findings: the host reads payloads only for decisions the route named, via
   `readObjectRowsChunked` on `explicit_search`, after the ranking returns.

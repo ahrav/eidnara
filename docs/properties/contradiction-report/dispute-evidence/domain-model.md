@@ -63,7 +63,7 @@ All other shared-facts citations used below were re-read at HEAD and hold.
 Deployable: the daemon process and the Kernel SQLite store it owns. Clients:
 the OpenCode plugin and the Pi plugin, which share one TypeScript code path
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts`, imported by
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:20-32`).
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts`).
 
 Owned semantic state: admission history of decisions
 (`admission_decisions`), the commit log and receipts, and (after P3)
@@ -119,8 +119,8 @@ Actors:
   Reporter class `(ModelInference, AssistantInference)` from the client's
   default `sourceKind` `"assistant"` (`client.ts:723`; `commit.rs:372-374`).
   Actor claim `agent:<harness>` (R5): OpenCode sends `agent:opencode`
-  (`execute.ts:54`) and Pi sends `agent:pi`
-  (`pi-plugin/src/tools/eidnara-memory.ts:60`).
+  (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and Pi sends `agent:pi`
+  (`packages/pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`).
 - Daemon route: decides admission of the request (fields, evidence, scope),
   derives classes, builds the `AdmissionRequest`.
 - Kernel admission: decides the disposition transition, maturity, outcome,
@@ -303,8 +303,8 @@ can be invalidated later without violating any rule here.
     `dispositions` (`commit.rs:1224-1240`, asserted equal to the first
     response at `kernel_routes.rs:6116-6123`), so the TS command reports
     the stored verdict with `replayed: true`. Its `outcome_unknown`
-    branch (`memory-mark-command.ts:501-508`) covers a commit response
-    that omits the verdict (Q8).
+    branch (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`)
+    covers a commit response that omits the verdict (Q8).
   - Definitely not applied / domain rejection (`invalid`:
     `invalid_input` for A1, A4; `not_found` for subject or evidence
     liveness or visibility; `admission_policy` for a subject without an
@@ -325,7 +325,7 @@ Same admission and guards as FileDispute, no write (A9). It is a query by
 effect but it reads the receipt table and the admission state, so its
 answer expires as soon as another envelope commits (FACT: the TS command
 accepts that the commit verdict may differ from the preview,
-`memory-mark-command.ts:510`). Consumers: the slash command's confirmation
+`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`). Consumers: the slash command's confirmation
 step only. Prohibited decision: a preview result never authorizes skipping
 any check at commit.
 
@@ -491,7 +491,7 @@ record itself has no lifecycle: NOT EARNED.
 | Freshness | Expires at the next commit touching the subject, its approvals, or the evidence |
 | Allowed consumers | The command's confirmation prompt |
 | Prohibited decisions | Skipping A1 to A5 at commit; reporting `applied` from a preview |
-| Mismatch | The commit's verdict wins (FACT: `memory-mark-command.ts:510-511`) |
+| Mismatch | The commit's verdict wins (FACT: `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`) |
 
 ### 9.2 Structured `reason` (PR A) as a projection of typed data
 
@@ -604,8 +604,8 @@ open-questions.md)
   tool action `dispute` accepts `evidence_id` from the model. Validation
   (KTD2) is the plan's answer; the wording conflict needs a human.
 - C4 (R5 `agent:<harness>`): before #1161 both harnesses sent
-  `agent:opencode`; #1161 keeps it for OpenCode (`execute.ts:54`) and
-  gives Pi `agent:pi` (`pi-plugin/src/tools/eidnara-memory.ts:60`). The
+  `agent:opencode`; #1161 keeps it for OpenCode (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and
+  gives Pi `agent:pi` (`packages/pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`). The
   daemon can verify against the binding. Decide whether to verify.
 - C5 (A8): at `3a3b916b7` the command's operation identity collided on a
   second evidence. PR A applied the section 7.3 identity

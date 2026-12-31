@@ -5,13 +5,19 @@ import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
 import { createEidnaraCommandHandler } from "@eidnara/opencode/hooks/context/command-handler";
-import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
+import { createKernelClient } from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
     type CommandLifetimes,
     createCommandLifetimes,
 } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { answerOf } from "@eidnara/opencode/testing/command-answer";
+import {
+    ALICE,
+    ALICE_BACK,
+    ALICE_REACH,
+    aliceScopeId,
+} from "@eidnara/opencode/testing/named-person";
 import {
     createFakePi,
     fakeContext,
@@ -83,6 +89,8 @@ function harness(
         },
     } as unknown as ExtensionAPI;
     const resolver = fakeKernelResolver();
+    const { memoryOffSources } = options;
+    resolver.kernel.memoryOff = memoryOffSources !== undefined;
     const lifetimes = createCommandLifetimes();
     /** What the daemon got for `drop-waiting`. */
     const drops: unknown[] = [];
@@ -110,11 +118,13 @@ function harness(
             },
         },
         drawsEntries: registerCtxStatusEntryRenderer(pi),
-        kernelClient: options.memoryOffSources
-            ? kernelClientResolver({
-                  memory: { enabled: false },
-                  memoryOffSources: options.memoryOffSources,
-              })
+        kernelClient: memoryOffSources
+            ? (scope) =>
+                  createKernelClient({
+                      ...scope,
+                      config: { memory: { enabled: false }, memoryOffSources },
+                      transport: resolver.transport,
+                  })
             : resolver.kernelClient,
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
@@ -287,6 +297,66 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("disputed");
     });
 
+    // Rejects a sentence for every mark, and one that the log keeps.
+    it("says in the dialog and under the applied mark that a mark on the project's memory holds for every session", async () => {
+        let applied = "";
+        for (const [person, scopeId, owner, reach] of [
+            [undefined, undefined, "", ""],
+            [ALICE, undefined, ", the project's", `\n${ALICE_REACH}`],
+            [ALICE, aliceScopeId(PROJECT), ", yours", ""],
+        ] as const) {
+            const h = harness();
+            h.transport.person = person;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+                labeled: false,
+            });
+            if (scopeId !== undefined) h.kernel.scopeIds.set("mem_verified", scopeId);
+            let text = "";
+            const logged = await loggedBy(async () => {
+                text = (await h.run("mark_stale mem_verified")).text;
+            });
+            expect(h.confirmations).toEqual([
+                {
+                    title: "Apply mark_stale to mem_verified",
+                    message: `The memory, as the list shows it:\n- mem_verified\n  block${owner}: Use tabs.\n\nmark_stale on mem_verified changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled${reach}`,
+                },
+            ]);
+            // The first session is under no name, and a named one's answer is that and the sentence.
+            if (person === undefined) applied = text;
+            expect(applied).toStartWith("## Eidnara Memory: Applied\n\n");
+            expect(applied).toEndWith("\nReceipt #2.");
+            expect(text).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
+            expect(h.kernel.receipts.size).toBe(1);
+            expect(h.transport.methods()).toEqual([
+                "kernel.commit",
+                ...(person === undefined ? [] : ["kernel.read"]),
+                "kernel.read",
+                "kernel.commit",
+            ]);
+            expect(JSON.stringify(logged)).toContain("mark_stale: applied");
+            expect(JSON.stringify(logged)).not.toContain("alice");
+        }
+        // The session's route named nobody, and the preview opens it anew under the name of now.
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "Use tabs.",
+            labeled: false,
+        });
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            h.transport.person = ALICE;
+            return reply(call);
+        };
+        const { text } = await h.run("mark_stale mem_rule");
+        expect(h.confirmations[0]?.message).toEndWith(`\n${ALICE_REACH}`);
+        expect(text).toEndWith(`\n${ALICE_REACH}\n${ALICE_BACK}`);
+    });
+
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {
         const h = harness();
         h.kernel.seedDecision({
@@ -420,6 +490,30 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.receipts.size).toBe(0);
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("active");
         expect(h.entries).toEqual([]);
+    });
+
+    // Rejects a reach that is read for a session that Pi has replaced, whose route that read would open anew.
+    it("reads the reach of a mark behind its preview, and not once the session is replaced by then", async () => {
+        for (const leaves of [false, true]) {
+            const h = harness();
+            h.transport.person = ALICE;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "v",
+                labeled: false,
+            });
+            const reply = h.transport.call.bind(h.transport);
+            h.transport.call = async (args) => {
+                const answer = await reply(args);
+                if (leaves) h.leaveSession();
+                return answer;
+            };
+            await h.run("mark_stale mem_verified", false);
+            const asked = ["kernel.commit", "kernel.read"];
+            expect(h.transport.methods()).toEqual(leaves ? asked.slice(0, 1) : asked);
+            expect(h.entries).toHaveLength(leaves ? 0 : 1);
+        }
     });
 
     it("falls back to the confirm flag when no dialog is available", async () => {
@@ -651,6 +745,26 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
+    it("says of a stale memory that the user marked it, and in a session that names a person that it was marked", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+            disposition: "stale",
+        });
+        for (const [person, place, said] of [
+            [undefined, "stale, not in block", "you marked it stale."],
+            [ALICE, "stale, not in block, the project's", "it was marked stale."],
+        ] as const) {
+            h.transport.person = person;
+            const { text } = await h.run("show mem_rule");
+            expect(text).toStartWith(`## Eidnara Memory\n\n- mem_rule\n  ${place}: `);
+            expect(text).toContain(`\nIt cannot enter the block: ${said}\n`);
+        }
+    });
+
     it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
         const h = harness({ autoInject: false });
         h.kernel.seedDecision({
@@ -710,6 +824,11 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(entry?.text).toContain("- auto_inject: visible -> hidden");
             expect(JSON.stringify(entry)).not.toContain("clippy");
             expect(h.transport.methods()).toEqual(["kernel.commit"]);
+            // The reach of a mark on the project's memory is told where no dialog asks and no memory is shown.
+            h.transport.person = ALICE;
+            await h.run("mark_stale mem_rule", false);
+            expect(h.entries[1]?.text).toBe(`${entry?.text}\n${ALICE_REACH}`);
+            expect(h.transport.methods().slice(1)).toEqual(["kernel.commit", "kernel.read"]);
         });
     }
 
@@ -975,7 +1094,7 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.notified).toEqual([]);
     });
 
-    it("says with memory off which files did it, and that a mark needs memory on, and sends nothing", async () => {
+    it("with memory off, lists and takes out what is stored, and sends nothing else", async () => {
         const own = "/home/u/eidnara.jsonc";
         const path = `${PROJECT}/.eidnara/eidnara.jsonc`;
         const h = harness({
@@ -984,23 +1103,57 @@ describe("Pi /eidnara-memory-mark", () => {
                 { tier: "project", shownPath: path },
             ],
         });
-        const off = `Memory is disabled by configuration (memory.enabled = false in your own file ${own} and in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
-        expect((await h.run("list")).text).toBe(
+        const cause = `memory.enabled = false in your own file ${own} and in the project's file ${path}`;
+        const memories = ["mem_a", "mem_b", "mem_c"];
+        for (const object_id of memories) {
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `User stated: Keep ${object_id}.`,
+                labeled: false,
+            });
+        }
+        const sent = () =>
+            h.transport.calls.splice(0).map(({ method, body }) => {
+                const { user_list, object_ids, preview } = body as Record<string, unknown>;
+                return { method, user_list, object_ids, preview };
+            });
+        expect((await h.run("list")).text).toStartWith(
+            `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
+        );
+        expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
+        const judged = { method: "kernel.commit", preview: true };
+        const events = [
+            ["mark_stale", "stale"],
+            ["explicit_reject", "rejected"],
+            ["quarantine", "quarantined"],
+        ] as const;
+        for (const [index, [event, disposition]] of events.entries()) {
+            const id = memories[index] as string;
+            expect((await h.run(`${event} ${id}`)).text).toContain(`active -> ${disposition}`);
+            expect(h.confirmations.at(-1)?.message).toContain(`User stated: Keep ${id}.`);
+            expect(sent()).toEqual([
+                judged,
+                // Whether `mark_stale` could take the mark back is a preview of its own.
+                ...(event === "mark_stale" ? [] : [judged]),
+                // The question's read by id is the only read of a mark's target.
+                { method: "kernel.read", user_list: true, object_ids: [id] },
+                { method: "kernel.commit" },
+            ]);
+            expect(h.kernel.objects.get(id)?.disposition).toBe(disposition);
+        }
+
+        const off = `Memory is disabled by configuration (${cause}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+        expect((await h.run("show mem_a")).text).toBe(
             `## Eidnara Memory: Unavailable\n\n${off} (disabled)`,
         );
         const cited = `--path src/a.ts@${"b".repeat(40)}`;
-        for (const mark of [
-            "mark_stale mem_verified",
-            "explicit_reject mem_verified",
-            "quarantine mem_verified",
-            `mark_disputed mem_verified ${cited}`,
-            `contradict mem_verified ${cited}`,
-        ]) {
+        for (const mark of [`mark_disputed mem_a ${cited}`, `contradict mem_a ${cited}`]) {
             expect((await h.run(mark)).text).toBe(
                 `## Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
             );
         }
-        expect([h.drops, h.statuses]).toEqual([[], []]);
+        expect([sent(), h.drops, h.statuses]).toEqual([[], [], []]);
         const unknown = (await harness().run("mark_stale mem_unknown")).text;
         expect(unknown).toContain("(invalid:not_found)");
         expect(unknown).not.toContain("needs memory on");
@@ -1013,7 +1166,7 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(text).toStartWith(
             `## Eidnara Memory\n\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
         );
-        expect(text).not.toContain("may read memory as off");
+        expect(text).not.toContain("The daemon may read memory");
         // Without `looks` it brings no look at the user's file for capture, and no write of what one found.
         expect(h.statuses).toEqual([
             {
@@ -1034,12 +1187,25 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.entries).toEqual([]);
     });
 
-    it("tells the user of an empty project what memory waits for", async () => {
-        const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
-        const empty = await h.run("list");
-        expect(empty.text).toContain(
-            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
-        );
+    it("tells the user of an empty project what memory waits for, and that it may be off only behind `off` or no answer", async () => {
+        const hint =
+            "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.\n";
+        const fails = () => {
+            throw new Error("the daemon is gone");
+        };
+        for (const [answer, between] of [
+            [{ status: {} }, ""],
+            [{ status: { capture: "off" } }, hint],
+            [{ onStatus: fails }, hint],
+        ] as const) {
+            const h = harness({
+                memoryNotice: "Memory extraction waits for a summarizer model.",
+                ...answer,
+            });
+            expect((await h.run("list")).text).toContain(
+                `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\n${between}Memory extraction waits for a summarizer model.\nTo store a rule`,
+            );
+        }
     });
 
     it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
