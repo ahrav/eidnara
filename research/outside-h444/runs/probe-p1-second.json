@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:491044a818e9568d5f9ccdb1be891f8554d31c64f63148fe9339d204c64fa8ae [SECOND_MUT=]",
+  "host_revision": "outside-h444 probe p1 ",
+  "cases": [
+    {
+      "name": "a refer that carries a text beside its four members is refused and hands in nothing",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

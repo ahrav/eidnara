@@ -1,0 +1,15 @@
+{
+  "name": "behind an operator's delete of a workspace's memory the memory is gone and the pointer that was handed in for the workspace is still found",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "quarry", "rationale": "the memory beside the pointer", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["quarry", "the title of a record of the host"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "g", "query": "quarry", "sources": ["memory", "host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own"], "references": [{"key": "doc-1", "revision": 7}]}}},
+    {"close": {"gateway": "g"}},
+    {"delete": {"workspace": "a"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["memory", "host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "quarry", "sources": ["memory", "host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "excludes": ["own"], "references": [{"key": "doc-1", "revision": 7}]}}},
+    {"find": {"gateway": "h", "query": "title", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}}
+  ]
+}

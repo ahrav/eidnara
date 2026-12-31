@@ -432,7 +432,7 @@ pub(crate) const BIND_FIELDS: [&str; 9] = [
 ];
 const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
 const END_FIELDS: [&str; 3] = ["request_id", "handle", "source"];
-const WRITE_FIELDS: [&str; 9] = [
+pub(crate) const WRITE_FIELDS: [&str; 9] = [
     "request_id",
     "handle",
     "source",

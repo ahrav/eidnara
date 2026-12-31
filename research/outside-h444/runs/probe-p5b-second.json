@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:3187d8be5cb169c6011a3cfa963522708e2332805357910567855174efe8a442 [SECOND_MUT=]",
+  "host_revision": "outside-h444 probe p5b ",
+  "cases": [
+    {
+      "name": "of a memory and a pointer that match alike, at limit 1, the memory comes first where its source stands first",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

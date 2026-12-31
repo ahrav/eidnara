@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "scripted-provider-0.1.0",
+  "host_revision": "outside-h444 probe p8b",
+  "cases": [
+    {
+      "name": "a binding made ahead of a restart of the store finds its pointer source unavailable behind it",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

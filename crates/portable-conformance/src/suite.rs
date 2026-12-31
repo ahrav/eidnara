@@ -1083,7 +1083,10 @@ impl Run<'_> {
                 (&again.gateway, None, &again.expect, request)
             }
         };
-        let extra = Map::new();
+        let extra = match write {
+            WriteStep::Call(write) => write.extra.as_deref().cloned().unwrap_or_default(),
+            WriteStep::Again(_) => Map::new(),
+        };
         let sent = Sent { request, extra };
         let answer = self.provider.write(gateway, &sent).map_err(failed)?;
         self.saw_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });

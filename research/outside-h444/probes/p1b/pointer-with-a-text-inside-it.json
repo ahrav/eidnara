@@ -1,0 +1,9 @@
+{
+  "name": "a refer that carries a text beside its four members is refused and hands in nothing",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"], "text": "the body of the record that the pointer names"}}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}}
+  ]
+}

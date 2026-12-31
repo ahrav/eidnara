@@ -32,7 +32,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 83);
+    assert_eq!(own, 84);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -257,6 +257,8 @@ enum Fault {
     NamesAnAuthorOnVersion1,
     /// A Bind is answered as if the members the contract does not define were left out.
     PassesOverMembersOfABind,
+    /// A `write` is answered as if the members beside its form were left out.
+    PassesOverMembersOfAWrite,
     /// A Bind answer of version 2 names no retention class for `memory`, calls `host_records` durable, or names the
     /// classes at the first Bind of the run alone; one of version 1 calls `host_records` transient.
     NamesNoClassForMemory,
@@ -645,6 +647,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::CallsAReadRecordShared, "own-note", 8),
         (Fault::NamesAnAuthorOnVersion1, "author-of-a-note", 9),
         (Fault::PassesOverMembersOfABind, "class-of-each-source", 2),
+        (
+            Fault::PassesOverMembersOfAWrite,
+            "write-with-a-member-beside-its-form",
+            2,
+        ),
         (Fault::NamesNoClassForMemory, "class-of-each-source", 3),
         (Fault::PassesOverMembersOfAFind, "class-of-each-source", 5),
         (Fault::PassesOverMembersOfARead, "class-of-each-source", 6),
@@ -3852,6 +3859,9 @@ impl Provider for Faulty {
             WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
+        if self.has(Fault::PassesOverMembersOfAWrite) {
+            told.extra.clear();
+        }
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
             let by = match what {
                 "handle" => sent.request.handle.clone(),

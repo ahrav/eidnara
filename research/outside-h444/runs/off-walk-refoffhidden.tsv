@@ -1,0 +1,14 @@
+on	bind	{"request_id":"off-1","version":2,"handle":"...","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"walk","principal":"alice"}}
+on	refer doc-1	{"request_id":"off-2","outcome":"written","key":"doc-1","revision":3}
+on	find	{"request_id":"off-3","results":[{"source":"host_references","key":"doc-1","revision":3}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+on	the marker of the field in the store's files	1
+off	bind	{"request_id":"off-4","version":2,"handle":"...","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"walk","principal":"alice"}}
+off	retire doc-1	{"request_id":"off-5","outcome":"denied"}
+off	find	{"request_id":"off-6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"current"}]}
+off	refer doc-2	{"request_id":"off-7","outcome":"denied"}
+off	the marker of the field in the store's files	1
+on-again	bind	{"request_id":"off-8","version":2,"handle":"...","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"walk","principal":"alice"}}
+on-again	find	{"request_id":"off-9","results":[{"source":"host_references","key":"doc-1","revision":3}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+on-again	retire doc-1	{"request_id":"off-10","outcome":"written","key":"doc-1","revision":3}
+on-again	find	{"request_id":"off-11","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+on-again	the marker of the field in the store's files	0

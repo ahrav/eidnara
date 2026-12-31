@@ -1,0 +1,1 @@
+the case directory was refused: CaseError { file: "/data/tsw/checkout/research/outside-h444/probes/p8a/pointer-found-on-a-binding-ahead-of-a-restart.json", reason: "step 4: references are pairs of distinct keys that a `refer` of the binding's workspace and principal handed in" }

@@ -1,0 +1,9 @@
+base	exit 0	0 kept against the documents	
+keepretired	exit 1	1 kept against the documents	B1 
+keepold	exit 1	2 kept against the documents	A1 A2 
+keepdigest	exit 1	2 kept against the documents	B1 A1+A2 
+refertext	exit 1	2 kept against the documents	T1 T2 [refer with a text beside the form: answered written, not malformed_request] [refer with a text inside the form: answered written, not malformed_request] 
+refput	exit 1	1 kept against the documents	P1 [put of a text: answered written, not denied] 
+fieldsover	exit 1	1 kept against the documents	F1 [refer past the bound of its fields: answered written, not malformed_request] 
+refkeeptime	exit 0	0 kept against the documents	
+retiredfound	exit 1	1 kept against the documents	B1 [find by the fields of the retired pointer: named [doc-zqkeyB7f3a9c], not []] 

@@ -1,0 +1,1 @@
+the case directory was refused: CaseError { file: "/data/tsw/checkout/research/outside-h444/probes/p1b/pointer-with-a-text-inside-it.json", reason: "unknown field `text`, expected one of `key`, `revision`, `order`, `fields` at line 6 column 294" }

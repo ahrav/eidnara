@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:3187d8be5cb169c6011a3cfa963522708e2332805357910567855174efe8a442 [SECOND_MUT=]",
+  "host_revision": "outside-h444 probe p8b ",
+  "cases": [
+    {
+      "name": "a binding made ahead of a restart of the store finds its pointer source unavailable behind it",
+      "result": "fail",
+      "step": 4,
+      "reason": "the answer holds 1 results, not 0"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

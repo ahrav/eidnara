@@ -35,7 +35,7 @@ use serde_json::{Map, Value, json};
 
 use crate::provider::{
     BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
-    READ_FIELDS, Sent, SentCapture, StoreState,
+    READ_FIELDS, Sent, SentCapture, StoreState, WRITE_FIELDS,
 };
 use crate::suite::{REQUEST_IDS, unleased};
 
@@ -534,6 +534,10 @@ pub struct WriteCall {
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle_of: Option<String>,
+    /// Members that the line holds beside the request's own, as a Find's and a Read's `extra`: a `write` holds no field
+    /// beside its form, so a case expects one that carries any refused. Boxed, so that the step stays the size it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<Box<Map<String, Value>>>,
     /// The call's name, by which a later `write` compares its answer with this one's or sends this one again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -3113,7 +3117,8 @@ impl WriteCall {
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
         let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), KeyRef::placeholder);
         let is_taken = takes_form(&self.source, &request.form);
-        let extra = Map::new();
+        let extra = self.extra.as_deref().cloned().unwrap_or_default();
+        extra_ok(&extra, &WRITE_FIELDS)?;
         if decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
                 WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared, None),

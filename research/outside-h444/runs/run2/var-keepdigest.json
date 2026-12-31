@@ -1,0 +1,525 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:491044a818e9568d5f9ccdb1be891f8554d31c64f63148fe9339d204c64fa8ae [SECOND_MUT=keepdigest]",
+  "host_revision": "outside-h444 variant keepdigest",
+  "cases": [
+    {
+      "name": "a note to the workspace answers the principal that wrote it, and a host's own record answers no provenance",
+      "result": "pass"
+    },
+    {
+      "name": "the same sources take candidates on a binding of version 1 and on one of version 2 of one build: host_records does and memory does not",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists capture alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "a part that a gateway took before it closed is leased to a new binding of the same three names, and a statement is stored once the result is taken, for a binding of another host session too",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "an offer before Bind is denied, whatever was offered before, and changes nothing that another binding or the Bind behind it reaches",
+      "result": "fail",
+      "step": 4,
+      "reason": "the provider failed: second_provider::Second carries no `capture`"
+    },
+    {
+      "name": "an offer with a part of no author, of two or of a word that the contract does not define is refused on a binding that takes the same part of one author, and changes nothing",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "the same words from a tool and from the assistant, whose text claims that the user stated them, are stored as no statement of the user's, though the model says that the user spoke both, and neither are words in a part of the user's that the model gives another speaker",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "the words of a part that the user typed, quoted as the user's, are stored as what the user stated, beside parts of the assistant and of a tool",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "an offer is denied where Bind listed each other word and no capture, whatever its parts hold and whatever was offered before, and changes nothing, and one with a part of no author is refused for its form",
+      "result": "fail",
+      "step": 4,
+      "reason": "the provider failed: second_provider::Second carries no `capture`"
+    },
+    {
+      "name": "a binding whose sources hold an alias and no memory is told of nothing it lacks, and its offer is denied ahead of the reach and behind it, and changes nothing in either workspace",
+      "result": "fail",
+      "step": 7,
+      "reason": "the provider failed: second_provider::Second carries no `capture`"
+    },
+    {
+      "name": "an offer sent twice with equal parts is accepted twice and makes one piece of work, also once its result is taken, and is denied on a binding of the same three names that lists no capture and under the handle of another gateway's binding, and a Find tells of none",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "an offer on a binding of version 1 is denied though its Bind listed capture, infer and memory, whatever was offered before, and changes nothing",
+      "result": "fail",
+      "step": 4,
+      "reason": "the provider failed: second_provider::Second carries no `capture`"
+    },
+    {
+      "name": "a result under a lease that no work gave out, under one of another host session, principal or workspace and under one that a result ended is expired and stores nothing, and the holder's is taken between them",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "a Find or a Read with a member that lists capture, or that carries an offer, is refused, and the binding, whose Bind listed no capture, denies an offer behind them as ahead of them, and behind a second Bind that lists capture and is refused",
+      "result": "fail",
+      "step": 4,
+      "reason": "the provider failed: second_provider::Second carries no `capture`"
+    },
+    {
+      "name": "a binding that lists capture and no infer lacks it for want of inference, whatever sources it lists, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "two bindings of one workspace each hand in parts: the second is idle while the first one's lease stands, and is then leased its own part alone, though the result under that lease quoted a part of the first, and a binding of another principal or of another workspace that hands in nothing is idle while both wait",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "Bind's answer names the retention class of each source ahead of any Find, alike at every Bind, and a request that names one is refused",
+      "result": "pass"
+    },
+    {
+      "name": "each source of a Find over several reached workspaces reports its own coverage",
+      "result": "pass"
+    },
+    {
+      "name": "a delete of one workspace's memory leaves its finds empty and each pair of its memories as an unwritten key, behind the delete and, for its reader and for another principal, behind a restart of the store, and changes no answer of a workspace that holds the same words",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists edit alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "edit"
+      }
+    },
+    {
+      "name": "an alias that an end named ahead of the reach is never mapped, one named behind it leaves the others served, and a binding whose every mapped alias was ended takes no second reach",
+      "result": "pass"
+    },
+    {
+      "name": "an end is denied before Bind, on a binding of version 1 and where Bind listed no end, one of memory or of host_records is malformed, a member named end is, and none of these ends anything",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of the binding every request answers as under a handle that no gateway issued, the gateway takes no other Bind, and another gateway serves on",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of an alias its records are neither returned nor displace a result, its keys answer denied alike and missing under memory, and another gateway serves the workspace on",
+      "result": "pass"
+    },
+    {
+      "name": "a memory that an operator erases is in no find, takes no place there and reads at each pair it held as an unwritten key does, behind the erase and, for its reader and for another principal, behind a restart of the store, and the memory beside it and one of another workspace with the same words read as before",
+      "result": "pass"
+    },
+    {
+      "name": "an entry reaches the existing project that its directory and its statement name, and a directory alone names none",
+      "result": "pass"
+    },
+    {
+      "name": "one Find over four reached workspaces answers one ranked list cut once, and at limit 1 the best record stands in the last source",
+      "result": "pass"
+    },
+    {
+      "name": "one Find over memory, a mapped alias and the host's own records answers one ranked list and a report for each source, and a later Find answers from its own candidates alone: the new revision, and nothing of the first",
+      "result": "fail",
+      "step": 8,
+      "reason": "the reports are [SourceReport { source: \"north\", coverage: Complete { freshness: Current } }, SourceReport { source: \"host_records\", coverage: Complete { freshness: Current } }, SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }], not [SourceReport { source: \"north\", coverage: Complete { freshness: Current } }, SourceReport { source: \"host_records\", coverage: Unavailable }, SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }]"
+    },
+    {
+      "name": "a result of the host's own records is the key and the revision as sent and nothing else of the candidate, and a Read of the source answers denied",
+      "result": "pass"
+    },
+    {
+      "name": "on a binding that reached two aliases, a Find or a Read with a member that names a workspace is refused, and each alias answers from its own memory",
+      "result": "pass"
+    },
+    {
+      "name": "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+      "result": "pass"
+    },
+    {
+      "name": "two principals that read alike and differ in bytes each find their own note alone and read nothing of the other's, under version 2",
+      "result": "pass"
+    },
+    {
+      "name": "a reach is denied and maps nothing before Bind, under another gateway's handle, where Bind listed no reach and for an alias Bind did not list",
+      "result": "pass"
+    },
+    {
+      "name": "a reach that names a source which begins host_ is denied whatever else it names and maps nothing, names that hold host in another place map, and a workspace that such a name was denied is reached on a new binding by an alias of another form",
+      "result": "pass"
+    },
+    {
+      "name": "a second reach behind reached is denied and changes nothing: the first map stands, and an alias it left out stays denied until the binding ends",
+      "result": "pass"
+    },
+    {
+      "name": "a refused reach maps none of its entries and leaves the binding open to a later one",
+      "result": "pass"
+    },
+    {
+      "name": "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+      "result": "pass"
+    },
+    {
+      "name": "the pair of a pointer names no record of memory and the pair of a record no pointer, so a retire of each source under the other's pair is missing and takes out neither",
+      "result": "pass"
+    },
+    {
+      "name": "Bind lists host_references with the class reference, and a pointer that is handed in is found under the host's key and revision",
+      "result": "pass"
+    },
+    {
+      "name": "a refer takes sixteen fields of 512 bytes together and none at all, and one byte more or a seventeenth field is refused, and no term matches across two fields",
+      "result": "pass"
+    },
+    {
+      "name": "host_references takes no put and no correct, no other source takes a refer, none of them leaves a record, a binding serves no form and no Find that its Bind did not list, and an end closes the source on its gateway to every form and retires no pointer",
+      "result": "pass"
+    },
+    {
+      "name": "a retire takes one pointer out and leaves the other, a hand-in at a higher order brings it back at an unchanged revision, the retire sent again takes it out again, another session of the principal finds and retires the same pointers, a pointer that stands and a retired order outlive a restart under any session, and the fields of a later hand-in take the place of the earlier ones",
+      "result": "pass"
+    },
+    {
+      "name": "a pointer is found by its own fields under the principal it was handed in for, in that workspace and in another of the same project, and no other principal, no other workspace and no binding of version 1 finds it, gives it a place at its limit or retires it",
+      "result": "pass"
+    },
+    {
+      "name": "a refer takes effect above the last order of its key alone, one sent again answers as the first did, and any other answers what stands, whatever its write_id",
+      "result": "pass"
+    },
+    {
+      "name": "a Read of host_references is denied alike for a key that stands, a retired key and one never handed in, and none of them is a key of memory",
+      "result": "pass"
+    },
+    {
+      "name": "host_references reports stale wherever a term was searched, with a result and without, complete and current for a query with no term, and unavailable once the store is lost",
+      "result": "pass"
+    },
+    {
+      "name": "a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and none of another principal, of another workspace, one that the binding reaches among them, or retired counts",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "select"
+      }
+    },
+    {
+      "name": "a binding that lists select and edit and no infer lacks neither, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "select"
+      }
+    },
+    {
+      "name": "shared case 2, in a repository under a scan bound: another user who maps the repository is answered complete for the one record it may see, ahead of and behind the correction of a newer note of the first user's own that holds the same term, and the first user's own Find stops at the bound",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, the second harness's own correction: a write of the contract under a second binding of the same user corrects the pair that binding read, the same write sent again answers as the first did, and the first binding then reads the correction",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, a transient input: Bind names the class of the host's own records as transient; a candidate is ranked from its request alone and answered under the host's own key and revision, and a later revision of it as sent; no Read serves the source; and behind a close and a restart of the store a Find answers nothing of an earlier request's candidate",
+      "result": "pass"
+    },
+    {
+      "name": "a source Bind did not list and one no reach mapped answer denied alike for a written, a retired and an unwritten key, and a key of one source is missing under another",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists summarize alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "summarize"
+      }
+    },
+    {
+      "name": "a binding that lists summarize and no infer lacks it for want of inference, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "summarize"
+      }
+    },
+    {
+      "name": "a build that serves version 2 answers each alias and a reach denied on a binding of version 1",
+      "result": "pass"
+    },
+    {
+      "name": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "name": "alice's record of a project is found behind a restart by bob, who corrects it, and behind another her first pair answers changed and its head the corrected text; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+      "result": "pass"
+    },
+    {
+      "name": "alice's record of a workspace that no statement maps to its directory is found and corrected by bob, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+      "result": "pass"
+    },
+    {
+      "name": "bob's record of a project is found behind a restart by alice, who corrects it, and behind another his first pair answers changed and its head the corrected text; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+      "result": "pass"
+    },
+    {
+      "name": "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did",
+      "result": "pass"
+    },
+    {
+      "name": "a correct sent again behind another principal's correct answers the pair it gave the first time, and the later text stands",
+      "result": "pass"
+    },
+    {
+      "name": "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record",
+      "result": "pass"
+    },
+    {
+      "name": "a correct sent again names the pair it sent first and answers the revision it gave then, and leaves one record at that revision, on its gateway, behind a restart and under another host session",
+      "result": "pass"
+    },
+    {
+      "name": "a put sent again answers as it did the first time and leaves one record, on its gateway, behind a restart and under another host session, is denied where the binding does not allow it, and brings back no record that was retired since; ahead of each such answer behind the restart and under the other session, a text changed under its write_id is refused",
+      "result": "pass"
+    },
+    {
+      "name": "a retire sent again answers the pair it retired, on its gateway, behind a restart and under another host session, another form, key or revision under its write_id is refused and changes nothing, and a Read answers the key missing",
+      "result": "pass"
+    },
+    {
+      "name": "under a write_id that has written another form, another pair and content that differs in one member are each refused with write_id_reused and change nothing; the first write still answers as it did, behind a correct of its record; and a write that changed nothing leaves its write_id free",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire at a revision that the record never held answer changed with the head's pair and write nothing, on a binding that lists no read",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire at an older revision answer changed with the head's pair and write nothing, behind a statement's correction and behind a write's",
+      "result": "pass"
+    },
+    {
+      "name": "a write before Bind is denied, for a written, a retired and an unwritten key alike, and changes nothing that the Bind behind it reaches",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of the binding a write under its handle is denied, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
+      "result": "pass"
+    },
+    {
+      "name": "a correct at the head gives the record a new revision under its key, with the content sent and in the name of the binding's principal, and keeps its source kind, its lineage and whose own it is",
+      "result": "pass"
+    },
+    {
+      "name": "a write is denied where Bind listed no write, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire answer missing, equal but for the request id, for an unwritten key, a key of another workspace, one of another principal's own note and a retired one, and write nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a write of an alias is denied ahead of the reach that maps it, and behind it for a written, a retired and an unwritten key of its workspace alike, and changes nothing there",
+      "result": "pass"
+    },
+    {
+      "name": "a write of host_records is denied, for a written, a retired and an unwritten key of memory alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a write of memory is denied where Bind listed write and an alias and not memory, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
+      "result": "pass"
+    },
+    {
+      "name": "a write is denied on a binding of version 1 whose Bind listed it, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key, each revision in the name of the principal whose binding wrote it",
+      "result": "pass"
+    },
+    {
+      "name": "a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put",
+      "result": "pass"
+    },
+    {
+      "name": "a write under the handle of another gateway's binding is denied, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    }
+  ],
+  "not_served": [
+    {
+      "case": "a binding that lists capture alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "a part that a gateway took before it closed is leased to a new binding of the same three names, and a statement is stored once the result is taken, for a binding of another host session too",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "an offer with a part of no author, of two or of a word that the contract does not define is refused on a binding that takes the same part of one author, and changes nothing",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "the same words from a tool and from the assistant, whose text claims that the user stated them, are stored as no statement of the user's, though the model says that the user spoke both, and neither are words in a part of the user's that the model gives another speaker",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "the words of a part that the user typed, quoted as the user's, are stored as what the user stated, beside parts of the assistant and of a tool",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "an offer sent twice with equal parts is accepted twice and makes one piece of work, also once its result is taken, and is denied on a binding of the same three names that lists no capture and under the handle of another gateway's binding, and a Find tells of none",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "a result under a lease that no work gave out, under one of another host session, principal or workspace and under one that a result ended is expired and stores nothing, and the holder's is taken between them",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "a binding that lists capture and no infer lacks it for want of inference, whatever sources it lists, and finds and reads as one that lists none of the words",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "two bindings of one workspace each hand in parts: the second is idle while the first one's lease stands, and is then leased its own part alone, though the result under that lease quoted a part of the first, and a binding of another principal or of another workspace that hands in nothing is idle while both wait",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    },
+    {
+      "case": "a binding that lists edit alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "capability": {
+        "source": "memory",
+        "operation": "edit"
+      }
+    },
+    {
+      "case": "a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "capability": {
+        "source": "memory",
+        "operation": "select"
+      }
+    },
+    {
+      "case": "a binding that lists select and edit and no infer lacks neither, and finds and reads as one that lists none of the words",
+      "capability": {
+        "source": "memory",
+        "operation": "select"
+      }
+    },
+    {
+      "case": "a binding that lists summarize alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "capability": {
+        "source": "memory",
+        "operation": "summarize"
+      }
+    },
+    {
+      "case": "a binding that lists summarize and no infer lacks it for want of inference, and finds and reads as one that lists none of the words",
+      "capability": {
+        "source": "memory",
+        "operation": "summarize"
+      }
+    },
+    {
+      "case": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
+      "capability": {
+        "source": "memory",
+        "operation": "capture"
+      }
+    }
+  ],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

@@ -1,0 +1,55 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:eb90c9747a19c4c9d1da53f716e71d5c608d8cb461501275a53e677c8ecae804 []",
+  "host_revision": "outside-h444 first-refs",
+  "cases": [
+    {
+      "name": "the pair of a pointer names no record of memory and the pair of a record no pointer, so a retire of each source under the other's pair is missing and takes out neither",
+      "result": "pass"
+    },
+    {
+      "name": "Bind lists host_references with the class reference, and a pointer that is handed in is found under the host's key and revision",
+      "result": "pass"
+    },
+    {
+      "name": "a refer takes sixteen fields of 512 bytes together and none at all, and one byte more or a seventeenth field is refused, and no term matches across two fields",
+      "result": "pass"
+    },
+    {
+      "name": "host_references takes no put and no correct, no other source takes a refer, none of them leaves a record, a binding serves no form and no Find that its Bind did not list, and an end closes the source on its gateway to every form and retires no pointer",
+      "result": "pass"
+    },
+    {
+      "name": "a retire takes one pointer out and leaves the other, a hand-in at a higher order brings it back at an unchanged revision, the retire sent again takes it out again, another session of the principal finds and retires the same pointers, a pointer that stands and a retired order outlive a restart under any session, and the fields of a later hand-in take the place of the earlier ones",
+      "result": "pass"
+    },
+    {
+      "name": "a pointer is found by its own fields under the principal it was handed in for, in that workspace and in another of the same project, and no other principal, no other workspace and no binding of version 1 finds it, gives it a place at its limit or retires it",
+      "result": "pass"
+    },
+    {
+      "name": "a refer takes effect above the last order of its key alone, one sent again answers as the first did, and any other answers what stands, whatever its write_id",
+      "result": "pass"
+    },
+    {
+      "name": "a Read of host_references is denied alike for a key that stands, a retired key and one never handed in, and none of them is a key of memory",
+      "result": "pass"
+    },
+    {
+      "name": "host_references reports stale wherever a term was searched, with a result and without, complete and current for a query with no term, and unavailable once the store is lost",
+      "result": "pass"
+    },
+    {
+      "name": "a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and none of another principal, of another workspace, one that the binding reaches among them, or retired counts",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

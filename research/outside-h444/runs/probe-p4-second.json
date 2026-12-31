@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:2cbcd17f36dd60e12e0fe3e295e7839909fb5aeae26b3efb7d40b3fc5721fc6b [SECOND_MUT=]",
+  "host_revision": "outside-h444 probe p4 ",
+  "cases": [
+    {
+      "name": "a pointer handed in at the highest order and retired takes no later hand-in",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}
