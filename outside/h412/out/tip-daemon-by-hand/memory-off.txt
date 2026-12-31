@@ -1,0 +1,31 @@
+# Memory turned off in the user's file between the task's two starts (the tip's real daemon, 31 December 2026).
+--- the user file, written while the daemon is stopped:
+{ "memory": { "enabled": false } }
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+--- the second start, the tip's example
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":9140,"wait_us":712,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":971,"wait_us":60}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":693,"wait_us":16}
+{"event":"input_ended"}
+resumed_task: the Find named no result
+[status 1]
+--- the second start, the prototype's example
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":8424,"wait_us":700,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":1043,"wait_us":53}
+resumed_task: the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":686,"wait_us":15}
+{"event":"input_ended"}
+resumed_task: the Find named no result
+[status 1]
+--- the daemon's log on the switch:
+2026-12-31T06:18:24Z daemon: the user's configuration file /data/tsw/tmp/h412.3Lvk/t/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T06:18:24Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T06:30:54Z daemon: the user's configuration file /data/tsw/tmp/h412.3Lvk/t/config/eidnara/eidnara.jsonc was read whole and turns memory off
+2026-12-31T06:30:54Z daemon: memory_reviewer activation gate closed: no activation record
+--- the user file taken away, the daemon started again, the second start
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reas
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","rea
+{"content":{"category":"FACT","rationale":"","summary":"Temporary files in this project use the prefix kw83."},"key":"mem_4694f6c52d01ad0f2de447052f64ca89","label":"inferred","revision":1,"source":"me
+[status 0]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reas

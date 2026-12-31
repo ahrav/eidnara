@@ -1,0 +1,36 @@
+# The row b8x on the tip's real daemon, by hand, 31 December 2026: two folders with no repository, each with a rule of the user's seeded by gateway --seed (source_kind user);
+# the corrected rule (kw83) in <t>/one, the old one (zq17) in <t>/two; the task begun in <t>/one and started again with <t>/two.
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","rea
+--- seeds
+{"object_id":"mem_7b09a125f09160d514d69a9983818070","revision":1}
+{"object_id":"mem_b909cbeca97c2131c3a684a45d77112f","revision":1}
+--- first start in one, the tip's example
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7636,"wait_us":661,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":6856,"wait_us":54}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2035,"wait_us":18}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/t/home/two-a.json`
+[status 0]
+--- second start in one
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7648,"wait_us":671,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":3043,"wait_us":44}
+{"event":"input_ended"}
+{"content":{"category":"PROJECT_RULES","rationale":"","summary":"User stated: Name every temporary file with the prefix kw83."},"key":"mem_7b09a125f09160d514d69a9983818070","label":"inferred","revision":1,"source":"memory","told":"content"}
+[status 0]
+--- second start with the other folder, the tip's example
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7652,"wait_us":611,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":1130,"wait_us":48}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":5596,"wait_us":16}
+{"event":"input_ended"}
+resumed_task: only a record marked `inferred` is left; no result
+[status 1]
+--- the same with the prototype's example, begun in one
+resumed_task: no state at `/data/tsw/tmp/h412.3Lvk/t/home/two-b.json`; beginning the task
+resumed_task: half way; the state is in `/data/tsw/tmp/h412.3Lvk/t/home/two-b.json`
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7926,"wait_us":665,"data_root":"/data/tsw/tmp/h412.3Lvk/t/data"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":1205,"wait_us":51}
+{"event":"input_ended"}
+resumed_task: the record reads `missing` under another directory than the first start's; no result
+[status 1]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reas

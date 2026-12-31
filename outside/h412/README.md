@@ -20,13 +20,15 @@ it behind a restart, with one thing changed a start. The instrument is `packages
   with a home and a configuration directory of its own: the task beside `host start` (`at-the-start.txt`), a relative
   state file (`relative-state.txt`), the tip's gateway against that daemon and no daemon (`another-build-and-no-daemon.txt`).
 - `out/tip-daemon-by-hand/`: the same against the tip's real daemon over a development payload, as the daemon crate's
-  lane `portable_build` starts it: the tip's example and the prototype's beside `host start`, the daemon stopped and
-  killed, and each form of the state file read by the other build of the example.
+  lane `portable_build` starts it: the tip's example and the prototype's beside `host start`
+  (`at-the-start-*.txt`), the daemon stopped and killed (`no-daemon.txt`), each form of the state file read by the
+  other build of the example (`state-forms.txt`), memory turned off between the two starts (`memory-off.txt`), and
+  the task started again with a neighbouring folder whose rule was seeded (`other-folder.txt`).
 - `scripts/`: the shell around the runs. `runall.sh` names the scratch directory of the seat's host; `build-old.sh`
   built the older gateway in the checkout's one target directory, behind which the checkout's own crates had to be
   touched to be built again, since Cargo took the other worktree's libraries for theirs.
-- `logs/`: the build, the local checks, and the first run of `portable_build resumed` against the prototype, whose two
-  failures show which pinned lines the prototype moved.
+- `logs/`: the build, the local checks (`local-checks-final.log` is the whole set at `cff71fb8cb`), and the first run
+  of `portable_build resumed` against the prototype, whose two failures show which pinned lines the prototype moved.
 
 No real cron and no systemd unit started a task; the environments are the ones their manuals give. The daemon of the
 tellings is the typed walk's fixture; the gateway and the task are the tree's own programs.

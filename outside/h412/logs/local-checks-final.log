@@ -1,0 +1,34 @@
+== head cff71fb8cbb191fdae6f120cdd07a7f41dce5660 06:34:59
+== fmt
+ok
+== markers
+ok
+== tool literals
+ok
+== python files
+ok
+== doc anchors
+doc anchors: no citation fails (4 notices)
+== readme-search-claim
+ 0 fail
+ 31 expect() calls
+Ran 13 tests across 1 file. [495.00ms]
+== e2e typecheck
+ok
+== e2e lint
+Checked 326 files in 155ms. No fixes applied.
+Found 28 warnings.
+== typed-walk unit tests
+ 42 pass
+ 0 fail
+ 207 expect() calls
+Ran 42 tests across 1 file. [1.88s]
+== clippy
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.40s
+== portable_gateway lane
+test result: ok. 376 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.94s
+== portable_build resumed and the install text
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 52 filtered out; finished in 14.14s
+== portable-conformance
+passed 339, failed 0
+== ended 06:38:50
