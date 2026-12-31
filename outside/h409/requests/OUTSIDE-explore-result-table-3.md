@@ -24,6 +24,21 @@ As table D of part 1 (two processes with a gateway each, one count for both, one
 
 Each column was run twice with equal counts (`~/research/outside/two-processes.log` and `.run2.log`, `two-processes-fresh.log` and `.run2.log`).
 
+### B2. One process: every schedule of up to six changes (`h409_schedules`, `H409_EVENTS=6`, `H409_FAULTS=2`)
+
+Table B of part 1 one change deeper, run once (`~/research/outside/schedules-e6.log`; the longest row took 866 s). Wrong ends that the host holds as settled (dead, stale, lost):
+
+| Rule | Keeps count and lines | Keeps count | Keeps neither |
+| --- | --- | --- | --- |
+| landed | 0, 0, 12,130 of 2,383,633 | 14,841, 0, 12,032 of 2,277,959 | 99,745, 165,300, 5,155 of 5,758,176 |
+| order named | 0, 0, 0 of 2,383,655 | 0, 0, 0 of 2,277,565 | 22,539, 23,355, 0 of 3,030,893 |
+| fence at a write | 0, 0, 0 of 2,383,655 | 0, 0, 0 of 2,274,347 | 0, 74,020, 0 of 5,638,143 |
+| fence at a write, count anew | 0, 0, 0 of 2,383,655 | 0, 0, 0 of 2,274,347 | 0, 0, 0 of 2,274,347 |
+| fence at the Bind | 0, 0, 0 of 2,384,686 | 0, 0, 0 of 2,274,773 | 0, 70,526, 0 of 5,572,025 |
+| fence at the Bind, count anew | 0, 0, 0 of 2,384,686 | 0, 0, 0 of 2,274,773 | 0, 0, 0 of 2,274,773 |
+
+The host's bounds do not make the table: with two resends and three decisions in the place of one and two (`H409_RESENDS=2 H409_DECIDES=3`, one fault, five changes; `schedules-e5-f1-r2d3.log`) every row of a host that keeps its count has the counts of table B, and the rows of a host that keeps nothing keep their kinds (landed 470, 1,134, 28 of 21,108; each fence 0 dead and 0 lost).
+
 ### H, continued. What I tried behind row 16
 
 | # | What I did | What I saw | The count |
