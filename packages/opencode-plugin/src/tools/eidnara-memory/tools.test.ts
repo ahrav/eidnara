@@ -2770,23 +2770,33 @@ describe("eidnara_memory on an install whose user file names a person", () => {
         }
     });
 
-    // Rejects a word that is lost on its way to the check, and a check that goes by the install.
-    test("an archive of the project's memory needs the word on a route that names a person, also as a reduced call", async () => {
-        const refusal =
-            "Error: mem_a is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.";
-        for (const namesPerson of [true, false]) {
-            for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
-                const { execute, transport } = install(namesPerson, "alice");
-                transport.kernel.seedDecision({
-                    object_id: "mem_a",
-                    decision_kind: "NAMING",
-                    summary: "A.",
-                });
-                const archive = { action: "archive", objectId: "mem_a" };
-                expect(await execute(shape(archive))).toBe(refusal);
-                expect(transport.methods()).toEqual(["kernel.read"]);
-                const said = await execute(shape({ ...archive, forProject: true }));
-                expect(parseJson<CommitJson>(said).outcome).toBe("applied");
+    // Rejects a word that is lost on its way to the check, for some of the three changes or for all, and a check that goes by the install.
+    test("a change of the project's memory needs the word on a route that names a person, also as a reduced call", async () => {
+        const refusal = (which: string) =>
+            `Error: ${which} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`;
+        const note = { category: "NAMING", content: "Made up: use tabs." };
+        for (const [change, which] of [
+            [{ action: "archive", objectId: "mem_a" }, "mem_a is a memory"],
+            [{ action: "revise", objectId: "mem_a", ...note }, "mem_a is a memory"],
+            [
+                { action: "merge", objectIds: ["mem_a", "mem_b"], ...note },
+                "mem_a and mem_b are memories",
+            ],
+        ] as const) {
+            for (const namesPerson of [true, false]) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { execute, transport } = install(namesPerson, "alice");
+                    for (const object_id of ["mem_a", "mem_b"])
+                        transport.kernel.seedDecision({
+                            object_id,
+                            decision_kind: "NAMING",
+                            summary: "A.",
+                        });
+                    expect(await execute(shape(change))).toBe(refusal(which));
+                    expect(transport.methods()).toEqual(["kernel.read"]);
+                    const said = await execute(shape({ ...change, forProject: true }));
+                    expect(parseJson<CommitJson>(said).outcome).toBe("applied");
+                }
             }
         }
     });

@@ -2053,17 +2053,45 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         );
 
     // Rejects the starting head, a guard at some of the actions alone, a word other than `true` read as one, and a guard behind the commit.
-    test.each(
-        CHANGES,
-    )("a %s of the project's memory without the word is refused and sends no commit", async (action, args, which) => {
-        for (const said of [{}, { forProject: false }, { forProject: "true" }]) {
+    const refusedUnasked = async (
+        action: EidnaraMemoryAction,
+        args: EidnaraMemoryArgs,
+        which: string,
+    ) => {
+        for (const forProject of [undefined, false, null, "true", 1]) {
             const { client, kernel, transport } = route({});
             const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
             const before = store();
+            const said = forProject === undefined ? {} : { forProject };
             const call = run(client, action, rawArgs({ ...args, ...said }), "call-1");
             await expect(call).rejects.toThrow(needsWord(which));
             expect(transport.methods()).toEqual(["kernel.read"]);
             expect(store()).toEqual(before);
+        }
+    };
+    test.each(
+        CHANGES,
+    )("a %s of the project's memory without the word is refused and sends no commit", (action, args, which) =>
+        refusedUnasked(action, args, which));
+
+    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone: every set of the fields that a change can state is refused alike.
+    test("a change of the project's memory is refused without the word whatever else it states", async () => {
+        const sets = (fields: Record<string, string>) => {
+            let all: [string, string][][] = [[]];
+            for (const field of Object.entries(fields))
+                all = all.flatMap((set) => [set, [...set, field]]);
+            return all.map((set) => Object.fromEntries(set) as EidnaraMemoryArgs);
+        };
+        const merge = { ...NOTE, objectIds: ["mem_b", "mem_a"], category: "NAMING" };
+        for (const also of sets({ reason: "Made up: old.", evidence: "Made up: seen." })) {
+            await refusedUnasked("archive", { objectId: "mem_a", ...also }, "mem_a is a memory");
+            await refusedUnasked("merge", { ...merge, ...also }, "mem_b and mem_a are memories");
+            for (const text of sets(NOTE))
+                await refusedUnasked(
+                    "revise",
+                    { objectId: "mem_a", ...text, ...also },
+                    "mem_a is a memory",
+                );
         }
     });
 
@@ -2080,9 +2108,12 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         );
     });
 
+    /** The three changes among the recorded requests of the starting head. */
+    const CHANGED = BEFORE.filter(([action]) => ["revise", "merge", "archive"].includes(action));
+
     // Rejects a new member and an argument passed on. The bytes are the starting head's, which sends them on this route with the word and without it.
     test.each(
-        BEFORE.filter(([action]) => ["revise", "merge", "archive"].includes(action)),
+        CHANGED,
     )("a %s of the project's memory with the word sends the bytes that it sent before", async (action, args, sent) => {
         const { transport, answer } = route({});
         expect((await answer(action, { ...args, forProject: true })).outcome).toBe("applied");
@@ -2099,15 +2130,17 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a guard for every row but her own.
+    // Rejects a guard for every row but her own, and a successor of such a row that the route keeps for its person: the request is the starting head's, whatever the call says.
     test.each(
-        CHANGES,
-    )("a %s of a memory whose scope tells no reader goes to the daemon", async (action, args) => {
+        CHANGED,
+    )("a %s of a memory whose scope tells no reader goes to the daemon", async (action, args, sent) => {
         for (const scope of [null, "workspace:acme"]) {
-            const { answer, kernel, transport } = route({});
-            for (const id of ["mem_a", "mem_b"]) kernel.scopeIds.set(id, scope);
-            expect((await answer(action, args)).outcome).toBe("applied");
-            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+            for (const forProject of [undefined, true, false]) {
+                const { answer, kernel, transport } = route({});
+                for (const id of ["mem_a", "mem_b"]) kernel.scopeIds.set(id, scope);
+                expect((await answer(action, { ...args, forProject })).outcome).toBe("applied");
+                expect(sentBytes(transport)).toBe(sent);
+            }
         }
     });
 
