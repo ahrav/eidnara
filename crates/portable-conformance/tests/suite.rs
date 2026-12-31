@@ -1224,6 +1224,7 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
     let hides: portable_conformance::Case = serde_json::from_str(hides).unwrap();
     for run in [run, run_with_marks] {
         let report = run(&mut stub, &[case.clone(), hides.clone()], HOST_REVISION);
+        assert_eq!(report.cases.len(), 2, "{report:?}");
         for (case, words) in report.cases.iter().zip(["no source name", "names alone"]) {
             assert!(
                 matches!(&case.result, CaseResult::Fail { step: None, reason } if reason.contains(words)),
