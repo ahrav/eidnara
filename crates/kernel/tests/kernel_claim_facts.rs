@@ -235,6 +235,58 @@ fn claim_facts_copy_stored_values_and_stay_bound_to_their_snapshot() {
     assert_eq!(before.known_as_of, admitted_at - 1);
 }
 
+/// The facts carry the summary of a rejected approach alone, from either form of
+/// stored payload and up to the byte bound; a payload that does not decode is
+/// corruption.
+#[test]
+fn a_rejected_approach_alone_carries_its_summary() {
+    let fixture = Fixture::open();
+    let objects = ["decision-object-1", "decision-object-2"];
+    for (index, kind) in [(1, "REJECTED_APPROACH"), (2, "PROJECT_RULES")] {
+        let spec = kernel::DecisionSpec {
+            decision_kind: kind.to_string(),
+            ..decision(index, 1)
+        };
+        fixture
+            .store
+            .commit(intent(kind), |envelope| {
+                envelope.insert_decision(spec)?;
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    let read = |max_causal_payload_bytes: u64| {
+        let bounds = ClaimFactBounds {
+            max_causal_payload_bytes: NonZeroU64::new(max_causal_payload_bytes).unwrap(),
+            ..bounds()
+        };
+        let facts =
+            fixture
+                .store
+                .claim_facts_as_of(&objects.map(str::to_string), fixture.tip(), bounds)?;
+        let summaries = facts.claims.into_iter().map(|claim| claim.rejected_summary);
+        Ok::<_, ClaimFactsError>(summaries.collect::<Vec<_>>())
+    };
+    let carried = Ok(vec![Some("decision 1".to_string()), None]);
+    let stored = r#"{"summary":"decision 1","rationale":"because 1"}"#.len() as u64;
+    assert_eq!(read(stored), carried);
+    assert_eq!(read(stored - 1), Ok(vec![None, None]));
+
+    let rewrite = |payload: &str| {
+        fixture.sql(&format!(
+            "UPDATE decisions SET decision_payload=CAST('{payload}' AS BLOB)
+             WHERE object_id='decision-object-1';"
+        ));
+    };
+    rewrite(r#"["decision 1","because 1"]"#);
+    assert_eq!(read(stored), carried);
+    rewrite("{}");
+    assert_eq!(
+        read(stored),
+        Err(ClaimFactsError::Kernel(KernelError::CorruptCanonicalRow))
+    );
+}
+
 /// A target captured from one store binds the facts read to that store's
 /// incarnation, so a restore or a mispaired store between capturing the tip
 /// and reading the facts refuses instead of classifying from another history.

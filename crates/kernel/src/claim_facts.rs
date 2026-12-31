@@ -1,7 +1,8 @@
 //! A bounded, snapshot-bound read of every canonical fact a claim decision
-//! carries: registry row, typed decision row, raw own and lineage admission
-//! rows, the served interpretation per surface, the occurrence inventory the
-//! kernel encodes for it, and its causal class.
+//! carries: registry row, typed decision row, the summary of a rejected
+//! approach, raw own and lineage admission rows, the served interpretation per
+//! surface, the occurrence inventory the kernel encodes for it, and its causal
+//! class.
 //!
 //! Stored values are copied, never re-evaluated. The own and lineage admission
 //! rows are selected by the serving view's own SQL, the supporting approval is
@@ -33,9 +34,12 @@ use super::source_descriptor::{
 };
 use super::source_hold::Descriptors;
 use super::source_identity::{Occurrence, OccurrenceClass, encode_preserving_span};
-use super::{KernelError, KernelStore, map_sqlite};
+use super::{CachedSql, KernelError, KernelStore, StoredDecision, map_sqlite};
 
 pub const MAX_CLAIM_OBJECT_ID_BYTES: usize = 512;
+
+/// The kind whose text can name an expiry, so the one whose summary the facts carry.
+const REJECTED_APPROACH_KIND: &str = "REJECTED_APPROACH";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaimFactBounds {
@@ -146,6 +150,10 @@ pub struct ExcludedRepresentation {
 pub struct ClaimFacts {
     pub object: ObjectRow,
     pub decision: ClaimDecisionFacts,
+    /// The summary of a `REJECTED_APPROACH` decision whose stored payload is at
+    /// most `ClaimFactBounds::max_causal_payload_bytes` long, so a caller can
+    /// judge the expiry it names; `None` for every other decision.
+    pub rejected_summary: Option<String>,
     pub own_admission: Option<AdmissionFacts>,
     pub lineage_admission: Option<AdmissionFacts>,
     pub served: ServedStanding,
@@ -627,6 +635,11 @@ fn load_claim(
     (own, lineage): (&mut Statement<'_>, &mut Statement<'_>),
 ) -> Result<ClaimFacts, ClaimFactsError> {
     let (decision, own_admission, served) = load_standing(tx, requested, &object, served, own)?;
+    let rejected_summary = if decision.decision_kind == REJECTED_APPROACH_KIND {
+        load_summary(tx, &object.object_id, bounds.max_causal_payload_bytes)?
+    } else {
+        None
+    };
     let lineage_admission = load_admission(lineage, requested, &object)?;
     let (occurrences, excluded_representations) = load_occurrences(tx, requested, &object, wanted)?;
     let (causality, causal_record) =
@@ -634,6 +647,7 @@ fn load_claim(
     Ok(ClaimFacts {
         object,
         decision,
+        rejected_summary,
         own_admission,
         lineage_admission,
         served,
@@ -726,6 +740,33 @@ fn load_decision(
     }
     sensitivity_field(&registry_sensitivity)?;
     Ok(decision)
+}
+
+/// The summary of the decision `object_id`; `None` when its stored payload is
+/// longer than `max_payload_bytes`, which is checked before the payload is read.
+fn load_summary(
+    tx: &Transaction<'_>,
+    object_id: &str,
+    max_payload_bytes: NonZeroU64,
+) -> Result<Option<String>, KernelError> {
+    let payload: Option<Vec<u8>> = tx
+        .query_row_cached(
+            "SELECT CASE WHEN length(decision_payload)<=?2 THEN decision_payload END
+             FROM decisions WHERE object_id=?1",
+            params![
+                object_id,
+                i64::try_from(max_payload_bytes.get()).unwrap_or(i64::MAX)
+            ],
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite)?;
+    payload
+        .map(|payload| {
+            StoredDecision::decode(&payload)
+                .map(|stored| stored.summary.into_owned())
+                .map_err(|_| KernelError::CorruptCanonicalRow)
+        })
+        .transpose()
 }
 
 #[derive(Clone, Copy)]
