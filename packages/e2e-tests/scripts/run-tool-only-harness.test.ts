@@ -503,6 +503,7 @@ esac`,
         expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
         expect(said).toContain(says);
         expect(said).toContain(KEY);
+        expect(said).not.toContain("2025-11-25");
         expect(said).not.toContain(HANDLE);
     });
 
