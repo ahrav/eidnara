@@ -29,8 +29,8 @@ use super::{
 /// What happens at one call of a write, by its place among them.
 #[derive(Clone)]
 enum Act {
-    /// The call waits until the test lets it go on.
-    Wait,
+    /// The call, and those behind it up to this number of calls, each wait until the test lets it go on.
+    Wait(usize),
     /// The call is not made and fails so.
     Fail(CallFailed),
     /// The call is made, and its answer is lost.
@@ -63,11 +63,17 @@ impl Script {
         made: impl Future<Output = Result<Vec<u8>, CallFailed>>,
     ) -> Result<Vec<u8>, CallFailed> {
         self.turns.limits.lock().unwrap().push(limit);
-        if self.turns.calls.fetch_add(1, Ordering::SeqCst) != self.at {
+        let call = self.turns.calls.fetch_add(1, Ordering::SeqCst);
+        let met = if let Act::Wait(calls) = self.act {
+            calls
+        } else {
+            1
+        };
+        if call.checked_sub(self.at).is_none_or(|past| past >= met) {
             return made.await;
         }
         match &self.act {
-            Act::Wait => {
+            Act::Wait(_) => {
                 self.turns.waits.notify_one();
                 self.turns.goes_on.notified().await;
                 made.await
@@ -166,7 +172,7 @@ async fn overtaken<T>(
     (id, form): (&str, Value),
     landing: impl Future<Output = T>,
 ) -> (Value, Option<T>) {
-    let (writer, turns) = scripted(daemon, at, Act::Wait).await;
+    let (writer, turns) = scripted(daemon, at, Act::Wait(1)).await;
     let mut write = std::pin::pin!(writer.write(id, form));
     tokio::select! {
         answer = &mut write => return (answer, None),
@@ -293,6 +299,106 @@ async fn an_archive_that_lands_within_a_write_leaves_it_unavailable() {
         assert_eq!(next, said("denied"), "{name}");
         order(&daemon, MemoryAct::Restore).await;
         pair_of(&other.write(&name, sent).await);
+    }
+}
+
+/// An operator's archive lands ahead of one call of a `correct` or a `retire`, and its restore ahead of the next: the write
+/// can answer `missing` where the archive stood at its Read, or `record_protected` where it stood at its commit, for a
+/// record that stands and that nothing protects. That send stores nothing, and the same write sent again is written. Rejects
+/// a gateway that commits behind such an answer.
+#[tokio::test]
+async fn an_archive_ended_within_a_write_can_hide_its_record_from_that_send_alone() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let at_the_read = (2, said("missing"));
+    let at_the_commit = (COMMIT, refused("record_protected"));
+    for form in [1, RETIRE] {
+        for (at, expected) in [&at_the_read, &at_the_commit] {
+            let name = format!("{form} {at}");
+            let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
+            let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
+            let (writer, turns) = scripted(&daemon, *at, Act::Wait(2)).await;
+            let write = writer.write(&name, sent.clone());
+            let archived_and_restored = async {
+                let mut stored = commits(&daemon);
+                for act in [MemoryAct::Archive, MemoryAct::Restore] {
+                    turns.waits.notified().await;
+                    assert_eq!(
+                        commits(&daemon),
+                        stored,
+                        "{name}: a commit within the write"
+                    );
+                    order(&daemon, act).await;
+                    stored = commits(&daemon);
+                    turns.goes_on.notify_one();
+                }
+                stored
+            };
+            let (answer, stored) = tokio::join!(write, archived_and_restored);
+            assert_eq!(answer, *expected, "{name}");
+            assert_eq!(
+                commits(&daemon),
+                stored,
+                "{name}: the send stored something"
+            );
+            pair_of(&other.write(&name, sent).await);
+        }
+    }
+}
+
+/// A `retire` stands ahead of its commit while a mark hides its record and the same write is sent again: the resend is
+/// `missing`, and the earlier send then takes effect, since a `retire`'s commit asks for no mark. A later send says so. So
+/// `missing` speaks of what the resend read, and not of the earlier send.
+#[tokio::test]
+async fn a_resend_answered_missing_leaves_its_earlier_send_open() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let resent = async {
+        let hides = vec![disposition(&first.0, "quarantine")];
+        daemon.commit(Path::new(ALPHA_ROOT), "mark", hides).await;
+        let answer = other.write("retire", retire(&first)).await;
+        (answer, daemon.tip().await)
+    };
+    let (earlier, resent) = overtaken(&daemon, COMMIT, ("retire", retire(&first)), resent).await;
+    let (answer, tip) = resent.expect("the earlier send met its commit");
+    assert_eq!(answer, said("missing"));
+    assert_eq!(earlier, named("written", &first));
+    assert_eq!(daemon.tip().await, tip + 1, "the earlier send's commit");
+    assert_eq!(other.write("retire", retire(&first)).await, earlier);
+    assert_eq!(daemon.tip().await, tip + 1, "a later send wrote");
+}
+
+/// A `correct` or a `retire` stands ahead of each of its calls in turn while another write takes the head and the same write
+/// is sent again: the resend is `changed`, and the earlier send then takes no effect and answers the same. Rejects a
+/// commit that names the record and not the head that the send read.
+#[tokio::test]
+async fn a_resend_answered_changed_leaves_its_earlier_send_without_effect() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    for (form, at) in [1, RETIRE]
+        .into_iter()
+        .flat_map(|form| (0..=COMMIT).map(move |at| (form, at)))
+    {
+        let name = format!("{form} {at}");
+        let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
+        let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
+        let resent = async {
+            let winner = correct(&first, "a paper lantern");
+            let pair = pair_of(&other.write(&format!("winner {name}"), winner).await);
+            let answer = other.write(&name, sent.clone()).await;
+            (pair, answer, daemon.tip().await)
+        };
+        let (earlier, resent) = overtaken(&daemon, at, (&name, sent.clone()), resent).await;
+        let (pair, answer, tip) = resent.expect("the earlier send met the call");
+        assert_eq!(answer, named("changed", &pair), "{name}");
+        assert_eq!(earlier, answer, "{name}");
+        assert_eq!(daemon.tip().await, tip, "{name}: the earlier send wrote");
+        assert_eq!(
+            chain(&daemon, &pair.0).await["head_revision"],
+            pair.1,
+            "{name}"
+        );
     }
 }
 
@@ -498,7 +604,7 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
 #[tokio::test]
 async fn a_write_that_its_client_gave_up_makes_no_call() {
     let daemon = Daemon::start().await;
-    let (mut writer, turns) = scripted(&daemon, usize::MAX, Act::Wait).await;
+    let (mut writer, turns) = scripted(&daemon, usize::MAX, Act::Wait(1)).await;
     let cutoff = Duration::from_millis(5250);
     let past = cutoff + Duration::from_millis(1);
     for (id, waited, outcome, calls) in [
@@ -534,7 +640,7 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
         (1500, "unavailable", &[1500, 800, 100]),
     ] {
         let first = pair_of(&other.write(&format!("of {deadline}"), put("a kite")).await);
-        let (writer, turns) = scripted(&daemon, usize::MAX, Act::Wait).await;
+        let (writer, turns) = scripted(&daemon, usize::MAX, Act::Wait(1)).await;
         let clock = Arc::clone(&turns);
         let passed = move || Duration::from_millis(700) * clock.limits.lock().unwrap().len() as u32;
         let writer = Writer {
@@ -601,7 +707,7 @@ async fn a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused() {
 #[tokio::test]
 async fn a_write_built_in_code_is_held_to_the_contracts_bounds() {
     let daemon = Daemon::start().await;
-    let (writer, turns) = scripted(&daemon, usize::MAX, Act::Wait).await;
+    let (writer, turns) = scripted(&daemon, usize::MAX, Act::Wait(1)).await;
     let sound = write_request(&writer.handle, "lamp", put("a kite"), 5000);
     let with = |change: &dyn Fn(&mut WriteRequest)| {
         let mut request = sound.clone();
