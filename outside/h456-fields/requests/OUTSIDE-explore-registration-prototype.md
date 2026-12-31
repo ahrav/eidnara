@@ -9,7 +9,7 @@ Nothing. This is an outside seat's finding for the lead.
 Seat h456 (explore, fields), statement O6.3, first half. The finding `OUTSIDE-explore-order-not-shown` shows that at
 the tip a0b06f5f8 no run of record shows when its thresholds, its labels or its held-out pair were fixed. This one is
 the idea with a prototype behind it: branch `eid-outside/eid-1/outside-h456-fields`, no pull request (measured at
-f7e8482caf; the commits behind it add records and the requests).
+f7e8482caf; the commits behind it add records, the requests, one case of a standing test and a comment).
 The prototype is the commits 292f2f4730, b652c714d5, ab0ffe3532, a11b33f3da and f7e8482caf, with tests of the command in
 73a0ac9d23; the other commits hold the measurement, which stands under `outside/h456-fields/`. Host x86_64.
 
