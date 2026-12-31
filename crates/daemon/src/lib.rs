@@ -54798,38 +54798,72 @@ mod tests {
 
     /// `memory_auto_inject` gates the memory block of the served messages; a
     /// history_summarizer firing composes its prompt from the project's
-    /// canonical rows either way.
+    /// canonical rows either way, and so does a wrapup. That own read takes
+    /// the configured budget whatever window the request states: the prompt
+    /// holds a statement that the share of the summaries has no room for.
     #[tokio::test(flavor = "current_thread")]
     async fn a_history_summarizer_firing_reads_project_memory_with_auto_inject_off() {
-        let producer = Arc::new(ProducerState::default());
-        let config = DaemonConfig {
-            memory_auto_inject: false,
-            ..default_test_config()
-        };
-        let (handler, _dir, _project) =
-            handler_beside_a_memory(Arc::clone(&producer), config).await;
-        let response = call_transform(&handler, big_messages()).await;
-        assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
-        assert_eq!(
-            response["history_summarizer"]["project_memory"]["kind"], "canonical",
-            "{response}"
-        );
-        assert_eq!(
-            response["timings"]["project_memory_read"], 0.0,
-            "the firing's own read is not the pass's: {response}"
-        );
-        assert!(
-            !serde_json::to_string(&response["messages"])
-                .unwrap()
-                .contains("<project-memory>"),
-            "{response}"
-        );
-        wait_for_count(&producer.starts, 1).await;
-        let prompt = producer.prompts.lock().unwrap()[0].clone();
-        assert!(
-            prompt.contains("mem-rule: Keep the public contract."),
-            "{prompt}"
-        );
+        for wrapup in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let config = DaemonConfig {
+                memory_auto_inject: false,
+                ..default_test_config()
+            };
+            let (handler, _dir, project) =
+                handler_beside_a_memory(Arc::clone(&producer), config).await;
+            let long = "Name the owner of each table. ".repeat(250);
+            let tokens = crate::token_cache::cached_estimate_tokens(&long);
+            assert!((1_171..3_500).contains(&tokens), "{tokens}");
+            kernel_route_fixtures::commit_verified_memory(
+                &handler.kernel.kernel_store().unwrap(),
+                "long",
+                "mem-long",
+                &project.scope_id(),
+                "PROJECT_RULES",
+                &long,
+            );
+            // The wrapup reads the request of a pass that fired nothing.
+            let mut request = if wrapup {
+                request_with_usage(wrapup_messages(80, 40), 1, 200_000)
+            } else {
+                request(big_messages())
+            };
+            request["history_budget_tokens"] = json!(1_170);
+            request["geometry"] =
+                json!({ "usable_soft": 12_000, "usable_hard": 50_000, "derivation": "d" });
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(
+                response["history_summarizer"]["fired"], !wrapup,
+                "{response}"
+            );
+            if wrapup {
+                let request =
+                    json!({"method": "session.wrapup", "session_id": "ses", "command_id": "w"});
+                handler.dispatch_value(test_route(7), request).await;
+            } else {
+                assert_eq!(
+                    response["history_summarizer"]["project_memory"]["kind"], "canonical",
+                    "{response}"
+                );
+            }
+            assert_eq!(
+                response["timings"]["project_memory_read"], 0.0,
+                "the firing's own read is not the pass's: {response}"
+            );
+            assert!(
+                !serde_json::to_string(&response["messages"])
+                    .unwrap()
+                    .contains("<project-memory>"),
+                "{response}"
+            );
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            assert!(
+                prompt.contains("mem-rule: Keep the public contract."),
+                "{prompt}"
+            );
+            assert!(prompt.contains("mem-long: Name the owner"), "{prompt}");
+        }
     }
 
     /// The summarizer is background work: on a route that names a principal its prompt holds the project's memory and

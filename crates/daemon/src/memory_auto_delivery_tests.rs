@@ -5779,15 +5779,17 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
 /// a session fills 65 percent of them ahead of a fold, and the summaries take 15 percent of those 7,800.
 const SMALL_WINDOW_SHARE: f64 = 1_170.0;
 
-/// The block of a pass whose request states [`SMALL_WINDOW_SHARE`] for the summaries, beside a window whose soft limit
-/// is `usable` tokens where there is one. The hard limit is another figure, so a build that reads that one shows.
+/// The block of a pass whose request states the figures of `window`: the share of the summaries, and beside it a soft
+/// limit of usable tokens. The hard limit is another figure, so a build that reads that one shows.
 async fn block_beside(
     handler: &Handler,
     (channel, session): (u16, &str),
-    usable: Option<u64>,
+    (share, usable): (Option<f64>, Option<u64>),
 ) -> String {
     let served = serve_with(handler, channel, session, |request| {
-        request["history_budget_tokens"] = json!(SMALL_WINDOW_SHARE);
+        if let Some(share) = share {
+            request["history_budget_tokens"] = json!(share);
+        }
         if let Some(usable) = usable {
             request["geometry"] =
                 json!({ "usable_soft": usable, "usable_hard": 14_000, "derivation": "d" });
@@ -5800,8 +5802,9 @@ async fn block_beside(
 /// Under a stated window the block takes no more than the summaries may, and it holds the newest statement whole: it is
 /// the block of a session whose budget the person set to that share. So it is from 1,024 usable tokens on, and where
 /// Eidnara makes no summary. The share bounds nothing where no window is stated, as OpenCode then works it from a window
-/// that it assumes, or where the window is smaller than that. A build that holds the configured budget whatever the
-/// window fails the first reader, and one that reads the share alone fails the last two.
+/// that it assumes, or where the window is smaller than that, and a window with no share beside it bounds nothing. A
+/// share under 500 tokens counts as 500. A build that holds the configured budget whatever the window fails the first
+/// reader, one that reads the share alone fails two, and one that takes an absent share for zero fails another.
 #[tokio::test]
 async fn a_stated_window_bounds_the_block_by_the_share_of_the_summaries() {
     const STATEMENTS: usize = 40;
@@ -5811,31 +5814,58 @@ async fn a_stated_window_bounds_the_block_by_the_share_of_the_summaries() {
     let whole = delivered_block(&serve(&handler, SECOND, "s2").await).unwrap();
     assert!(block_tokens(&whole) > SMALL_WINDOW_SHARE, "{whole}");
 
-    let block = block_beside(&handler, (THIRD, "s3"), Some(12_000)).await;
+    let share = Some(SMALL_WINDOW_SHARE);
+    let block = block_beside(&handler, (THIRD, "s3"), (share, Some(12_000))).await;
     let tokens = block_tokens(&block);
     assert!(tokens <= SMALL_WINDOW_SHARE, "{tokens} tokens: {block}");
     let (_, newest) = numbered(STATEMENTS, "billing").pop().unwrap();
     assert!(block.contains(&stated(&newest)), "{block}");
 
-    let set = DaemonConfig {
-        memory_budget_tokens: SMALL_WINDOW_SHARE,
+    let set = |memory_budget_tokens| DaemonConfig {
+        memory_budget_tokens,
         ..config.clone()
     };
+    bind(&handler, SWITCHED_OFF, &project, "s4", set(500.0));
+    let least = delivered_block(&serve(&handler, SWITCHED_OFF, "s4").await).unwrap();
     let no_summaries = DaemonConfig {
         compaction_enabled: false,
         ..config.clone()
     };
-    for (channel, session, config, usable, expected) in [
-        (50, "set", set, None, &block),
-        (51, "least", config.clone(), Some(1_024), &block),
-        (52, "no summaries", no_summaries, Some(12_000), &block),
-        (53, "unstated", config.clone(), None, &whole),
-        (54, "implausible", config.clone(), Some(1_023), &whole),
+    for (channel, session, config, window, expected) in [
+        (50, "set", set(SMALL_WINDOW_SHARE), (share, None), &block),
+        (51, "1,024", config.clone(), (share, Some(1_024)), &block),
+        (
+            52,
+            "no summaries",
+            no_summaries,
+            (share, Some(12_000)),
+            &block,
+        ),
+        (53, "unstated", config.clone(), (share, None), &whole),
+        (54, "1,023", config.clone(), (share, Some(1_023)), &whole),
+        (55, "no share", config.clone(), (None, Some(12_000)), &whole),
+        (
+            56,
+            "300",
+            config.clone(),
+            (Some(300.0), Some(12_000)),
+            &least,
+        ),
     ] {
         bind(&handler, channel, &project, session, config);
-        let served = block_beside(&handler, (channel, session), usable).await;
+        let served = block_beside(&handler, (channel, session), window).await;
         assert_eq!(&served, expected, "{session}");
     }
+    // The block that a subagent starts with is chosen inside the same bound.
+    bind(&handler, CHILD, &project, "child", config.clone());
+    let child = serve_with(&handler, CHILD, "child", |request| {
+        request["is_subagent"] = json!(true);
+        request["history_budget_tokens"] = json!(SMALL_WINDOW_SHARE);
+        request["geometry"] =
+            json!({ "usable_soft": 12_000, "usable_hard": 14_000, "derivation": "d" });
+    })
+    .await;
+    assert_eq!(delivered_block(&child), Some(block));
 }
 
 /// The fold that brings a session's own statements into its block builds the block again, inside the same bound. A build
@@ -5846,8 +5876,8 @@ async fn a_block_that_a_fold_builds_again_stays_in_the_share_of_the_summaries() 
     canonical_memory::untime_looks_for_test(&kernel_routes::ProjectBinding::new(&project));
     capture_statements(&handler, FIRST, "s1", &numbered(40, "billing")).await;
     capture_statements(&handler, SECOND, "s2", &numbered(8, "upload")).await;
-    let reader = (SECOND, "s2");
-    let first = block_beside(&handler, reader, Some(12_000)).await;
+    let (reader, window) = ((SECOND, "s2"), (Some(SMALL_WINDOW_SHARE), Some(12_000)));
+    let first = block_beside(&handler, reader, window).await;
     assert!(!first.contains("The upload service"), "{first}");
 
     let summary = "The headings of the README were tidied.";
@@ -5855,7 +5885,7 @@ async fn a_block_that_a_fold_builds_again_stays_in_the_share_of_the_summaries() 
     store.append_history_segments("s2", &[segment]).unwrap();
     let flush = json!({ "method": "session.flush", "session_id": "s2" });
     call_dispatch_request_on_channel(&handler, SECOND, flush).await;
-    let folded = block_beside(&handler, reader, Some(12_000)).await;
+    let folded = block_beside(&handler, reader, window).await;
     let (_, own) = numbered(8, "upload").pop().unwrap();
     assert!(folded.contains(&stated(&own)), "{folded}");
     let tokens = block_tokens(&folded);

@@ -3746,6 +3746,66 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
     }
 }
 
+/// Sixty rules of another session beside `s`, with the oldest as turn 201. Its block takes more than 1,170 tokens.
+fn state_sixty_rules(s: &OwnSession) {
+    for n in 201..=260 {
+        s.state(n, json!({ "session": "another", "message": "m1" }));
+    }
+}
+
+/// The fields of a request whose window has 12,000 usable tokens, with 1,170 of them for the summaries.
+fn small_window() -> Value {
+    let geometry = json!({ "usable_soft": 12_000, "usable_hard": 12_000, "derivation": "d" });
+    json!({ "history_budget_tokens": 1_170, "geometry": geometry })
+}
+
+/// The tokens of the block that `pass` was served.
+fn block_tokens(pass: &Value) -> usize {
+    let m0 = &synthetic_texts(&pass["native_messages"])[0];
+    let block = crate::decay_render::m0_block(m0, "project-memory").unwrap();
+    crate::token_cache::cached_estimate_tokens(block)
+}
+
+/// Where Pi folds, an open session keeps its m0 while its read shows each line of it, also behind a request whose window
+/// has less room. The next m0 that is composed has a block inside that window. A build that composes m0 anew for the
+/// window alone rewrites what the provider has cached, and one that composes it by the setting never comes inside.
+#[tokio::test(flavor = "current_thread")]
+async fn a_held_block_outlives_a_smaller_window_until_m0_is_next_composed() {
+    let mut s = OwnSession::under(native_config_with_a_live_chain()).await;
+    state_sixty_rules(&s);
+    s.say(1, false);
+    let first = s.pass().await;
+    assert!(block_tokens(&first) > 1_170, "{first}");
+    let m0 = |pass: &Value| synthetic_texts(&pass["native_messages"])[0].clone();
+    let held = s.pass_of(0..2, small_window()).await;
+    assert_eq!(m0(&held), m0(&first));
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+
+    let mut fields = small_window();
+    fields["render_config"] = json!("another");
+    let composed = s.pass_of(0..2, fields).await;
+    assert_eq!(composed["action"], "HARD", "{composed}");
+    let tokens = block_tokens(&composed);
+    assert!(tokens <= 1_170, "{tokens} tokens: {composed}");
+}
+
+/// The list knows no window: it fits its block to the setting. So it says of no rule that it finds no room, also where the
+/// block of the session that asks left one out for its window. The array is there and it is empty.
+#[tokio::test(flavor = "current_thread")]
+async fn the_list_counts_room_by_the_setting_where_a_window_left_a_rule_out() {
+    let mut s = OwnSession::new().await;
+    state_sixty_rules(&s);
+    s.say(1, false);
+    let pass = s.pass_of(0..2, small_window()).await;
+    assert_eq!(OwnSession::shown(&pass, 260), IN_BLOCK);
+    assert_eq!(OwnSession::shown(&pass, 201), NOWHERE);
+    let root = &s.0.bound.project_root;
+    let mut request = kernel_route_fixtures::read_request(root, "ses", "explicit_search", None);
+    request["block_room"] = json!(true);
+    let page = call_dispatch_request(&s.0.handler, request).await;
+    assert_eq!(page["block_left_out"], json!([]), "{page}");
+}
+
 /// A session's own statement stands in no block of its own, and yet it is one of those that a new session's block has no
 /// room for: the user looks at the list in the session in which he stated it.
 #[tokio::test(flavor = "current_thread")]

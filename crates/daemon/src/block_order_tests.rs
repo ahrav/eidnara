@@ -1281,6 +1281,45 @@ async fn rows_are_judged_above_three_quarters_of_the_projects_smallest_block() {
     }
 }
 
+/// The judging counts by the settings of the open sessions and by no window. Rules that take less than three quarters of the
+/// setting are not judged, also behind a pass whose window left one of them out, however often the queue runs empty. The
+/// same rules are judged once a session sets as small a budget.
+#[tokio::test]
+async fn a_window_that_leaves_a_rule_out_starts_no_judging() {
+    const RULES: usize = 40;
+    let with_room = |memory_budget_tokens| DaemonConfig {
+        memory_budget_tokens,
+        ..capture_config()
+    };
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..RULES);
+    let rows = delivered(&handler, &project, UNBOUNDED);
+    assert!(room_of(&rows, RowHandle::ObjectId) <= 3_000.0);
+    bind(&handler, WRITER, &project, "writer", with_room(4_000.0));
+    let mut request = request_with_usage(vec![ck("m1", 1, "Go on.")], 1_000, 200_000);
+    request["session_id"] = json!("writer");
+    request["history_budget_tokens"] = json!(500);
+    request["geometry"] =
+        json!({ "usable_soft": 12_000, "usable_hard": 12_000, "derivation": "d" });
+    let served = call_transform_request_on_channel(&handler, WRITER, request).await;
+    let messages = served["messages"].to_string();
+    let shown = (0..RULES).filter(|index| messages.contains(&convention(*index)));
+    assert!((1..RULES).contains(&shown.count()), "{messages}");
+
+    let reply: String = (1..=RULES).map(|n| format!("{n} standing\n")).collect();
+    script(&producer, &reply);
+    for _ in 0..2 {
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert!(attempts(&producer).is_empty());
+        assert!(stored_marks(&handler, &project).is_empty());
+    }
+    bind(&handler, WRITER, &project, "writer", with_room(500.0));
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(stored_marks(&handler, &project).len(), RULES);
+}
+
 /// A block that lists a file dates each statement of the user and pays for the dates. Rules that take less than three
 /// quarters of a block without them, and more than the whole block with them, are judged.
 #[tokio::test]

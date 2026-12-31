@@ -1057,6 +1057,40 @@ mod trim_memories_tests {
         assert!(trim_block_to_budget(&[], &row, &[], block - 1.0, bytes).is_empty());
     }
 
+    /// The changed documents and the named files share one eighth of the budget, and the documents take of it first. Each
+    /// element here fits the eighth alone and the two do not fit it together, so the files keep the lines that fit in
+    /// what the document left. A build that gives each kind an eighth keeps all four files.
+    #[test]
+    fn the_changed_documents_and_the_named_files_share_one_eighth() {
+        let bytes = |text: &str| text.len();
+        let docs = [memory(
+            crate::memory_render::UNREAD_DOCS_SECTION,
+            "docs/ARCHITECTURE.md (committed 2026-12-30)",
+        )];
+        let clause = crate::named_files::CHARGED_CLAUSE;
+        let files: Vec<CanonicalMemory> = (0..4)
+            .map(|id| memory(NAMED_FILES_SECTION, &format!("docs/{id}.md (used{clause}")))
+            .collect();
+        // The bytes of an element as the block renders it, its tags and lines with their breaks.
+        let element = |rows: &[CanonicalMemory], section: &str| {
+            let block = render_delivered_memory_block(rows);
+            let close = format!("</{section}>\n");
+            let start = block.find(&format!("<{section}")).unwrap();
+            block[start..block.find(&close).unwrap() + close.len()].len()
+        };
+        let document = element(&docs, crate::memory_render::UNREAD_DOCS_SECTION);
+        let eighth = document + element(&files[..2], NAMED_FILES_SECTION);
+        let kept = |docs: &[CanonicalMemory], files: &[CanonicalMemory]| {
+            let budget = (eighth * 8) as f64;
+            trim_block_charging(docs, files, &[], &[], budget, bytes, RowHandle::ObjectId)
+        };
+        assert_eq!(kept(&[], &files), files);
+        assert_eq!(kept(&docs, &[]), docs);
+        let both = kept(&docs, &files);
+        assert_eq!(both[..1], docs);
+        assert_eq!(both[1..], files[..2]);
+    }
+
     /// The `NAMED_FILES` element holds the supplied rows, in order, that fit
     /// an eighth of the budget with its tags; the lasting rows are selected
     /// against exactly what the element left, and the block fits the
