@@ -1,0 +1,10 @@
+label first, no structuredContent; claude, record of about 16 thousand bytes: the Read as the model got it: 16499 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+label first, no structuredContent; codex, record of about 16 thousand bytes: the Read as the model got it: 12049 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1642
+label first, no structuredContent; gemini, record of about 16 thousand bytes: the Read as the model got it: 16685 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+label first, no structuredContent; opencode, record of about 16 thousand bytes: the Read as the model got it: 16501 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+label first, no structuredContent; qwen, record of about 16 thousand bytes: the Read as the model got it: 16499 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+label first, no structuredContent; claude, record of about 60 thousand bytes: the Read as the model got it: 2264 bytes; HEADMARK true; TAILMARK false; label word false; label sentence true; numbered words 221
+label first, no structuredContent; codex, record of about 60 thousand bytes: the Read as the model got it: 12049 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1642
+label first, no structuredContent; gemini, record of about 60 thousand bytes: the Read as the model got it: 60686 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 8568
+label first, no structuredContent; opencode, record of about 60 thousand bytes: the Read as the model got it: 525 bytes; HEADMARK false; TAILMARK false; label word false; label sentence true; numbered words 0
+label first, no structuredContent; qwen, record of about 60 thousand bytes: the Read as the model got it: 714 bytes; HEADMARK false; TAILMARK false; label word false; label sentence true; numbered words 0

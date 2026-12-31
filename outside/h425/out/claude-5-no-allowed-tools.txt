@@ -1,0 +1,2 @@
+$ claude -p "Look up what the project memory holds. ASK:zorvex"   (no --allowedTools)
+FIND_GAVE_NO_POINTER bytes=94

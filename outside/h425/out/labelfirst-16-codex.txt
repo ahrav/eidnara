@@ -1,0 +1,10 @@
+$ (in alpha) codex exec "Look up what the project memory holds. ASK:sizerec16"
+Look up what the project memory holds. ASK:sizerec16
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_read started
+mcp: eidnara/memory_read (completed)
+codex
+FINAL outputs=2 bytes=630+12045
+FINAL outputs=2 bytes=630+12045
+the Read as the model got it: 12049 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1642

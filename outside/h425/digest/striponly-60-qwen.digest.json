@@ -1,0 +1,113 @@
+[
+ {
+  "n": 295,
+  "at": "2026-12-31T10:08:44.489Z",
+  "kind": "other",
+  "path": "GET /v1/models",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 296,
+  "at": "2026-12-31T10:08:44.498Z",
+  "kind": "other",
+  "path": "GET /props",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 297,
+  "at": "2026-12-31T10:08:44.937Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "call": "tool_search",
+   "args": {
+    "query": "select:mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 298,
+  "at": "2026-12-31T10:08:44.998Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "call": "tool_call",
+   "args": {
+    "name": "mcp__eidnara__memory_find",
+    "arguments": {
+     "query": "longrec",
+     "sources": [
+      "memory"
+     ],
+     "limit": 5
+    }
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 299,
+  "at": "2026-12-31T10:08:45.022Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "call": "tool_call",
+   "args": {
+    "name": "mcp__eidnara__memory_read",
+    "arguments": {
+     "source": "memory",
+     "key": "mem_fa6541fb0087881a9ae1665820c85065",
+     "revision": 1
+    }
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 300,
+  "at": "2026-12-31T10:08:45.051Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=596+2539 (through the bridge; its review gave 4752 bytes)"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 301,
+  "at": "2026-12-31T10:08:45.077Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=1 eidnara_tools=none"
+  },
+  "tool_results": []
+ }
+]

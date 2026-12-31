@@ -1,0 +1,333 @@
+[
+ {
+  "n": 200,
+  "at": "2026-12-31T10:05:30.456Z",
+  "kind": "anthropic",
+  "path": "/v1/messages?beta=true",
+  "model": "claude-opus-5-6",
+  "tools": 12,
+  "tool_names": [
+   "Agent",
+   "Bash",
+   "Edit",
+   "ListAgents",
+   "Read",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "Skill",
+   "ToolSearch",
+   "Workflow",
+   "DeferredToolPlaceholder",
+   "Write"
+  ],
+  "eidnara_tools": [],
+  "decided": {
+   "call": "ToolSearch",
+   "args": {
+    "query": "select:mcp__eidnara__memory_find,mcp__eidnara__memory_read",
+    "max_results": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 201,
+  "at": "2026-12-31T10:05:30.465Z",
+  "kind": "anthropic",
+  "path": "/v1/messages?beta=true",
+  "model": "claude-opus-5-6",
+  "tools": 14,
+  "tool_names": [
+   "Agent",
+   "Bash",
+   "Edit",
+   "ListAgents",
+   "Read",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "Skill",
+   "ToolSearch",
+   "Workflow",
+   "Write",
+   "mcp__eidnara__memory_find",
+   "DeferredToolPlaceholder",
+   "mcp__eidnara__memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp__eidnara__memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp__eidnara__memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "mcp__eidnara__memory_find",
+   "args": {
+    "query": "longrec",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 131,
+    "text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}"
+   }
+  ]
+ },
+ {
+  "n": 202,
+  "at": "2026-12-31T10:05:30.477Z",
+  "kind": "anthropic",
+  "path": "/v1/messages?beta=true",
+  "model": "claude-opus-5-6",
+  "tools": 14,
+  "tool_names": [
+   "Agent",
+   "Bash",
+   "Edit",
+   "ListAgents",
+   "Read",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "Skill",
+   "ToolSearch",
+   "Workflow",
+   "Write",
+   "mcp__eidnara__memory_find",
+   "DeferredToolPlaceholder",
+   "mcp__eidnara__memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp__eidnara__memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp__eidnara__memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "mcp__eidnara__memory_read",
+   "args": {
+    "source": "memory",
+    "key": "mem_fa6541fb0087881a9ae1665820c85065",
+    "revision": 1
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 131,
+    "text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}"
+   },
+   {
+    "bytes": 596,
+    "text": "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\n{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_fa6541fb0087881a9ae1665820c85065\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
+   }
+  ]
+ },
+ {
+  "n": 203,
+  "at": "2026-12-31T10:05:30.489Z",
+  "kind": "anthropic",
+  "path": "/v1/messages?beta=true",
+  "model": "claude-opus-5-6",
+  "tools": 14,
+  "tool_names": [
+   "Agent",
+   "Bash",
+   "Edit",
+   "ListAgents",
+   "Read",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "Skill",
+   "ToolSearch",
+   "Workflow",
+   "Write",
+   "mcp__eidnara__memory_find",
+   "DeferredToolPlaceholder",
+   "mcp__eidnara__memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp__eidnara__memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp__eidnara__memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=596+2264"
+  },
+  "tool_results": [
+   {
+    "bytes": 131,
+    "text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}"
+   },
+   {
+    "bytes": 596,
+    "text": "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\n{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_fa6541fb0087881a9ae1665820c85065\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
+   },
+   {
+    "bytes": 2264,
+    "text": "<persisted-output>\nOutput too large (59.3KB). Full output saved to: /data/tsw/tmp/h425.NqDb/h/hs-claude/.claude/projects/-data-tsw-tmp-h425-NqDb-w-alpha/2fb8da08-8aa2-4769-a6c0-70a3d8c3c389/tool-results/toolu_202.json\n\nPreview (first 2KB):\n[\n  {\n    \"type\": \"text\",\n    \"text\": \"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\"\n  },\n  {\n    \"type\": \"text\",\n    \"text\": \"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"FACT\\\",\\\"summary\\\":\\\"longrec: the long note of alpha on its release steps\\\",\\\"rationale\\\":\\\"HEADMARK w00000 w00001 w00002 w00003 w00004 w00005 w00006 w00007 w00008 w00009 w00010 w00011 w00012 w00013 w00014 w00015 w00016 w00017 w00018 w00019 w00020 w00021 w00022 w00023 w00024 w00025 w00026 w00027 w00028 w00029 w00030 w00031 w00032 w00033 w00034 w00035 w00036 w00037 w00038 w00039 w00040 w00041 w00042 w00043 w00044 w00045 w00046 w00047 w00048 w00049 w00050 w00051 w00052 w00053 w00054 w00055 w00056 w00057 w00058 w00059 w00060 w00061 w00062 w00063 w00064 w00065 w00066 w00067 w00068 w00069 w00070 w00071 w00072 w00073 w00074 w00075 w00076 w00077 w00078 w00079 w00080 w00081 w00082 w00083 w00084 w00085 w00086 w00087 w00088 w00089 w00090 w00091 w00092 w00093 w00094 w00095 w00096 w00097 w00098 w00099 w00100 w00101 w00102 w00103 w00104 w00105 w00106 w00107 w00108 w00109 w00110 w00111 w00112 w00113 w00114 w00115 w00116 w00117 w00118 w00119 w00120 w00121 w00122 w00123 w00124 w00125 w00126 w00127 w00128 w00129 w00130 w00131 w00132 w00133 w00134 w00135 w00136 w00137 w00138 w00139 w00140 w00141 w00142 w00143 w00144 w00145 w00146 w00147 w00148 w00149 w00150 w00151 w00152 w00153 w00154 w00155 w00156 w00157 w00158 w00159 w00160 w00161 w00162 w00163 w00164 w00165 w00166 w00167 w00168 w00169 w00170 w00171 w00172 w00173 w00174 w00175 w00176 w00177 w00178 w00179 w00180 w00181 w00182 w00183 w00184 w00185 w00186 w00187 w00188 w00189 w00190 w00191 w00192 w00193 w00194 w00195 w00196 w00197 w00198 w00199 w00200 w00201 w00202 w00203 w00204 w00205 w00206 w00207 w00208 w00209 w00210 w00211 w00212 w00213 w00214 w00215 w00216 w00217 w00218 w00219 w00220 \n...\n</persisted-output>"
+   }
+  ]
+ }
+]
