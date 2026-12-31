@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 55.20s
+PROBE pi ids={"4-0-shell-61ca05614770"}
+PROBE pi FOUND kernel/kernel.sqlite-wal: the hash in the id synth-tool-4-0-shell-61ca05614770
+PROBE pi FOUND kernel/kernel.sqlite:observations.observation_payload: the hash in the id synth-tool-4-0-shell-61ca05614770
+PROBE pi: 2 places
+        PASS [   1.581s] (1/1) daemon tests::outside_h382_tests::probe_pis_call_without_an_id
+     Summary [   1.597s] 1 test run: 1 passed, 4889 skipped
+exit=0

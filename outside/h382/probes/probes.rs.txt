@@ -1,0 +1,167 @@
+// Outside seat h382: the probes that the requests cite and that the branch's tests do not hold. Each prints and
+// asserts nothing of its finding. To run one, set it at the end of `crates/daemon/src/outside_h382_tests.rs` and run
+// `cargo nextest run --profile ci -p daemon --lib --locked --no-capture <its name>`. The last two need `played_with`,
+// which is `played_in` with the route's list as a parameter: in `played_in` replace `keeping(listed(&[VAULT]))` by
+// `keeping(tools)` and add `tools: TransientTools` to its parameters.
+
+/// Two rows of the model without ids that differ in nothing but what they say. On the default branch's naming: two
+/// names, served, listed and unlisted. On the prototype with `vault` listed: one name, and the pass is refused with
+/// `invalid_params: message id "opencode-hash-1f2fd00d9143828de87058bb" appears twice in the window`.
+#[tokio::test]
+async fn probe_two_unnamed_rows_that_say_two_things() {
+    for tools in [listed(&[]), listed(&[VAULT])] {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(tools);
+        handler.bind_route(test_route(7), bound);
+        let mut request = window_with_an_unnamed_answer("amber maps");
+        let rows = request["native_messages"].as_array_mut().unwrap();
+        let mut twin = rows[2].clone();
+        twin["parts"][0]["text"] = json!("silver map");
+        rows.push(twin);
+        let served = call_transform_request(&handler, request).await;
+        let names: Vec<_> = store
+            .all_block_identities_for_test(SESSION)
+            .into_keys()
+            .collect();
+        eprintln!("PROBE names={names:?} committed={}", served["committed"]);
+    }
+}
+
+/// The places of the hashed name behind each of the first four passes, on the default branch's naming.
+#[tokio::test]
+async fn probe_the_places_of_a_hashed_name() {
+    let (handler, store, dir, project) = handler_with_store(Arc::default(), default_test_config());
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+    bound.config = keeping(listed(&[VAULT]));
+    handler.bind_route(test_route(7), bound);
+    let later = opencode_turn().later;
+    for exchanges in 0..=3_u64 {
+        let mut request = window_with_an_unnamed_answer("amber maps");
+        let rows = request["native_messages"].as_array_mut().unwrap();
+        rows.extend((1..=exchanges).flat_map(later));
+        let served = call_transform_request(&handler, request).await;
+        let names: Vec<String> = store
+            .all_block_identities_for_test(SESSION)
+            .into_keys()
+            .filter(|mid| mid.starts_with("opencode-hash-"))
+            .collect();
+        let needle: Vec<_> = names
+            .iter()
+            .map(|name| ("the name".to_owned(), name[14..].as_bytes().to_vec()))
+            .collect();
+        eprintln!(
+            "PROBE exchanges={exchanges} committed={} decision={} names={names:?} found={:?}",
+            served["committed"],
+            served["decision"],
+            found_below(dir.path(), &needle)
+        );
+    }
+}
+
+/// A session whose store holds a row under a name of the older kind, and the same row named anew by the prototype.
+#[tokio::test]
+async fn probe_a_row_named_anew() {
+    let old = "opencode-hash-1515084b1ff0ee17ecbc8396";
+    let (handler, store, dir, project) = handler_with_store(Arc::default(), default_test_config());
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+    bound.config = keeping(listed(&[VAULT]));
+    handler.bind_route(test_route(7), bound);
+    let mut first = window_with_an_unnamed_answer("amber maps");
+    first["native_messages"][2]["info"]["id"] = json!(old);
+    let served = call_transform_request(&handler, first).await;
+    let names = |store: &MemoryStore| -> Vec<String> {
+        store
+            .all_block_identities_for_test(SESSION)
+            .into_keys()
+            .collect()
+    };
+    let needle = [("the old name".to_owned(), old[14..].as_bytes().to_vec())];
+    eprintln!(
+        "PROBE first committed={} names={:?} found={:?}",
+        served["committed"],
+        names(&store),
+        found_below(dir.path(), &needle)
+    );
+    for pass in 2..=4 {
+        let served =
+            call_transform_request(&handler, window_with_an_unnamed_answer("amber maps")).await;
+        eprintln!(
+            "PROBE pass {pass} committed={} decision={} names={:?} found={:?}",
+            served["committed"],
+            served["decision"],
+            names(&store),
+            found_below(dir.path(), &needle)
+        );
+    }
+}
+/// Probe, not kept: the calling step's own text in a row of two steps, with the tool listed and unlisted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn probe_the_calling_steps_text() {
+    let step = |kind: &str| json!({ "type": kind });
+    for (name, tools) in [("listed", listed(&[VAULT])), ("unlisted", listed(&[]))] {
+        let mut rows = vec![
+            asks(),
+            opencode_row(
+                "a1",
+                "assistant",
+                AT_MS + 1,
+                json!([
+                    step("step-start"),
+                    { "type": "text", "text": "I look. @@control.calling.step.text" },
+                    vault_call(),
+                    step("step-finish"),
+                    step("step-start"),
+                    { "type": "text", "text": "@@steps.answer.text" },
+                    step("step-finish"),
+                ]),
+            ),
+        ];
+        let markers = planted(&mut rows);
+        let (found, _) = played_with("opencode", tools, &rows, move |_| markers.clone()).await;
+        for place in &found {
+            eprintln!("PROBE {name} FOUND {place}");
+        }
+        eprintln!("PROBE {name}: {} places", found.len());
+    }
+}
+
+/// Probe, not kept: Pi's call without an id in an answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn probe_pis_call_without_an_id() {
+    let words = "curl made.example --header nine-pale-ferries";
+    let rows = vec![
+        pi_row(
+            "u1",
+            json!({ "role": "user", "content": "count the coins", "timestamp": AT_MS }),
+        ),
+        pi_row(
+            "a1",
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + 1,
+            "content": [{ "type": "toolCall", "id": "c1", "name": VAULT, "arguments": { "command": "make coins" } }] }),
+        ),
+        pi_row(
+            "r1",
+            json!({ "role": "toolResult", "toolCallId": "c1", "toolName": VAULT, "isError": false,
+            "timestamp": AT_MS + 3, "content": [{ "type": "text", "text": "amber lantern folds seven quiet maps" }] }),
+        ),
+        pi_row(
+            "a2",
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + 10,
+            "content": [{ "type": "toolCall", "name": "shell", "arguments": { "command": words } }] }),
+        ),
+    ];
+    let mut rows = rows;
+    rows.push(pi_row(
+        "r2",
+        json!({ "role": "toolResult", "toolCallId": "synth-tool-4-0-shell-61ca05614770", "toolName": "shell",
+            "isError": false, "timestamp": AT_MS + 13, "content": [{ "type": "text", "text": "done" }] }),
+    ));
+    let (found, served) = played_in("pi", &rows, needles_of(words, "synth-tool-")).await;
+    eprintln!("PROBE pi ids={:?}", ids_in(&served, "synth-tool-"));
+    for place in &found {
+        eprintln!("PROBE pi FOUND {place}");
+    }
+    eprintln!("PROBE pi: {} places", found.len());
+}

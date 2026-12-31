@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 58.06s
+thread 'tokio-rt-worker' (553328) panicked at crates/daemon/src/transform.rs:13562:13:
+tool_use ids were found without tool_result blocks immediately after: synth-tool-4-0-shell-61ca05614770. Each tool_use block must have a corresponding tool_result block in the next message.
+thread 'tests::outside_h382_tests::probe_pis_call_without_an_id' (553323) panicked at crates/daemon/src/./source_capture_tests.rs:103:53:
+unexpected error internal_error: transform work did not complete: request blocking work panicked
+        FAIL [   0.194s] (1/2) daemon tests::outside_h382_tests::probe_pis_call_without_an_id
+PROBE listed FOUND a request to the summarizer: control.calling.step.text
+PROBE listed FOUND data/eidnara/context/store.db-wal: control.calling.step.text
+PROBE listed FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.calling.step.text
+PROBE listed FOUND data/eidnara/context/store.db:tags.source_bytes: control.calling.step.text
+PROBE listed: 4 places
+PROBE unlisted FOUND a request to the summarizer: control.calling.step.text
+PROBE unlisted FOUND a request to the summarizer: steps.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: control.calling.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: steps.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.calling.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: steps.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: control.calling.step.text
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: steps.answer.text
+PROBE unlisted FOUND kernel/artifacts/objects/21/ec2b3b2657a9759af11d68fef541d19af5f38d465726f81dfd24f9e68c1d16: steps.answer.text
+PROBE unlisted FOUND kernel/artifacts/objects/dd/122f744c91a6b4a9dd6de02963bd9a804f7fdb8123cbd0bc6efb63f453a389: control.calling.step.text
+PROBE unlisted: 10 places
+        PASS [   1.565s] (2/2) daemon tests::outside_h382_tests::probe_the_calling_steps_text
+     Summary [   1.775s] 2 tests run: 1 passed, 1 failed, 4888 skipped
+        FAIL [   0.194s] (1/2) daemon tests::outside_h382_tests::probe_pis_call_without_an_id
+error: test run failed
+exit=100

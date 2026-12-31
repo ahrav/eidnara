@@ -82,3 +82,10 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 | `census-at-eidnara-2026.12.29.log` | `run.sh` at the newest release's tag (`64398ec5ba`): 382 reads, 122 functions, 11 that name the mark, 31 places that ask it, 5 of the 12 doors not there yet |
 | `census-at-head.log` | `run.sh` at `7f9d1aafd3` of this branch: 390 reads, 125 functions, 22, 60 |
 | `nextest-head.log` | the daemon's whole in-process run on the tree of `833daf9eb4`: 4869 passed |
+| `nextest-probe-calling-step-and-pi-dangling.log` | the calling step's text in a row of two steps, with `vault` listed (4 places, no published source) and unlisted (5 places, one a published source); and Pi's call without an id and without a result, which ends the pass in an assertion |
+| `nextest-probe-pi-synth.log` | Pi's call without an id, with a result row that names the synthesized id: the id stands in the kernel store with the result's unit |
+
+## The probes
+
+`probes/probes.rs.txt` holds the source of each probe that a request cites and that the tests do not hold, with how
+to run one.
