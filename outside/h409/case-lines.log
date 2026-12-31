@@ -1,0 +1,6 @@
+H409 case lines (Landed), a held hand-in: gateway 1: retire(revision 1) -> missing(); gateway 0: refer(revision 1, order 1001, fields 1) -> written | Find Some(1)
+H409 case lines (Landed), a held retire: gateway 0: refer(revision 1, order 1, fields 1) -> written; gateway 1: retire(revision 1) -> written; gateway 1: refer(revision 1, order 2, fields 1) -> written; gateway 0: retire(revision 1) -> written | Find None
+H409 case lines (Fence { at_bind: false, anew: false }), a held hand-in: gateway 1: retire(revision 1) -> missing(); gateway 0: refer(revision 1, order 1001, fields 1) -> denied | Find None
+H409 case lines (Fence { at_bind: false, anew: false }), a held retire: gateway 0: refer(revision 1, order 1, fields 1) -> written; gateway 1: retire(revision 1) -> written; gateway 1: refer(revision 1, order 2, fields 1) -> written; gateway 0: retire(revision 1) -> denied | Find Some(1)
+H409 case lines (Fence { at_bind: true, anew: false }), a held hand-in: gateway 1: retire(revision 1) -> missing(); gateway 0: refer(revision 1, order 1001, fields 1) -> denied | Find None
+H409 case lines (Fence { at_bind: true, anew: false }), a held retire: gateway 0: refer(revision 1, order 1, fields 1) -> written; gateway 1: retire(revision 1) -> written; gateway 1: refer(revision 1, order 2, fields 1) -> written; gateway 0: retire(revision 1) -> denied | Find Some(1)

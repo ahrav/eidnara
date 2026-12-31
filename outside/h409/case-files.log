@@ -1,0 +1,12 @@
+H409 case file a-held-hand-in-is-denied: the loader's check Err("step 4: no answer to this `write`, which the binding allows, is Denied")
+H409 case file a-held-hand-in-is-denied: landed Fail { step: None, reason: "step 4: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-hand-in-is-denied: fence (from the Bind on false, count anew false) Fail { step: None, reason: "step 4: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-hand-in-is-denied: fence (from the Bind on false, count anew true) Fail { step: None, reason: "step 4: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-hand-in-is-denied: fence (from the Bind on true, count anew false) Fail { step: None, reason: "step 4: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-hand-in-is-denied: fence (from the Bind on true, count anew true) Fail { step: None, reason: "step 4: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-retire-is-denied: the loader's check Err("step 6: no answer to this `write`, which the binding allows, is Denied")
+H409 case file a-held-retire-is-denied: landed Fail { step: None, reason: "step 6: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-retire-is-denied: fence (from the Bind on false, count anew false) Fail { step: None, reason: "step 6: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-retire-is-denied: fence (from the Bind on false, count anew true) Fail { step: None, reason: "step 6: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-retire-is-denied: fence (from the Bind on true, count anew false) Fail { step: None, reason: "step 6: no answer to this `write`, which the binding allows, is Denied" }
+H409 case file a-held-retire-is-denied: fence (from the Bind on true, count anew true) Fail { step: None, reason: "step 6: no answer to this `write`, which the binding allows, is Denied" }

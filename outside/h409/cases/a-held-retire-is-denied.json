@@ -1,0 +1,13 @@
+{
+  "name": "a retire on a gateway bound ahead of the one that handed its key in again is denied, and the pointer stands",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "the-first-refer", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "the-retire-again", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 1}}}}, "expect": "written_reference"}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "the-second-refer", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 2, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "the-held-retire", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 1}}}}, "expect": "denied"}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 1}]}}}
+  ]
+}

@@ -1,0 +1,27 @@
+
+running 1 test
+H409 sampled: Bounds { events: 8, faults: 3, restarts: 2, resends: 1, decides: 2, count: 1000, held: false }, 1000000 schedules a kind
+test h409_sampled has been running for over 60 seconds
+H409 sampled: landed, keeps count and lines | Agrees/open 16133, Agrees/settled 979550, Dead/open 1564, Stale/open 1286, Lost/open 1467
+H409 sampled: landed, keeps count, loses lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: landed, loses count and lines | Agrees/open 5098, Agrees/settled 435243, Dead/open 482, Stale/open 41821, Stale/settled 8981, Lost/open 508375
+H409 sampled: landed, loses count and lines, careful | Agrees/open 16831, Agrees/settled 422789, Dead/open 360, Stale/open 52361, Lost/open 507659
+H409 sampled: order named, keeps count and lines | Agrees/open 16133, Agrees/settled 979550, Dead/open 1564, Stale/open 1286, Lost/open 1467
+H409 sampled: order named, keeps count, loses lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: order named, loses count and lines | Agrees/open 14520, Agrees/settled 979479, Dead/open 1206, Stale/open 1310, Lost/open 3485
+H409 sampled: fence at a write, keeps count and lines | Agrees/open 16133, Agrees/settled 979550, Dead/open 1564, Stale/open 1286, Lost/open 1467
+H409 sampled: fence at a write, keeps count, loses lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: fence at a write, loses count and lines | Agrees/open 5098, Agrees/settled 435243, Dead/open 482, Stale/open 41821, Stale/settled 8981, Lost/open 508375
+H409 sampled: fence at a write, count anew, keeps count and lines | Agrees/open 16133, Agrees/settled 979550, Dead/open 1564, Stale/open 1286, Lost/open 1467
+H409 sampled: fence at a write, count anew, keeps count, loses lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: fence at a write, count anew, loses count and lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: fence at the Bind, keeps count and lines | Agrees/open 16133, Agrees/settled 979550, Dead/open 1564, Stale/open 1286, Lost/open 1467
+H409 sampled: fence at the Bind, keeps count, loses lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: fence at the Bind, loses count and lines | Agrees/open 5098, Agrees/settled 435243, Dead/open 482, Stale/open 41821, Stale/settled 8981, Lost/open 508375
+H409 sampled: fence at the Bind, count anew, keeps count and lines | Agrees/open 16133, Agrees/settled 979550, Dead/open 1564, Stale/open 1286, Lost/open 1467
+H409 sampled: fence at the Bind, count anew, keeps count, loses lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+H409 sampled: fence at the Bind, count anew, loses count and lines | Agrees/open 16250, Agrees/settled 979527, Dead/open 1436, Stale/open 1301, Lost/open 1486
+test h409_sampled ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 113.19s
+

@@ -629,6 +629,9 @@ struct Bounds {
     decides: u32,
     /// Where the host's count stands at its first hand-in.
     count: u64,
+    /// Whether a line can be held by its gateway and reach the store later. Without it the host never leaves a gateway
+    /// that holds a line: a line with no answer was lost ahead of the store or taken.
+    held: bool,
 }
 
 struct Sim<'a> {
@@ -663,12 +666,14 @@ impl Sim<'_> {
     /// The answer that the host reads to the form sent on its gateway, which a held line makes it leave for a new one.
     fn send(&mut self, gateway: &mut usize, form: &Form) -> Answer {
         self.arrivals();
-        let ways = match (self.faults, self.restarts) {
-            (0, _) => 1,
-            (_, 0) => 4,
-            _ => 6,
+        let ways: &[u32] = match (self.faults, self.restarts, self.bounds.held) {
+            (0, _, _) => &[0],
+            (_, 0, true) => &[0, 1, 2, 3],
+            (_, _, true) => &[0, 1, 2, 3, 4, 5],
+            (_, 0, false) => &[0, 1, 2],
+            (_, _, false) => &[0, 1, 2, 4],
         };
-        let way = self.tape.fares(ways);
+        let way = ways[self.tape.fares(u32::try_from(ways.len()).expect("few")) as usize];
         let (answer, note) = match way {
             0 => match self.world.deliver(*gateway, form) {
                 // The action for `denied`: the host binds a new gateway and sends the line there.
@@ -1163,6 +1168,7 @@ fn bounds(events: u64, faults: u64, restarts: u64) -> Bounds {
         resends: 1,
         decides: 2,
         count: 1000,
+        held: setting("H409_HELD", 1) == 1,
     }
 }
 
@@ -1201,7 +1207,7 @@ fn by_events(kind: Kind, bounds: Bounds, label: &str) -> Vec<String> {
         let (ends, binds) = explore(kind, Bounds { events, ..bounds });
         let total: u64 = ends.values().map(|(count, _)| count).sum();
         let (cells, took) = (cells(&ends), started.elapsed().as_secs());
-        let hundredths = binds * 100 / total;
+        let hundredths = (binds * 100 + total / 2) / total;
         let binds = format!("{}.{:02}", hundredths / 100, hundredths % 100);
         lines.push(format!(
             "H409 {label}: {name} | events {events} | {total} schedules | {cells} | {binds} Binds a schedule | {took} s"
@@ -1437,4 +1443,84 @@ fn h409_two_processes() {
         bounds.events
     );
     each_kind(kinds, |kind| by_events(kind, bounds, "two processes"));
+}
+
+/// The two shortest schedules as case files of the suite's own form, each with the answers that the fence gives: how
+/// each fares on the scripted provider as it landed, and behind each form of the fence.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_case_files() {
+    use portable_conformance::{Case, run};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h409/cases");
+    for name in ["a-held-hand-in-is-denied", "a-held-retire-is-denied"] {
+        let text =
+            std::fs::read(dir.join(name).with_extension("json")).expect("the case file reads");
+        let case: Case = serde_json::from_slice(&text).expect("the case file decodes");
+        let on = |provider: &mut ScriptedProvider| {
+            let mut report = run(provider, std::slice::from_ref(&case), "h409");
+            report.cases.remove(0).result
+        };
+        let landed = on(&mut ScriptedProvider::both_versions().with_write());
+        println!(
+            "H409 case file {name}: the loader's check {:?}",
+            case.check()
+        );
+        println!("H409 case file {name}: landed {landed:?}");
+        for (at_bind, anew) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut provider = ScriptedProvider::both_versions()
+                .with_write()
+                .with_fence(at_bind, anew);
+            let fenced = on(&mut provider);
+            println!(
+                "H409 case file {name}: fence (from the Bind on {at_bind}, count anew {anew}) {fenced:?}"
+            );
+        }
+    }
+}
+
+/// The lines of the two case files sent by the test itself, which no loader weighs: what each rule answers.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_case_lines() {
+    let retire = Form::Retire {
+        revision: 1,
+        order: None,
+    };
+    let fence = |at_bind| Rule::Fence {
+        at_bind,
+        anew: false,
+    };
+    for rule in [Rule::Landed, fence(false), fence(true)] {
+        let mut lines = Vec::new();
+        let mut world = World::new(rule);
+        let later = world.bind();
+        for (gateway, form) in [(later, retire.clone()), (0, refer(1, 1001, 1))] {
+            let answer = world.deliver(gateway, &form).line();
+            lines.push(format!("gateway {gateway}: {} -> {answer}", form.line()));
+        }
+        let found = world.finds(COMMON);
+        println!(
+            "H409 case lines ({rule:?}), a held hand-in: {} | Find {found:?}",
+            lines.join("; ")
+        );
+
+        let mut lines = Vec::new();
+        let mut world = World::new(rule);
+        let first = world.deliver(0, &refer(1, 1, 1)).line();
+        lines.push(format!("gateway 0: {} -> {first}", refer(1, 1, 1).line()));
+        let later = world.bind();
+        for (gateway, form) in [
+            (later, retire.clone()),
+            (later, refer(1, 2, 1)),
+            (0, retire.clone()),
+        ] {
+            let answer = world.deliver(gateway, &form).line();
+            lines.push(format!("gateway {gateway}: {} -> {answer}", form.line()));
+        }
+        let found = world.finds(COMMON);
+        println!(
+            "H409 case lines ({rule:?}), a held retire: {} | Find {found:?}",
+            lines.join("; ")
+        );
+    }
 }
