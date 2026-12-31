@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createdId } from "../src/memory-tool-results";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { DEFAULT_SCRIPTED_TOOL_USAGE, publishedToolName } from "../src/scripted-tool-call";
@@ -19,8 +20,8 @@ interface CallOutcome {
     /** The questions put during the call, as permission and patterns. */
     asked: string[];
     applied: boolean;
-    /** The memory that the write names in its answer; empty where it was not made. */
-    objectId: string;
+    /** The tool's answer; empty where the write was rejected. */
+    output: string;
 }
 
 let calls = 0;
@@ -87,7 +88,7 @@ async function memoryCall(
     return {
         asked: [...questions.values()].map((q) => `${q.permission}: ${q.patterns.join(", ")}`),
         applied: output.includes('"outcome":"applied"'),
-        objectId: /"objectId":"(mem_[0-9a-f]{32})"/.exec(output)?.[1] ?? "",
+        output,
     };
 }
 
@@ -114,14 +115,14 @@ async function fiveWrites(openCodeConfigExtra: Record<string, unknown>): Promise
         const revised = await memoryCall(
             h,
             session,
-            { action: "revise", objectId: first.objectId, content: `${A} Always.` },
+            { action: "revise", objectId: createdId(first.output), content: `${A} Always.` },
             "reject",
         );
         // An applied revise retires A's id, so the archive of that id applies only where no revise was made.
         const archived = await memoryCall(
             h,
             session,
-            { action: "archive", objectId: revised.objectId || first.objectId },
+            { action: "archive", objectId: createdId((revised.applied ? revised : first).output) },
             "once",
         );
         return [first, again, other, revised, archived];
