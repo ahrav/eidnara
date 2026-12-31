@@ -374,7 +374,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         context_researcherThinkingLevel =
             kept ?? (await pickCopilotThinkingLevel(prompts, context_researcherModel));
     } else if (researcher.kind === "keep") {
-        const levelless = missingLevelNotice(standing, configPath);
+        const levelless = missingLevelNotice(standing, configPath, true);
         if (levelless !== undefined) prompts.log.warn(levelless);
     }
 

@@ -26,6 +26,7 @@ import {
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import { physicalIdentityPath } from "@eidnara/opencode/features/context/project-identity";
 import {
     type ConflictResult,
     detectConflicts,
@@ -55,7 +56,7 @@ import {
 } from "../lib/diagnostics-opencode";
 import { endWithoutFailure } from "../lib/doctor-end";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
-import { parseJsoncObject } from "../lib/jsonc-config";
+import { JsoncRefusal, parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
 import { detectOpenCodeInstallations } from "../lib/opencode-detect";
@@ -63,7 +64,12 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
-import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
+import {
+    describeMemoryOff,
+    describePastedText,
+    describeProjectFile,
+    describeSwitchesOff,
+} from "../lib/pasted-text";
 import { getEidnaraLogPath, userConfigFiles, userConfigPaths } from "../lib/paths";
 import {
     confirm,
@@ -138,6 +144,18 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
             },
             loaded: undefined,
         };
+    }
+}
+
+/** The document of a file behind the replacement of its tokens. A parser's message quotes that text, and with it what a variable holds. */
+function parseSubstituted(text: string): ReturnType<typeof parseJsoncObject> {
+    try {
+        return parseJsoncObject(text);
+    } catch (error) {
+        if (error instanceof JsoncRefusal) throw error;
+        throw new Error(
+            "it is no valid JSONC behind the replacement of its tokens. Its text is not shown, since a token can stand for a secret",
+        );
     }
 }
 
@@ -610,7 +628,8 @@ export async function runDoctor(
                 isProjectConfig: tier.isProjectConfig,
             }).text;
             checkNesting(substituted);
-            const { plain } = parseJsoncObject(substituted);
+            const read = tier.isProjectConfig ? parseJsoncObject : parseSubstituted;
+            const { plain } = read(substituted);
             const isWhole = tier.isProjectConfig || !screenUserTier(rawText).unread;
             const behind = isWhole ? "" : " only behind the replacement of its tokens";
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC${behind}`);
@@ -626,6 +645,16 @@ export async function runDoctor(
     }
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
+    const memoryOff = describeMemoryOff(eidnaraConfigTiers);
+    if (memoryOff !== undefined) log.info(memoryOff);
+    const isBelow = physicalIdentityPath(cwd) !== physicalIdentityPath(root);
+    const ownBase = eidnaraProjectConfigBasePath(cwd);
+    // A file that is there and is not the session's own is the root's by a link.
+    if (isBelow && (ownFile !== undefined || findTierFile(ownBase) === undefined))
+        log.info(describeProjectFile(ownBase, ownFile));
+    const rootFile = eidnaraConfigTiers.find((tier) => tier.isProjectConfig)?.path;
+    if (isBelow || rootFile === undefined)
+        log.info(describeProjectFile(eidnaraProjectConfigBasePath(root), rootFile));
     if (loads) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
@@ -792,9 +821,11 @@ export async function runDoctor(
     if (waiting !== undefined) warn(waiting);
     const waitsWhileOff = waitsWhileOffNotice(loaded, inOpenCode);
     if (waitsWhileOff !== undefined) log.info(waitsWhileOff);
-    const keyless = keylessModelNotice(loaded?.config ?? {}, process.env, "OpenCode");
+    // A key that a variable names can carry a model past the screen of the loader, which then admits nothing of the file.
+    const admitted = loaded?.admission.status === "admitted" ? loaded.config : {};
+    const keyless = keylessModelNotice(admitted, process.env, "OpenCode");
     if (keyless !== undefined) log.info(keyless);
-    const uncallable = uncallableModelWarning(loaded?.config ?? {}, "OpenCode");
+    const uncallable = uncallableModelWarning(admitted, "OpenCode");
     if (uncallable !== undefined) warn(uncallable);
 
     if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
