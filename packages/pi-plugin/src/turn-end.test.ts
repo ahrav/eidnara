@@ -220,10 +220,14 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
     undo.push(() => warned.mockRestore());
     undo.push(() => facts.mockRestore());
     const pi = await openPi();
-    const ended = pi.emit("agent_end").then(() => "returned");
-    const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
-    expect(await Promise.race([ended, waits])).toBe("returned");
-    await eventually(() => pi.ctx.compact.mock.calls.length === 1);
+    const order: string[] = [];
+    pi.ctx.compact.mockImplementation(() => void order.push("eviction"));
+    // The start is held until `refuseStart`, so an end that waits for the daemon gets to neither. A wait that
+    // `endWait` bounds ends far behind the look for the eviction.
+    pi.endWait.forMs = 30_000;
+    void pi.emit("agent_end").then(() => order.push("returned"));
+    await eventually(() => order.includes("eviction"));
+    expect(order).toEqual(["returned", "eviction"]);
     // The checkpoint asked for the daemon and still waits for it.
     expect(pi.demandStart).toHaveBeenCalledTimes(1);
     expect(pi.footer()).toBeUndefined();
@@ -242,7 +246,9 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
         expect.objectContaining({ event: "pending" }),
         SESSION,
     ]);
-});
+    // Behind its limit a test goes on beside its teardown, where the end of the session asks for the daemon once more. The
+    // limit leaves room for the first load of the extension on a busy host.
+}, 60_000);
 
 it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_else", async () => {
     const pi = await openPi();
