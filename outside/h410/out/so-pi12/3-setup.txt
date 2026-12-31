@@ -1,0 +1,164 @@
+┌  Eidnara setup
+│
+◇  Configuring Pi (@eidnara/pi)…
+┌  Eidnara for Pi: Setup
+│
+◇  Pi 1.12.0 detected at /data/tsw/tmp/h410.rwXr/g/p12/bin/pi
+│
+◇  Found 209 model choices
+│
+◆  Configure Pi to load Eidnara?
+│  ● Yes / ○ No
+└
+◇  Configure Pi to load Eidnara?
+│  Yes
+│
+◇  HistorySummarizer ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                                                                  │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.                                                                                                │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies                                                                                                  │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.                                                                                                      │
+│  A new choice is written to history_summarizer.model.                                                                                                                                            │
+│  Without a model no history is folded, and no memory is taken from what you say.                                                                                                                 │
+│                                                                                                                                                                                                  │
+│  Pi also tries text that is already queued and due when a TUI or RPC session opens, without waiting for it.                                                                                      │
+│  For OpenAI capture, Pi uses its ChatGPT login if the model is available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch accounts.  │
+│  An Antigravity choice is saved as google/... and needs a Google credential, not an Antigravity login.                                                                                           │
+│                                                                                                                                                                                                  │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  History summarizer
+│  ● Keep the existing summarizer settings (no model is configured)
+│  ○ Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+│  ○ Keep the existing summarizer settings (no model is configured)
+│  ● Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+◇  History summarizer
+│  Choose a summarizer model
+│
+◆  Select a model for history_summarizer.model (the list goes by name, not by price)
+│
+│  Search: type to filter (e.g. haiku, flash, mini)…
+│  ● (none)
+│  ○ amazon-bedrock/amazon.nova-lite-v1:0
+│  ○ amazon-bedrock/amazon.nova-micro-v1:0
+│  ○ amazon-bedrock/amazon.nova-pro-v1:0
+│  ○ amazon-bedrock/anthropic.claude-fable-5
+│  ○ amazon-bedrock/anthropic.claude-haiku-5-5
+│  ○ amazon-bedrock/anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/anthropic.claude-opus-4-8
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: u█ (137 matches)
+│  ● amazon-bedrock/anthropic.claude-fable-5
+│  ○ amazon-bedrock/anthropic.claude-haiku-5-5
+│  ○ amazon-bedrock/anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/anthropic.claude-opus-4-8
+│  ○ amazon-bedrock/anthropic.claude-opus-5-5
+│  ○ amazon-bedrock/anthropic.claude-sonnet-4-6
+│  ○ amazon-bedrock/anthropic.claude-sonnet-5
+│  ○ amazon-bedrock/anthropic.claude-sonnet-5-5
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us█ (78 matches)
+│  ● amazon-bedrock/anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/anthropic.claude-opus-4-8
+│  ○ amazon-bedrock/anthropic.claude-opus-5-5
+│  ○ amazon-bedrock/au.anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/au.anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/au.anthropic.claude-opus-4-8
+│  ○ amazon-bedrock/au.anthropic.claude-opus-5
+│  ○ amazon-bedrock/au.anthropic.claude-opus-5-5
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.█ (50 matches)
+│  ● amazon-bedrock/us.amazon.ergo-1.0
+│  ○ amazon-bedrock/us.amazon.nova-2-lite-v1:0
+│  ○ amazon-bedrock/us.amazon.nova-lite-v1:0
+│  ○ amazon-bedrock/us.amazon.nova-micro-v1:0
+│  ○ amazon-bedrock/us.amazon.nova-pro-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5-2
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.a█ (23 matches)│  Search: us.an█ (18 matches)
+│  ● amazon-bedrock/us.anthropic.claude-fable-5
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5-2
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-5-5
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-1-20250805-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-5-20251101-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-7
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.ant█ (18 matches)│  Search: us.anth█ (18 matches)│  Search: us.anthr█ (18 matches)│  Search: us.anthro█ (18 matches)│  Search: us.anthrop█ (18 matches)│  Search: us.anthropi█ (18 matches)│  Search: us.anthropic█ (18 matches)│  Search: us.anthropic.█ (18 matches)│  Search: us.anthropic.c█ (18 matches)│  Search: us.anthropic.cl█ (18 matches)│  Search: us.anthropic.cla█ (18 matches)│  Search: us.anthropic.clau█ (18 matches)│  Search: us.anthropic.claud█ (18 matches)│  Search: us.anthropic.claude█ (18 matches)│  Search: us.anthropic.claude-█ (18 matches)│  Search: us.anthropic.claude-h█ (2 matches)
+│  ● amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-5-5
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.anthropic.claude-ha█ (2 matches)│  Search: us.anthropic.claude-hai█ (2 matches)│  Search: us.anthropic.claude-haik█ (2 matches)│  Search: us.anthropic.claude-haiku█ (2 matches)│  Search: us.anthropic.claude-haiku-█ (2 matches)│  Search: us.anthropic.claude-haiku-4█ (1 match)
+│  ● amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.anthropic.claude-haiku-4-█ (1 match)│  Search: us.anthropic.claude-haiku-4-5█ (1 match)◇  Select a model for history_summarizer.model (the list goes by name, not by price)
+│  amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│
+◆  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│
+│  Eidnara can keep the fenced blocks (```) of your messages, such as a pasted log, so that a later session can find them.
+│    • Kept: at most four blocks a message, and of each up to 1,024 bytes together with the paragraph before it. A block with no paragraph before it is not kept. A yes can also keep blocks of messages that you sent already and that Eidnara has not finished with.
+│    • Secrets: known ones are taken out first. Others can remain.
+│    • To turn it off: set memory.pasted_text.enabled to false in /data/tsw/tmp/h410.rwXr/h/so-pi12/.config/eidnara/eidnara.jsonc. No new block is kept then, and none is erased. A save that is under way can still finish. A message that asks not to keep a block does not stop this.
+│    • Who reads one: no block goes to the agent by itself. It gets one by a search, or by its id. The list of memories shows how each one starts. Where Pi ran with `--mode json`, the answer with that list stands in the session's file, and goes along when that session is shared or exported. If you turn on memory review, its model can read one as well.
+│    • Where: in /data/tsw/tmp/h410.rwXr/d/so-pi12/eidnara/context. Your answer holds for all projects, in OpenCode and in Pi. A block is found in its own project alone. It stays without an end, also when its session is deleted; Eidnara's README says what you can erase and how, under Erasing one memory.
+│    • In our tests on long projects, where every paste had a fence, about 8 of 10 questions about earlier sessions were answered right with it, and about 7 of 10 without.
+│
+◆  Keep pasted blocks for later search?
+│  ○ Yes / ● No
+└
+◇  Keep pasted blocks for later search?
+│  No
+│
+◆  Enable context_researcher for /eidnara-aug?
+│  ○ Yes / ● No
+└
+◇  Enable context_researcher for /eidnara-aug?
+│  No
+│
+◆  @eidnara/pi is already registered at /data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi in /data/tsw/tmp/h410.rwXr/h/so-pi12/.pi/agent/settings.json.
+│
+◆  Config written to /data/tsw/tmp/h410.rwXr/h/so-pi12/.config/eidnara/eidnara.jsonc
+│
+◇  Configuration ───────────────────────────────────────────────────────────────────╮
+│                                                                                   │
+│  Pi plugin: /data/tsw/tmp/h410.rwXr/h/so-pi12/.pi/agent/settings.json             │
+│  Eidnara config: /data/tsw/tmp/h410.rwXr/h/so-pi12/.config/eidnara/eidnara.jsonc  │
+│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0    │
+│  ContextResearcher: disabled                                                      │
+│                                                                                   │
+├───────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Start a Pi session
+
+│
+◇  Next steps ──────────────────────────────────────────╮
+│                                                       │
+│  Restart your Pi session so the extension registers.  │
+│  Verify with: eidnara doctor --harness pi             │
+│                                                       │
+├───────────────────────────────────────────────────────╯
+│
+└  Done.
+
+
+--- exit 0

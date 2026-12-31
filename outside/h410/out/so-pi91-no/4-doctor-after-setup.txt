@@ -1,0 +1,41 @@
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.9.1 detected at /data/tsw/tmp/h410.rwXr/g/p91/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: this is Pi 1.9.1. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 8f5b29b8896d3b26c9e446e6878ba30e812587742ddb9761c7b93ef3d1c529a6)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h410.rwXr/h/so-pi91-no/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h410.rwXr/h/so-pi91-no/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h410.rwXr/w/so-pi91-no/repo/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h410.rwXr/w/so-pi91-no/repo. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h410.rwXr/t/so-pi91-no/eidnara-1001/pi/eidnara.log (1 KB)
+│
+●  INFO Last plugin log line: [2026-12-31T06:11:52.719Z] [eidnara][pi] registered context transform handler
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 7 / WARN 1 / FAIL 0
+│
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+

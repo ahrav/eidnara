@@ -1,0 +1,146 @@
+{
+ "cell": "up-oc195-oc196-r2",
+ "what": "OpenCode 1.19.5 (setup continued with yes), then OpenCode 1.19.6 installed in its place and the session opened again",
+ "first": "oc195",
+ "second": "oc196",
+ "build": "3e3647d13c31",
+ "lane": "L6",
+ "dataRoot": "/data/tsw/tmp/h410.rwXr/d/up-oc195-oc196-r2",
+ "home": "/data/tsw/tmp/h410.rwXr/h/up-oc195-oc196-r2",
+ "repo": "/data/tsw/tmp/h410.rwXr/w/up-oc195-oc196-r2/repo",
+ "began": "2026-12-31T06:13:36.051Z",
+ "steps": [
+  {
+   "step": "README's steps for opencode (o195)",
+   "at": "06:13:42",
+   "setupExit": "--- exit 0",
+   "asksToFetch": false,
+   "setupLastLines": "▲  OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n▲  Found conflicting configuration that can disable Eidnara:\n│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │\n│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │\n└  Done.",
+   "doctor": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1"
+  },
+  {
+   "turn": 1,
+   "session": "a1",
+   "step": "a1 (o195): first message",
+   "at": "06:14:43",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:14:43",
+     "bytes": 52381,
+     "messages": 1,
+     "systemBytes": 18871,
+     "textBytes": 92,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:14:40",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "a1, behind the first request: waited for the daemon",
+   "at": "06:14:45",
+   "waitedMs": 1730,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "a1 (o195) opened",
+   "at": "06:14:45",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 2,
+   "session": "a1",
+   "step": "a1 (o195): typed rule",
+   "at": "06:14:46",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:14:45",
+     "bytes": 52527,
+     "messages": 3,
+     "systemBytes": 18871,
+     "textBytes": 157,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:14:45",
+     "caller": "memory_capture",
+     "bytes": 12061,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "ostrava",
+     "replyBytes": 291,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  }
+ ],
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

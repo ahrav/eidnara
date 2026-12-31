@@ -246,6 +246,8 @@ async function daemonUp(what: string): Promise<void> {
 
 
 const BIG = /-r\d+$/.test(cell);
+// The third form (cells that end in -r3): ten turns of 40 KB behind the mark, about two thirds of what the session may fill.
+const TURNS = /-r3$/.test(cell) ? 10 : 4;
 // ==== Seat h410: the edit alone. One session: a tool's output, the mark on it (eidnara_reduce), two turns at once, then
 // the person is away for 320 s (longer than the default cache_ttl of five minutes), then two more turns. For each request:
 // its bytes, the bytes of tool output in it, and whether the marked output still stands in it.
@@ -261,23 +263,20 @@ const BIG = /-r\d+$/.test(cell);
     const row = (r: Record<string, unknown>): string => `${r.at} ${r.bytes}b toolOutput=${r.toolResultBytes}b in ${r.toolResults} results, holds[${r.toolHas}] dropMarks=${r.dropMarks} summaries=${r.summaryMarks}`;
     const turns: string[] = [];
     const one = async (what: string, n: number): Promise<void> => {
-        const t = await typed(s, label, what, `Tell me about the topic${n} module.\nFILL ${BIG && n <= 4 ? 40 : 8} topic${n}`);
+        const t = await typed(s, label, what, `Tell me about the topic${n} module.\nFILL ${BIG && n <= TURNS ? 40 : 8} topic${n}`);
         for (const r of t.requests) turns.push(`${what}: ${row(r)}`);
         out.requests = turns;
         save();
     };
     await one("at once, turn 1", 1);
     await one("at once, turn 2", 2);
-    if (BIG) {
-        await one("at once, turn 3", 3);
-        await one("at once, turn 4", 4);
-    }
+    if (BIG) for (let n = 3; n <= TURNS; n++) await one(`at once, turn ${n}`, n);
     await command(s, label, "status before the wait", "/eidnara-status");
     steps.push({ step: "the person is away for 320 s", at: now() });
     save();
     await sleep(320_000);
-    await one("320 s later, turn 5", 5);
-    await one("320 s later, turn 6", 6);
+    await one(`320 s later, turn ${TURNS + 1}`, TURNS + 1);
+    await one(`320 s later, turn ${TURNS + 2}`, TURNS + 2);
     await command(s, label, "status at the end", "/eidnara-status");
     await s.quit();
     const stopped = eidnara(["daemon", "stop"], env, repo).out;

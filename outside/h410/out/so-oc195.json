@@ -1,0 +1,1062 @@
+{
+ "cell": "so-oc195",
+ "what": "OpenCode 1.19.5: another release; setup's first question (Continue with setup anyway?) answered yes",
+ "harness": "opencode",
+ "build": "3e3647d13c31",
+ "lane": "L23",
+ "dataRoot": "/data/tsw/tmp/h410.rwXr/d/so-oc195",
+ "home": "/data/tsw/tmp/h410.rwXr/h/so-oc195",
+ "repo": "/data/tsw/tmp/h410.rwXr/w/so-oc195/repo",
+ "began": "2026-12-31T06:11:47.757Z",
+ "steps": [
+  {
+   "turn": 1,
+   "session": "s1",
+   "step": "hello",
+   "at": "06:12:55",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:12:55",
+     "bytes": 52214,
+     "messages": 1,
+     "systemBytes": 18853,
+     "textBytes": 6,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:12:51",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "S1, behind the first request: waited for the daemon",
+   "at": "06:12:57",
+   "waitedMs": 1731,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S1 opened",
+   "at": "06:12:57",
+   "toldAtOpen": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "S1 standing rules: thirty typed",
+   "at": "06:13:00",
+   "characters": 479,
+   "example": "Always follow the house rule s001 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in th."
+  },
+  {
+   "session": "s1",
+   "step": "S1 wait: the product's own calls",
+   "at": "06:13:17",
+   "waitedMs": 16155,
+   "ownCalls": [
+    {
+     "at": "06:12:57",
+     "caller": "memory_capture",
+     "bytes": 13008,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s001 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep t [cut of 2243]",
+     "replyHas": "",
+     "replyBytes": 2243,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 13676,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s003 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 14277,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s004 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 15411,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s005 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep t [cut of 2243]",
+     "replyHas": "",
+     "replyBytes": 2243,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 16145,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s007 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep [cut at 500 of 1195]",
+     "replyHas": "",
+     "replyBytes": 1195,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 16681,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s008 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 17282,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s009 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 17883,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s010 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:58",
+     "caller": "memory_capture",
+     "bytes": 18485,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s011 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 19087,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s012 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 19689,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s013 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 20291,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s014 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 21426,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s015 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep t [cut of 2243]",
+     "replyHas": "",
+     "replyBytes": 2243,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 22162,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s017 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep [cut at 500 of 1195]",
+     "replyHas": "",
+     "replyBytes": 1195,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 22699,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s018 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 23301,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s019 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:12:59",
+     "caller": "memory_capture",
+     "bytes": 23903,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s020 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 24505,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s021 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 25705,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s022 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep t [cut of 2283]",
+     "replyHas": "",
+     "replyBytes": 2283,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 26311,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s024 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 26913,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s025 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 27515,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s026 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 28117,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s027 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 28719,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s028 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:00",
+     "caller": "memory_capture",
+     "bytes": 29321,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s029 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:01",
+     "caller": "memory_capture",
+     "bytes": 29923,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always follow the house rule s030 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:01",
+     "caller": "memory_capture",
+     "bytes": 29992,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 67,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "turn": 32,
+   "session": "s2",
+   "step": "S2 first message",
+   "at": "06:13:20",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:13:19",
+     "bytes": 66758,
+     "messages": 1,
+     "systemBytes": 18853,
+     "textBytes": 14459,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 14358,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0339cb4026107f62a289df6b9ad680de: User stated: Always follow the house rule s018 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in th.\nmem_041404bb6cd0a4da617c3843920faf60: User stated: Always follow the house rule s024 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in th.\nmem_0c5a1f0c6591a868cee9cb311a3e925c: User stated: Always follow the house rule s029 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in th.\nmem_15d7adb24f44b5273e51e7d27171e1ac: User stated: Always follow the house rule s008 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in th.\nmem_204b393989063e30152850eb4115ef18: User stated: Always follow the house rule s014 of this project in every task that you take up here whatever the task is and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it  [cut at 2600 of 6000]",
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:13:19",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2: waited for the daemon",
+   "at": "06:13:22",
+   "waitedMs": 1729,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S2 remarks on one piece of work: thirty typed",
+   "at": "06:13:25",
+   "characters": 479,
+   "example": "Never mind the detail e001 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in."
+  },
+  {
+   "session": "s2",
+   "step": "S2 wait: the product's own calls",
+   "at": "06:13:42",
+   "waitedMs": 16134,
+   "ownCalls": [
+    {
+     "at": "06:13:22",
+     "caller": "memory_capture",
+     "bytes": 31058,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e001 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and kee [cut of 2243]",
+     "replyHas": "",
+     "replyBytes": 2243,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:22",
+     "caller": "memory_capture",
+     "bytes": 31729,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e003 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:22",
+     "caller": "memory_capture",
+     "bytes": 32331,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e004 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:22",
+     "caller": "memory_capture",
+     "bytes": 32933,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e005 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 33535,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e006 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 34137,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e007 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 34739,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e008 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 35341,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e009 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 35943,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e010 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 36545,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e011 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 37147,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e012 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:23",
+     "caller": "memory_capture",
+     "bytes": 37749,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e013 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 38351,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e014 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 38953,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e015 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 39555,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e016 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 40157,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e017 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 41292,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e018 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and kee [cut of 2243]",
+     "replyHas": "",
+     "replyBytes": 2243,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 41963,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e020 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and k [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 42630,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e021 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and k [cut at 500 of 1195]",
+     "replyHas": "",
+     "replyBytes": 1195,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:24",
+     "caller": "memory_capture",
+     "bytes": 43167,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e022 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 43769,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e023 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 44371,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e024 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 44973,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e025 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 45575,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e026 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 46710,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e027 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and kee [cut of 2243]",
+     "replyHas": "",
+     "replyBytes": 2243,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 47446,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e029 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and k [cut at 500 of 1195]",
+     "replyHas": "",
+     "replyBytes": 1195,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 47983,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never mind the detail e030 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in  [cut at 500 of 1155]",
+     "replyHas": "",
+     "replyBytes": 1155,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:25",
+     "caller": "memory_capture",
+     "bytes": 48052,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 67,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "S2 stayed open for the sorting",
+   "at": "06:15:22",
+   "waitedMs": 100837,
+   "sortingRequests": 0
+  },
+  {
+   "session": "s2",
+   "step": "S2 /eidnara-status",
+   "at": "06:15:22",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 20,893 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 61 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 31 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc; session ses_d3544c11 (last active 1m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 61 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~25k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc\n- Context: 20.9k / 150k usable (13.9%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×29\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 127 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/so-oc195/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:12 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 57 calls, 435,681 tokens read, 17,359 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "turn": 63,
+   "session": "s3",
+   "step": "S3 first message (what the new session is given)",
+   "at": "06:15:26",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:15:25",
+     "bytes": 66758,
+     "messages": 1,
+     "systemBytes": 18853,
+     "textBytes": 14459,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 14358,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_04473daddb22b28eaadbbfa49f5569bc: User stated: Never mind the detail e021 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_0b13311a01fbf857ea6814e6430102f4: User stated: Never mind the detail e029 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_0ba9f0c6899dfc83f605a4fc8e482166: User stated: Never mind the detail e024 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_1a73a7a144afc4e74a12fb01d26c7afe: User stated: Never mind the detail e015 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_1f3bcd5b0c401c6840f444b097b920fe: User stated: Never mind the detail e026 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to  [cut at 2600 of 6000]",
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:15:25",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "06:15:28",
+   "waitedMs": 1726,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S3 opened",
+   "at": "06:15:28",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 64,
+   "session": "s3",
+   "step": "S3 second message",
+   "at": "06:15:49",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:15:48",
+     "bytes": 66869,
+     "messages": 3,
+     "systemBytes": 18853,
+     "textBytes": 14489,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 14358,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_04473daddb22b28eaadbbfa49f5569bc: User stated: Never mind the detail e021 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_0b13311a01fbf857ea6814e6430102f4: User stated: Never mind the detail e029 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_0ba9f0c6899dfc83f605a4fc8e482166: User stated: Never mind the detail e024 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_1a73a7a144afc4e74a12fb01d26c7afe: User stated: Never mind the detail e015 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_1f3bcd5b0c401c6840f444b097b920fe: User stated: Never mind the detail e026 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to  [cut at 2600 of 6000]",
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:15:48",
+     "caller": "memory_capture",
+     "bytes": 48118,
+     "requestHas": "",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "06:15:49",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 16,690 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc; session ses_d3542d59 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~26k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc\n- Context: 16.7k / 150k usable (11.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 9 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/so-oc195/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:12 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 59 calls, 459,741 tokens read, 17,413 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-memory-mark list",
+   "at": "06:15:49",
+   "typed": "/eidnara-memory-mark list",
+   "said": "Eidnara Memory\n\n60 memories of /data/tsw/tmp/h410.rwXr/w/so-oc195/repo, page 1 of 20. 34 of the 60 find no room in the block.\n\n- mem_52698f419658941e5080fca49527e99c\n  block: User stated: Never mind the detail e030 that we settled for the function at hand in this c…\n- mem_0b13311a01fbf857ea6814e6430102f4\n  block: User stated: Never mind the detail e029 that we settled for the function at hand in this c…\n- mem_eff9b068fa8d67d60f34156c4877c841\n  block: User stated: Never mind the detail e028 that we settled for the function at hand in this c…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "turn": 65,
+   "session": "s4",
+   "step": "S4 first message (a further new session)",
+   "at": "06:15:52",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:15:51",
+     "bytes": 66758,
+     "messages": 1,
+     "systemBytes": 18853,
+     "textBytes": 14459,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 14358,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_04473daddb22b28eaadbbfa49f5569bc: User stated: Never mind the detail e021 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_0b13311a01fbf857ea6814e6430102f4: User stated: Never mind the detail e029 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_0ba9f0c6899dfc83f605a4fc8e482166: User stated: Never mind the detail e024 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_1a73a7a144afc4e74a12fb01d26c7afe: User stated: Never mind the detail e015 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\nmem_1f3bcd5b0c401c6840f444b097b920fe: User stated: Never mind the detail e026 that we settled for the function at hand in this change and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to  [cut at 2600 of 6000]",
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:15:51",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "06:15:54",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  }
+ ],
+ "harnessVersion": "1.19.5",
+ "setup": {
+  "ms": 5909,
+  "exit": "--- exit 0",
+  "asksToFetch": false,
+  "lastLines": "▲  OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n◆  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n▲  Found conflicting configuration that can disable Eidnara:\n│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │\n│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │\n│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0                                                 │\n└  Done."
+ },
+ "doctorAfterSetup": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1",
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "openCodeFile": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\"plugin\": [\"file:///data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":false,\"prune\":false}\n}",
+ "dataRootAfterSetup": ".\n./opencode\n./opencode/log\n./opencode/log/opencode.log\n./opencode/repos\n./opencode/opencode.db\n./opencode/opencode.db-wal\n./opencode/opencode.db-shm",
+ "blockOfS2": {
+  "bytes": 14358,
+  "ids": [
+   "s018",
+   "s024",
+   "s029",
+   "s008",
+   "s014",
+   "s017",
+   "s016",
+   "s012",
+   "s009",
+   "s010",
+   "s026",
+   "s019",
+   "s020",
+   "s030",
+   "s021",
+   "s025",
+   "s022",
+   "s006",
+   "s005",
+   "s028",
+   "s027",
+   "s007",
+   "s015",
+   "s023",
+   "s011",
+   "s013"
+  ],
+  "tail": " keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in th.\n</PROJECT_RULES>\n<ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.\">\nfurther statements of the user\n</ALSO_IN_MEMORY>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+ },
+ "blockOfS3": {
+  "bytes": 14358,
+  "standingRules": 0,
+  "remarks": 26,
+  "order": "e021 e029 e024 e015 e026 e023 e016 e009 e017 e030 e010 e012 e025 e020 e006 e022 e007 e018 e005 e027 e008 e014 e011 e013 e028 e019",
+  "tail": "and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\n</PROJECT_RULES>\n<ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.\">\nfurther statements of the user\n</ALSO_IN_MEMORY>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+ },
+ "blockOfS4": {
+  "bytes": 14358,
+  "standingRules": 0,
+  "remarks": 26,
+  "order": "e021 e029 e024 e015 e026 e023 e016 e009 e017 e030 e010 e012 e025 e020 e006 e022 e007 e018 e005 e027 e008 e014 e011 e013 e028 e019",
+  "tail": "and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in the code and keep to it in.\n</PROJECT_RULES>\n<ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.\">\nfurther statements of the user\n</ALSO_IN_MEMORY>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+ },
+ "sortingRequests": 0,
+ "callsByCaller": {
+  "refused-host": 8,
+  "title": 4,
+  "conversation": 65,
+  "memory_capture": 59
+ },
+ "captureJobs": "assistant\tstored\t64\nassistant\twaiting\t1\nuser\tstored\t64\nuser\twaiting\t1",
+ "ended": "2026-12-31T06:15:56.264Z"
+}

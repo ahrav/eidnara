@@ -1,0 +1,1294 @@
+{
+ "cell": "up-oc195-oc196",
+ "what": "OpenCode 1.19.5 (setup continued with yes), then OpenCode 1.19.6 installed in its place and the session opened again",
+ "first": "oc195",
+ "second": "oc196",
+ "build": "3e3647d13c31",
+ "lane": "L6",
+ "dataRoot": "/data/tsw/tmp/h410.rwXr/d/up-oc195-oc196",
+ "home": "/data/tsw/tmp/h410.rwXr/h/up-oc195-oc196",
+ "repo": "/data/tsw/tmp/h410.rwXr/w/up-oc195-oc196/repo",
+ "began": "2026-12-31T06:06:47.916Z",
+ "steps": [
+  {
+   "step": "README's steps for opencode (o195)",
+   "at": "06:06:54",
+   "setupExit": "--- exit 0",
+   "asksToFetch": false,
+   "setupLastLines": "▲  OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n▲  Found conflicting configuration that can disable Eidnara:\n│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │\n│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │\n└  Done.",
+   "doctor": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1"
+  },
+  {
+   "turn": 1,
+   "session": "a1",
+   "step": "a1 (o195): first message",
+   "at": "06:07:56",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:07:55",
+     "bytes": 52372,
+     "messages": 1,
+     "systemBytes": 18865,
+     "textBytes": 92,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:07:52",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "a1, behind the first request: waited for the daemon",
+   "at": "06:07:57",
+   "waitedMs": 1729,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "a1 (o195) opened",
+   "at": "06:07:57",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 2,
+   "session": "a1",
+   "step": "a1 (o195): typed rule",
+   "at": "06:07:58",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:07:58",
+     "bytes": 52518,
+     "messages": 3,
+     "systemBytes": 18865,
+     "textBytes": 157,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:07:58",
+     "caller": "memory_capture",
+     "bytes": 12055,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "ostrava",
+     "replyBytes": 291,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "a1",
+   "step": "a1 wait: the product's own calls",
+   "at": "06:08:17",
+   "waitedMs": 8031,
+   "ownCalls": [
+    {
+     "at": "06:07:52",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replyBytes": 13,
+     "replySegments": 0
+    },
+    {
+     "at": "06:07:56",
+     "caller": "memory_capture",
+     "bytes": 12014,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:07:58",
+     "caller": "memory_capture",
+     "bytes": 12055,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "ostrava",
+     "replyBytes": 291,
+     "replySegments": 0
+    },
+    {
+     "at": "06:07:58",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:00",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:01",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:02",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:04",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:05",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:06",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:08",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "a1 (o195): the long turns",
+   "at": "06:08:17",
+   "foldedAtLongTurn": -1,
+   "callsByCaller": {
+    "refused-host": 2,
+    "title": 1,
+    "conversation": 10,
+    "memory_capture": 10
+   },
+   "turns": [
+    {
+     "long": 1,
+     "at": "06:08:00",
+     "answerHead": "The a1topic1 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 52669,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 2,
+     "at": "06:08:01",
+     "answerHead": "The a1topic2 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 93819,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 3,
+     "at": "06:08:02",
+     "answerHead": "The a1topic3 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 134969,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 4,
+     "at": "06:08:03",
+     "answerHead": "The a1topic4 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 176121,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 5,
+     "at": "06:08:05",
+     "answerHead": "The a1topic5 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 217273,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 6,
+     "at": "06:08:06",
+     "answerHead": "The a1topic6 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 258425,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 7,
+     "at": "06:08:07",
+     "answerHead": "The a1topic7 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 299577,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 8,
+     "at": "06:08:09",
+     "answerHead": "The a1topic8 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 340729,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "session": "a1",
+   "step": "a1 (o195) /eidnara-status",
+   "at": "06:08:17",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 74,895 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 19 tags, m1 delta none\n- Wrapup: idle\n- ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again.\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 10 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc; session ses_d3549bdc (last active 9s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 19 tags, pending m1 delta false, last history_summarizer: no fire: backoff, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc\n- Context: 74.9k / 150k usable (49.9%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #1 (pressure path): abandoned (producer_failed)\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Firings 1, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×8\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 16 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/up-oc195-oc196/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:07 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 10 calls, 112,714 tokens read, 476 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "on the first release: eidnara doctor --harness opencode (o195)",
+   "at": "06:08:18",
+   "said": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 10 / WARN 0 / FAIL 1"
+  },
+  {
+   "step": "resumes OpenCode's session ses_d3549bdc9ffeQCS34dh0xbxuIu",
+   "at": "06:08:19"
+  },
+  {
+   "turn": 11,
+   "session": "b1",
+   "step": "b1 (o196): first message",
+   "at": "06:08:22",
+   "typed": "go on",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:08:21",
+     "bytes": 381834,
+     "messages": 21,
+     "systemBytes": 18865,
+     "textBytes": 328736,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "b1, behind the first request: waited for the daemon",
+   "at": "06:08:24",
+   "waitedMs": 1725,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "b1 (o196) opened, the same session",
+   "at": "06:08:24",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b1",
+   "step": "b1 wait: the product's own calls",
+   "at": "06:08:42",
+   "waitedMs": 8027,
+   "ownCalls": [
+    {
+     "at": "06:08:22",
+     "caller": "memory_capture",
+     "bytes": 12181,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:24",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:25",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:26",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:28",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:29",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:30",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:32",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:33",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "b1 (o196): the long turns",
+   "at": "06:08:42",
+   "foldedAtLongTurn": -1,
+   "callsByCaller": {
+    "refused-host": 2,
+    "conversation": 9,
+    "memory_capture": 9
+   },
+   "turns": [
+    {
+     "long": 1,
+     "at": "06:08:25",
+     "answerHead": "The b1topic1 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 381987,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 2,
+     "at": "06:08:26",
+     "answerHead": "The b1topic2 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 423139,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 3,
+     "at": "06:08:28",
+     "answerHead": "The b1topic3 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 464291,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 4,
+     "at": "06:08:29",
+     "answerHead": "The b1topic4 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 505443,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 5,
+     "at": "06:08:30",
+     "answerHead": "The b1topic5 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 546595,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 6,
+     "at": "06:08:32",
+     "answerHead": "The b1topic6 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 587747,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 7,
+     "at": "06:08:33",
+     "answerHead": "The b1topic7 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 628899,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 8,
+     "at": "06:08:34",
+     "answerHead": "The b1topic8 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 670051,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "session": "b1",
+   "step": "b1 (o196) /eidnara-status",
+   "at": "06:08:42",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 168,969 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 37 tags, m1 delta none\n- Wrapup: idle\n- ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again.\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 20 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc; session ses_d3549bdc (last active 9s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 37 tags, pending m1 delta false, last history_summarizer: no fire: backoff, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc\n- Context: 169k / 150k usable (112.6%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #1 (pressure path): abandoned (producer_failed)\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Firings 1, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×3, HARD first_render ×1, SOFT+ - ×16\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 16 / 80,425 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/up-oc195-oc196/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:07 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 19 calls, 222,456 tokens read, 879 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "behind the install, opened again: eidnara doctor --harness opencode (o196)",
+   "at": "06:08:44",
+   "said": "◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n▲  WARN The last try to summarize a session of OpenCode failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again.\n│  Summary: PASS 11 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN."
+  },
+  {
+   "step": "behind the install, opened again: eidnara daemon status",
+   "at": "06:08:44",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h410.rwXr/d/up-oc195-oc196\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nSummarizer: last try failed for opencode, by the place in the model chain: model 1 (harness_unavailable)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 20 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 42, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=70087aa5492babd762d5ada0912de136abc83b32e15ff55bfa0d36a0dfb51646 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "json": {
+    "schema": "eidnara.daemon/v1",
+    "command": "status",
+    "ok": true,
+    "state": "running",
+    "reason": "healthy",
+    "remediation": null,
+    "effects": null,
+    "readiness": {
+     "transport": {
+      "state": "ready",
+      "reason": "healthy"
+     },
+     "storage": {
+      "state": "ready",
+      "reason": "healthy"
+     },
+     "local_embeddings": {
+      "state": "idle",
+      "reason": "healthy"
+     },
+     "kernel": {
+      "state": "ready",
+      "reason": "healthy"
+     }
+    },
+    "checks": [
+     {
+      "id": "compatibility.daemon",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "compatibility.epochs",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "compatibility.modules",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "lifecycle.fences",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "lifecycle.publication",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.kernel",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.local_embeddings",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.storage",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.transport",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     }
+    ],
+    "versions": {
+     "release": "0.1.0",
+     "proof": null,
+     "daemon": "eidnara-host/0.1.0",
+     "wire": "70087aa5492babd762d5ada0912de136abc83b32e15ff55bfa0d36a0dfb51646",
+     "context": "0.1.0",
+     "local_embeddings": "0.1.0",
+     "model_execution": "0.1.0"
+    },
+    "network": {
+     "taken": [
+      "HTTPS_PROXY",
+      "NODE_EXTRA_CA_CERTS"
+     ],
+     "left_out": {}
+    },
+    "bedrock_endpoint": null,
+    "aws_credentials": {
+     "kind": "environment",
+     "state": "ready",
+     "consecutive_failures": 0
+    },
+    "summarizer_failures": {
+     "opencode": {
+      "model_chain_digest": "16185aae2b4702371b8936278de581c895c0ad7c610a94ce24ba7b14bdfec7f0",
+      "models": [
+       {
+        "cause": "harness_unavailable",
+        "position": 1
+       }
+      ]
+     }
+    },
+    "memory_capture": {
+     "waiting": 0,
+     "leased": 0,
+     "retrying": 0,
+     "paused": 0,
+     "prepared": 0,
+     "oldest_pending_age_ms": 0,
+     "next_pause_end_in_ms": 0,
+     "stored": 42,
+     "given_up": 0,
+     "ended": 0,
+     "refused": 0,
+     "sampled_at_ms": 1798697304762
+    }
+   }
+  },
+  {
+   "step": "the README's update steps: eidnara daemon stop",
+   "at": "06:08:45",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the README's update steps: eidnara setup --harness opencode",
+   "at": "06:08:49",
+   "exit": "--- exit 0"
+  },
+  {
+   "step": "resumes OpenCode's session ses_d3549bdc9ffeQCS34dh0xbxuIu",
+   "at": "06:08:49"
+  },
+  {
+   "turn": 20,
+   "session": "b2",
+   "step": "b2 (o196): first message",
+   "at": "06:08:53",
+   "typed": "go on",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:08:52",
+     "bytes": 711156,
+     "messages": 39,
+     "systemBytes": 18865,
+     "textBytes": 657321,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "b2, behind the first request: waited for the daemon",
+   "at": "06:08:55",
+   "waitedMs": 1727,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "b2 (o196) opened, the same session",
+   "at": "06:08:55",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b2",
+   "step": "b2 wait: the product's own calls",
+   "at": "06:09:16",
+   "waitedMs": 8019,
+   "ownCalls": [
+    {
+     "at": "06:08:53",
+     "caller": "memory_capture",
+     "bytes": 12181,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:55",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:56",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:57",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:08:59",
+     "caller": "refused-too-long",
+     "bytes": 834765,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "06:08:59",
+     "caller": "memory_capture",
+     "bytes": 12164,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 67,
+     "replySegments": 0
+    },
+    {
+     "at": "06:09:00",
+     "caller": "refused-too-long",
+     "bytes": 834501,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "06:09:00",
+     "caller": "memory_capture",
+     "bytes": 12164,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 67,
+     "replySegments": 0
+    },
+    {
+     "at": "06:09:01",
+     "caller": "refused-too-long",
+     "bytes": 834565,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "06:09:01",
+     "caller": "memory_capture",
+     "bytes": 12164,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 67,
+     "replySegments": 0
+    },
+    {
+     "at": "06:09:03",
+     "caller": "refused-too-long",
+     "bytes": 834629,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "06:09:03",
+     "caller": "memory_capture",
+     "bytes": 12164,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 67,
+     "replySegments": 0
+    },
+    {
+     "at": "06:09:06",
+     "caller": "history_summarizer",
+     "bytes": 206372,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"5\" title=\"messages 1 to 5\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Hello.; Noted.; We always deploy from the branch named ostrava.; Noted.; Tell me about the a1topic1 module. FILL 40 a1topic1</p1><p2>SUMMARY-H410 Hello.; Noted.; We always deploy from the branch named ostrava.; Noted.; Tell me</p2><p3>messages 1 to 5</p3><p4 /></history_segment><history_segment start=\"6\" end=\"10\" title=\"messages 6 to 10\" episode_type=\"featu [cut at 500 of 1231]",
+     "replyHas": "ostrava,SUMMARY-H410",
+     "replyBytes": 1231,
+     "replySegments": 3
+    },
+    {
+     "at": "06:09:06",
+     "caller": "memory_capture",
+     "bytes": 53346,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "b2 (o196): the long turns",
+   "at": "06:09:16",
+   "foldedAtLongTurn": 8,
+   "callsByCaller": {
+    "refused-host": 2,
+    "conversation": 5,
+    "memory_capture": 9,
+    "refused-too-long": 4,
+    "history_summarizer": 1
+   },
+   "turns": [
+    {
+     "long": 1,
+     "at": "06:08:56",
+     "answerHead": "The b2topic1 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 711309,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 2,
+     "at": "06:08:57",
+     "answerHead": "The b2topic2 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 752461,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 3,
+     "at": "06:08:59",
+     "answerHead": "The b2topic3 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 793613,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 4,
+     "at": "06:09:00",
+     "answerHead": "",
+     "requests": [],
+     "ownCalls": [
+      "refused-too-long:834765",
+      "memory_capture:12164"
+     ],
+     "toldUnasked": [
+      "[toast warning] Eidnara: The model refused a request as too long. Your message is still in that session, so send a short one there, such as \"go on\": Eidnara tries to make room ahead of it, and a long session can need a second try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session."
+     ]
+    },
+    {
+     "long": 5,
+     "at": "06:09:01",
+     "answerHead": "",
+     "requests": [],
+     "ownCalls": [
+      "refused-too-long:834501",
+      "memory_capture:12164"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 6,
+     "at": "06:09:03",
+     "answerHead": "",
+     "requests": [],
+     "ownCalls": [
+      "refused-too-long:834565",
+      "memory_capture:12164"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 7,
+     "at": "06:09:04",
+     "answerHead": "",
+     "requests": [],
+     "ownCalls": [
+      "refused-too-long:834629",
+      "memory_capture:12164"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 8,
+     "at": "06:09:07",
+     "answerHead": "The b2topic8 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 712205,
+       "summaryMarks": 2,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "history_summarizer:206372",
+      "memory_capture:53346"
+     ],
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "session": "b2",
+   "step": "b2 (o196) /eidnara-status",
+   "at": "06:09:16",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 168,990 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 10\n- HistorySegments: 2\n- Pending: 0 drops, 51 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 30 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc; session ses_d3549bdc (last active 9s ago): 2 history_segments, coverage ordinal 10, boundary present, 0 pending drops, 51 tags, pending m1 delta false, last history_summarizer: published seq 2, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h410.rwXr/h/up-oc195-oc196/.config/eidnara/eidnara.jsonc\n- Context: 169k / 150k usable (112.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #2 (pressure path): activated\n- Waited to start 40.3s, ran 2.3s, sat unactivated unknown\n- Firings 2, published 1, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×5, HARD first_render ×1, SOFT+ - ×23\n\n### Tail Hygiene\n- Reclaimable / eligible: 56.2% · 90,454 / 160,863 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/up-oc195-oc196/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:08 AM\n- Summaries of this session: 1 call, 51,593 tokens read, 308 output tokens, with the model's reasoning.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 68,558 tokens read, 283 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "behind the README's update steps: eidnara doctor --harness opencode (o196)",
+   "at": "06:09:17",
+   "said": "◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "06:09:18",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  }
+ ],
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "versionBehindInstall": "1.19.6",
+ "ended": "2026-12-31T06:09:19.576Z"
+}

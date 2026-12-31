@@ -1,0 +1,1 @@
+[{"after":"","wait":6000,"send":"Hello."},{"after":"Hello.","wait":500,"send":"<ENTER>"},{"after":"Noted.","wait":8000,"send":"/eidnara-status"},{"after":"eidnara-status","wait":800,"send":"<ENTER>"},{"after":"","wait":6000,"send":"<CTRL-C>"},{"after":"","wait":1500,"send":"<CTRL-C>"}]

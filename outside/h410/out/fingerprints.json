@@ -406,37 +406,86 @@
   "harness": "1.19.5",
   "setupAsksToFetch": false,
   "setupExit": "--- exit 0",
-  "eidnaraToolsOffered": "",
+  "eidnaraToolsOffered": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
   "capture": {
-   "extractionRequests": 0,
-   "s2Block": "?b[]",
-   "s4Block": "?b[]"
+   "extractionRequests": 41,
+   "s2Block": "586b[ostrava,zq17]",
+   "s4Block": "693b[plovdiv,zq17,quillcheck]",
+   "rows": "assistant stored 75 0 0 1 ; user stored 38 0 0 1"
   },
   "selection": {
-   "blockInFirstRequestOfS2": 0,
+   "blockInFirstRequestOfS2": 586,
    "afterFirstCutOfS3": "no cut",
    "sortingRequests": 0
   },
   "summarization": {
    "summarizerRequests": 0,
+   "firstSummaryAtLongTurn": -1,
    "harnessCompactionAtLongTurn": null,
-   "harnessCompactionRequests": 0,
-   "refusedTooLong": 0,
-   "largestRequest": 0
+   "harnessCompactionRequests": 1,
+   "refusedTooLong": 2,
+   "largestRequest": 786020,
+   "longTurns": 20
   },
   "edit": {
-   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "toolOffered": true,
+   "called": true,
+   "reply": [
+    "tool eidnara_reduce {\"drop\":\"5\"}",
+    "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop."
+   ],
+   "requestsBehindTheMarkThatStillHoldTheOutput": 18,
    "outputLeftAtLongTurn": null
   },
-  "retrieval": [],
-  "explicit": [],
-  "toldAtOpen": [],
-  "toldAtWall": [],
-  "statusS1": "",
-  "statusS3": "",
+  "retrieval": [
+   "retrieval 1: tamarisk",
+   "retrieval 2: ostrava",
+   "retrieval 3: wolfsbane",
+   "retrieval 4: quillcheck"
+  ],
+  "explicit": [
+   "applied",
+   "applied"
+  ],
+  "toldAtOpen": [
+   "S1 opened: ",
+   "S2 opened: ",
+   "S3 opened: ",
+   "S4 opened: "
+  ],
+  "toldAtWall": [
+   "[toast warning] Eidnara: The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a short one behind that, such as \"go on\"."
+  ],
+  "wall": {
+   "atLongTurn": 19,
+   "compactSaid": "POST /session/<id>/summarize -> 200 true",
+   "compactCalls": [
+    "oc_compaction:713656",
+    "memory_capture:53741"
+   ],
+   "goOnAnswered": "The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps i [cut at 300 of 40963]",
+   "goOnRequests": [
+    "94391b block=586[ostrava,zq17] has[ostrava,zq17,OCCOMPACT-H410]"
+   ],
+   "allCallsBehindTheWall": [
+    "oc_compaction:713656",
+    "memory_capture:53741"
+   ],
+   "toldBehindTheWall": []
+  },
+  "statusS1": "- HistorySummarizer publish health: ok (0 consecutive publish failures) | ### Fold Authority | - Daemon applied (session.status): Eidnara folds | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "statusS3": "- Usage: 23,598 / 150,000 tokens | - HistorySegments: 0 | - Pending: 1 drop, 51 tags, m1 delta none | - ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again. | - Daemon applied (session.status): Eidnara folds | - Last summary #1 (pressure path): abandoned (producer_failed) | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
   "doctorAfterSetup": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1",
-  "doctorAtEnd": "",
-  "callsByCaller": {}
+  "doctorAtEnd": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again. | ▲  WARN The last try to summarize a session of OpenCode failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again. | │  Summary: PASS 10 / WARN 1 / FAIL 1",
+  "callsByCaller": {
+   "refused-host": 8,
+   "title": 4,
+   "conversation": 46,
+   "memory_capture": 41,
+   "refused-too-long": 2,
+   "oc_compaction": 1
+  }
  },
  "oc196": {
   "what": "OpenCode 1.19.6: the pinned release (the control)",
@@ -1085,6 +1134,329 @@
    "refused-host": 12,
    "conversation": 39,
    "memory_capture": 29
+  }
+ },
+ "so-oc195": {
+  "what": "OpenCode 1.19.5: another release; setup's first question (Continue with setup anyway?) answered yes",
+  "harness": "1.19.5",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 0,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: [toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "",
+  "doctorAfterSetup": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "title": 2
+  }
+ },
+ "so-oc196": {
+  "what": "OpenCode 1.19.6: the pinned release (the control)",
+  "harness": "1.19.6",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 62,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: [toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S3 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "- Usage: 16,690 / 150,000 tokens | - HistorySegments: 0 | - Pending: 0 drops, 3 tags, m1 delta none | - HistorySummarizer publish health: ok (0 consecutive publish failures) | - Daemon applied (session.status): Eidnara folds | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│  Summary: PASS 10 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "refused-host": 8,
+   "title": 4,
+   "conversation": 65,
+   "memory_capture": 62,
+   "block_order": 2
+  }
+ },
+ "so-pi12": {
+  "what": "Pi 1.12.0 under Node.js 24.24.0: a pinned release (the control)",
+  "harness": "1.12.0",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 69,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S3 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "- Usage: 8,301 / 150,000 tokens | - HistorySegments: 0 | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 8 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "refused-host": 12,
+   "conversation": 65,
+   "memory_capture": 69,
+   "block_order": 9
+  }
+ },
+ "so-pi91-no": {
+  "what": "Pi 1.9.1: inside the README's range, not pinned; setup's fetch answered no",
+  "harness": "1.9.1",
+  "setupAsksToFetch": true,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 3,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest.",
+   "S3 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest."
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "",
+  "doctorAfterSetup": "▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: this is Pi 1.9.1. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.\n│  Summary: PASS 7 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN.",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "memory_capture": 3
+  }
+ },
+ "up-oc195-oc196": {
+  "what": "OpenCode 1.19.5 (setup continued with yes), then OpenCode 1.19.6 installed in its place and the session opened again",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 1,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "a1 (o195) opened: ",
+   "b1 (o196) opened, the same session: ",
+   "b2 (o196) opened, the same session: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "title": 1,
+   "memory_capture": 1
+  }
+ },
+ "up-oc195-oc196-r2": {
+  "what": "OpenCode 1.19.5 (setup continued with yes), then OpenCode 1.19.6 installed in its place and the session opened again",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 0,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "",
+  "doctorAtEnd": "",
+  "callsByCaller": {}
+ },
+ "up-pi91-pi12": {
+  "what": "Pi 1.9.1 (fetch answered no), then Pi 1.12.0 installed in its place and the session opened again",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 4,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "a1 (p91) opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest.",
+   "b1 (p12) opened, the same session: ",
+   "b2 (p12) opened, the same session: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "memory_capture": 4
+  }
+ },
+ "up-pi91-pi12-r2": {
+  "what": "Pi 1.9.1 (fetch answered no), then Pi 1.12.0 installed in its place and the session opened again",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 2,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "a1 (p91) opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest."
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "memory_capture": 2
   }
  }
 }

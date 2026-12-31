@@ -33,6 +33,9 @@ for (const [at, step] of steps.entries()) {
     }
     if (over || Date.now() >= deadline) break;
     if (passed) continue;
+    // Seat h410: a step can wait before its keys, as a person who reads the screen does: {"wait": milliseconds}.
+    const wait = Number((step as { wait?: number }).wait ?? 0);
+    if (wait > 0) await Bun.sleep(wait);
     from = output.length;
     child.terminal?.write(step.send.replaceAll("<ENTER>", "\r").replaceAll("<DOWN>", "\x1b[B").replaceAll("<UP>", "\x1b[A").replaceAll("<ESC>", "\x1b").replaceAll("<CTRL-C>", "\x03").replaceAll("<CTRL-D>", "\x04"));
 }

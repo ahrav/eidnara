@@ -1,0 +1,185 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode 1.19.5 detected
+│
+▲  OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.
+│
+◆  Continue with setup anyway?
+│  ○ Yes / ● No
+└
+│  ● Yes / ○ No◇  Continue with setup anyway?
+│  Yes
+│
+◇  Found 170 models
+│
+◇  HistorySummarizer ────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                    │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.  │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies    │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        │
+│  A new choice is written to history_summarizer.model.                                              │
+│  Without a model no history is folded, and no memory is taken from what you say.                   │
+│                                                                                                    │
+├────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  History summarizer
+│  ● Keep the existing summarizer settings (no model is configured)
+│  ○ Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+│  ○ Keep the existing summarizer settings (no model is configured)
+│  ● Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+◇  History summarizer
+│  Choose a summarizer model
+│
+◆  Select a model for history_summarizer.model (the list goes by name, not by price)
+│
+│  Search: type to filter (e.g. haiku, flash, mini)…
+│  ● (none)
+│  ○ amazon-bedrock/amazon.nova-2-lite-v1:0
+│  ○ amazon-bedrock/amazon.nova-lite-v1:0
+│  ○ amazon-bedrock/amazon.nova-micro-v1:0
+│  ○ amazon-bedrock/amazon.nova-pro-v1:0
+│  ○ amazon-bedrock/anthropic.claude-fable-5
+│  ○ amazon-bedrock/anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/anthropic.claude-haiku-5-5
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: u█ (113 matches)
+│  ● amazon-bedrock/anthropic.claude-fable-5
+│  ○ amazon-bedrock/anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/anthropic.claude-haiku-5-5
+│  ○ amazon-bedrock/anthropic.claude-opus-4-5-20251101-v1:0
+│  ○ amazon-bedrock/anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/anthropic.claude-opus-4-8
+│  ○ amazon-bedrock/anthropic.claude-opus-5
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us█ (61 matches)
+│  ● amazon-bedrock/anthropic.claude-opus-4-5-20251101-v1:0
+│  ○ amazon-bedrock/anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/anthropic.claude-opus-4-8
+│  ○ amazon-bedrock/anthropic.claude-opus-5
+│  ○ amazon-bedrock/anthropic.claude-opus-5-5
+│  ○ amazon-bedrock/au.anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/au.anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/au.anthropic.claude-opus-4-8
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.█ (31 matches)
+│  ● amazon-bedrock/us.amazon.nova-2-lite-v1:0
+│  ○ amazon-bedrock/us.amazon.nova-lite-v1:0
+│  ○ amazon-bedrock/us.amazon.nova-micro-v1:0
+│  ○ amazon-bedrock/us.amazon.nova-pro-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-5-5
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-5-20251101-v1:0
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.a█ (17 matches)│  Search: us.an█ (13 matches)
+│  ● amazon-bedrock/us.anthropic.claude-fable-5
+│  ○ amazon-bedrock/us.anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-5-5
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-5-20251101-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-6-v1
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-7
+│  ○ amazon-bedrock/us.anthropic.claude-opus-4-8
+│  ○ amazon-bedrock/us.anthropic.claude-opus-5
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.ant█ (13 matches)│  Search: us.anth█ (13 matches)│  Search: us.anthr█ (13 matches)│  Search: us.anthro█ (13 matches)│  Search: us.anthrop█ (13 matches)│  Search: us.anthropi█ (13 matches)│  Search: us.anthropic█ (13 matches)│  Search: us.anthropic.█ (13 matches)│  Search: us.anthropic.c█ (13 matches)│  Search: us.anthropic.cl█ (13 matches)│  Search: us.anthropic.cla█ (13 matches)│  Search: us.anthropic.clau█ (13 matches)│  Search: us.anthropic.claud█ (13 matches)│  Search: us.anthropic.claude█ (13 matches)│  Search: us.anthropic.claude-█ (13 matches)│  Search: us.anthropic.claude-h█ (2 matches)
+│  ● amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ○ amazon-bedrock/us.anthropic.claude-haiku-5-5
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.anthropic.claude-ha█ (2 matches)│  Search: us.anthropic.claude-hai█ (2 matches)│  Search: us.anthropic.claude-haik█ (2 matches)│  Search: us.anthropic.claude-haiku█ (2 matches)│  Search: us.anthropic.claude-haiku-█ (2 matches)│  Search: us.anthropic.claude-haiku-4█ (1 match)
+│  ● amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└│  Search: us.anthropic.claude-haiku-4-█ (1 match)│  Search: us.anthropic.claude-haiku-4-5█ (1 match)◇  Select a model for history_summarizer.model (the list goes by name, not by price)
+│  amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│
+◆  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│
+│  Eidnara can keep the fenced blocks (```) of your messages, such as a pasted log, so that a later session can find them.
+│    • Kept: at most four blocks a message, and of each up to 1,024 bytes together with the paragraph before it. A block with no paragraph before it is not kept. A yes can also keep blocks of messages that you sent already and that Eidnara has not finished with.
+│    • Secrets: known ones are taken out first. Others can remain.
+│    • To turn it off: set memory.pasted_text.enabled to false in /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc. No new block is kept then, and none is erased. A save that is under way can still finish. A message that asks not to keep a block does not stop this.
+│    • Who reads one: no block goes to the agent by itself. It gets one by a search, or by its id. The list of memories shows how each one starts. Where Pi ran with `--mode json`, the answer with that list stands in the session's file, and goes along when that session is shared or exported. If you turn on memory review, its model can read one as well.
+│    • Where: in /data/tsw/tmp/h410.rwXr/d/so-oc195/eidnara/context. Your answer holds for all projects, in OpenCode and in Pi. A block is found in its own project alone. It stays without an end, also when its session is deleted; Eidnara's README says what you can erase and how, under Erasing one memory.
+│    • In our tests on long projects, where every paste had a fence, about 8 of 10 questions about earlier sessions were answered right with it, and about 7 of 10 without.
+│
+◆  Keep pasted blocks for later search?
+│  ○ Yes / ● No
+└
+◇  Keep pasted blocks for later search?
+│  No
+│
+◆  Enable context_researcher?
+│  ○ Yes / ● No
+└
+◇  Enable context_researcher?
+│  No
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+▲  Found conflicting configuration that can disable Eidnara:
+│
+│    • OpenCode auto-compaction is enabled (compaction.auto=true)
+│
+◆  Apply automatic conflict fixes to your OpenCode and OMO config files?
+│  ● Yes / ○ No
+└
+◇  Apply automatic conflict fixes to your OpenCode and OMO config files?
+│  Yes
+│
+◆  Config written to /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc
+│
+◆  OpenCode config is in place: /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/opencode/opencode.jsonc
+│
+●  OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)
+│
+●  No additional conflict changes were needed
+│
+◆  TUI sidebar plugin added to tui.jsonc
+│
+│  Read back: /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/eidnara/eidnara.jsonc → Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0); /data/tsw/tmp/h410.rwXr/h/so-oc195/.config/opencode/opencode.jsonc → compaction.auto=false, compaction.prune=false
+│
+●  Written, restart required: OpenCode reads these files at startup.
+│
+◇  Configuration ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                │
+│  Plugin: @eidnara/opencode                                                                                                     │
+│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │
+│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │
+│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0                                                 │
+│  ContextResearcher: disabled                                                                                                   │
+│                                                                                                                                │
+├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Written; restart OpenCode to apply the changes.
+
+│
+◇  Next steps ────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                 │
+│  Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.  │
+│  Verify with: eidnara doctor                                                                    │
+│                                                                                                 │
+├─────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Done.
+
+
+--- exit 0

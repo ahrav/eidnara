@@ -58,7 +58,7 @@ const textOf = (blocks: Block[] | undefined): string =>
 // A durable fact of this walk is a sentence of the user's that says where "we deploy from".
 const FACT = /\b(always|never)\b/i;
 const TOPICS = ["deploy", "prefix", "vendor", "linter", "changelog"];
-const topicOf = (text: string): string | undefined => TOPICS.find((w) => text.toLowerCase().includes(w));
+const topicOf = (text: string): string | undefined => /\b([se]\d{3})\b/.exec(text)?.[1] ?? TOPICS.find((w) => text.toLowerCase().includes(w));
 function sentences(text: string): string[] {
     // Whole sentences, from the first word to the closing mark, cut at . ! or a line end.
     const out: string[] = [];
@@ -184,6 +184,10 @@ function decide(body: Body): { caller: string; reply: Reply } {
     const lastUser = textOf(lastUserMessage?.content);
     const all = messages.map((m) => textOf(m.content)).join("\n");
     const tools = (body.toolConfig?.tools ?? []).map((t) => t.toolSpec?.name ?? "");
+    if (system.includes("You sort statements that a user made to a coding agent")) {
+        const text = [...lastUser.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => `${m[1]} ${/in this change/.test(m[2] as string) ? "episode" : "standing"}`).join("\n");
+        return { caller: "block_order", reply: { kind: "text", text } };
+    }
     if (system.includes("You are a title generator")) return { caller: "title", reply: { kind: "text", text: "Deploy branch" } };
     if (system.includes("Extract durable project memory") && lastUser.includes('"existing_memories"'))
         return { caller: "memory_capture", reply: { kind: "text", text: captureAnswer(lastUser) } };
@@ -280,6 +284,8 @@ function probe(body: Body): unknown {
     const tags = [...new Set([...talk.matchAll(/<([a-z][a-z0-9_-]{2,40})[ >]/g)].map((m) => m[1] as string))].filter((t) => /eidnara|memory|history|summary|compact|segment|hint|docs|note|todo/.test(t)).slice(0, 40);
     return {
         blockBytes: block ? Buffer.byteLength(block) : 0,
+        blockIds: block ? [...block.matchAll(/\b([se]\d{3})\b/g)].map((m) => m[1]) : [],
+        blockTail: block ? block.slice(-700) : "",
         block: block?.slice(0, 6000),
         blockAt: block ? (blockMessage >= 0 ? `message ${blockMessage} of ${texts.length} (${body.messages?.[blockMessage]?.role})` : "system") : "",
         hintBytes: hint ? Buffer.byteLength(hint) : 0,

@@ -1,0 +1,32 @@
+OUTSIDE use: on a harness that brings the daemon no copy the block is chosen by recency alone: of thirty standing rules and thirty newer remarks a new session is given 0 and 26, a pinned harness 26 and 0
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h410 (use, usability; for the source's statement O5.2: context selection, "where the host supports them"). Build: the default branch at `3e3647d13c315b07269661fe9cf0387a148b221d`, installed by the README's Install block, x86_64, a scripted model. The person has a harness inside the README's supported range that gives the daemon no copy of a pinned release: Pi 1.9.1 (the table's row says "Pi 1.8.0 or a later 1.x"; setup's one question on fetching Pi 1.12.0 and Node.js 24.24.0 answered no), or OpenCode 1.19.5 (setup continued with yes). Controls: Pi 1.12.0 and OpenCode 1.19.6. Rig and records on `eid-outside/eid-1/outside-h410-usability`, `outside/h410/` (`rig/sort.ts`, `rig/hour.ts`; `out/so-*.json`, `out/*-w.json`).
+
+What the person is told of it, word for word. Setup's question: "To fold history and sort memories for your Pi sessions, Eidnara runs a Pi of its own, so an update of yours does not stop that. Fetch Pi 1.12.0 and Node.js 24.24.0 from the registry of your npm? ..." and behind the no: "Without a Pi of its own Eidnara does not fold history or sort memories for your Pi sessions. Stored memories stay available." Each session's opening (4 of 4 Pi sessions in each cell): "... has no copy, so it cannot fold history or sort memories for this session. ..." The README's Install section: "the daemon folds no history of Pi sessions and sorts no memories of them until it has a copy. All else works." None of these says what an unsorted memory costs. What it costs was run twice over.
+
+1. The sorting (`bash rig/lane-sort.sh L21 18431 so-pi91-no`, and `so-pi12`, `so-oc195`, `so-oc196`). One session states thirty rules that hold for every task (ids s001 to s030, 479 characters each, "Always follow the house rule s001 of this project in every task ..."); a later session states thirty remarks on one piece of work (e001 to e030, 479 characters each, "Never mind the detail e001 that we settled for the function at hand in this change ..."), which the scripted extraction stores as lasting statements like the rules; the sixty are about twice the block's 4,000 tokens. The scripted sorter answers `episode` for a statement that says "in this change" and `standing` for every other. Then a new session's first request:
+
+   | cell | harness | sorting requests | extraction requests | block of the new session, bytes | of the 30 standing rules in it | of the 30 remarks in it |
+   |---|---|---|---|---|---|---|
+   | `so-pi12` | Pi 1.12.0 | 9 | 69 | 14,358 | 26 | 0 |
+   | `so-pi91-no` | Pi 1.9.1 | 0 | 68 | 14,358 | 0 | 26 |
+   | `so-oc196` | OpenCode 1.19.6 | 2 | 62 | 14,358 | 26 | 0 |
+   | `so-oc195` | OpenCode 1.19.5 | 0 | 59 | 14,358 | 0 | 26 |
+
+   (A second new session holds the same 26 in each cell. `out/so-*.json`: `blockOfS3`, `blockOfS4`, `sortingRequests`.) On the harness with no copy every rule of the first session is out of the block and every line in it is a remark on a finished piece of work; the block ends with its note that `eidnara_search` returns what was left out. So the person who was told "Stored memories stay available" opens a session whose agent is given none of the thirty rules unasked.
+
+2. The block of an open session (`out/pi91-no-w.json`, `out/pi12-w.json`, `out/oc195-cure-w.json`, `out/oc196-w.json`; one long session of 40 KB a turn that opens with a typed rule, "Always run the linter named quillcheck before a commit."). On the pinned harnesses the first summary of Eidnara's builds the block anew with that rule: 693 bytes where it was 586, and the rule stands in the block of every request that holds a summary, 24 of 24 (Pi) and 23 of 23 (OpenCode). With no copy Eidnara makes no summary; the harness's own summary comes later (Pi 1.9.1 by itself at long turn 17, 711,324 bytes; OpenCode 1.19.5 only once its compaction is switched on again, at long turn 15), the block stays the 586 bytes of the session's start, and the rule stands in 0 of 13 (Pi) and 0 of 17 (OpenCode) requests behind that summary, though the store holds it ("Memories: 4") and a new session's block has it. Limit: the scripted model's summary for the harness is one fixed sentence; a real model's summary may carry the rule. What the run shows is Eidnara's part: the rebuilt block is absent.
+
+Where the statement is not met: the host supports the model call that the sorting needs. On these hosts the extraction's requests reach the model from the person's own harness (user agent `pi/1.9.1`, `opencode/1.19.5`; 68 and 59 requests above), and the sorting's (2,734 to 4,722 bytes a request on the pinned hosts, from the daemon's copy, user agent `pi/1.12.0`) are 0. So context selection is withheld by the choice of who makes the call, not by what the host can do. No sentence of the README is contradicted: its table, its Install section and "Model calls Eidnara adds" say that the sorting needs the copy.
+
+Where it stands in the code: `crates/daemon/src/block_order.rs` and `block_order/judging.rs` (the sorting, through the daemon's model execution); `packages/opencode-plugin/src/shared/credential-notice.ts` (`daemonJobs`: "sort memories"), `runner-notice.ts`, `packages/cli/src/lib/pi-runner.ts` (`offerPi`: the question and the sentence behind a no).
+
+What I would change, smallest first: (a) in the three texts say the cost in the person's terms, as the README's own paragraph on the block does: "sort memories" becomes that, once a project's statements outgrow the block, the newest ones fill it and older standing rules reach the agent by search alone; and drop "Stored memories stay available" as the only word on it. (b) Have such a session's status say, when the block left statements out unsorted, how many of them no model has sorted (the block's own note is in the request, not on a surface of the person's). (c) Offer the sorting to the harness as the extraction is offered, where the daemon has no copy: forty lines a call, on the session's own model path.
+
+Limits: a scripted extraction that stores remarks as lasting statements (a real model may store fewer of them so), a scripted sorter, one run a cell. Sizes: 479 characters a statement, a block budget of 4,000 tokens as shipped.

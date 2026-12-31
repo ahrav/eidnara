@@ -485,6 +485,132 @@
   {
    "step": "the person is away for 320 s",
    "at": "05:57:11"
+  },
+  {
+   "turn": 8,
+   "session": "e1",
+   "step": "320 s later, turn 5",
+   "at": "06:02:32",
+   "typed": "Tell me about the topic5 module.\nFILL 8 topic5",
+   "answered": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam [cut at 1200 of 8235]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:02:31",
+     "bytes": 216675,
+     "messages": 21,
+     "systemBytes": 3347,
+     "textBytes": 165494,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows [cut at 200 of 314]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:02:31",
+     "caller": "memory_capture",
+     "bytes": 19678,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "session": "e1",
+   "step": "320 s later, turn 6",
+   "at": "06:02:33",
+   "typed": "Tell me about the topic6 module.\nFILL 8 topic6",
+   "answered": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam [cut at 1200 of 8235]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:02:32",
+     "bytes": 225052,
+     "messages": 23,
+     "systemBytes": 3347,
+     "textBytes": 173789,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows [cut at 200 of 314]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:02:32",
+     "caller": "memory_capture",
+     "bytes": 19678,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "e1",
+   "step": "status at the end",
+   "at": "06:02:37",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\nEidnara makes no summary here; the agent can drop tool output, and Pi compacts.\n\n### Module Cache\n- Usage: 54,169 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 54.2k / 150k usable (36.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 44,464 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/ed-pi91-off-r2/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:57 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 71,242 tokens read, 333 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "06:02:37",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
   }
  ],
  "harnessVersion": "1.9.1",
@@ -507,6 +633,9 @@
   "at once, turn 1: 05:57:04 51930b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
   "at once, turn 2: 05:57:05 93113b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
   "at once, turn 3: 05:57:06 134296b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
-  "at once, turn 4: 05:57:06 175479b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0"
- ]
+  "at once, turn 4: 05:57:06 175479b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
+  "320 s later, turn 5: 06:02:31 216675b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0",
+  "320 s later, turn 6: 06:02:32 225052b toolOutput=30762b in 2 results, holds[saltmarsh] dropMarks=0 summaries=0"
+ ],
+ "ended": "2026-12-31T06:02:39.351Z"
 }
