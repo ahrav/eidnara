@@ -5,26 +5,33 @@ The findings stand as requests under `requests/`; this directory holds what they
 
 ## The census
 
-`census/instrument.patch` puts `#[deprecated(note = "h382-census ..")]` on every field that holds content of a
-window's block (`crates/memory-store/src/lib.rs`, `crates/daemon/src/wire.rs`). `census/gates.ts` does the same for
-the doors at which a reader asks the transient mark. Neither changes behavior, and neither belongs in a tree that a
-ticket lands.
+One command, from the repository's root, at any commit whose declarations still stand as they did:
 
 ```
-git apply outside/h382/census/instrument.patch            # on 33bded449b
-bun outside/h382/census/gates.ts                          # optional: the gates; edit its `root` to your checkout
-cargo check -p memory-store -p daemon --lib --locked --message-format=json > census.json
-jq -r 'select(.reason=="compiler-message") | select(.message.code.code=="deprecated")
-  | [.target.name, (.message.message | capture("h382-census (?<l>.*)$").l // "?"),
-     (.message.spans[] | select(.is_primary) | "\(.file_name):\(.line_start):\(.column_start)"),
-     ((.message.spans[] | select(.is_primary) | .text[0].text) // "" | gsub("^\\s+";"") | .[0:150])] | @tsv' \
-  census.json > census.tsv
-bun outside/h382/census/census.ts "$PWD" census.tsv > sites.tsv
-git checkout crates/memory-store/src/lib.rs crates/daemon/src
+outside/h382/census/run.sh
 ```
 
-The check takes 9 s on a 96-core host with the dependencies built. With `--tests` added it takes about two minutes
-and lists the readers in the tests too.
+It marks every field that holds content of a window's block and every door at which a reader asks the transient
+mark with `#[deprecated(note = "h382-census ..")]` (`census/instrument.ts`), has the compiler name each use
+(`cargo check -p memory-store -p daemon --lib --locked --message-format=json`, about 10 s on a 96-core host with the
+dependencies built), makes the tables (`census/census.ts`), and takes the marks back. The marks change no behavior
+and belong in no tree that a ticket lands. A declaration that has moved ends the run with its name. On `c0932b169e`
+it prints:
+
+```
+places that name a content field: 407, of which bind nothing: 17
+functions that read content: 125, of which name the mark: 22
+places that ask the mark: 60
+functions that the table does not know (file, function, reads, how it asks):
+functions of the table that read no content now:
+```
+
+With a function added that reads a text block and asks nothing, it prints
+`named_files.rs  h382_demo_of_a_new_reader  1  -` under the fourth line: a reader that `census/table.tsv` does not
+know, and that does not name the mark. That is the use of it for a later change.
+
+`census/instrument.patch` and `census/gates.ts` are the first form of the marks, as the tables below were made
+with them on `33bded449b`; `run.sh` does the same by the declarations' text.
 
 | file | what it holds |
 | --- | --- |
@@ -42,8 +49,10 @@ response; `SIZE` a length, a shape, a boolean or an in-memory memo.
 ## The tests and the prototype
 
 `crates/daemon/src/outside_h382_tests.rs`. On `79d092b482` two of three fail (a row without an id is named by a hash
-of the answer it withholds). The commit behind it holds a prototype, `TransientTools::named_by`, under which the four
-tests pass and the daemon's whole in-process run is green.
+of the answer it withholds). `443a7cbead` holds a prototype, `TransientTools::named_by`, under which those three and
+a fourth pass and the daemon's whole in-process run is green. `c0932b169e` adds a fifth, which passes with and
+without the prototype's naming: a marker in every leaf of a listed tool's part and of the row that answers it, in
+OpenCode and in Pi, of which none is kept.
 
 ```
 cargo nextest run --profile ci -p daemon --lib --locked outside_h382
