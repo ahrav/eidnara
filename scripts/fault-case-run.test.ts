@@ -3,7 +3,14 @@ import { bunFault, cargoFault, type Row, rowsOf, stepsOf } from "./fault-case-ru
 
 // The commands below are the ones the seat typed by hand for these rows on 31 December 2026, each of which ran one
 // test; the outputs are lines that `cargo test` 1.98.1 and `bun test` 1.3.14 printed for them on that host.
-const row = (evidence: string, runs = "gates", gap = "-"): Row => ({ number: 1, word: "replay", evidence, runs, gap });
+const row = (evidence: string, runs = "gates", gap = "-"): Row => ({
+    number: 1,
+    word: "replay",
+    evidence,
+    runs,
+    gap,
+    closes: "-",
+});
 const steps = (evidence: string, runs?: string, gap?: string) =>
     stepsOf(row(evidence, runs, gap), (dir) => (dir === "daemon-dir" ? "daemon" : dir), "/records");
 const SCRIPTED = "every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved";
@@ -12,8 +19,8 @@ const BUILD = "every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_
 test("a registry's rows are numbered from 1 behind its comments", () => {
     const text = "# a head\ncrashes\ta.rs::b\tgates\tDoes it.\tA gap.\t#1\n\nreplay\t-\tnone\t-\tNo test.\t#2\n";
     expect(rowsOf(text)).toEqual([
-        { number: 1, word: "crashes", evidence: "a.rs::b", runs: "gates", gap: "A gap." },
-        { number: 2, word: "replay", evidence: "-", runs: "none", gap: "No test." },
+        { number: 1, word: "crashes", evidence: "a.rs::b", runs: "gates", gap: "A gap.", closes: "#1" },
+        { number: 2, word: "replay", evidence: "-", runs: "none", gap: "No test.", closes: "#2" },
     ]);
 });
 

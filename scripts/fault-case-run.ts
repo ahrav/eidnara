@@ -14,7 +14,7 @@ const SCRIPTED = ["portable-conformance", "scripted", "every_case_file_passes_on
 const BUILD = ["daemon", "portable_build", "every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve"];
 const BUILD_REPORT = "target/tmp/portable-build-report.json";
 
-export type Row = { number: number; word: string; evidence: string; runs: string; gap: string };
+export type Row = { number: number; word: string; evidence: string; runs: string; gap: string; closes: string };
 
 /** One command of a row, and what its output has to show for the row to have run. */
 export type Step = {
@@ -30,8 +30,8 @@ export type Step = {
 export function rowsOf(text: string): Row[] {
     const lines = text.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
     return lines.map((line, index) => {
-        const [word = "", evidence = "", runs = "", , gap = ""] = line.split("\t");
-        return { number: index + 1, word, evidence, runs, gap };
+        const [word = "", evidence = "", runs = "", , gap = "", closes = ""] = line.split("\t");
+        return { number: index + 1, word, evidence, runs, gap, closes };
     });
 }
 
