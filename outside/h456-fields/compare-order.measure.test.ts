@@ -137,7 +137,14 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
         const out = join(root, "runs", name);
         const printed: string[] = [];
         const heard: string[] = [];
+        /** When each step of the command was started, in milliseconds from the call of the command. */
+        const steps: [string, number][] = [];
+        let began = 0;
         const start = ({ argv, env = {} }: Start): number => {
+            steps.push([
+                argv[0] === "cargo" ? "isolation" : (argv[1] ?? ""),
+                Math.round(performance.now() - began),
+            ]);
             if (argv[0] === "cargo") {
                 early?.(out);
                 planted(
@@ -156,14 +163,21 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
         );
         const platform = () => ({ ok: true, target: "linux-x64-gnu" }) as const;
         const { repo } = given;
-        const began = performance.now();
+        began = performance.now();
         try {
             const status = await main([...argv, "--out", out, ...more], {
                 ...{ repo, start, platform },
                 isSandboxed: () => true,
                 upstream: model,
             });
-            return { status, out, printed, heard, ms: Math.round(performance.now() - began) };
+            return {
+                status,
+                out,
+                printed,
+                heard,
+                steps,
+                ms: Math.round(performance.now() - began),
+            };
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
@@ -171,7 +185,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
 
     /** What a reader of the run's directory sees, as one row of the table. */
     function row(name: string, what: string, ran: Awaited<ReturnType<typeof run>>, more = {}) {
-        const { status, out, heard, printed, ms } = ran;
+        const { status, out, heard, printed, steps, ms } = ran;
         const read = (path: string) =>
             existsSync(join(out, path)) ? readFileSync(join(out, path)) : undefined;
         const json = (path: string) => {
@@ -193,6 +207,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
             status,
             heard,
             ms,
+            steps,
             gate: gate ? JSON.parse(gate.toString()) : null,
             gate_sha256: gate ? sha256(gate) : null,
             verdicts: scores?.verdicts ?? null,
