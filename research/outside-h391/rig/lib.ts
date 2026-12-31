@@ -5,7 +5,7 @@
 // The model's script is given beside the prompt and never inside it, so that a user's message holds only what a
 // person typed: a turn's tool calls are a list, and the matcher sends the next one for each main request of the turn.
 import { Database } from "bun:sqlite";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     appendFileSync,
@@ -17,6 +17,7 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +30,7 @@ import {
     requireSuccessfulResponse,
 } from "../../../packages/e2e-tests/src/pi-runner/rpc-client.ts";
 import { awaitStore } from "../../../packages/e2e-tests/src/pi-runner/rust-fixture.ts";
-import { createPiIsolatedEnv, type PiIsolatedEnv } from "../../../packages/e2e-tests/src/pi-runner/spawn.ts";
+import { createPiIsolatedEnv, PI_CLI, type PiIsolatedEnv } from "../../../packages/e2e-tests/src/pi-runner/spawn.ts";
 import { noteFixtureRoot } from "../../../packages/e2e-tests/src/rust-runner/fixture-root.ts";
 import {
     buildDirectHostFixture,
@@ -152,9 +153,9 @@ export class Session {
     }
 
     /** One typed message, with the tool calls the scripted model makes behind it, in order. */
-    async say(step: string, text: string, calls: Call[] = [], final = "Done."): Promise<Turn> {
+    async say(step: string, text: string, calls: Call[] = [], final = "Done.", together = false): Promise<Turn> {
         const rig = this.rig;
-        rig.script = { calls, final };
+        rig.script = { calls, final, together };
         const before = rig.mock.requests().length;
         const noticesBefore = this.notices.length;
         let capturing = false;
@@ -247,8 +248,85 @@ function isMain(body: Record<string, unknown>): boolean {
     return tools.some((tool) => tool?.name === "read");
 }
 
+/** What the rig needs of a daemon: the repository's fixture, or the daemon that an installed plugin starts itself. */
+export interface Host {
+    /** The file that names the daemon to the plugin; unset where the plugin starts its own. */
+    readonly connectionFile?: string;
+    restartHost(): Promise<void>;
+    terminateHost(): Promise<void>;
+    hostLog(): string;
+    stop(): Promise<void>;
+}
+
+/**
+ * The daemon of an installation made by the README's steps: the plugin of a Pi session starts it from the installed
+ * payload, under the person's own home, and the installed `eidnara daemon stop` ends it. A restart here is a stop:
+ * the next session starts the daemon anew, and it reads the person's one file.
+ */
+export class InstalledHost implements Host {
+    constructor(
+        readonly installDir: string,
+        readonly env: PiIsolatedEnv,
+    ) {}
+
+    childEnv(): Record<string, string> {
+        return {
+            PATH: `${join(this.installDir, "node_modules", ".bin")}:${process.env.PATH ?? ""}`,
+            HOME: this.env.baseDir,
+            XDG_CONFIG_HOME: this.env.configDir,
+            XDG_DATA_HOME: this.env.dataDir,
+            XDG_CACHE_HOME: this.env.cacheDir,
+            TMPDIR: process.env.TMPDIR ?? "/tmp",
+            NO_COLOR: "1",
+        };
+    }
+
+    run(program: string, args: string[]): { command: string; status: number | null; stdout: string; stderr: string } {
+        const ran = spawnSync(program, args, { encoding: "utf8", timeout: 120_000, env: this.childEnv() });
+        return { command: `${program.split("/").at(-1)} ${args.join(" ")}`, status: ran.status, stdout: ran.stdout ?? "", stderr: ran.stderr ?? "" };
+    }
+
+    eidnara(...args: string[]) {
+        return this.run(join(this.installDir, "node_modules", ".bin", "eidnara"), args);
+    }
+
+    hostBinary(...args: string[]) {
+        return this.run(join(this.installDir, "node_modules", "@eidnara", "host-linux-x64-gnu", "payload", "bin", "eidnara-host"), args);
+    }
+
+    async untilState(word: string, timeoutMs: number): Promise<string> {
+        const deadline = Date.now() + timeoutMs;
+        let last = "";
+        for (;;) {
+            const status = this.eidnara("daemon", "status");
+            last = `${status.stdout}${status.stderr}`;
+            if (last.includes(word)) return last;
+            if (Date.now() > deadline) return `NOT ${word} within ${timeoutMs} ms: ${last.slice(0, 400)}`;
+            await Bun.sleep(500);
+        }
+    }
+
+    async terminateHost(): Promise<void> {
+        this.eidnara("daemon", "stop");
+        await this.untilState("stopped", 60_000);
+    }
+
+    async restartHost(): Promise<void> {
+        await this.terminateHost();
+    }
+
+    hostLog(): string {
+        const log = join(this.env.dataDir, ".eidnara-coordination", "eidnara.log");
+        return existsSync(log) ? readFileSync(log, "utf8") : "";
+    }
+
+    async stop(): Promise<void> {
+        await this.terminateHost();
+    }
+}
+
 export class Rig {
-    script: { calls: Call[]; final: string } | null = null;
+    script: { calls: Call[]; final: string; together?: boolean } | null = null;
     readonly turns: Turn[] = [];
     private calls = 0;
     private toolsRecorded = false;
@@ -260,18 +338,68 @@ export class Rig {
         readonly name: string,
         readonly mock: MockProvider,
         readonly baseURL: string,
-        readonly stack: HermeticHostStack,
+        readonly stack: Host,
         readonly env: PiIsolatedEnv,
         readonly hostRoot: string,
         readonly dataDir: string,
         readonly userFile: Record<string, unknown>,
     ) {}
 
+    /**
+     * The rig over an installation made by the README's steps in `installDir`: no fixture, no file that names a
+     * daemon. The first Pi session starts the daemon from the installed payload, with the person's home as its own.
+     */
+    static async startInstalled(name: string, installDir: string, userFile: Record<string, unknown>): Promise<Rig> {
+        const env = createPiIsolatedEnv();
+        // The plugin that Pi loads is the installed package, and no other.
+        symlinkSync(join(installDir, "node_modules", "@eidnara", "pi"), env.pluginDir, "dir");
+        const host = new InstalledHost(installDir, env);
+        const mock = new MockProvider();
+        const { baseURL } = await mock.start();
+        // The repository's test defaults turn promotion off (`memory.auto_promote`), which a person's file does not.
+        const rig = new Rig(name, mock, baseURL, host, env, env.dataDir, env.dataDir, { memory: { enabled: true }, history_summarizer: { model: "anthropic/claude-haiku-4-5" }, ...userFile });
+        mock.addMatcher((body) => rig.answer(body as Record<string, unknown>));
+        mock.setDefault({ text: "ok", usage: USAGE });
+        mkdirSync(join(RECORDS, name), { recursive: true });
+        rig.log(`rig ${name}: installed in ${installDir}, Pi home ${env.baseDir}, data root ${env.dataDir}`);
+        // The daemon's first start: a session of a project of its own, until the daemon says that it runs.
+        const warm = rig.project("warm", { "NOTICE.txt": "a project that starts the daemon\n" });
+        const session = await rig.open(warm);
+        await session.say("warm.1", "Good morning.", [], "Good morning.");
+        rig.log(`daemon status: ${(await host.untilState("running", 180_000)).slice(0, 300).replaceAll("\n", " ")}`);
+        await Bun.sleep(3_000);
+        await session.say("warm.2", "Thank you.", [], "Good.");
+        rig.record("warm-notices.json", session.notices);
+        await session.close();
+        return rig;
+    }
+
+    /** Whether the rig stands over an installation and not over the fixture. */
+    get installed(): InstalledHost | null {
+        return this.stack instanceof InstalledHost ? this.stack : null;
+    }
+
+    /** One command of `eidnara-host` against this rig's data root, as an operator of that daemon runs it. */
+    hostCli(...args: string[]): { command: string; status: number | null; stdout: string; stderr: string } {
+        const installed = this.installed;
+        if (installed) return installed.hostBinary(...args);
+        const home = join(this.env.baseDir, "cli-home");
+        mkdirSync(join(home, ".config"), { recursive: true });
+        const ran = spawnSync(join(import.meta.dir, "../../../target/debug/eidnara-host"), args, {
+            encoding: "utf8",
+            timeout: 120_000,
+            env: { PATH: process.env.PATH ?? "", HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: this.dataDir },
+        });
+        return { command: `eidnara-host ${args.join(" ")}`, status: ran.status, stdout: ran.stdout ?? "", stderr: ran.stderr ?? "" };
+    }
+
     static async start(
         name: string,
         daemonConfig: Record<string, unknown> = {},
         userFile: Record<string, unknown> = {},
     ): Promise<Rig> {
+        const installDir = process.env.H391_INSTALLED;
+        if (installDir) return Rig.startInstalled(name, installDir, userFile);
         const hostRoot = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "h391h-"))));
         const dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
@@ -303,6 +431,15 @@ export class Rig {
         }
         const { results } = resultsBehindNewestTyped((body.messages ?? []) as Message[]);
         if (results.length < script.calls.length) {
+            if (script.together) {
+                // Every call of the turn in one answer of the model, as an agent reads several files at once.
+                const left = script.calls.slice(results.length);
+                return {
+                    content: left.map((each) => ({ type: "tool_use", id: `toolu_h391_${++this.calls}`, name: each.tool, input: each.input })),
+                    stop_reason: "tool_use" as const,
+                    usage: USAGE,
+                };
+            }
             const call = script.calls[results.length] as Call;
             const name = tools.find((tool) => tool?.name === call.tool)?.name;
             if (!name) return { text: `No tool ${call.tool} is published to me.`, usage: USAGE };
@@ -354,7 +491,10 @@ export class Rig {
         const rpc = new PiRpcClient({
             env: { ...this.env, workdir: options.cwd ?? root },
             mockProviderURL: this.baseURL,
-            eidnaraConfig: { ...this.userFile, host: { connection_file: this.stack.connectionFile }, ...(options.eidnara ?? {}) },
+            eidnaraConfig: { ...this.userFile, ...(this.stack.connectionFile ? { host: { connection_file: this.stack.connectionFile } } : {}), ...(options.eidnara ?? {}) },
+            // An installed build's daemon makes model calls of its own: every address but this host's own is closed to
+            // Pi and to the daemon that it starts, by a proxy at a port where nothing listens.
+            ...(this.installed && PI_CLI !== null ? { command: PI_CLI, extraEnv: CLOSED_NETWORK } : {}),
             ...(options.sessionFile ? { sessionFile: options.sessionFile } : {}),
         });
         await rpc.start();
@@ -532,3 +672,13 @@ export function namedRows(dataDir: string): Array<{ object_id: string; path: str
         db.close();
     }
 }
+
+/** The environment that closes every address but this host's own: a proxy at a port where nothing listens. */
+const CLOSED_NETWORK = {
+    HTTPS_PROXY: "http://127.0.0.1:9",
+    HTTP_PROXY: "http://127.0.0.1:9",
+    https_proxy: "http://127.0.0.1:9",
+    http_proxy: "http://127.0.0.1:9",
+    NO_PROXY: "127.0.0.1,localhost",
+    no_proxy: "127.0.0.1,localhost",
+};

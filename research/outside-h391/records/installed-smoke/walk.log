@@ -1,0 +1,18 @@
+2026-12-31T02:40:25.563Z rig installed-smoke: installed in /data/tsw/tmp/h391.9Izomg/install, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684825560-17qttw, data root /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684825560-17qttw/data
+2026-12-31T02:40:29.319Z warm.1: named=0 changed=0 requests=1 answer="Good morning."
+2026-12-31T02:40:29.546Z daemon status: Daemon status: running (healthy) Data root: /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684825560-17qttw/data Readiness transport: ready (healthy) Readiness storage: ready (healthy) Readiness local_embeddings: idle (healthy) AWS credentials: none unknown Capture queue: waiting 0, leased 0, retrying 0, pa
+2026-12-31T02:40:32.577Z warm.2: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:40:33.830Z s1.name: named=0 changed=0 requests=2 answer="It covers the guide."
+2026-12-31T02:40:36.861Z s1.second: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:40:38.047Z s2.first: named=0 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:40:38.067Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:40:38.076Z /eidnara-memory-mark list -> "## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684825560-17qttw/p/alpha has no memory to list. A rejected memory is not listed, and files that a s
+2026-12-31T02:41:59.143Z rig installed-smoke: installed in /data/tsw/tmp/h391.9Izomg/install, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684919140-dqg6kk, data root /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684919140-dqg6kk/data
+2026-12-31T02:42:02.896Z warm.1: named=0 changed=0 requests=1 answer="Good morning."
+2026-12-31T02:42:03.121Z daemon status: Daemon status: running (healthy) Data root: /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684919140-dqg6kk/data Readiness transport: ready (healthy) Readiness storage: ready (healthy) Readiness local_embeddings: idle (healthy) AWS credentials: none unknown Capture queue: waiting 0, leased 0, retrying 0, pa
+2026-12-31T02:42:06.160Z warm.2: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:42:07.444Z s1.name: named=0 changed=0 requests=2 answer="It covers the guide."
+2026-12-31T02:42:10.490Z s1.second: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:42:11.714Z s2.first: named=0 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:42:11.738Z /eidnara-status -> "## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n
+2026-12-31T02:42:11.749Z /eidnara-memory-mark list -> "## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684919140-dqg6kk/p/alpha has no memory to list. A rejected memory is not listed, and files that a s

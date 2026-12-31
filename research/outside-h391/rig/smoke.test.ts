@@ -3,7 +3,7 @@ import { expect, it } from "bun:test";
 import { Rig } from "./lib.ts";
 
 it("gives the second session the path of a file that the first one named and read", async () => {
-    const rig = await Rig.start("smoke");
+    const rig = await Rig.start(process.env.H391_NAME ?? "smoke");
     try {
         const root = rig.project("alpha", {
             "docs/guide.md": "# Guide\n\nh391bodyguide is the word of this file.\n",

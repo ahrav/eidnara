@@ -104,12 +104,12 @@ it("walks the sight of the list and the ways out", async () => {
         await (await first("5.6 next session", "a new session behind the marks and the tool")).close();
 
         // The commands of the README's sections on erasing and deleting.
-        note("5.7 show", "workspace show", cli("workspace", "show", "--workspace", "any", "--directory", root));
-        note("5.8 erase", "workspace erase-record of the record of ops/secret-plan.md", cli("workspace", "erase-record", "--workspace", "any", "--directory", root, "--key", idSecret, "--operator", "seat-h391"));
+        note("5.7 show", "workspace show", rig.hostCli("workspace", "show", "--workspace", "any", "--directory", root));
+        note("5.8 erase", "workspace erase-record of the record of ops/secret-plan.md", rig.hostCli("workspace", "erase-record", "--workspace", "any", "--directory", root, "--key", idSecret, "--operator", "seat-h391"));
         note("5.8 recorded", "the rows behind the erase", recorded());
         await (await first("5.8 next session", "a new session behind the erase")).close();
-        note("5.9 delete", "workspace delete-memory", cli("workspace", "delete-memory", "--workspace", "any", "--directory", root, "--operator", "seat-h391"));
-        note("5.9 delete, again", "the same command once more", cli("workspace", "delete-memory", "--workspace", "any", "--directory", root, "--operator", "seat-h391"));
+        note("5.9 delete", "workspace delete-memory", rig.hostCli("workspace", "delete-memory", "--workspace", "any", "--directory", root, "--operator", "seat-h391"));
+        note("5.9 delete, again", "the same command once more", rig.hostCli("workspace", "delete-memory", "--workspace", "any", "--directory", root, "--operator", "seat-h391"));
         note("5.9 recorded", "the rows behind the delete", recorded());
         await (await first("5.9 next session", "a new session behind the delete")).close();
         const again = await rig.open(root);

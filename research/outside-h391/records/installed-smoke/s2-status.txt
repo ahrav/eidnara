@@ -1,0 +1,19 @@
+## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: none unknown
+- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_truncating]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 8 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798684919140-dqg6kk/p/alpha
+- Memories: 0
