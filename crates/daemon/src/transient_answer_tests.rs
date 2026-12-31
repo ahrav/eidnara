@@ -748,8 +748,12 @@ async fn offer(handler: &Handler, messages: Value) -> usize {
 }
 
 async fn offer_on(handler: &Handler, route: u16, messages: Value) -> usize {
+    offer_in(handler, route, SESSION, messages).await
+}
+
+async fn offer_in(handler: &Handler, route: u16, session: &str, messages: Value) -> usize {
     let request =
-        json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages });
+        json!({ "method": "memory.capture", "session_id": session, "messages": messages });
     let answer = tool_body(
         handler
             .handle_memory_capture(test_route(route), &request)
@@ -1796,6 +1800,9 @@ async fn a_fragment_is_on_its_way_until_its_write() {
     // The hook stands under the session's name for the whole process, so a session of its own keeps it for this test's pass.
     let session = "shown-behind-a-failed-read";
     window["session_id"] = json!(session);
+    for row in window["native_messages"].as_array_mut().unwrap() {
+        row["info"]["sessionID"] = json!(session);
+    }
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
     let mut own = binding_with_harness(project.to_str().unwrap(), "opencode", session);
@@ -1809,10 +1816,8 @@ async fn a_fragment_is_on_its_way_until_its_write() {
             .execute(moved, [])
             .unwrap();
     });
-    let said = json!({ "method": "memory.capture", "session_id": session, "messages": [assistant("m0", "say")] });
-    let answer = handler.handle_memory_capture(test_route(7), &said);
-    assert_eq!(tool_body(answer.await)["jobs"], json!([]));
-    settled(&handler).await;
+    let said = json!([assistant("m0", "say")]);
+    assert_eq!(offer_in(&handler, 7, session, said).await, 0);
     let failed = handler
         .handle_transform_for_test(test_route(7), window)
         .await;
