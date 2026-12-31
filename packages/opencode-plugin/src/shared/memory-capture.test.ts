@@ -1098,6 +1098,22 @@ describe("memory capture checkpoint", () => {
         expect(calls).toHaveLength(3);
     });
 
+    it("offers no message again behind an answer that names a job for one of two", async () => {
+        const calls: unknown[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async (args) => {
+                calls.push(args.body);
+                return { state: "accepted", jobs: ["a".repeat(64)] };
+            },
+        });
+        const messages = [message, { ...message, id: "said-behind-the-delete" }];
+        await capture({ ...scope, messages });
+        expect(calls).toEqual([expect.objectContaining({ messages })]);
+        await capture({ ...scope, messages });
+        for (const one of messages) await capture({ ...scope, messages: [one] });
+        expect(calls).toHaveLength(1);
+    });
+
     it("preserves all UTF-8 text while bounding each request", async () => {
         // Seven bytes a unit, so that a cut falls inside a character.
         const large = { ...message, text: "ab🦀\n".repeat(20000) };

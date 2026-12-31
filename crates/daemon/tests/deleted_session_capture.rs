@@ -1,5 +1,6 @@
 //! A `memory.capture` request that the host has admitted before its session's deletion, and that the daemon reads
-//! only after it, stores nothing of the deleted session.
+//! only after it, stores nothing of the deleted session. A session that comes back is captured by the times of its
+//! messages, also behind a restart.
 
 #![cfg(unix)]
 
@@ -8,16 +9,43 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use daemon::dispatch::PreparedOutcome;
 use host_runtime::inbound_copy_gate::{INLINE_COPY_MAX_BYTES, hold_inbound_copies_of_len};
 use serde_json::{Value, json};
 use support::direct_host::request_json;
 use support::in_process_host::{Host, watchdog};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, whole_answer};
+
+/// Starts the daemon for a Pi session over `data`, or over a new directory. With `user_tier` it reads the user's
+/// configuration of the process's environment.
+async fn start_pi(data: Option<tempfile::TempDir>, user_tier: bool) -> KernelDaemon {
+    KernelDaemon::start_with(StartOptions {
+        data,
+        harness: "pi".to_owned(),
+        user_tier,
+        ..StartOptions::default()
+    })
+    .await
+}
 
 fn capture(id: &str, text: &str) -> Value {
     json!({"method": "memory.capture", "session_id": SESSION, "messages": [
         {"id": id, "role": "user", "text": text},
     ]})
+}
+
+/// The job of each message of `ids` in the store's queue, as the answer of a hand-in names them: read from the rows, by
+/// the message's id.
+fn jobs_of(daemon: &KernelDaemon, ids: &[&str]) -> Vec<Value> {
+    let store = daemon.memory_store().unwrap();
+    let job = "SELECT job_id FROM memory_capture_jobs WHERE session_id = ?1 AND message_id = ?2";
+    let of = |id: &&str| {
+        let read = store.with_conn_for_test(|conn| {
+            conn.query_row(job, [SESSION, *id], |row| row.get::<_, String>(0))
+        });
+        json!(read.unwrap())
+    };
+    ids.iter().map(of).collect()
 }
 
 /// The host copies a body over [`INLINE_COPY_MAX_BYTES`] on a blocking thread before the daemon sees it. The copy is
@@ -53,17 +81,11 @@ async fn a_request_that_is_still_being_read_when_its_session_is_deleted_stores_n
     host.stop().await;
 }
 
-/// The daemon keeps the deleted ids in memory alone, so a session that comes back under its old id is captured after
-/// a restart over the same store.
+/// A message with no time is kept out by the deleted ids, which the daemon holds in memory alone, so it is captured once
+/// its session comes back under the old id behind a restart over the same store.
 #[tokio::test]
 async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
-    let start = |data| {
-        KernelDaemon::start_with(StartOptions {
-            data,
-            harness: "pi".to_owned(),
-            ..StartOptions::default()
-        })
-    };
+    let start = |data| start_pi(data, false);
     let offer = capture("again", "Use port 4321 for staging.");
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     let delete = json!({"method": "session.delete", "session_id": SESSION});
@@ -82,5 +104,170 @@ async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
     let stored = second.call(offer).await;
     assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
     assert_eq!(second.call(status).await["pending"], 1);
+    second.shutdown().await;
+}
+
+/// A session has a message that was read and one that waits, and is deleted. Neither is taken again, in the same life of
+/// the daemon or behind a restart, and neither is one said at the very millisecond of the delete. What is said behind the
+/// delete is taken at once, also out of one request with a message of each kind. Fails where the daemon judges by the id,
+/// where it keeps the times in memory alone, and where it passes over a whole request.
+#[tokio::test]
+async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
+    const CHILD: &str = "EIDNARA_TEST_DELETED_SESSION_CAPTURE_CHILD";
+    const MODEL: &str = "test/model";
+    const MINUTE_MS: i64 = 60_000;
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_session_that_comes_back_is_captured_by_the_times_of_its_messages),
+            CHILD,
+            &json!({"history_summarizer": {"model": MODEL}}).to_string(),
+        );
+        return;
+    }
+    let start = |data| start_pi(data, true);
+    let said = |id: &str, text: &str, at_ms: i64| json!({"id": id, "role": "user", "text": text, "created_at_ms": at_ms});
+    let jobs = async |daemon: &KernelDaemon, messages: Value| {
+        let offer =
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": messages});
+        let answer = daemon.call(offer).await;
+        // The whole answer: nothing in it says that a message was passed over.
+        assert_eq!(answer, json!({"state": "accepted", "jobs": answer["jobs"]}));
+        answer["jobs"].as_array().unwrap().clone()
+    };
+    let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL});
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+    let counts = |status: Value| {
+        ["pending", "prepared", "completed", "failed"].map(|count| status[count].as_i64().unwrap())
+    };
+
+    let first = start(None).await;
+    // Capture takes what was said behind the last change of the user's file, which the test has just written.
+    let written = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let written = i64::try_from(written.unwrap().as_millis()).unwrap();
+    kernel::test_clock::step(60 * MINUTE_MS);
+    let read = said(
+        "read",
+        "Always run the linter before a commit.",
+        written + 20 * MINUTE_MS,
+    );
+    let waits = said(
+        "waits",
+        "Use port 4321 for staging.",
+        written + 40 * MINUTE_MS,
+    );
+    assert_eq!(jobs(&first, json!([read])).await.len(), 1);
+    let work = first.call(next.clone()).await;
+    let submit = json!({"method": "memory.capture.submit", "session_id": SESSION,
+        "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)});
+    assert_eq!(first.call(submit).await["state"], "processed");
+    assert_eq!(jobs(&first, json!([waits])).await.len(), 1);
+    assert_eq!(counts(first.call(status.clone()).await), [1, 0, 1, 0]);
+
+    let deleted = first.call(json!({"method": "session.delete", "session_id": SESSION}));
+    assert_eq!(deleted.await, json!({"ok": true, "deleted_rows": 2}));
+    assert_eq!(counts(first.call(status.clone()).await), [0; 4]);
+    let store = first.memory_store().unwrap();
+    let marked = store.session_deleted_at(SESSION, &[first.project_digest()]);
+    let marked = marked.unwrap().expect("the delete leaves its mark");
+    drop(store);
+    // The mark has the time of the store's delete by the daemon's clock, which the test stepped an hour on: the two
+    // messages said 20 and 40 minutes into that hour are passed over below, and the mark is less than 30 minutes later
+    // than that clock's reading behind the delete's answer. A wall clock that is set back inside the test by more than
+    // 20 minutes ahead of the delete, or by more than 30 behind it, fails the test. Each later time is counted from the
+    // mark.
+    let answered = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let answered = i64::try_from(answered.unwrap().as_millis()).unwrap() + 60 * MINUTE_MS;
+    assert!(
+        marked < answered + 30 * MINUTE_MS,
+        "by the daemon's clock: {marked}"
+    );
+    let at_the_delete = said("at", "Tag each release by hand.", marked);
+    let undated =
+        json!({"id": "undated", "role": "user", "text": "Name no branch after a person."});
+    let later = said("later", "Name each branch after its ticket.", marked + 1);
+    assert_eq!(
+        jobs(&first, json!([read, waits])).await,
+        Vec::<Value>::new()
+    );
+    let of_each_kind = json!([waits, at_the_delete, undated, later]);
+    // The one job is the later message's own, and not one of a message that was passed over.
+    let taken = jobs(&first, of_each_kind).await;
+    assert_eq!(taken, jobs_of(&first, &["later"]));
+
+    let second = start(Some(first.shutdown_keeping_data().await)).await;
+    let passed_over = jobs(&second, json!([read, waits, at_the_delete])).await;
+    assert_eq!(passed_over, Vec::<Value>::new());
+    let last = said("last", "Cut each release on a Monday.", marked + 2);
+    let taken = jobs(&second, json!([read, last])).await;
+    assert_eq!(taken, jobs_of(&second, &["last"]));
+    assert_eq!(counts(second.call(status).await), [2, 0, 0, 0]);
+    let work = second.call(next).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let texts = prompt["messages"].as_array().unwrap().iter();
+    let texts: Vec<&Value> = texts.map(|message| &message["text"]).collect();
+    assert_eq!(
+        texts,
+        [
+            "Name each branch after its ticket.",
+            "Cut each release on a Monday."
+        ]
+    );
+    second.shutdown().await;
+}
+
+/// A deletion whose truncation of the store's log is held off by a foreign reader answers `store_write_failed` behind the
+/// store's delete, which has laid the mark. A message said at the mark's time gets no job and one a millisecond later gets
+/// its own, then and once the store is opened again. Fails for a mark that waits for the truncation.
+#[tokio::test]
+async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
+    let start = |data| start_pi(data, false);
+    let first = start(None).await;
+    let stored = first
+        .call(capture("before", "Use port 4321 for staging."))
+        .await;
+    assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
+    let store = first.memory_store().unwrap();
+    let file = store.with_conn_for_test(|conn| {
+        let file = "SELECT file FROM pragma_database_list WHERE name='main'";
+        conn.query_row(file, [], |row| row.get::<_, String>(0))
+    });
+    let reader = rusqlite::Connection::open(file.unwrap()).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let count = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let read: i64 = reader.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(read, 1, "the reader's snapshot holds the message");
+
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    let failed = first.outcome(delete).await;
+    assert!(
+        matches!(&failed, PreparedOutcome::Error { code, .. } if code == "store_write_failed"),
+        "{failed:?}"
+    );
+    let marked = store.session_deleted_at(SESSION, &[first.project_digest()]);
+    let marked = marked.unwrap().expect("the store's delete has committed");
+    drop((reader, store));
+    let offer = |id: &str| {
+        let at = |id: String, at_ms: i64| json!({"id": id, "role": "user", "text": format!("Tag {id} by hand."), "created_at_ms": at_ms});
+        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+            at(format!("{id}-at"), marked), at(format!("{id}-later"), marked + 1)]})
+    };
+    let taken = first.call(offer("first")).await;
+    assert_eq!(
+        taken["jobs"],
+        json!(jobs_of(&first, &["first-later"])),
+        "{taken}"
+    );
+    let second = start(Some(first.shutdown_keeping_data().await)).await;
+    let taken = second.call(offer("second")).await;
+    assert_eq!(
+        taken["jobs"],
+        json!(jobs_of(&second, &["second-later"])),
+        "{taken}"
+    );
+    let store = second.memory_store().unwrap();
+    let waiting = store.pending_memory_captures(&second.project_digest(), "pi", i64::MAX / 2);
+    let waiting = waiting.unwrap().into_iter().map(|job| job.message_id);
+    assert_eq!(waiting.collect::<Vec<_>>(), ["first-later", "second-later"]);
+    drop(store);
     second.shutdown().await;
 }
