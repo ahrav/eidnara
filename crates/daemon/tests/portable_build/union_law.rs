@@ -12,7 +12,7 @@
 //!
 //! The sizes come from `OUTSIDE_H475_SIZES`; a table is printed and, where `OUTSIDE_H475_TABLE` names a file, added to it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::time::{Duration, Instant};
@@ -199,21 +199,23 @@ struct Host {
 }
 
 impl Host {
-    /// One Find of `candidates` over `sources`: its results. A result of the host's records is one of the candidates sent,
-    /// at the revision sent.
-    fn find(
+    /// One Find of `candidates` over `sources` under a deadline: its results, and each source's report as its outcome
+    /// word with its gap, such as `partial deadline`. A result of the host's records is one of the candidates sent, at the
+    /// revision sent.
+    fn asked(
         &mut self,
         terms: &[String],
         limit: usize,
         sources: &[&str],
         candidates: &[&Record],
-    ) -> Vec<Hit> {
+        deadline_ms: u32,
+    ) -> (Vec<Hit>, Vec<String>) {
         let sent: Vec<Value> = (candidates.iter())
             .map(|record| json!({"source": HOSTED, "key": record.key, "revision": record.revision, "fields": record.fields}))
             .collect();
         let id = format!("f-{}", self.cost.finds);
         let mut request = json!({"find": {"request_id": id, "handle": self.handle, "query": terms.join(" "),
-            "sources": sources, "limit": limit, "deadline_ms": 5000}});
+            "sources": sources, "limit": limit, "deadline_ms": deadline_ms}});
         // A Find of no source that takes candidates carries no such member: the ranges step refuses it there.
         if sources.contains(&HOSTED) {
             request["find"]["candidates"] = json!(sent);
@@ -230,12 +232,20 @@ impl Host {
         if !reports.iter().all(whole) {
             self.cost.short += 1;
         }
+        let word = |report: &Value| {
+            let outcome = report["outcome"].as_str().expect("an outcome");
+            let gap = report["gap"]
+                .as_str()
+                .map_or(String::new(), |gap| format!(" {gap}"));
+            format!("{outcome}{gap}")
+        };
+        let reports = reports.iter().map(word).collect();
         let revisions: HashMap<&str, u64> = candidates
             .iter()
             .map(|record| (record.key.as_str(), record.revision))
             .collect();
         let results = answer["results"].as_array().expect("the results");
-        (results.iter())
+        let results = (results.iter())
             .map(|result| {
                 let source = result["source"].as_str().expect("a source").to_owned();
                 let key = result["key"].as_str().expect("a key").to_owned();
@@ -249,7 +259,19 @@ impl Host {
                 }
                 (source, key, revision)
             })
-            .collect()
+            .collect();
+        (results, reports)
+    }
+
+    /// The results of one Find of `candidates` over `sources` under the longest deadline.
+    fn find(
+        &mut self,
+        terms: &[String],
+        limit: usize,
+        sources: &[&str],
+        candidates: &[&Record],
+    ) -> Vec<Hit> {
+        self.asked(terms, limit, sources, candidates, 5000).0
     }
 
     /// The prototype. The best `limit` of `set`, whatever its size, in rank order: each batch of at most `batch`
@@ -931,4 +953,99 @@ fn another_principals_own_record_takes_no_place_among_the_hosts_records_on_a_rea
     let mut provider = build.provider();
     super::parts_law::passes_the_seats_cases(&mut provider);
     provider.stop().expect("the daemon stops");
+}
+
+/// Under a deadline that ends inside its work, a Find of the host's records answers its whole list or nothing, and a
+/// Find of both sources answers one of the forms the document names: the one list; the candidates' own best where no
+/// memory was ranked; the candidates of the one list with the memories' places empty; or nothing. Each answer is
+/// sorted by its reports and its form, and one that fits no form fails the test.
+#[test]
+fn under_a_short_deadline_the_hosts_records_are_answered_whole_or_not_at_all() {
+    let words = vocabulary();
+    let build = Build::new();
+    let mut draw = Draw(475_475);
+    let (mut provider, mut host, memories) = hosted(&build, "ws-deadline", 48, &mut draw, &words);
+    let light = records(&mut draw, MAX_CANDIDATES, &words, false);
+    let heavy = records(&mut draw, MAX_CANDIDATES, &words, true);
+    let mut forms: BTreeMap<(String, &'static str, String, &'static str), Vec<u32>> =
+        BTreeMap::new();
+    for (size, owned) in [
+        (label(MAX_CANDIDATES, false), &light),
+        (label(MAX_CANDIDATES, true), &heavy),
+    ] {
+        let set: Vec<&Record> = owned.iter().collect();
+        for deadline in [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 40] {
+            for _ in 0..4 * cases() {
+                let terms = query(&mut draw, &words);
+                let alone = oracle(&set, &[], &terms, LIMIT);
+                let joint = oracle(&set, &memories, &terms, LIMIT);
+                let hosted = |(source, ..): &&Hit| source == HOSTED;
+                let cut: Vec<Hit> = joint.iter().filter(hosted).cloned().collect();
+
+                let (got, reports) = host.asked(&terms, LIMIT, &[HOSTED], &set, deadline);
+                let form = match reports[0].as_str() {
+                    "complete" if got == alone => "the whole list",
+                    "unavailable" if got.is_empty() => "no result",
+                    _ => "OUTSIDE the document",
+                };
+                let seen = (size.clone(), "host_records", reports.join(", "), form);
+                forms.entry(seen).or_default().push(deadline);
+
+                let both = ["memory", HOSTED];
+                let (got, reports) = host.asked(&terms, LIMIT, &both, &set, deadline);
+                let form = match (reports[0].as_str(), reports[1].as_str()) {
+                    ("complete", "complete") if got == joint => "the one list",
+                    (memory, "complete") if memory != "complete" && got == alone => {
+                        "the candidates' own best, no memory ranked"
+                    }
+                    (memory, "complete") if memory != "complete" && got == cut => {
+                        "the candidates of the one list, the memories' places empty"
+                    }
+                    ("unavailable", "unavailable") if got.is_empty() => "no result",
+                    _ => "OUTSIDE the document",
+                };
+                let seen = (
+                    size.clone(),
+                    "memory, host_records",
+                    reports.join(", "),
+                    form,
+                );
+                forms.entry(seen).or_default().push(deadline);
+            }
+        }
+    }
+    host.spent();
+    let mut text =
+        "\n### Under a short deadline (1,024 candidates, limit 32, deadlines of 1 to 40 ms)\n\n"
+            .to_owned();
+    text.push_str(
+        "| records | sources | reports | form of the results | Finds | deadlines, ms |\n",
+    );
+    text.push_str("| --- | --- | --- | --- | --- | --- |\n");
+    for ((size, sources, reports, form), deadlines) in &forms {
+        let (least, most) = (deadlines.iter().min(), deadlines.iter().max());
+        let (least, most) = (least.expect("a deadline"), most.expect("a deadline"));
+        let count = deadlines.len();
+        writeln!(
+            text,
+            "| {size} | {sources} | {reports} | {form} | {count} | {least} to {most} |"
+        )
+        .expect("a line");
+    }
+    println!("{text}");
+    if let Some(path) = std::env::var_os("OUTSIDE_H475_TABLE") {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path);
+        file.and_then(|mut file| file.write_all(text.as_bytes()))
+            .expect("the table's file");
+    }
+    drop(host);
+    provider.stop().expect("the daemon stops");
+    let outside: Vec<_> = forms
+        .keys()
+        .filter(|seen| seen.3.starts_with("OUTSIDE"))
+        .collect();
+    assert_eq!(outside, Vec::<&(String, &str, String, &str)>::new());
 }
