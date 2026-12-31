@@ -64,7 +64,7 @@ Seat h469 (explore, fields), host x86_64, default branch at 77cc66a2066f25e6b247
 | 16 | 16 | 0 of 4 | true | incomplete, scan_bound | 1.044 |
 | 256 | 0 to 16 (seven cells) | 4 of 4 | false | complete | 6.256 to 7.197 |
 
-No cell's answer held a retired row. The cells below the full count are the ones against the statement: a retirement that has not reached the index costs the answer its live rows, and the answer says `degraded`.
+No cell's answer held a retired row. The cells below the full count are the ones against the statement: a retirement that has not reached the index costs the answer its live rows, and the answer says `degraded`. With a one-line trial of the lane that is on no commit (the lane keeps every ranked match up to its rank budget) every cell reads 4 of 4 and `complete`, and 18 tests of the retrieval crate and 1 of the daemon's route tests fail, each a case that pins the bound. With the tool's prototype (an empty ranking at `scan_bound` goes to the stored rows) the search tool answers 2 of 2 memories where the default branch's answers 0 of 2.
 
 **3. The search tool on a standard installation, where it reads the stored rows, under stale marks** (findings `OUTSIDE-explore-stale-marks-take-every-place` and `OUTSIDE-explore-stale-marks-prototype`; `bun test src/tools/eidnara-search/h469-stale-places.test.ts` from `packages/opencode-plugin`, the tree's fake kernel). Ten live labeled memories that hold the word, newer labeled ones marked stale, pages of 64 rows; live memories in the answer at the tip and under the prototype, with the questions for marks in brackets:
 

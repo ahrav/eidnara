@@ -32,7 +32,9 @@ dead versions; and the time of a search grows with them. The default branch stoo
   - `tip-retired-a` to `-d`, `tip-foreign-a`, `tip-corr-a`, `tip-filler-a`, `tip-retired-v2`, `tip-corr-v2`,
     `tip-stale-a`, `tip-stale-v2`: the Find measurement by kind; `proto-retired-a` to `-c`, `proto-foreign-a`,
     `proto-corr-a`, `proto-filler-a`, `proto-retired-v2`: the same under the two indexes.
-  - `tip-route-lag-c`: the ranked route behind a retirement (`-a` and `-b` stopped at the fixture's own bounds).
+  - `tip-route-lag-c`: the ranked route behind a retirement (`-a` and `-b` stopped at the fixture's own bounds);
+    `trial-route-lag-rank-budget`, `trial-retrieval-tests`, `trial-route-tests`: the same run and the tree's tests
+    with the one line of `trial-lane-rank-budget.patch`, which is on no commit.
   - `tip-legacy-stale-a`, `-b`: the search tool's places at the tip; `proto-legacy-stale-a` to `-e`: with the prototype.
   - `tip-generated-a`, `proto-generated-a`: 300 generated stores against a ranking that knows every mark.
   - `tip-route-tool-a`: the tool's answer to an empty ranking at its scan bound, with the default branch's
@@ -40,7 +42,7 @@ dead versions; and the time of a search grows with them. The default branch stoo
   - `proto-kernel-all`, `proto-kernel-tests`, `proto-gateway-tests`, `proto-daemon-tests`: the tree's tests on the
     kernel prototype; `ts-*`, `proto-search-tests.log.tail`: the plugin's checks with the search prototype (the long
     logs are kept by their last lines); `clippy-*`, `fmt-check`.
-- `tools/`: `run-find.sh` (one kind of the Find measurement), `batch2.sh` to `batch5.sh` (the orders the runs were
+- `tools/`: `run-find.sh` (one kind of the Find measurement), `batch2.sh` to `batch6.sh` (the orders the runs were
   made in, with the builds between), `table2.awk` (the table rows from a run's lines), `plan.sql` (the walk's
   statement over a table of the same columns, for SQLite's plan).
 - `requests/`: the bet, the findings, the two parts of the table and the result note, as filed.

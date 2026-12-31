@@ -1,0 +1,13 @@
+diff --git a/crates/retrieval/src/lexical/retrieve.rs b/crates/retrieval/src/lexical/retrieve.rs
+index 0cbf03d031..3c6d579553 100644
+--- a/crates/retrieval/src/lexical/retrieve.rs
++++ b/crates/retrieval/src/lexical/retrieve.rs
+@@ -470,7 +470,7 @@ pub fn scan<'c>(
+             retrieval.consumed.ranked_matches += count;
+             ranked.push((ordinal, probe, count));
+         }
+-        scan_ranked(conn, &ranked, bounds.scan_rows.get(), budget, &mut kept)
++        scan_ranked(conn, &ranked, bounds.rank_budget.get().max(bounds.scan_rows.get()), budget, &mut kept)
+     };
+     match scanned {
+         Ok((truncated, steps)) => {

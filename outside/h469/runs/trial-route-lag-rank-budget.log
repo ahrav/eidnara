@@ -1,0 +1,96 @@
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 20s
+     Running tests/h469_route_lag.rs (target/release/deps/h469_route_lag-30037c34da7be823)
+
+running 1 test
+2026-12-31T19:59:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:40Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:40Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=0 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=8.859
+2026-12-31T19:59:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:41Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:41Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=2 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.548
+2026-12-31T19:59:41Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:41Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:41Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=4 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.683
+2026-12-31T19:59:41Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:41Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:41Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=6 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.724
+2026-12-31T19:59:41Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:41Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:41Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=8 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.663
+2026-12-31T19:59:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:42Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=12 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.836
+2026-12-31T19:59:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:42Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=8 retired=16 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=7.216
+2026-12-31T19:59:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:43Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=0 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.298
+2026-12-31T19:59:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:43Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=2 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.481
+2026-12-31T19:59:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:43Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=4 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.639
+2026-12-31T19:59:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:43Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=6 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.675
+2026-12-31T19:59:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:44Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=8 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.754
+2026-12-31T19:59:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:44Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=12 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.869
+2026-12-31T19:59:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:44Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=16 retired=16 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=7.054
+2026-12-31T19:59:45Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:45Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:45Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=0 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.316
+2026-12-31T19:59:45Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:45Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:45Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=2 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.479
+2026-12-31T19:59:45Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:45Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:45Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=4 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.621
+2026-12-31T19:59:45Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:46Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:46Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=6 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.692
+2026-12-31T19:59:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:46Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:46Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=8 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.638
+2026-12-31T19:59:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:46Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:46Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=12 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=6.825
+2026-12-31T19:59:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:59:47Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T19:59:47Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+h469-route scan_rows=256 retired=16 live=4 of 2 retired_in_answer=0 entries=4 degraded=false truncated=false lanes={"dense":{"status":"undeclared"},"exact":{"status":"undeclared"},"lexical":{"status":"complete"}} statuses=[Undeclared, Complete, Undeclared] ms=7.047
+test h469_route_lag_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.69s
+
+exit=0
