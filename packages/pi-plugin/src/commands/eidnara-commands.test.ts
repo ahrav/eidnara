@@ -671,10 +671,11 @@ describe("Pi /eidnara-status", () => {
         respond: () => unknown,
         client: Partial<RustModeModuleClient>,
         refreshes = 3,
+        offersCapture = true,
     ) => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: respond() }));
-        const settings = { projectIdentity: "proj", beginsWithMemories: true, offersCapture: true };
+        const settings = { projectIdentity: "proj", beginsWithMemories: true, offersCapture };
         registerCtxStatusCommand(pi, {
             ...statusDeps({ ...module.client, ...client }),
             resolveProjectSettings: () => settings,
@@ -727,6 +728,25 @@ describe("Pi /eidnara-status", () => {
             Array(4).fill(true),
         );
         expect(drawn.map((text, n) => text.replace(said[n] as string, ""))).toEqual(plain);
+    });
+
+    // Pi keeps its load of the settings while it is open, and the daemon looks at the file as it stands.
+    it("says nothing of what rests where this Pi hands nothing in, though the daemon reads capture as on", async () => {
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const status = { ...DAEMON_STATUS, capture: "on", waiting_messages };
+        const rests = { captureQueue: async () => ({ ...CAPTURE_QUEUE, paused: 2 }) };
+        for (const offers of [true, false]) {
+            const told = async (client: Partial<RustModeModuleClient>) => {
+                const { run, drawn } = await toldWith(() => status, client, 1, offers);
+                return { text: (await run("eidnara-status"))[0]?.text, drawn };
+            };
+            const today = await told({});
+            const resting = await told(rests);
+            const said = oneLine(severalRest(2));
+            expect(resting.text).toBe(offers ? `${today.text} ${severalRest(2)}` : today.text);
+            expect(resting.drawn.map((text) => text.includes(said))).toEqual([offers, offers]);
+            expect(resting.drawn.map((text) => text.replace(said, ""))).toEqual(today.drawn);
+        }
     });
 
     it("asks for no queue where the session's status could not be read", async () => {

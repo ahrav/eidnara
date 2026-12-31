@@ -692,7 +692,7 @@ export function buildPiStatusDetail(
                 deps.projectCaptureOff,
                 undefined,
                 deps.foldsNothing?.(),
-                deps.queue?.(),
+                deps.offersCapture === false ? undefined : deps.queue?.(),
             ),
         ]
             .filter((text) => text !== undefined)

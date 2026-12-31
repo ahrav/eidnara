@@ -239,7 +239,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         projectOff,
                         undefined,
                         Boolean(deps.compactionOff) || deps.foldsNothing?.(),
-                        queue,
+                        dialogDeps.offersCapture === false ? undefined : queue,
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
