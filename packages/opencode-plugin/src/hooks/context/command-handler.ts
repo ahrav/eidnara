@@ -53,7 +53,7 @@ import {
     parseMemoryShowArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
-import { statusProjectLines } from "../../shared/memory-project";
+import { listProjectLines, statusProjectLines } from "../../shared/memory-project";
 import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
@@ -581,16 +581,19 @@ async function executeMemoryMark(
     // A mark changes what the status counts, also one whose outcome is not known.
     clearSessionPollCaches(sessionId);
     const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
+    const said = belowCheckout(answered.text, projectRoot);
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     // Whoever marks it once more, since the agent still goes by it, reads why.
     const isMarked = outcome.kind === "applied" || outcome.kind === "unchanged";
-    const text =
-        isMarked && deps.keepsOldBlock?.(sessionId)
-            ? `${answered.text}\n\n${BLOCK_STAYS}`
-            : answered.text;
+    const text = isMarked && deps.keepsOldBlock?.(sessionId) ? `${said}\n\n${BLOCK_STAYS}` : said;
     // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
     return "open" in outcome ? text : withRunForm(text);
+}
+
+/** `text`, and under it where the memories of the checkout are listed, in a session that was started below its root. */
+function belowCheckout(text: string, projectRoot: string): string {
+    return [text, ...listProjectLines(projectRoot)].join("\n");
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -616,7 +619,8 @@ async function executeMemoryList(
         const client = deps.kernelClient({ sessionId, projectRoot });
         const { objectId } = request;
         const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
-        return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
+        if (said === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+        return { ...said, text: belowCheckout(said.text, projectRoot) };
     }
     const isSubagent = await deps.isSubagentSession(sessionId);
     // As the status asks it, a subagent's session aside.
@@ -638,8 +642,9 @@ async function executeMemoryList(
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    const page = { ...list, text: belowCheckout(list.text, projectRoot) };
     const repeats = deps.rejectedRepeats?.(sessionId);
-    if (repeats === undefined) return list;
+    if (repeats === undefined) return page;
     // It leads the page, since the list itself shows no rejected memory and a dialog can cut the end.
     const stated = [
         "You stated again in this session what you had taken out of memory, and that repeat was kept out:",
@@ -647,7 +652,7 @@ async function executeMemoryList(
         "To bring one back, if you have not yet, mark it stale and state the rule once more:",
         `/${MEMORY_MARK_COMMAND} mark_stale ID`,
     ];
-    return { ...list, text: `${stated.join("\n")}\n\n${list.text}` };
+    return { ...page, text: `${stated.join("\n")}\n\n${page.text}` };
 }
 
 interface CommandHandlerDeps extends ReplyDeps {

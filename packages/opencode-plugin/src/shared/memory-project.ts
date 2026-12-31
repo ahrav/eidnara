@@ -79,6 +79,20 @@ export function statusProjectLines(directory: string, root?: string): string[] {
     ];
 }
 
+/**
+ * What the list, `show` and a mark of a session below a checkout's root say behind their answer: they go by the
+ * session's own directory, and the checkout's memories, which the search goes by, are listed from a session started at
+ * its root. Nothing in a session whose two roots are one.
+ */
+export function listProjectLines(directory: string): string[] {
+    const { session, checkout } = memoryRoots(directory);
+    if (checkout === undefined) return [];
+    return [
+        `The list, show and a mark of this session go by ${shownFilePath(session)}, and not by the memories of ${shownFilePath(checkout)}.`,
+        unmarkable(checkout),
+    ];
+}
+
 /** When the root of a search and that of its session differ, the prefix of the answer says which operations use each root. */
 export function searchProjectLead(directory: string, root: string): string {
     const { session, checkout } = memoryRoots(directory, root);

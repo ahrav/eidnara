@@ -4,6 +4,7 @@ import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import { TokenCache } from "../../shared/kernel-client/token";
 import type { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { checkoutTree } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import {
     AS_WELL,
@@ -494,5 +495,51 @@ describe("an_id_copied_with_the_marks_of_its_line", () => {
         const answer = await command(`show ${word}`);
         expect(answer).toContain(`No memory of ${PROJECT} has "`);
         expect(answer).not.toContain(ROW);
+    });
+});
+
+// Seat h429's finding: an id of the checkout's memory, asked in an OpenCode session that was started below the
+// checkout's root, was answered as the id of no memory, with no word of the checkout that holds it.
+describe("the_doors_of_a_session_below_a_checkouts_root", () => {
+    const commandAt = (directory: string) => {
+        const handler = createEidnaraCommandHandler({
+            moduleClient: { call: async () => ({ ok: true }) },
+            isSubagentSession: () => false,
+            showToast: () => undefined,
+            researcherOffText: "",
+            kernelClient: clientOver(revisedOnce(TYPED)),
+            namedProjectRoot: async () => directory,
+            lifetimes: createCommandLifetimes(),
+        });
+        return (words: string) =>
+            answerOf(
+                handler["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: "ses-doors", arguments: words },
+                    { parts: [{ type: "text", text: "" }] },
+                    {},
+                ),
+            );
+    };
+
+    // Rejects doors that say what the status and the search say of the two roots nowhere, and ones that say it at a root.
+    test("OpenCode: the list, show and a mark name the checkout that they do not go by, and say nothing at its root", async () => {
+        const tree = checkoutTree();
+        try {
+            const below = commandAt(tree.below);
+            // The sentence that the status and the search have for these two roots (`memory-project.test.ts`).
+            const sentence = `Start OpenCode at ${tree.first} to list and change its memories.`;
+            for (const words of [
+                "list",
+                `list ${NEWEST}`,
+                `show ${NEWEST}`,
+                `mark_stale ${NEWEST}`,
+            ])
+                expect(await below(words)).toContain(sentence);
+            const atRoot = commandAt(tree.first);
+            for (const words of ["list", `show ${NEWEST}`, `mark_stale ${NEWEST}`])
+                expect(await atRoot(words)).not.toContain("Start OpenCode at");
+        } finally {
+            tree.remove();
+        }
     });
 });
