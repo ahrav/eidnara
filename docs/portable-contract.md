@@ -286,7 +286,8 @@ capability lists it.
   is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
   text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
   is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
-  follow for the project's own, the last whole version of that file that the daemon holds stands in its place.
+  follow for the project's own, the last whole version of that file that the daemon holds stands in its place, but not
+  for a project's file where another account can write the project's root, its `.eidnara` directory or the file.
   Where the daemon holds none, as after its start or where the version that it holds was read under the
   configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
