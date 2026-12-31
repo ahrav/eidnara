@@ -368,6 +368,11 @@ struct CaseState {
     offered: Vec<([String; 3], String)>,
     /// Each quotation of a `result` that was `taken`, with the workspace whose memory may hold it since.
     quoted: Vec<(String, String)>,
+    /// Outside seat h427, a prototype: the further operations of `memory` that the case's first bound answer lists, and
+    /// the retention class that its first capability of a source under version 2 names. Under `run_asking` each later
+    /// answer of the case is held to them, apart from what the run holds between two cases.
+    further: Option<HashSet<Operation>>,
+    classes: HashMap<String, Option<Retention>>,
 }
 
 struct BindTarget {
@@ -560,6 +565,8 @@ impl Run<'_> {
             pieces: HashMap::new(),
             offered: Vec::new(),
             quoted: Vec::new(),
+            further: None,
+            classes: HashMap::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
             match self.step(&mut state, step) {
@@ -988,6 +995,14 @@ impl Run<'_> {
                         ));
                     }
                     if bound == CONTRACT_VERSION_2 {
+                        // Under `run_asking` the case's own bindings are held to each other first, so that a case
+                        // whose bindings disagree fails by itself, whichever case drew the run's first.
+                        let own = *(state.classes.entry(source.clone())).or_insert(*retention);
+                        if self.asks && own != *retention {
+                            return Err(format!(
+                                "a retention class is a constant of the build, and the capability of {source:?} names another than the case's first"
+                            ));
+                        }
                         let (class, first) = *(self.classes.entry(source.clone()))
                             .or_insert((*retention, state.number));
                         if class != *retention {
@@ -1007,6 +1022,14 @@ impl Run<'_> {
                     .map(|needed| needed.operation)
                     .filter(|operation| !matches!(operation, Operation::Find | Operation::Read))
                     .collect();
+                let own = state.further.get_or_insert_with(|| further.clone());
+                if self.asks && *own != further {
+                    return Err(format!(
+                        "a build lists each further operation of `memory` for every binding of either version, and this one lists {}, not the case's first {}",
+                        in_one_order(&further),
+                        in_one_order(own),
+                    ));
+                }
                 let (first, drew) =
                     (self.further).get_or_insert_with(|| (further.clone(), state.number));
                 if *first != further {

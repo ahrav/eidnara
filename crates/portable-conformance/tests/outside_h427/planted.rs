@@ -23,6 +23,9 @@ pub enum Fault {
     ListsWhatBindAllows,
     /// The build binds version 1 where a Bind offers versions 1 and 2, both of which it serves: not the highest.
     BindsTheLowerVersion,
+    /// The build lists `write` of `memory` under version 2 alone, though it lists it for every binding as built: a binding
+    /// of version 1 and one of version 2 are listed differently, also inside one case.
+    ListsWriteUnderVersion2Alone,
 }
 
 impl Fault {
@@ -31,6 +34,7 @@ impl Fault {
             Self::HandlesByStore => "handles numbered in each store",
             Self::ListsWhatBindAllows => "lists what the Bind allows",
             Self::BindsTheLowerVersion => "binds the lower of two versions",
+            Self::ListsWriteUnderVersion2Alone => "lists write under version 2 alone",
         }
     }
 }
@@ -95,6 +99,7 @@ impl Provider for Planted {
             self.inner.bind(gateway, request)?
         };
         if let BindBody::Bound {
+            version,
             handle,
             capabilities,
             ..
@@ -108,6 +113,12 @@ impl Provider for Planted {
                     self.handles.insert(given, inner);
                 }
                 Fault::BindsTheLowerVersion => {}
+                Fault::ListsWriteUnderVersion2Alone => {
+                    for capability in capabilities.iter_mut().filter(|of| of.source == "memory") {
+                        (capability.operations)
+                            .retain(|operation| *version == 2 || *operation != Operation::Write);
+                    }
+                }
                 Fault::ListsWhatBindAllows => {
                     let allowed = |operation: &Operation| {
                         let word = serde_json::to_value(operation).expect("a word");
