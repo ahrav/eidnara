@@ -1,0 +1,12 @@
+$ eidnara-host workspace show --workspace w-kill   (behind 0 of 8722 statements)
+{"memories":978,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T18:54:45Z"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/d
+exit 0
+find "rq00001x" -> {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00002x" -> {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00003x" -> {"request_id":"f-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00004x" -> {"request_id":"f-4","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00005x" -> {"request_id":"f-5","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00006x" -> {"request_id":"f-6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00007x" -> {"request_id":"f-7","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00008x" -> {"request_id":"f-8","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

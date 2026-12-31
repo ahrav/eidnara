@@ -132,7 +132,7 @@ for (let i = 0; i < steps.length; i++) {
   if (askAt.has(i + 1)) table.push(await look(i + 1, steps[i], spent));
 }
 let verified: any = null;
-if (staged) {
+if (staged && refusals.length === 0) {
   // Behind the last statement and ahead of the restore, the target is exported as the source was and the two files are
   // laid side by side: each line without its ids, a replaced line named by its place in the file.
   const file = `${outdir}/target.mem`;

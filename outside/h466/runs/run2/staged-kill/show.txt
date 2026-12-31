@@ -1,0 +1,2 @@
+{"memories":978,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T18:54:45Z"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/d

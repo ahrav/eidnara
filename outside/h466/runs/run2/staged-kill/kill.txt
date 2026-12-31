@@ -1,0 +1,4 @@
+killed the daemon of root d, pid 760579, at 18:55:05
+replay ended: refused at step 1314 (put): eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+{"statements":8722,"seconds_of_statements":19.94,"cuts_asked":0,"cuts_that_serve_a_text_the_source_did_not":0,"most_such_texts_at_one_cut":0,"last":{"cut":0,"statement":"none","seconds":0,"asked":50,"served_as_at_the_source":0,"served_though_corrected_since":0,"served_though_retired_since":0,"not_yet_served":43,"more_than_one_result":0,"neighbor_find_read_ms":0,"neighbor_equal":null,"examples":[]}
+show: {"memories":978,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T18:54:45Z"}

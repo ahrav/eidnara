@@ -44,15 +44,29 @@ one boxed variant) and `822f9c03…` (commit `046260bd91`).
 - `runs/run2/`: the export's bound, 5,300 records (`gen.ts 5300 4662`), 7,914 revisions: the tables, the acts and the
   logs. The history, the source's writes, what it served and the two files of 7,914 lines stand under
   `~/research/outside/h466/` alone; `gen.ts` makes the history again.
+- `rig/kill.sh`: a staged replay of the bound's file whose daemon is ended with SIGKILL 20 s into it, the start
+  again and the look at the target (`runs/run2/staged-kill/`), and the whole file sent again behind it
+  (`runs/run2/staged-kill-then-whole/`). `rig/mutants.sh`, `rig/mutant3.sh`: three wrong builds of the prototype,
+  each one edit of `commit.rs` taken back again, and what the prototype's tests say of each (`runs/mutants.log`).
+- `probe/onroute.rs`: holds one route of a running daemon and sends N `insert_decision` operations of a made-up
+  workspace, G in each `kernel.commit`, with `under_archive` where an operator is named. It was built as an example
+  of the `daemon` crate (`cargo build --release -p daemon --example onroute --locked`) and then taken out of that
+  crate's tree. `rig/onroute.sh` runs it under a data root; `rig/onroute-runs.sh`, `rig/onroute-staged.sh`: the
+  bound's 8,192 lines at 1, 16 and 256 lines a commit (`runs/onroute-runs.log`, `runs/onroute-staged.log`).
+- `rig/nbw.ts`, `rig/nbw-runs.sh`: a neighbour workspace that writes one statement every 100 ms, alone and beside
+  an import at 256 lines and at one line a commit (`runs/nbw-runs.log`, `runs/nbw/`, with the daemon's system calls
+  for 1,024 lines under `strace -f -c` in `runs/nbw/strace-*.txt`).
 - `requests/`: the seat's requests as filed.
 
 ## The prototype
 
-One commit on this branch ahead of this directory: "Prototype: a statement staged under an archive is written there
+Three commits on this branch ahead of this directory. The first: "Prototype: a statement staged under an archive is written there
 and served behind the restore alone". It adds the member `under_archive` to `kernel.commit`
 (`crates/daemon/src/kernel_routes/commit.rs`, `archive.rs`) and to the seeding statement
 (`crates/portable-gateway/src/seed.rs`), one paragraph to Section 7.20 of `docs/host-wire-protocol.md`, and one test to
-`crates/daemon/tests/workspace_lifecycle/archive.rs`. It is a text for the lead to weigh and opens no pull request.
+`crates/daemon/tests/workspace_lifecycle/archive.rs`. The second and the third extend that test to a record kept for one
+person and add a test of the question that a staged commit asks inside its own transaction. They are a text for the
+lead to weigh and open no pull request.
 
 ## To play it again
 

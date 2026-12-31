@@ -1,0 +1,7 @@
+{"workspace":"w-nb-g","records":50,"seconds":0.55}
+{"tag":"alone1","statements":300,"seconds":30,"median_ms":14.2,"p95_ms":20.4,"longest_ms":37,"over_100_ms":0,"over_1000_ms":0}
+{"tag":"by256","statements":30,"seconds":3,"median_ms":14.6,"p95_ms":43.3,"longest_ms":43.5,"over_100_ms":0,"over_1000_ms":0}
+{"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":37.4,"seconds":0.823,"staged":false,"workspace":"w-g-256"}
+{"tag":"by1","statements":510,"seconds":83.8,"median_ms":43.3,"p95_ms":396.7,"longest_ms":1247.2,"over_100_ms":148,"over_1000_ms":1}
+{"commits":8192,"in_one_commit":1,"lines":8192,"longest_commit_ms":773.8,"seconds":83.823,"staged":false,"workspace":"w-g-1"}
+{"tag":"alone2","statements":295,"seconds":30,"median_ms":14.8,"p95_ms":25.8,"longest_ms":520.6,"over_100_ms":6,"over_1000_ms":0}

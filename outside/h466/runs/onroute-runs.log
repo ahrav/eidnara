@@ -1,0 +1,12 @@
+tip round 1: {"commits":8192,"in_one_commit":1,"lines":8192,"longest_commit_ms":330.6,"seconds":52.63,"staged":false,"workspace":"w-or-1-1"}
+tip round 1: {"commits":512,"in_one_commit":16,"lines":8192,"longest_commit_ms":143.3,"seconds":4.137,"staged":false,"workspace":"w-or-16-1"}
+tip round 1: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":849.2,"seconds":4.911,"staged":false,"workspace":"w-or-256-1"}
+tip round 2: {"commits":8192,"in_one_commit":1,"lines":8192,"longest_commit_ms":1510.6,"seconds":111.432,"staged":false,"workspace":"w-or-1-2"}
+tip round 2: {"commits":512,"in_one_commit":16,"lines":8192,"longest_commit_ms":1876.5,"seconds":13.477,"staged":false,"workspace":"w-or-16-2"}
+tip round 2: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":1927.1,"seconds":10.255,"staged":false,"workspace":"w-or-256-2"}
+staged: {"commits":8192,"in_one_commit":1,"lines":8192,"longest_commit_ms":1145.0,"seconds":114.41,"staged":true,"workspace":"w-ors-1"}
+  show under the archive: {"memories":8192,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T19:05:50Z"}
+  restore: 17 ms; show: {"memories":8192,"kept_for_one_person":0,"state":"open"}
+staged: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":43.3,"seconds":0.881,"staged":true,"workspace":"w-ors-256"}
+  show under the archive: {"memories":8192,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T19:07:44Z"}
+  restore: 17 ms; show: {"memories":8192,"kept_for_one_person":0,"state":"open"}

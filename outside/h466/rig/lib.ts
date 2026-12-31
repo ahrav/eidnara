@@ -48,7 +48,7 @@ export class Gateway {
   private n = 0;
   bound: any;
 
-  static async open(root: string, workspace: string, versions: number[] = [1], principal = "h466-host"): Promise<Gateway> {
+  static async open(root: string, workspace: string, versions: number[] = [1], principal = "h466-host", directory = process.env.H466_DIRECTORY): Promise<Gateway> {
     const g = new Gateway();
     g.proc = Bun.spawn([HOST, root, "gateway"], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     g.reader = g.proc.stdout.getReader();
@@ -61,6 +61,7 @@ export class Gateway {
         host_session: `s-${workspace}-${Date.now()}`,
         sources: ["memory"],
         operations: ["find", "read"],
+        ...(directory ? { directory, existing_project: true } : {}),
       },
     });
     g.handle = g.bound.handle ?? "";

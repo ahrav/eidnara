@@ -1,0 +1,22 @@
+[
+ {
+  "step": 1314,
+  "kind": "put",
+  "refused": "eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"
+ },
+ {
+  "step": 1315,
+  "kind": "put",
+  "refused": "eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"
+ },
+ {
+  "step": 1316,
+  "kind": "put",
+  "refused": "eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"
+ },
+ {
+  "step": 1317,
+  "kind": "retire",
+  "refused": "eidnara-host: --seed: the statement does not decode: write.retire.memory is required and missing\nusage: eidnara-host <command>\n\n  serve\n      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)\n  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]\n  stop\n  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]\n      (start and restart: a release build takes --payload-dir only with the digest)\n  status\n      (the lifecycle observation; also asks a running daemon's host.status once)\n  probe [--payload-manifest-digest <sha256>]\n      (the lifecycle observation alone; with the digest, a daemon of another payload is named)\n  release-info\n  input-lock-digest\n  build-profile\n  install-search-admission <runtime-manifest.json> <campaign-evidence.json>\n  search <status|rebuild|disable>\n  search recover --authorization <ref>\n  search abandon --operator <id> --reason <text>\n  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]\n      (erases one memory's text; --directory names an existing project, which is then meant)\n      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)\n      (prints a line only where the erase is applied, and exits 0 only where that line says done)\n  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>\n      (erases every memory of one workspace; --directory names an existing project, which is then meant)\n      (prints a line only where the delete has begun, and exits 0 only where that line says done)\n  workspace show --workspace <id> [--directory <dir>]\n      (prints how many memories one workspace holds and how many of them are kept for one person)\n      (writes nothing)\n  workspace archive --workspace <id> [--directory <dir>] --operator <id>\n      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,\n       but a mark of theirs is refused as well)\n  workspace restore --workspace <id> [--directory <dir>] --operator <id>\n      (ends the archive; the workspace is served the memory that it holds)\n  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>\n      (writes one archived workspace's memories to a file with their keys and revisions)\n      (changes nothing in the store)\n  gateway [--scan-bound <rows>]\n  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]\n      (the options in this order)\n  gateway --seed <statement-json> [--seed <rest of it>]...\n      (the parts joined as given, with nothing between them)\n  --version\n  --help | -h (also behind gateway)"
+ }
+]

@@ -11,3 +11,10 @@ mutant no-scope-of-her-own: rc=100     thread 'archive::a_statement_staged_under
      right: (0, "")
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 commit.rs is as committed
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+mutant route-alone: rc=100     thread 'archive::a_staged_write_admitted_ahead_of_the_restore_is_refused_inside_its_commit' (894989) panicked at crates/daemon/tests/workspace_lifecycle/archive.rs:884:5:      Summary [   0.182s] 1 test run: 0 passed, 1 failed, 230 skipped 
+    assertion `left == right` failed: {"known_as_of":5,"merged":[],"receipt":{"commit_seq":5,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":5,"object_id":"late"}]}
+      left: None
+     right: Some("admission_policy")
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+commit.rs is as committed

@@ -1,0 +1,14 @@
+$ eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h466.Y7dddt/proj1 --operator op-h466
+{"state":"archived","at":"2026-12-31T18:53:53Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h466.Y7dddt/c
+exit 0
+$ eidnara-host gateway --seed (staged, with the directory)
+{"object_id":"mem_ebb5ceaa58dc232f502237806261c006","revision":1}
+exit 0
+$ eidnara-host workspace show --workspace any --directory …/proj1
+{"memories":1,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T18:53:53Z","root":"/data/tsw/tmp/h466.Y7dddt/proj1"}
+== a version 2 binding mapped to the directory, under the archive
+reader-1 (version 2): []
+{"state":"open"}
+== behind the restore
+reader-1 (version 2): ["zqmapped the staged rule of a mapped project"]

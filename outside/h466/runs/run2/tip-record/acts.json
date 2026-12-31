@@ -1,0 +1,24 @@
+[
+ {
+  "line": "eidnara-host workspace show --workspace w-nb-1",
+  "rc": 0,
+  "out": "{\"memories\":50,\"kept_for_one_person\":0,\"state\":\"open\"}",
+  "err": "eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b"
+ },
+ {
+  "line": "eidnara-host workspace show --workspace w-nb-1",
+  "rc": 0,
+  "out": "{\"memories\":50,\"kept_for_one_person\":0,\"state\":\"open\"}",
+  "err": "eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b"
+ },
+ {
+  "neighbor_show_before": "{\"memories\":50,\"kept_for_one_person\":0,\"state\":\"open\"}",
+  "neighbor_show_behind": "{\"memories\":50,\"kept_for_one_person\":0,\"state\":\"open\"}"
+ },
+ {
+  "line": "eidnara-host workspace show --workspace w-dst-2r",
+  "rc": 0,
+  "out": "{\"memories\":4492,\"kept_for_one_person\":0,\"state\":\"open\"}",
+  "err": "eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b"
+ }
+]

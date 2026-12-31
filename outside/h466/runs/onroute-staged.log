@@ -1,0 +1,9 @@
+open   1: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":31.8,"seconds":0.744,"staged":false,"workspace":"w-fo-1"}
+staged 1: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":33.4,"seconds":0.81,"staged":true,"workspace":"w-fs-1"}
+open   2: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":34.4,"seconds":0.808,"staged":false,"workspace":"w-fo-2"}
+staged 2: {"commits":32,"in_one_commit":256,"lines":8192,"longest_commit_ms":34.9,"seconds":0.818,"staged":true,"workspace":"w-fs-2"}
+open   3: {"commits":8192,"in_one_commit":1,"lines":8192,"longest_commit_ms":3339.3,"seconds":151.282,"staged":false,"workspace":"w-fo-3"}
+staged 3: {"commits":8192,"in_one_commit":1,"lines":8192,"longest_commit_ms":1439.6,"seconds":77.399,"staged":true,"workspace":"w-fs-3"}
+restore 1: 17 ms; {"memories":8192,"kept_for_one_person":0,"state":"open"}
+restore 2: 17 ms; {"memories":8192,"kept_for_one_person":0,"state":"open"}
+restore 3: 17 ms; {"memories":8192,"kept_for_one_person":0,"state":"open"}
