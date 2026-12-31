@@ -2334,7 +2334,9 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
 }
 
 /// Once `bash` has gone from the list the line is kept again, as a result is, whatever word a pass has stored of it. The
-/// answer behind it stays withheld while any tool is listed.
+/// answer behind it stays withheld while any tool is listed. The line alone goes by the list: the word of a line and of an
+/// answer are one, so each other message under an id that holds it is withheld, whatever its role. A rule that reads the
+/// word under an assistant's message alone keeps an answer that comes again under another role.
 #[test]
 fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
     let messages = pi_shell_turn("ls", "seven amber maps", "I go on.").messages();
@@ -2353,13 +2355,22 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         answers(&listed(&["bash"])).mids().collect::<Vec<_>>(),
         ["a2", "b1"]
     );
-    // What the person typed is no answer, whatever stood under its id.
+    // The answer comes again under the user's role, in a window that the line has left.
+    let mut replayed = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    replayed.rows[4]["message"] =
+        json!({ "role": "user", "content": "I go on.", "timestamp": AT_MS + 4 });
+    replayed.rows.remove(2);
+    let (replayed, known) = (replayed.messages(), BTreeMap::from(words.clone()));
+    let last = crate::transient::LastWindow::default();
+    let replayed = TransientAnswers::of(&replayed, &[], &listed(&[VAULT]), &known, last);
+    assert_eq!(replayed.mids().collect::<Vec<_>>(), ["a2"]);
+    // What stands under the line's id and is no line is withheld by the word, as an answer is.
     let mut typed = pi_shell_turn("ls", "seven amber maps", "I go on.");
     typed.rows[2]["message"] = json!({ "role": "user", "content": "a rule", "timestamp": AT_MS });
     let (typed, known) = (typed.messages(), BTreeMap::from(words.clone()));
     let last = crate::transient::LastWindow::default();
     let typed = TransientAnswers::of(&typed, &[], &listed(&["bash"]), &known, last);
-    assert_eq!(typed.mids().collect::<Vec<_>>(), ["a2"]);
+    assert_eq!(typed.mids().collect::<Vec<_>>(), ["a2", "b1"]);
     assert_eq!(
         answers(&listed(&[VAULT])).mids().collect::<Vec<_>>(),
         ["a2"]

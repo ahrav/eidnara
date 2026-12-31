@@ -242,11 +242,11 @@ impl TransientAnswers {
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
-            // The word is read here of an assistant's message alone: a shell line goes by the list.
-            let mut withheld = match &*message.ck.role {
-                "assistant" => withheld_before(content, stored),
-                _ => BTreeSet::new(),
-            };
+            // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
+            // role.
+            let is_line = content.iter().any(|block| block.shell_output.is_some());
+            let said = if is_line { &[] } else { stored };
+            let mut withheld = withheld_before(content, said);
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
