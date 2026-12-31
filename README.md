@@ -1336,7 +1336,7 @@ A client that is a program, in any language, runs through `ThroughProgram`: in t
 let provider = BuildProvider::from_release(repository, &data).unwrap();
 let program = vec!["bun".into(), "run".into(), "/path/to/filter.ts".into()]; // your program and its own arguments
 let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()) // the last: a directory of yours for the named pipes
-    .varied(portable_conformance::Variation::ALL); // each answer line as a later build may send it, behind lines that a client discards
+    .varied(&portable_conformance::Variation::ALL); // each answer line as a later build may send it, behind lines that a client discards
 let report = run_dir(&mut through, &fixtures, "the revision of your host");
 println!("{report:#?}");
 // Panics where a program that the last case left open ends wrongly. The provider's drop stops the
