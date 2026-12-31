@@ -1,0 +1,18 @@
+-- first
+OpenCode: 100 rows, 100 names; ms min 0.0071 median 0.0139 p95 0.0379 max 0.9821 (200 rounds)
+Pi: 100 rows, 50 names; ms min 0.0043 median 0.0071 p95 0.0104 max 0.0439 (200 rounds)
+OpenCode: 1000 rows, 1000 names; ms min 0.0541 median 0.0624 p95 0.1104 max 0.3739 (200 rounds)
+Pi: 1000 rows, 500 names; ms min 0.0207 median 0.0268 p95 0.0341 max 0.0458 (200 rounds)
+OpenCode: 2000 rows, 1 names; ms min 0.0703 median 0.1153 p95 0.1334 max 0.7075 (200 rounds)
+Pi: 2000 rows, 1000 names; ms min 0.0272 median 0.0283 p95 0.0325 max 0.0524 (200 rounds)
+OpenCode: 10000 rows, 1 names; ms min 0.3488 median 0.3665 p95 0.6141 max 1.1202 (200 rounds)
+Pi: 10000 rows, 1 names; ms min 0.1363 median 0.1394 p95 0.1538 max 0.7899 (200 rounds)
+-- again
+OpenCode: 100 rows, 100 names; ms min 0.0035 median 0.0036 p95 0.0042 max 0.0093 (200 rounds)
+Pi: 100 rows, 50 names; ms min 0.0014 median 0.0015 p95 0.0019 max 0.0052 (200 rounds)
+OpenCode: 1000 rows, 1000 names; ms min 0.0347 median 0.0362 p95 0.0470 max 0.2099 (200 rounds)
+Pi: 1000 rows, 500 names; ms min 0.0134 median 0.0180 p95 0.0276 max 0.7485 (200 rounds)
+OpenCode: 2000 rows, 1 names; ms min 0.0774 median 0.0801 p95 0.0865 max 0.3526 (200 rounds)
+Pi: 2000 rows, 1000 names; ms min 0.0274 median 0.0289 p95 0.0404 max 0.0483 (200 rounds)
+OpenCode: 10000 rows, 1 names; ms min 0.3498 median 0.3639 p95 0.4380 max 1.0622 (200 rounds)
+Pi: 10000 rows, 1 names; ms min 0.1372 median 0.1590 p95 0.1674 max 0.6798 (200 rounds)

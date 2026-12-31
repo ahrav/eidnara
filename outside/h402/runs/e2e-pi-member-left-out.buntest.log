@@ -1,0 +1,24 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/transient-write-pi.test.ts:
+(pass) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers the result and taken in the turn behind it, by what the plugin names of each request [1261.41ms]
+191 |                     },
+192 |                     assistantTurn([{ type: "text", text: "done" }], "stop"),
+193 |                 ]);
+194 |                 await h.session.prompt("Look at the directory and remember what it holds.");
+195 |                 expect(result("look")).toContain(MARKER);
+196 |                 expect(result("answer")).toContain(REFUSED);
+                                               ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Nothing was written, because this request holds the result of a tool"
+Received: "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_52cf1aec0b7e5a606793cc51921a2ba3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_52cf1aec0b7e5a606793cc51921a2ba3\"]}"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/transient-write-pi.test.ts:196:42)
+(fail) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers the result also where the pass of its request found no daemon [2285.07ms]
+
+ 1 pass
+ 1 fail
+ 7 expect() calls
+Ran 2 tests across 1 file. [4.22s]
+exit=1

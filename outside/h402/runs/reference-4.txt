@@ -1,0 +1,34 @@
+requests 4: 13824 histories, 3770 beginnings
+    410  Cut answer
+    410  Cut answer as-a-plugin refused
+    410  Cut answer names-each refused
+    410  Cut answer names-nothing taken
+    846  Cut other
+     96  Cut other as-a-plugin refused
+    750  Cut other as-a-plugin taken
+     96  Cut other names-each refused
+    750  Cut other names-each taken
+    846  Cut other names-nothing taken
+     96  Cut other refused because: a wait at the shown end, answered behind it
+    410  Not answer
+    410  Not answer as-a-plugin refused
+    410  Not answer names-each refused
+     76  Not answer names-nothing refused
+    334  Not answer names-nothing taken
+    847  Not other
+    847  Not other as-a-plugin refused
+    246  Not other names-each refused
+    601  Not other names-each taken
+     84  Not other names-nothing refused
+    763  Not other names-nothing taken
+    120  Not other refused because: a listed result behind the shown end, answered behind it
+    110  Not other refused because: a wait at the shown end, answered behind it
+     16  Not other refused because: both
+    410  Whole answer
+    410  Whole answer as-a-plugin refused
+    410  Whole answer names-each refused
+    410  Whole answer names-nothing refused
+    847  Whole other
+    847  Whole other as-a-plugin taken
+    847  Whole other names-each taken
+    847  Whole other names-nothing taken

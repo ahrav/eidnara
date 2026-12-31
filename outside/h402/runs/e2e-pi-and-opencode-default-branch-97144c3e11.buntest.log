@@ -1,0 +1,55 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h402-tip-probe-pi.test.ts:
+(pass) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers the result and taken in the turn behind it, by what the plugin names of each request [1439.71ms]
+188 |                     },
+189 |                     assistantTurn([{ type: "text", text: "done" }], "stop"),
+190 |                 ]);
+191 |                 await h.session.prompt("Look at the directory and remember what it holds.");
+192 |                 expect(result("look")).toContain(MARKER);
+193 |                 expect(result("answer")).toContain(REFUSED);
+                                               ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Nothing was written, because this request holds the result of a tool"
+Received: "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_8a1b9a6440dff7df98564c182018327c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8a1b9a6440dff7df98564c182018327c\"]}"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/h402-tip-probe-pi.test.ts:193:42)
+(fail) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers the result also where the pass of its request found no daemon [2294.42ms]
+285 |                 ]);
+286 |                 await h.session.prompt("Go on, and remember what the directory holds.");
+287 |                 const answer = h.session.messages.find(
+288 |                     (message) => message.role === "toolResult" && message.toolCallId === "answer",
+289 |                 );
+290 |                 expect(textOf(answer)).toContain(REFUSED);
+                                             ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Nothing was written, because this request holds the result of a tool"
+Received: "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_e21c072d41693b858551c9a28a24129a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e21c072d41693b858551c9a28a24129a\"]}"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/h402-tip-probe-pi.test.ts:290:40)
+(fail) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers a result which stands behind the window of a long session [834.46ms]
+
+tests/h402-tip-probe-opencode.test.ts:
+(pass) a memory write of OpenCode's model beside a listed tool's result > is refused in the step that answers the result and taken in the turn behind it, by what the plugin names of each request [3703.15ms]
+136 |             h.mock.setDefault({ text: "done", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+137 |             await h.sendPrompt(session, "Read lamps.txt and remember what it holds.");
+138 |             await Promise.all(steps);
+139 |             expect(isBack).toBe(true);
+140 |             expect(findToolResultText(h, look)).toContain(MARKER);
+141 |             expect(findToolResultText(h, answer)).toContain(REFUSED);
+                                                        ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Nothing was written, because this request holds the result of a tool"
+Received: "§3§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_9a1874b7e6a19f7c9350c964f999edcc\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9a1874b7e6a19f7c9350c964f999edcc\"]}"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/h402-tip-probe-opencode.test.ts:141:51)
+(fail) a memory write of OpenCode's model beside a listed tool's result > is refused in the step that answers the result also where the pass of its request found no daemon [17250.36ms]
+
+ 2 pass
+ 3 fail
+ 12 expect() calls
+Ran 5 tests across 2 files. [87.04s]
+exit=1

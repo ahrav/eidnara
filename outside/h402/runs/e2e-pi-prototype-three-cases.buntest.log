@@ -1,0 +1,12 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/transient-write-pi.test.ts:
+(pass) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers the result and taken in the turn behind it, by what the plugin names of each request [1281.13ms]
+(pass) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers the result also where the pass of its request found no daemon [2283.92ms]
+(pass) a memory write of Pi's model beside a listed tool's result > is refused in the step that answers a result which stands behind the window of a long session [816.14ms]
+
+ 3 pass
+ 0 fail
+ 13 expect() calls
+Ran 3 tests across 1 file. [5.04s]
+exit=0

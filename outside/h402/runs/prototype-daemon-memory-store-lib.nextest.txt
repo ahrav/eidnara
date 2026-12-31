@@ -1,0 +1,4 @@
+ Nextest run ID a890e863-db0c-4165-85e2-d1df82e3cee6 with nextest profile: ci
+    Starting 5395 tests across 2 binaries (20 tests skipped)
+     Summary [ 160.213s] 5395 tests run: 5395 passed (4 slow), 20 skipped
+exit=0

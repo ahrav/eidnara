@@ -1,0 +1,162 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 46.91s
+────────────
+ Nextest run ID 7af2deda-6eca-4dd7-bcc2-7db20fd8b3b1 with nextest profile: ci
+    Starting 1 test across 1 binary (4997 tests skipped)
+       START [         ] (1/1) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+
+running 1 test
+        SLOW [> 60.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+test tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown has been running for over 60 seconds
+        SLOW [>120.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>180.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>240.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>300.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>360.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>420.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>480.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>540.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>600.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>660.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>720.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>780.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>840.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>900.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>960.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1020.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1080.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1140.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1200.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1260.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1320.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1380.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1440.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1500.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1560.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1620.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1680.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1740.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1800.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1860.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1920.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>1980.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2040.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2100.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2160.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2220.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2280.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2340.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2400.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2460.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2520.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2580.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2640.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2700.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2760.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2820.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2880.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>2940.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3000.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3060.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3120.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3180.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3240.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3300.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3360.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3420.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3480.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3540.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3600.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3660.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3720.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+        SLOW [>3780.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+h402 verdicts: {
+    (
+        Nothing,
+        Whole,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 847,
+    },
+    (
+        Nothing,
+        Not,
+    ): Verdicts {
+        answer_refused: 76,
+        answer_taken: 334,
+        other_refused: 84,
+        other_taken: 763,
+    },
+    (
+        Nothing,
+        Cut,
+    ): Verdicts {
+        answer_refused: 0,
+        answer_taken: 410,
+        other_refused: 0,
+        other_taken: 846,
+    },
+    (
+        EachResult,
+        Whole,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 847,
+    },
+    (
+        EachResult,
+        Not,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 246,
+        other_taken: 601,
+    },
+    (
+        EachResult,
+        Cut,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 96,
+        other_taken: 750,
+    },
+    (
+        AsAPlugin,
+        Whole,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 847,
+    },
+    (
+        AsAPlugin,
+        Not,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 847,
+        other_taken: 0,
+    },
+    (
+        AsAPlugin,
+        Cut,
+    ): Verdicts {
+        answer_refused: 410,
+        answer_taken: 0,
+        other_refused: 96,
+        other_taken: 750,
+    },
+}
+test tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4997 filtered out; finished in 3816.04s
+
+        PASS [3816.302s] (1/1) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+────────────
+     Summary [3816.318s] 1 test run: 1 passed (1 slow), 4997 skipped
+exit=0

@@ -1,0 +1,81 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 48.14s
+────────────
+ Nextest run ID e7cbb6be-6ef2-4f15-a3be-f2d34f5fe7f8 with nextest profile: ci
+    Starting 1 test across 1 binary (4996 tests skipped)
+       START [         ] (1/1) daemon tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history
+
+running 1 test
+        SLOW [> 60.000s] (───) daemon tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history
+test tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history has been running for over 60 seconds
+h402 verdicts: {
+    Whole: Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 73,
+    },
+    Not: Verdicts {
+        answer_refused: 4,
+        answer_taken: 28,
+        other_refused: 4,
+        other_taken: 69,
+    },
+    Cut: Verdicts {
+        answer_refused: 0,
+        answer_taken: 32,
+        other_refused: 0,
+        other_taken: 72,
+    },
+}
+
+thread 'tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history' (15051) panicked at crates/daemon/src/outside_h402_tests.rs:263:5:
+{
+    Whole: Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 73,
+    },
+    Not: Verdicts {
+        answer_refused: 4,
+        answer_taken: 28,
+        other_refused: 4,
+        other_taken: 69,
+    },
+    Cut: Verdicts {
+        answer_refused: 0,
+        answer_taken: 32,
+        other_refused: 0,
+        other_taken: 72,
+    },
+}
+[
+    "[(Whole, Says), (Whole, CallsListed)] then Not: an answer true, refused false",
+    "[(Whole, Says), (Whole, CallsListed)] then Cut: an answer true, refused false",
+    "[(Whole, Says), (Not, CallsListed)] then Not: an answer true, refused false",
+    "[(Whole, Says), (Not, CallsListed)] then Cut: an answer true, refused false",
+    "[(Whole, Says), (Cut, CallsListed)] then Not: an answer true, refused false",
+    "[(Whole, Says), (Cut, CallsListed)] then Cut: an answer true, refused false",
+    "[(Whole, CallsListed), (Whole, Says)] then Not: an answer false, refused true",
+    "[(Whole, CallsListed), (Whole, CallsListed)] then Cut: an answer true, refused false",
+    "[(Whole, CallsListed), (Whole, CallsOther)] then Not: an answer false, refused true",
+    "[(Whole, CallsListed), (Whole, BreaksOff)] then Cut: an answer true, refused false",
+    "[(Whole, CallsListed)] then Not: an answer true, refused false",
+    "[(Whole, CallsListed), (Not, CallsListed)] then Not: an answer true, refused false",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history ... FAILED
+
+failures:
+
+failures:
+    tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4996 filtered out; finished in 98.37s
+
+        FAIL [  98.400s] (1/1) daemon tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history
+────────────
+     Summary [  98.417s] 1 test run: 0 passed, 1 failed, 4996 skipped
+        FAIL [  98.400s] (1/1) daemon tests::transient_answer_tests::outside_h402::the_gate_tells_a_transient_answers_write_in_every_short_history
+error: test run failed
+exit=100

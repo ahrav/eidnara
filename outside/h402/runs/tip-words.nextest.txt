@@ -1,0 +1,83 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 02s
+────────────
+ Nextest run ID 7128969a-410e-44db-bc77-446b74b0dad5 with nextest profile: ci
+    Starting 1 test across 1 binary (4997 tests skipped)
+       START [         ] (1/1) daemon tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere
+
+running 1 test
+h402 words: {
+    Whole: (
+        true,
+        true,
+        {},
+    ),
+    Not: (
+        false,
+        false,
+        {
+            "data/eidnara/context/store.db-wal: the words",
+            "data/eidnara/context/store.db:changefeed.full_row_snapshot: the words",
+            "data/eidnara/context/store.db:notes.content: the words",
+            "kernel/kernel.sqlite-wal: the words",
+            "kernel/kernel.sqlite:decisions.decision_payload: the words",
+        },
+    ),
+    Cut: (
+        false,
+        false,
+        {
+            "data/eidnara/context/store.db-wal: the words",
+            "data/eidnara/context/store.db:changefeed.full_row_snapshot: the words",
+            "data/eidnara/context/store.db:notes.content: the words",
+            "kernel/kernel.sqlite-wal: the words",
+            "kernel/kernel.sqlite:decisions.decision_payload: the words",
+        },
+    ),
+}
+
+thread 'tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere' (21431) panicked at crates/daemon/src/outside_h402_tests.rs:300:5:
+{
+    Whole: (
+        true,
+        true,
+        {},
+    ),
+    Not: (
+        false,
+        false,
+        {
+            "data/eidnara/context/store.db-wal: the words",
+            "data/eidnara/context/store.db:changefeed.full_row_snapshot: the words",
+            "data/eidnara/context/store.db:notes.content: the words",
+            "kernel/kernel.sqlite-wal: the words",
+            "kernel/kernel.sqlite:decisions.decision_payload: the words",
+        },
+    ),
+    Cut: (
+        false,
+        false,
+        {
+            "data/eidnara/context/store.db-wal: the words",
+            "data/eidnara/context/store.db:changefeed.full_row_snapshot: the words",
+            "data/eidnara/context/store.db:notes.content: the words",
+            "kernel/kernel.sqlite-wal: the words",
+            "kernel/kernel.sqlite:decisions.decision_payload: the words",
+        },
+    ),
+}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere ... FAILED
+
+failures:
+
+failures:
+    tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4997 filtered out; finished in 0.58s
+
+        FAIL [   0.598s] (1/1) daemon tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere
+────────────
+     Summary [   0.615s] 1 test run: 0 passed, 1 failed, 4997 skipped
+        FAIL [   0.598s] (1/1) daemon tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere
+error: test run failed
+exit=100

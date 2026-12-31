@@ -1,0 +1,108 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 27s
+────────────
+ Nextest run ID ef794a64-7c33-417b-8f62-160962f73293 with nextest profile: ci
+    Starting 2 tests across 1 binary (4996 tests skipped)
+       START [         ] (1/2) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+
+running 1 test
+        SLOW [> 60.000s] (───) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+test tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown has been running for over 60 seconds
+h402 verdicts: {
+    (
+        Nothing,
+        Whole,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 73,
+    },
+    (
+        Nothing,
+        Not,
+    ): Verdicts {
+        answer_refused: 4,
+        answer_taken: 28,
+        other_refused: 4,
+        other_taken: 69,
+    },
+    (
+        Nothing,
+        Cut,
+    ): Verdicts {
+        answer_refused: 0,
+        answer_taken: 32,
+        other_refused: 0,
+        other_taken: 72,
+    },
+    (
+        EachResult,
+        Whole,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 73,
+    },
+    (
+        EachResult,
+        Not,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 12,
+        other_taken: 61,
+    },
+    (
+        EachResult,
+        Cut,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 6,
+        other_taken: 66,
+    },
+    (
+        AsAPlugin,
+        Whole,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 0,
+        other_taken: 73,
+    },
+    (
+        AsAPlugin,
+        Not,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 73,
+        other_taken: 0,
+    },
+    (
+        AsAPlugin,
+        Cut,
+    ): Verdicts {
+        answer_refused: 32,
+        answer_taken: 0,
+        other_refused: 6,
+        other_taken: 66,
+    },
+}
+test tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4997 filtered out; finished in 98.64s
+
+        PASS [  98.675s] (1/2) daemon tests::transient_answer_tests::outside_h402::no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown
+       START [         ] (2/2) daemon tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere
+
+running 1 test
+test tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4997 filtered out; finished in 0.79s
+
+        PASS [   0.807s] (2/2) daemon tests::transient_answer_tests::outside_h402::the_words_of_a_transient_answers_write_stand_nowhere
+────────────
+     Summary [  99.498s] 2 tests run: 2 passed (1 slow), 4996 skipped
+exit=0

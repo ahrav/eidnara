@@ -1,0 +1,24 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/transient-write-opencode.test.ts:
+(pass) a memory write of OpenCode's model beside a listed tool's result > is refused in the step that answers the result and taken in the turn behind it, by what the plugin names of each request [3430.79ms]
+136 |             h.mock.setDefault({ text: "done", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+137 |             await h.sendPrompt(session, "Read lamps.txt and remember what it holds.");
+138 |             await Promise.all(steps);
+139 |             expect(isBack).toBe(true);
+140 |             expect(findToolResultText(h, look)).toContain(MARKER);
+141 |             expect(findToolResultText(h, answer)).toContain(REFUSED);
+                                                        ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Nothing was written, because this request holds the result of a tool"
+Received: "§3§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_620f26049c2de54248eeaf845ad0a9c2\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_620f26049c2de54248eeaf845ad0a9c2\"]}"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/transient-write-opencode.test.ts:141:51)
+(fail) a memory write of OpenCode's model beside a listed tool's result > is refused in the step that answers the result also where the pass of its request found no daemon [17252.62ms]
+
+ 1 pass
+ 1 fail
+ 6 expect() calls
+Ran 2 tests across 1 file. [24.65s]
+exit=1
