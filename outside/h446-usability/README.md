@@ -32,6 +32,9 @@ The stage, the supplier, the door and the helpers are seat h403's (`outside/h403
   harness lists). `CONFIG` and `CONTROL` replace the list and the supplier's rule; the files `config-*.json` and
   `control-*.json` hold those of the named cells. `WAIT`, `FOLDWAIT`, `TURNS`, `PAUSE`, `OPENWAIT`, `AFTER` are waits.
 - `pack.sh`: the small records copied into `runs/`. `table.sh`: `table.md`, one row a cell.
+- `doctor-list-of-four.txt`, `doctor-project-file.txt`: what `eidnara doctor --harness opencode` printed for a user
+  file with a list of four, and in a project whose own file names a list, each in a home, a configuration directory
+  and a data root of its own.
 
 To run a cell from the tree's root: `S=<scratch> RUNS=<dir> outside/h446-usability/pi-chain.sh X noaccess 21040`.
 Take base ports below 32768, twenty apart.
@@ -63,6 +66,9 @@ OpenCode 1.19.6 does not list) and `void-pi-F-stall-cell-ended-at-38s` (the scri
 - Cells named `-twofolds` (from 16:31 UTC, `FOLDS=2`): two folds of one session, on the plugins built with both
   prototypes. The fold is the daemon's and no prototype touches it; the readings of these cells have the second
   prototype's second pass.
+- Cells named `-projectlist`, `-projectmodel` and `-string` (from 16:34 UTC): the same build. `PROJECT_FILE` of the
+  cell scripts writes the project's own `.eidnara/eidnara.jsonc` before the harness starts (`project-file-*.json`);
+  `config-fallback-as-string.json` writes the list as one string.
 
 ## The product commits on this branch
 

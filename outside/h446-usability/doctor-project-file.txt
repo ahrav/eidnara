@@ -1,0 +1,54 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0
+│
+■  FAIL No opencode.json found at /data/tsw/tmp/h446-Mjhon1/t/cli/cfg/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h446-Mjhon1/t/cli/cfg/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara project config: /data/tsw/tmp/h446-Mjhon1/t/cli/proj/.eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara project eidnara.jsonc parses as valid JSONC
+│
+▲  WARN [project config] Ignoring history_summarizer.fallback_models from project config (security: history_summarizer model selection and context budget are user-level only; a repository cannot force extra compaction cost).
+│
+●  Project: /data/tsw/tmp/h446-Mjhon1/t/cli/proj. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+■  FAIL Conflict: OpenCode auto-compaction is enabled (compaction.auto=true)
+│
+●    Run 'doctor --force' to repair these conflicts
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: doctor found no entry in OpenCode's configuration that loads Eidnara. One that was kept before stays.
+│
+●  This shell has no AWS credentials. The daemon asks amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 to fold history and sort memories, with the one from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. Set it there before you start, or name a model first whose key you have. A charge goes to that key or account.
+│
+■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h446-Mjhon1/t/cli/cfg/opencode/tui.jsonc)
+│
+●    Run 'setup' to register the TUI sidebar plugin
+│
+●  Log file: /data/tsw/tmp/h446-Mjhon1/t/eidnara-1001/opencode/eidnara.log (1235 KB)
+│
+▲  WARN The package beside this command cannot be used (unsupported_install_layout). A harness starts the daemon from the one beside its plugin. Remediation: use_supported_install_layout.
+
+│
+│  Summary: PASS 7 / WARN 2 / FAIL 3
+│
+└  Found 3 issue(s) that need manual attention.
+
+exit 1

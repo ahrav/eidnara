@@ -33,6 +33,12 @@ CONTROL=${CONTROL:-$(jq -cn --arg m "$MA" --argjson r "$R" 'if $r == null then {
 $here/up.sh opencode "$C" "$port" "$CONTROL" "$CONFIG" || exit 1
 D=unused
 . $here/lib.sh
+# PROJECT_FILE, where set, is written as the project's own `.eidnara/eidnara.jsonc` before the harness starts.
+if [ -n "${PROJECT_FILE:-}" ]; then
+    pw=$(jq -r .workdir "$out/where.json")
+    mkdir -p "$pw/.eidnara"
+    printf '%s\n' "$PROJECT_FILE" > "$pw/.eidnara/eidnara.jsonc"
+fi
 W=$(jq -r .workdir "$out/where.json")
 ocport=$(jq -r .ocPort "$out/where.json")
 O=http://127.0.0.1:$ocport

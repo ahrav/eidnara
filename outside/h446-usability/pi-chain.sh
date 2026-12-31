@@ -36,6 +36,12 @@ CONTROL=${CONTROL:-$(jq -cn --arg m "$MA" --argjson r "$R" 'if $r == null then {
 $here/up.sh pi "$C" "$port" "$CONTROL" "$CONFIG" || exit 1
 D=http://127.0.0.1:$((port + 10))
 . $here/lib.sh
+# PROJECT_FILE, where set, is written as the project's own `.eidnara/eidnara.jsonc` before the harness starts.
+if [ -n "${PROJECT_FILE:-}" ]; then
+    pw=$(jq -r .workdir "$out/where.json")
+    mkdir -p "$pw/.eidnara"
+    printf '%s\n' "$PROJECT_FILE" > "$pw/.eidnara/eidnara.jsonc"
+fi
 opendoor() {
     p=$1
     n=$2
