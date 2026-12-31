@@ -4,7 +4,7 @@
 //! takes what a `capture` hands in to the daemon's one capture queue and leases the queue's model work to the host,
 //! ends the binding or one source of it by an `end`, writes to the memory of the binding's own workspace by a `write`,
 //! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores, counts or writes them to a
-//! file for an operator, through the daemon.
+//! file, or stores those of such a file, for an operator, through the daemon.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
@@ -107,7 +107,7 @@
 //! # Runtime and connections
 //!
 //! What this section says of a [`seed`] call holds for a [`RecordErase::send`], a [`MemoryOrder::send`], a
-//! [`WorkspaceShow::send`] and a [`WorkspaceExport::send`] too. A
+//! [`WorkspaceShow::send`], a [`WorkspaceExport::send`] and a [`WorkspaceImport::send`] too. A
 //! Bind or a [`seed`] call that goes
 //! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
@@ -194,7 +194,7 @@
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, and the daemon's answer to the read behind the open tells a
 //! path that comes and goes inside the window; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryOrder::send`],
-//! [`WorkspaceShow::send`] and [`WorkspaceExport::send`] call, and for each
+//! [`WorkspaceShow::send`], [`WorkspaceExport::send`] and [`WorkspaceImport::send`] call, and for each
 //! entry of a `reach`, whose
 //! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
 //! where both processes see
@@ -217,6 +217,7 @@ mod erase;
 mod export;
 mod find;
 mod identity;
+mod import;
 mod memory_file;
 mod read;
 mod route;
@@ -248,6 +249,7 @@ pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use import::{Imported, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
