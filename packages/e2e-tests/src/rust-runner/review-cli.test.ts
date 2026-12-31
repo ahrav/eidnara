@@ -45,6 +45,7 @@ function commandDependencies(dataDir: string): {
         },
         resolveProjectRoot: (path) => path,
         cwd: () => dataDir,
+        userConfigFile: () => undefined,
         env: { XDG_DATA_HOME: dataDir },
         stdout: (line) => out.push(line),
         stderr: (line) => err.push(line),
@@ -105,11 +106,16 @@ describe("review command against the direct host", () => {
                 expect(["ready", "starting", "unavailable"]).toContain(
                     snapshot.memory_reviewer_state ?? "unreported",
                 );
-                expect(Object.keys(snapshot.counters)).toHaveLength(37);
+                expect(Object.keys(snapshot.counters)).toHaveLength(40);
                 if (snapshot.memory_reviewer_state === "ready") {
                     expect(
                         Object.values(snapshot.counters).some((value) => typeof value === "number"),
                     ).toBe(true);
+                    expect(snapshot.counters).toMatchObject({
+                        session_passes: 0,
+                        session_requests: 0,
+                        sessions_given_up: 0,
+                    });
                 }
                 expect(status.clients[0]?.isClosed).toBe(true);
 
