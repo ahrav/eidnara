@@ -1476,7 +1476,7 @@ fn outside_h465_a_real_build_whose_reads_of_an_alias_carry_no_label_passes_every
 /// three that it is served, answer by answer as the scripted provider does, and is not served the two that need a `write`
 /// or a `capture`. A build whose Reads carry no label fails the two files of a label, each at its Read, and one whose
 /// Reads through an alias carry none fails the file of the alias alone; each of the two passes every file of version 2's
-/// directory.
+/// directory. A build whose Finds carry no label fails the two files at their Finds.
 #[test]
 fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_with_no_label() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h465/cases");
@@ -1534,5 +1534,10 @@ fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_wi
     assert_eq!(
         failed_at(Fault::ReadOfAnAliasLabelDropped),
         [None, Some(6), None, None, None]
+    );
+    // A build whose Finds carry no label fails the two files of a label at their Finds.
+    assert_eq!(
+        failed_at(Fault::FindLabelDropped),
+        [None, Some(5), Some(3), None, None]
     );
 }
