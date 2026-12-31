@@ -66,6 +66,8 @@ struct LastWork {
     rows: Vec<u64>,
     /// When its rows were put in their order.
     at: Option<Instant>,
+    /// When its answer named its places.
+    cut_at: Option<Instant>,
     /// The places that its answer named ([`LastWorks::cuts`]).
     cuts: Vec<usize>,
 }
@@ -101,9 +103,11 @@ impl LastWorks {
     /// mark, both in bytes from the prompt's start and ascending.
     ///
     /// A mark costs its host a premium on what it makes a cache keep, so one stands only where the queue's next work
-    /// is likely to repeat the prompt up to it. That is behind the last row while the prompt holds fewer rows than a
-    /// work is offered at the most, since the next work then holds these rows and the new ones behind them. And it
-    /// is behind [`HELD_ROWS`] rows where the order `holds` that many in their places ([`ReferenceOrder::Held`]).
+    /// is likely to come while the cache still holds this one, and to repeat the prompt up to the mark. The first
+    /// holds where the queue's last work lies at most [`KEEPS_FOR`] back: a queue that is asked more slowly than
+    /// that gets places and no mark. The second holds behind the last row while the prompt has fewer rows than a
+    /// work is offered at the most, since the next work then has these rows and the new ones behind them, and behind
+    /// [`HELD_ROWS`] rows where the order `holds` that many in their places ([`ReferenceOrder::Held`]).
     /// The other places are the last rows of the queue's earlier works, as far as every row ahead of them still
     /// stands where it stood with the same text: a host that cut its earlier requests there finds this request cut
     /// in the same pieces up to them, whatever its cache makes of a piece's end. Remembers the rows and the places.
@@ -133,11 +137,12 @@ impl LastWorks {
             .count();
         let carried = if kept == 0 { 0 } else { ends[kept - 1] };
         let stable = *ends.last()?;
-        let mut marks: Vec<usize> = (holds && ends.len() > HELD_ROWS)
+        let is_recent = (last.cut_at).is_some_and(|at| at.elapsed() <= KEEPS_FOR);
+        let mut marks: Vec<usize> = (holds && is_recent && ends.len() > HELD_ROWS)
             .then(|| ends[HELD_ROWS - 1])
             .into_iter()
             .collect();
-        if ends.len() < MAX_EXISTING_CANDIDATES {
+        if is_recent && ends.len() < MAX_EXISTING_CANDIDATES {
             marks.push(stable);
         }
         let mut cuts: Vec<usize> = (last.cuts.iter().copied())
@@ -156,6 +161,7 @@ impl LastWorks {
             cuts.push(stable);
         }
         last.rows = rows;
+        last.cut_at = Some(Instant::now());
         last.cuts.clone_from(&cuts);
         Some((cuts, marks))
     }
