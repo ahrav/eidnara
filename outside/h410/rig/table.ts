@@ -6,7 +6,7 @@ const read = (name: string): Record<string, unknown> | undefined => (existsSync(
 const n = (v: unknown): string => Number(v).toLocaleString("en-US");
 if (which === "1") {
     const f = JSON.parse(readFileSync(`${S}/out/fingerprints.json`, "utf8")) as Record<string, Record<string, any>>;
-    const order = ["pi12", "pi12-w", "pi91-no", "pi91-no-w", "pi91-yes", "pi80-no", "pi91-off-w", "pi12-off-w", "oc196", "oc196-w", "oc195-stop", "oc195", "oc195-w", "oc195-w-r2", "oc195-w-r3", "oc195-cure-w", "oc195-off-w"];
+    const order = ["pi10", "pi11", "pi12", "pi12-w", "pi12-node", "pi91-no", "pi91-no-w", "pi91-yes", "pi80-no", "pi91-off-w", "pi12-off-w", "oc196", "oc196-w", "oc195-stop", "oc195", "oc195-w", "oc195-w-r2", "oc195-w-r3", "oc195-cure-w", "oc195-off-w"];
     console.log("| cell | harness | Eidnara's tools in the session | extraction requests; block of S2; block of S4 | Eidnara's summaries: requests, first at long turn | the harness's own summary: at long turn, requests | refused as too long | largest request, bytes; long turns | block and request behind the long session's first cut | `eidnara_reduce`: offered; requests behind the mark that still hold the 30,762 bytes | searches answered with the word; explicit writes applied | sessions opened with the notice of no copy |");
     console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (const name of order) {

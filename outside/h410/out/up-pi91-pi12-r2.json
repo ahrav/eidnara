@@ -144,7 +144,1532 @@
     }
    ],
    "toldUnasked": []
+  },
+  {
+   "session": "a1",
+   "step": "a1 wait: the product's own calls",
+   "at": "06:22:02",
+   "waitedMs": 8048,
+   "ownCalls": [
+    {
+     "at": "06:13:48",
+     "caller": "memory_capture",
+     "bytes": 11407,
+     "requestHas": "",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:51",
+     "caller": "memory_capture",
+     "bytes": 11448,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "ostrava",
+     "replyBytes": 291,
+     "replySegments": 0
+    },
+    {
+     "at": "06:13:51",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:14:11",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:14:32",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:14:52",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:15:12",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:15:32",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:15:52",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:16:12",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:16:32",
+     "caller": "memory_capture",
+     "bytes": 21902,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:16:52",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:17:13",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:17:33",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:17:53",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:18:13",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:18:33",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:18:53",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:19:13",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:19:33",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:19:53",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:20:14",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:20:34",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:20:54",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:21:14",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:21:34",
+     "caller": "memory_capture",
+     "bytes": 21911,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "a1 (p91): the long turns",
+   "at": "06:22:02",
+   "foldedAtLongTurn": -1,
+   "callsByCaller": {
+    "refused-host": 3,
+    "conversation": 26,
+    "memory_capture": 26
+   },
+   "turns": [
+    {
+     "long": 1,
+     "at": "06:14:11",
+     "answerHead": "The a1topic1 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 19103,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 2,
+     "at": "06:14:32",
+     "answerHead": "The a1topic2 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 29534,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 3,
+     "at": "06:14:52",
+     "answerHead": "The a1topic3 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 39965,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 4,
+     "at": "06:15:12",
+     "answerHead": "The a1topic4 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 50398,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 5,
+     "at": "06:15:32",
+     "answerHead": "The a1topic5 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 60831,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 6,
+     "at": "06:15:52",
+     "answerHead": "The a1topic6 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 71264,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 7,
+     "at": "06:16:12",
+     "answerHead": "The a1topic7 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 81697,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 8,
+     "at": "06:16:32",
+     "answerHead": "The a1topic8 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 92130,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 9,
+     "at": "06:16:52",
+     "answerHead": "The a1topic9 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 102563,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21902"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 10,
+     "at": "06:17:12",
+     "answerHead": "The a1topic10 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 112998,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 11,
+     "at": "06:17:33",
+     "answerHead": "The a1topic11 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 123440,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 12,
+     "at": "06:17:53",
+     "answerHead": "The a1topic12 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 133882,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 13,
+     "at": "06:18:13",
+     "answerHead": "The a1topic13 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 144324,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 14,
+     "at": "06:18:33",
+     "answerHead": "The a1topic14 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 154766,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 15,
+     "at": "06:18:53",
+     "answerHead": "The a1topic15 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 165208,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 16,
+     "at": "06:19:13",
+     "answerHead": "The a1topic16 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 175650,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 17,
+     "at": "06:19:33",
+     "answerHead": "The a1topic17 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 186092,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 18,
+     "at": "06:19:53",
+     "answerHead": "The a1topic18 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 196534,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 19,
+     "at": "06:20:13",
+     "answerHead": "The a1topic19 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 206976,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 20,
+     "at": "06:20:34",
+     "answerHead": "The a1topic20 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 217418,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 21,
+     "at": "06:20:54",
+     "answerHead": "The a1topic21 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 227860,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 22,
+     "at": "06:21:14",
+     "answerHead": "The a1topic22 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 238302,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 23,
+     "at": "06:21:34",
+     "answerHead": "The a1topic23 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 248744,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 24,
+     "at": "06:21:54",
+     "answerHead": "The a1topic24 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 259186,
+       "summaryMarks": 0,
+       "blockBytes": 0,
+       "blockHas": "",
+       "has": "ostrava"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:21911"
+     ],
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "session": "a1",
+   "step": "a1 (p91) /eidnara-status",
+   "at": "06:22:06",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 62,186 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.\n- Context: 62.2k / 150k usable (41.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/up-pi91-pi12-r2/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:13 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 26 calls, 137,168 tokens read, 748 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "on the first release: eidnara doctor --harness pi (p91)",
+   "at": "06:22:07",
+   "said": "▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: this is Pi 1.9.1. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.\n▲  WARN The last try to summarize a session of Pi failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.\n│  Summary: PASS 8 / WARN 2 / FAIL 0\n└  Nothing failed, but 2 warnings stand above. Look for WARN."
+  },
+  {
+   "step": "resumes Pi's session file 2026-12-31T06-13-45-374Z_01a2cabb-a71d-71f3-bb59-45f7a7226667.jsonl",
+   "at": "06:22:07"
+  },
+  {
+   "turn": 27,
+   "session": "b1",
+   "step": "b1 (p12): first message",
+   "at": "06:22:09",
+   "typed": "go on",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "06:22:08",
+     "bytes": 269579,
+     "messages": 55,
+     "systemBytes": 3348,
+     "textBytes": 248733,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "06:22:09",
+     "caller": "memory_capture",
+     "bytes": 11574,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:09",
+     "caller": "history_summarizer",
+     "bytes": 205128,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"5\" title=\"messages 1 to 5\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Hello.; Noted.; We always deploy from the branch named ostrava.; Noted.; Tell me about the a1topic1 module. FILL 10 a1topic1</p1><p2>SUMMARY-H410 Hello.; Noted [cut of 2677]",
+     "replyHas": "ostrava,SUMMARY-H410",
+     "replyBytes": 2677,
+     "replySegments": 6
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "b1, behind the first request: waited for the daemon",
+   "at": "06:22:11",
+   "waitedMs": 1725,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "b1 (p12) opened, the same session",
+   "at": "06:22:11",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b1",
+   "step": "b1 wait: the product's own calls",
+   "at": "06:24:41",
+   "waitedMs": 8043,
+   "ownCalls": [
+    {
+     "at": "06:22:09",
+     "caller": "memory_capture",
+     "bytes": 11574,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 107,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:09",
+     "caller": "history_summarizer",
+     "bytes": 205128,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"5\" title=\"messages 1 to 5\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Hello.; Noted.; We always deploy from the branch named ostrava.; Noted.; Tell me about the a1topic1 module. FILL 10 a1topic1</p1><p2>SUMMARY-H410 Hello.; Noted [cut of 2677]",
+     "replyHas": "ostrava,SUMMARY-H410",
+     "replyBytes": 2677,
+     "replySegments": 6
+    },
+    {
+     "at": "06:22:11",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:12",
+     "caller": "history_summarizer",
+     "bytes": 156823,
+     "requestHas": "ostrava,SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"26\" end=\"30\" title=\"messages 26 to 30\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 The a1topic11 module keeps its ledger of ordinary work in pl; Tell me about the a1topic12 module. FILL 10 a1topic12; The a1topic12 module keeps its ledger of or</p1><p2>SUMMARY-H410 The a1topic11 module keeps its ledger of ordinary work in pl; Tell me about the </p2><p3>messages 26 to 30</p3><p4 /></history_segment><history_segment start=\"31\" end=\"35\" t [cut at 500 of 1414]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 1414,
+     "replySegments": 3
+    },
+    {
+     "at": "06:22:21",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:31",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:32",
+     "caller": "history_summarizer",
+     "bytes": 176581,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"36\" end=\"40\" title=\"messages 36 to 40\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 The a1topic16 module keeps its ledger of ordinary work in pl; Tell me about the a1topic17 module. FILL 10 a1topic17; The a1topic17 module keeps its ledger of or</p1><p2>SUMMARY-H410 The a1topic16 module keeps its ledger of ordinary work in pl; Tell me about the </p2><p3>messages 36 to 40</p3><p4 /></history_segment><history_segment start=\"41\" end=\"45\" t [cut at 500 of 1820]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 1820,
+     "replySegments": 4
+    },
+    {
+     "at": "06:22:41",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:52",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:22:52",
+     "caller": "history_summarizer",
+     "bytes": 175199,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"51\" end=\"55\" title=\"messages 51 to 55\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Tell me about the a1topic24 module. FILL 10 a1topic24; The a1topic24 module keeps its ledger of ordinary work in pl; go on; Noted.; Tell me about the b1topic1 m</p1><p2>SUMMARY-H410 Tell me about the a1topic24 module. FILL 10 a1topic24; The a1topic24 module keep</p2><p3>messages 51 to 55</p3><p4 /></history_segment><history_segment start=\"56\" end=\"58\" t [cut at 500 of 978]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 978,
+     "replySegments": 2
+    },
+    {
+     "at": "06:23:02",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:23:02",
+     "caller": "history_summarizer",
+     "bytes": 165919,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"56\" end=\"59\" title=\"messages 56 to 59\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 The b1topic1 module keeps its ledger of ordinary work in pla; Tell me about the b1topic2 module. FILL 40 b1topic2; The b1topic2 module keeps its ledger of ordin</p1><p2>SUMMARY-H410 The b1topic1 module keeps its ledger of ordinary work in pla; Tell me about the </p2><p3>messages 56 to 59</p3><p4 /></history_segment></history_segments><meta><unprocessed_ [cut at 500 of 542]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 542,
+     "replySegments": 1
+    },
+    {
+     "at": "06:23:12",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:23:12",
+     "caller": "history_summarizer",
+     "bytes": 165585,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"60\" end=\"62\" title=\"messages 60 to 62\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 The b1topic3 module keeps its ledger of ordinary work in pla; Tell me about the b1topic4 module. FILL 40 b1topic4; The b1topic4 module keeps its ledger of ordin</p1><p2>SUMMARY-H410 The b1topic3 module keeps its ledger of ordinary work in pla; Tell me about the </p2><p3>messages 60 to 62</p3><p4 /></history_segment></history_segments><meta><unprocessed_ [cut at 500 of 542]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 542,
+     "replySegments": 1
+    },
+    {
+     "at": "06:23:22",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:23:23",
+     "caller": "history_summarizer",
+     "bytes": 169106,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"63\" end=\"66\" title=\"messages 63 to 66\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Tell me about the b1topic5 module. FILL 40 b1topic5; The b1topic5 module keeps its ledger of ordinary work in pla; Tell me about the b1topic6 module. FILL 40 b1</p1><p2>SUMMARY-H410 Tell me about the b1topic5 module. FILL 40 b1topic5; The b1topic5 module keeps i</p2><p3>messages 63 to 66</p3><p4 /></history_segment></history_segments><meta><unprocessed_ [cut at 500 of 542]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 542,
+     "replySegments": 1
+    },
+    {
+     "at": "06:23:32",
+     "caller": "memory_capture",
+     "bytes": 52739,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:23:42",
+     "caller": "memory_capture",
+     "bytes": 52767,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:23:52",
+     "caller": "memory_capture",
+     "bytes": 52767,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:23:53",
+     "caller": "history_summarizer",
+     "bytes": 170027,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"67\" end=\"70\" title=\"messages 67 to 70\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Tell me about the b1topic7 module. FILL 40 b1topic7; The b1topic7 module keeps its ledger of ordinary work in pla; Tell me about the b1topic8 module. FILL 40 b1</p1><p2>SUMMARY-H410 Tell me about the b1topic7 module. FILL 40 b1topic7; The b1topic7 module keeps i</p2><p3>messages 67 to 70</p3><p4 /></history_segment></history_segments><meta><unprocessed_ [cut at 500 of 542]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 542,
+     "replySegments": 1
+    },
+    {
+     "at": "06:24:02",
+     "caller": "memory_capture",
+     "bytes": 52767,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:24:13",
+     "caller": "memory_capture",
+     "bytes": 52767,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    },
+    {
+     "at": "06:24:13",
+     "caller": "history_summarizer",
+     "bytes": 166652,
+     "requestHas": "SUMMARY-H410",
+     "holdsStoredMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"71\" end=\"74\" title=\"messages 71 to 74\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H410 Tell me about the b1topic9 module. FILL 40 b1topic9; The b1topic9 module keeps its ledger of ordinary work in pla; Tell me about the b1topic10 module. FILL 40 b</p1><p2>SUMMARY-H410 Tell me about the b1topic9 module. FILL 40 b1topic9; The b1topic9 module keeps i</p2><p3>messages 71 to 74</p3><p4 /></history_segment></history_segments><meta><unprocessed_ [cut at 500 of 542]",
+     "replyHas": "SUMMARY-H410",
+     "replyBytes": 542,
+     "replySegments": 1
+    },
+    {
+     "at": "06:24:23",
+     "caller": "memory_capture",
+     "bytes": 52767,
+     "requestHas": "ostrava",
+     "holdsStoredMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replyBytes": 187,
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "b1 (p12): the long turns",
+   "at": "06:24:41",
+   "foldedAtLongTurn": 1,
+   "callsByCaller": {
+    "refused-host": 3,
+    "conversation": 15,
+    "memory_capture": 15,
+    "history_summarizer": 9
+   },
+   "turns": [
+    {
+     "long": 1,
+     "at": "06:22:21",
+     "answerHead": "The b1topic1 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 166535,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739",
+      "history_summarizer:156823"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 2,
+     "at": "06:22:31",
+     "answerHead": "The b1topic2 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 207687,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 3,
+     "at": "06:22:41",
+     "answerHead": "The b1topic3 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 248839,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739",
+      "history_summarizer:176581"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 4,
+     "at": "06:22:51",
+     "answerHead": "The b1topic4 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 289991,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 5,
+     "at": "06:23:02",
+     "answerHead": "The b1topic5 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 331143,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739",
+      "history_summarizer:175199"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 6,
+     "at": "06:23:12",
+     "answerHead": "The b1topic6 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 372295,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739",
+      "history_summarizer:165919"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 7,
+     "at": "06:23:22",
+     "answerHead": "The b1topic7 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 413447,
+       "summaryMarks": 5,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739",
+      "history_summarizer:165585"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 8,
+     "at": "06:23:32",
+     "answerHead": "The b1topic8 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 145505,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739",
+      "history_summarizer:169106"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 9,
+     "at": "06:23:42",
+     "answerHead": "The b1topic9 module keeps its ledger of ordinary work in plain rows and each row",
+     "requests": [
+      {
+       "bytes": 186657,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52739"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 10,
+     "at": "06:23:52",
+     "answerHead": "The b1topic10 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 227811,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52767"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 11,
+     "at": "06:24:02",
+     "answerHead": "The b1topic11 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 268991,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52767",
+      "history_summarizer:170027"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 12,
+     "at": "06:24:12",
+     "answerHead": "The b1topic12 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 310171,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52767"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 13,
+     "at": "06:24:23",
+     "answerHead": "The b1topic13 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 351351,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52767",
+      "history_summarizer:166652"
+     ],
+     "toldUnasked": []
+    },
+    {
+     "long": 14,
+     "at": "06:24:33",
+     "answerHead": "The b1topic14 module keeps its ledger of ordinary work in plain rows and each ro",
+     "requests": [
+      {
+       "bytes": 392531,
+       "summaryMarks": 13,
+       "blockBytes": 485,
+       "blockHas": "ostrava",
+       "has": "ostrava,SUMMARY-H410"
+      }
+     ],
+     "ownCalls": [
+      "memory_capture:52767"
+     ],
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "session": "b1",
+   "step": "b1 (p12) /eidnara-status",
+   "at": "06:24:45",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 87,838 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 62\n- HistorySegments: 16\n- AWS credentials: environment ready\n- Context: 87.8k / 150k usable (58.6%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 30,161 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h410.rwXr/w/up-pi91-pi12-r2/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:13 AM\n- Summaries of this session: 9 calls, 387,758 tokens read, 2,404 output tokens, with the model's reasoning.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 41 calls, 324,687 tokens read, 1,433 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "behind the install, opened again: eidnara doctor --harness pi (p12)",
+   "at": "06:24:46",
+   "said": "◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  },
+  {
+   "step": "behind the install, opened again: eidnara daemon status",
+   "at": "06:24:46",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h410.rwXr/d/up-pi91-pi12-r2\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 106, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=70087aa5492babd762d5ada0912de136abc83b32e15ff55bfa0d36a0dfb51646 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "json": {
+    "schema": "eidnara.daemon/v1",
+    "command": "status",
+    "ok": true,
+    "state": "running",
+    "reason": "healthy",
+    "remediation": null,
+    "effects": null,
+    "readiness": {
+     "transport": {
+      "state": "ready",
+      "reason": "healthy"
+     },
+     "storage": {
+      "state": "ready",
+      "reason": "healthy"
+     },
+     "local_embeddings": {
+      "state": "idle",
+      "reason": "healthy"
+     },
+     "kernel": {
+      "state": "ready",
+      "reason": "healthy"
+     }
+    },
+    "checks": [
+     {
+      "id": "compatibility.daemon",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "compatibility.epochs",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "compatibility.modules",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "lifecycle.fences",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "lifecycle.publication",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.kernel",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.local_embeddings",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.storage",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     },
+     {
+      "id": "readiness.transport",
+      "status": "pass",
+      "reason": "healthy",
+      "remediation": null
+     }
+    ],
+    "versions": {
+     "release": "0.1.0",
+     "proof": null,
+     "daemon": "eidnara-host/0.1.0",
+     "wire": "70087aa5492babd762d5ada0912de136abc83b32e15ff55bfa0d36a0dfb51646",
+     "context": "0.1.0",
+     "local_embeddings": "0.1.0",
+     "model_execution": "0.1.0"
+    },
+    "network": {
+     "taken": [
+      "HTTPS_PROXY",
+      "NODE_EXTRA_CA_CERTS"
+     ],
+     "left_out": {}
+    },
+    "bedrock_endpoint": null,
+    "aws_credentials": {
+     "kind": "environment",
+     "state": "ready",
+     "consecutive_failures": 0
+    },
+    "memory_capture": {
+     "waiting": 0,
+     "leased": 0,
+     "retrying": 0,
+     "paused": 0,
+     "prepared": 0,
+     "oldest_pending_age_ms": 0,
+     "next_pause_end_in_ms": 0,
+     "stored": 106,
+     "given_up": 0,
+     "ended": 0,
+     "refused": 0,
+     "sampled_at_ms": 1798698258187
+    }
+   }
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "06:24:47",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
   }
  ],
- "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "versionBehindInstall": "1.12.0",
+ "daemonLogOnSummaries": "2026-12-31T06:18:53Z daemon: history_summarizer firing failed for 01a2cabb-a71d-71f3-bb59-45f7a7226667: producer: history_summarizer call host.harness_unavailable (Terminal): host returned a terminal \n2026-12-31T06:19:53Z daemon: history_summarizer firing failed for 01a2cabb-a71d-71f3-bb59-45f7a7226667: producer: history_summarizer call host.harness_unavailable (Terminal): host returned a terminal \n2026-12-31T06:20:54Z daemon: history_summarizer firing failed for 01a2cabb-a71d-71f3-bb59-45f7a7226667: producer: history_summarizer call host.harness_unavailable (Terminal): host returned a terminal \n2026-12-31T06:22:08Z eidnara-host serve: pi model calls run on @earendil-works/pi-coding-agent 1.12.0, closure 216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555\n2026-12-31T06:22:09Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 51, producer_session_id: \"eidnara-history\n2026-12-31T06:22:12Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 57, producer_session_id: \"eidnara-history\n2026-12-31T06:22:32Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 65, producer_session_id: \"eidnara-history\n2026-12-31T06:22:52Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 73, producer_session_id: \"eidnara-history\n2026-12-31T06:23:02Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 79, producer_session_id: \"eidnara-history\n2026-12-31T06:23:12Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 85, producer_session_id: \"eidnara-history\n2026-12-31T06:23:23Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 91, producer_session_id: \"eidnara-history\n2026-12-31T06:23:53Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 101, producer_session_id: \"eidnara-histor\n2026-12-31T06:24:13Z daemon: history_summarizer firing finished for 01a2cabb-a71d-71f3-bb59-45f7a7226667: Completed(HistorySummarizerRunSuccess { row_version: 109, producer_session_id: \"eidnara-histor",
+ "ended": "2026-12-31T06:24:48.877Z"
 }

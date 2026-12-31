@@ -1,0 +1,35 @@
+[2026-12-31T06:41:15.287Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T06:41:15.289Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T06:41:15.290Z] [eidnara] no conflicts detected, plugin enabled
+[2026-12-31T06:41:15.299Z] [rpc] server listening on 127.0.0.1:36555
+[2026-12-31T06:41:15.302Z] [eidnara] conflict-warning: Desktop state file not found at /data/tsw/tmp/h410.rwXr/h/rs-oc196/.config/ai.opencode.desktop/opencode.global.dat
+[2026-12-31T06:41:15.302Z] [eidnara] cleanup: no active Desktop session found
+[2026-12-31T06:41:15.547Z] [managed-start] opencode offers its own files
+[2026-12-31T06:41:15.995Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T06:41:15.996Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] event message.updated: skipping — no usage tokens
+[2026-12-31T06:41:16.026Z] [eidnara][global] models-dev-cache: API layer loaded 193 model metadata entries
+[2026-12-31T06:41:16.035Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] system-prompt-hash skipped (OpenCode internal agent: title/summary/compaction)
+[2026-12-31T06:41:18.597Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.prefix_guard elapsed=1.7ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T06:41:18.604Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.prepare elapsed=6.0ms
+[2026-12-31T06:41:18.604Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T06:41:18.605Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T06:41:18.605Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.serialize elapsed=0.2ms
+[2026-12-31T06:41:18.623Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.transport elapsed=17.4ms page=1/1
+[2026-12-31T06:41:18.623Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] rust module stages: handler=16.4 apply_once=5.7 request_to_handler=2.0 projection_cache_lookup=0.0 projection=0.3 selection=0.0 build_output=0.0 store_commit=4.4 trigger=3.7 trigger_boundary=0.0 trigger_eval=0.1 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=3.0
+[2026-12-31T06:41:18.623Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T06:41:18.625Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.apply elapsed=1.9ms
+[2026-12-31T06:41:18.625Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T06:41:18.626Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] transform stage: stage=rust.apply elapsed=0.5ms
+[2026-12-31T06:41:18.626Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=3 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=785 invocation_charged=282 history_budget=14625 elapsed=2510.8 ms module=16.4 ms stages=prefix_guard:2.3 prepare:6.0 wire_build:0.5 wire_messages:1 serialize:0.2 transport:17.4 transport_pages:1 transport_bytes:1959 apply:2.5 other:2482.0 work=scanned:0 charged:9407 retained:5077
+[2026-12-31T06:41:18.626Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":2511,"daemon_ms":16,"messages":3}
+[2026-12-31T06:41:19.057Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T06:41:19.057Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] system prompt hash initialized: 773856153bb4463b22c8f607d585f748 (len=18795)
+[2026-12-31T06:41:19.100Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=12712 cache.read=0 cache.write=0
+[2026-12-31T06:41:19.100Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] event message.updated: totalInputTokens=12712 percentage=8.5%
+[2026-12-31T06:41:19.131Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=12712 cache.read=0 cache.write=0
+[2026-12-31T06:41:19.131Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] event message.updated: totalInputTokens=12712 percentage=8.5%
+[2026-12-31T06:41:19.151Z] [eidnara] instance disposed: RPC server stopped; stopping capture
+[2026-12-31T06:41:19.152Z] memory capture checkpoint pending: request aborted after a possible send without a terminal
+[2026-12-31T06:41:19.152Z] [eidnara][ses_d352b2b70ffetVa5cN5nru6ZLR] fact capture {"event":"pending","class":"HostCallError","code":"aborted"}
+[2026-12-31T06:41:19.158Z] fact connection_let_go {"how":"release"}
+[2026-12-31T06:41:19.158Z] [eidnara] last instance disposed: closing the daemon connections

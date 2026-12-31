@@ -1,0 +1,6 @@
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=70087aa5492babd762d5ada0912de136abc83b32e15ff55bfa0d36a0dfb51646 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+exit 0

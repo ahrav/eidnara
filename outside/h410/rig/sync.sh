@@ -12,4 +12,6 @@ tar -C $S -czf $D/peer-logs.tar.gz $(cd $S && ls -d peer-L*/logs peer/logs 2>/de
 # the stores' small leftovers that the cells kept: the daemon's and the plugins' logs (no store file)
 tar -C $S/keep -czf $D/logs-kept.tar.gz $(cd $S/keep && find . -name '*.log*' | sed 's|^\./||')
 cp ~/requests/OUTSIDE-use-*.md $D/requests/ 2>/dev/null
+# the daemon-command cells keep their plugin logs
+for c in rs-pi91 rs-pi12 rs-oc195 rs-oc196; do for f in $S/t/$c/eidnara-*/*/eidnara.log; do [ -f "$f" ] && cp "$f" $D/out/$c/plugin.log; done; done
 du -sh $D

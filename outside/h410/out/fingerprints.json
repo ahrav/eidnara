@@ -619,6 +619,136 @@
    "history_summarizer": 14
   }
  },
+ "pi10": {
+  "what": "Pi 1.10.0 under Node.js 24.24.0: a pinned release",
+  "harness": "1.10.0",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+  "capture": {
+   "extractionRequests": 25,
+   "s2Block": "586b[ostrava,zq17]",
+   "s4Block": "693b[plovdiv,zq17,quillcheck]",
+   "rows": "assistant stored 42 0 0 1 ; user stored 25 0 0 1"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 586,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 4,
+   "firstSummaryAtLongTurn": 7,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 308441,
+   "longTurns": 8
+  },
+  "edit": {
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "toolOffered": true,
+   "called": true,
+   "reply": [
+    "tool eidnara_reduce {\"drop\":\"5\"}",
+    "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop."
+   ],
+   "requestsBehindTheMarkThatStillHoldTheOutput": 6,
+   "outputLeftAtLongTurn": 7
+  },
+  "retrieval": [
+   "retrieval 1: tamarisk",
+   "retrieval 2: ostrava",
+   "retrieval 3: wolfsbane",
+   "retrieval 4: quillcheck"
+  ],
+  "explicit": [
+   "applied",
+   "applied"
+  ],
+  "toldAtOpen": [
+   "S1 opened: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S2 opened: ",
+   "S3 opened: ",
+   "S4 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "statusS3": "- Usage: 77,111 / 150,000 tokens | - HistorySegments: 4 | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 8 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "│  Summary: PASS 9 / WARN 0 / FAIL 0",
+  "callsByCaller": {
+   "refused-host": 12,
+   "conversation": 35,
+   "memory_capture": 25,
+   "history_summarizer": 4
+  }
+ },
+ "pi11": {
+  "what": "Pi 1.11.0 under Node.js 24.24.0: a pinned release",
+  "harness": "1.11.0",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+  "capture": {
+   "extractionRequests": 25,
+   "s2Block": "586b[ostrava,zq17]",
+   "s4Block": "693b[plovdiv,zq17,quillcheck]",
+   "rows": "assistant stored 42 0 0 1 ; user stored 25 0 0 1"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 586,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 4,
+   "firstSummaryAtLongTurn": 7,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 308441,
+   "longTurns": 8
+  },
+  "edit": {
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "toolOffered": true,
+   "called": true,
+   "reply": [
+    "tool eidnara_reduce {\"drop\":\"5\"}",
+    "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop."
+   ],
+   "requestsBehindTheMarkThatStillHoldTheOutput": 6,
+   "outputLeftAtLongTurn": 7
+  },
+  "retrieval": [
+   "retrieval 1: tamarisk",
+   "retrieval 2: ostrava",
+   "retrieval 3: wolfsbane",
+   "retrieval 4: quillcheck"
+  ],
+  "explicit": [
+   "applied",
+   "applied"
+  ],
+  "toldAtOpen": [
+   "S1 opened: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S2 opened: ",
+   "S3 opened: ",
+   "S4 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "statusS3": "- Usage: 77,111 / 150,000 tokens | - HistorySegments: 4 | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS Pi 1.11.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 8 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "│  Summary: PASS 9 / WARN 0 / FAIL 0",
+  "callsByCaller": {
+   "refused-host": 12,
+   "conversation": 35,
+   "memory_capture": 25,
+   "history_summarizer": 4
+  }
+ },
  "pi12": {
   "what": "Pi 1.12.0 under Node.js 24.24.0: a pinned release (the control)",
   "harness": "1.12.0",
@@ -682,6 +812,70 @@
    "conversation": 35,
    "memory_capture": 25,
    "history_summarizer": 4
+  }
+ },
+ "pi12-node": {
+  "what": "Pi 1.12.0 under a Node.js 24.24.0 whose file is another one than nodejs.org's (the worker's own copy with one byte behind its end); setup's fetch answered no",
+  "harness": "1.12.0",
+  "setupAsksToFetch": true,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+  "capture": {
+   "extractionRequests": 29,
+   "s2Block": "586b[ostrava,zq17]",
+   "s4Block": "693b[plovdiv,zq17,quillcheck]",
+   "rows": "assistant stored 54 0 0 1 ; user stored 29 0 0 1"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 586,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "firstSummaryAtLongTurn": -1,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 505312,
+   "longTurns": 12
+  },
+  "edit": {
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "toolOffered": true,
+   "called": true,
+   "reply": [
+    "tool eidnara_reduce {\"drop\":\"5\"}",
+    "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop."
+   ],
+   "requestsBehindTheMarkThatStillHoldTheOutput": 12,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [
+   "retrieval 1: tamarisk",
+   "retrieval 2: ostrava",
+   "retrieval 3: wolfsbane",
+   "retrieval 4: quillcheck"
+  ],
+  "explicit": [
+   "applied",
+   "applied"
+  ],
+  "toldAtOpen": [
+   "S1 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none. Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details.",
+   "S2 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none. Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details.",
+   "S3 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none. Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details.",
+   "S4 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none. Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details."
+  ],
+  "toldAtWall": [],
+  "statusS1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "statusS3": "- Usage: 126,328 / 150,000 tokens | - HistorySegments: 0 | - ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again. | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: it runs on another Node.js than 24.24.0 from nodejs.org. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.\n│  Summary: PASS 7 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN.",
+  "doctorAtEnd": "▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: it runs on another Node.js than 24.24.0 from nodejs.org. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are. | ▲  WARN The last try to summarize a session of Pi failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again. | │  Summary: PASS 8 / WARN 2 / FAIL 0 | └  Nothing failed, but 2 warnings stand above. Look for WARN.",
+  "callsByCaller": {
+   "refused-host": 12,
+   "conversation": 39,
+   "memory_capture": 29
   }
  },
  "pi12-off-w": {
@@ -1143,7 +1337,7 @@
   "setupExit": "--- exit 0",
   "eidnaraToolsOffered": "",
   "capture": {
-   "extractionRequests": 0,
+   "extractionRequests": 59,
    "s2Block": "?b[]",
    "s4Block": "?b[]"
   },
@@ -1166,15 +1360,19 @@
   "retrieval": [],
   "explicit": [],
   "toldAtOpen": [
-   "S1 opened: [toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   "S1 opened: [toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S3 opened: "
   ],
   "toldAtWall": [],
   "statusS1": "",
-  "statusS3": "",
+  "statusS3": "- Usage: 16,690 / 150,000 tokens | - HistorySegments: 0 | - Pending: 0 drops, 3 tags, m1 delta none | - HistorySummarizer publish health: ok (0 consecutive publish failures) | - Daemon applied (session.status): Eidnara folds | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
   "doctorAfterSetup": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1",
   "doctorAtEnd": "",
   "callsByCaller": {
-   "title": 2
+   "refused-host": 8,
+   "title": 4,
+   "conversation": 65,
+   "memory_capture": 59
   }
  },
  "so-oc196": {
@@ -1268,6 +1466,51 @@
    "block_order": 9
   }
  },
+ "so-pi12-r2": {
+  "what": "Pi 1.12.0 under Node.js 24.24.0: a pinned release (the control)",
+  "harness": "1.12.0",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 70,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "S3 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "- Usage: 8,302 / 150,000 tokens | - HistorySegments: 0 | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 8 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "refused-host": 12,
+   "conversation": 65,
+   "memory_capture": 70,
+   "block_order": 9
+  }
+ },
  "so-pi91-no": {
   "what": "Pi 1.9.1: inside the README's range, not pinned; setup's fetch answered no",
   "harness": "1.9.1",
@@ -1275,7 +1518,7 @@
   "setupExit": "--- exit 0",
   "eidnaraToolsOffered": "",
   "capture": {
-   "extractionRequests": 3,
+   "extractionRequests": 68,
    "s2Block": "?b[]",
    "s4Block": "?b[]"
   },
@@ -1303,11 +1546,57 @@
   ],
   "toldAtWall": [],
   "statusS1": "",
-  "statusS3": "",
+  "statusS3": "- Usage: 8,302 / 150,000 tokens | - HistorySegments: 0 | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
   "doctorAfterSetup": "▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: this is Pi 1.9.1. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.\n│  Summary: PASS 7 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN.",
   "doctorAtEnd": "",
   "callsByCaller": {
-   "memory_capture": 3
+   "refused-host": 12,
+   "conversation": 65,
+   "memory_capture": 68
+  }
+ },
+ "so-pi91-no-r2": {
+  "what": "Pi 1.9.1: inside the README's range, not pinned; setup's fetch answered no",
+  "harness": "1.9.1",
+  "setupAsksToFetch": true,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 69,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest.",
+   "S3 opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest."
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "- Usage: 8,302 / 150,000 tokens | - HistorySegments: 0 | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: this is Pi 1.9.1. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.\n│  Summary: PASS 7 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN.",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "refused-host": 12,
+   "conversation": 65,
+   "memory_capture": 69
   }
  },
  "up-oc195-oc196": {
@@ -1354,7 +1643,7 @@
   "what": "OpenCode 1.19.5 (setup continued with yes), then OpenCode 1.19.6 installed in its place and the session opened again",
   "eidnaraToolsOffered": "",
   "capture": {
-   "extractionRequests": 0,
+   "extractionRequests": 1,
    "s2Block": "?b[]",
    "s4Block": "?b[]"
   },
@@ -1376,12 +1665,18 @@
   },
   "retrieval": [],
   "explicit": [],
-  "toldAtOpen": [],
+  "toldAtOpen": [
+   "a1 (o195) opened: ",
+   "b1 (o196) opened, the same session: "
+  ],
   "toldAtWall": [],
   "statusS1": "",
   "statusS3": "",
   "doctorAtEnd": "",
-  "callsByCaller": {}
+  "callsByCaller": {
+   "title": 1,
+   "memory_capture": 1
+  }
  },
  "up-pi91-pi12": {
   "what": "Pi 1.9.1 (fetch answered no), then Pi 1.12.0 installed in its place and the session opened again",
@@ -1426,7 +1721,7 @@
   "what": "Pi 1.9.1 (fetch answered no), then Pi 1.12.0 installed in its place and the session opened again",
   "eidnaraToolsOffered": "",
   "capture": {
-   "extractionRequests": 2,
+   "extractionRequests": 3,
    "s2Block": "?b[]",
    "s4Block": "?b[]"
   },
@@ -1436,7 +1731,7 @@
    "sortingRequests": 0
   },
   "summarization": {
-   "summarizerRequests": 0,
+   "summarizerRequests": 1,
    "harnessCompactionAtLongTurn": null,
    "harnessCompactionRequests": 0,
    "refusedTooLong": 0,
@@ -1449,14 +1744,16 @@
   "retrieval": [],
   "explicit": [],
   "toldAtOpen": [
-   "a1 (p91) opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest."
+   "a1 (p91) opened: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Run `eidnara doctor` for details. Eidnara's log has the rest.",
+   "b1 (p12) opened, the same session: "
   ],
   "toldAtWall": [],
   "statusS1": "",
   "statusS3": "",
   "doctorAtEnd": "",
   "callsByCaller": {
-   "memory_capture": 2
+   "memory_capture": 3,
+   "history_summarizer": 1
   }
  }
 }

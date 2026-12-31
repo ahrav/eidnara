@@ -17,12 +17,12 @@ export interface Lane {
 export const peerDir = (lane: Lane): string => `${S}/peer-${lane.name}`;
 
 /** The person's environment, written out whole: nothing of the seat's own session reaches a harness. A cell is a person. */
-export function personEnv(lane: Lane, cell: string, bins: string[]): Record<string, string> {
+export function personEnv(lane: Lane, cell: string, bins: string[], node = "/opt/node/line-24/bin"): Record<string, string> {
     mkdirSync(`${S}/t/${cell}`, { recursive: true });
     mkdirSync(`${S}/h/${cell}`, { recursive: true });
     return {
         HOME: `${S}/h/${cell}`,
-        PATH: `/opt/node/line-24/bin:${S}/i/node_modules/.bin:${bins.map((b) => `${S}/g/${b}/bin`).join(":")}:/usr/local/bin:/usr/bin:/bin`,
+        PATH: `${node}:${S}/i/node_modules/.bin:${bins.map((b) => `${S}/g/${b}/bin`).join(":")}:/usr/local/bin:/usr/bin:/bin`,
         TERM: "xterm-256color",
         LANG: "C.UTF-8",
         TMPDIR: `${S}/t/${cell}`,

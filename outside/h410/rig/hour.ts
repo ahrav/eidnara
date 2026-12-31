@@ -7,8 +7,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { eidnara, type Lane, now, OcSession, type PeerRecord, peerRecords, personEnv, PiSession, run, S, setCell, sleep } from "./lib";
 
-export const CELLS: Record<string, { harness: "pi" | "opencode"; bins: string[]; setup: string; what: string; own?: Record<string, unknown>; cure?: string }> = {
+export const CELLS: Record<string, { harness: "pi" | "opencode"; bins: string[]; setup: string; what: string; own?: Record<string, unknown>; cure?: string; node?: string }> = {
     "pi12": { harness: "pi", bins: ["p12"], setup: "steps-pi-no.json", what: "Pi 1.12.0 under Node.js 24.24.0: a pinned release (the control)" },
+    "pi10": { harness: "pi", bins: ["p10"], setup: "steps-pi-no.json", what: "Pi 1.10.0 under Node.js 24.24.0: a pinned release" },
+    "pi11": { harness: "pi", bins: ["p11"], setup: "steps-pi-no.json", what: "Pi 1.11.0 under Node.js 24.24.0: a pinned release" },
+    "pi12-node": { harness: "pi", bins: ["p12"], setup: "steps-pi-no.json", node: "/data/tsw/tmp/h410.rwXr/node-x/bin", what: "Pi 1.12.0 under a Node.js 24.24.0 whose file is another one than nodejs.org's (the worker's own copy with one byte behind its end); setup's fetch answered no" },
     "pi91-no": { harness: "pi", bins: ["p91"], setup: "steps-pi-no.json", what: "Pi 1.9.1: inside the README's range, not pinned; setup's fetch answered no" },
     "pi91-yes": { harness: "pi", bins: ["p91"], setup: "steps-pi-yes.json", what: "Pi 1.9.1; setup's fetch answered yes behind a proxy that refuses the registry" },
     "pi80-no": { harness: "pi", bins: ["p80"], setup: "steps-pi-no.json", what: "Pi 1.8.0: the README's lowest release; setup's fetch answered no" },
@@ -35,7 +38,7 @@ const repo = `${root}/repo`;
 const outDir = `${S}/out/${cell}`;
 export const WORDS = ["ostrava", "plovdiv", "zq17", "zq99", "kestrelbox", "quillcheck", "brindlemoor", "tamarisk", "wolfsbane", "orlaith", "moonrake", "saltmarsh", "SUMMARY-H410", "PICOMPACT-H410", "OCCOMPACT-H410"];
 
-const env = personEnv(lane, cell, spec.bins);
+const env = personEnv(lane, cell, spec.bins, spec.node);
 mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
 mkdirSync(outDir, { recursive: true });
 if (!existsSync(`${repo}/.git`)) {

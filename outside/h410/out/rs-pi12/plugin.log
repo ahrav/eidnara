@@ -1,0 +1,41 @@
+[2026-12-31T06:38:51.953Z] [eidnara][pi] loaded | harness=pi | project=dir:f13edead786e | dir=/data/tsw/tmp/h410.rwXr/i
+[2026-12-31T06:38:51.955Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h410.rwXr/h/rs-pi12/.config/eidnara/eidnara.jsonc
+[2026-12-31T06:38:51.955Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T06:38:51.956Z] fact fold_authority {"kind":"native"}
+[2026-12-31T06:38:51.957Z] [eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)
+[2026-12-31T06:38:51.958Z] [eidnara][pi] registered todowrite overlay
+[2026-12-31T06:38:51.958Z] [eidnara][pi] registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered model-invisible eidnara-status entry renderer
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered /eidnara-status
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered eidnara status line
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered /eidnara-flush
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered /eidnara-recomp
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered /eidnara-wrapup
+[2026-12-31T06:38:51.959Z] [eidnara][pi] registered /eidnara-forget
+[2026-12-31T06:38:51.960Z] [eidnara][pi] registered /eidnara-memory-mark
+[2026-12-31T06:38:51.961Z] [eidnara][pi] registered context transform handler
+[2026-12-31T06:38:55.977Z] [eidnara][pi] loaded | harness=pi | project=git:e0e530e7c4969ded1ab1e38cbf9fa2a37ad369eb | dir=/data/tsw/tmp/h410.rwXr/w/rs-pi12/repo
+[2026-12-31T06:38:55.979Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h410.rwXr/h/rs-pi12/.config/eidnara/eidnara.jsonc
+[2026-12-31T06:38:55.980Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T06:38:55.981Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T06:38:55.983Z] [eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos
+[2026-12-31T06:38:55.983Z] [eidnara][pi] registered todowrite overlay
+[2026-12-31T06:38:55.983Z] [eidnara][pi] registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)
+[2026-12-31T06:38:55.984Z] [eidnara][pi] registered model-invisible eidnara-status entry renderer
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered /eidnara-status
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered eidnara status line
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered /eidnara-flush
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered /eidnara-recomp
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered /eidnara-wrapup
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered /eidnara-forget
+[2026-12-31T06:38:55.985Z] [eidnara][pi] registered /eidnara-memory-mark
+[2026-12-31T06:38:55.987Z] [eidnara][pi] registered context transform handler
+[2026-12-31T06:38:56.161Z] [managed-start] pi offers its own files
+[2026-12-31T06:38:56.193Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] system prompt hash initialized: 35823daae9e338e5a05e14a195fac9a2 (len=3340)
+[2026-12-31T06:38:59.199Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] rust session 01a2cad2-b32a-70de-9caa-a3ad5cbd7279 pass declined: discovery_declined (WaiterDetachedError: managed startup waiter detached: deadline)
+[2026-12-31T06:38:59.201Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=1 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=3006.1 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:3006.1 work=scanned:0 charged:0 retained:0
+[2026-12-31T06:38:59.201Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] fact pass {"decision":"declined","declined":"discovery_declined","served_from":"raw","applied":false,"elapsed_ms":3006,"daemon_ms":0,"messages":1}
+[2026-12-31T06:38:59.337Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] WARN memory capture checkpoint pending: managed startup waiter detached: aborted | WaiterDetachedError: managed startup waiter detached: aborted     at detach (/data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi/dist/index-3pcd2p18.js:34814:17973)     at AbortSignal.onAbort (/data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi/dist/index-3pcd2p18.js:34814:18028)     at [nodejs.internal.kHybridDispatch] (node:internal/event_target:869:20)     at AbortSignal.dispatchEvent (node:internal/event_target:810:26)     at runAbort (node:internal/abort_controller:563:10)     at abortSignal (node:internal/abort_controller:527:3)     at AbortController.abort (node:internal/abort_controller:582:5)     at /data/tsw/tmp/h410.rwXr/i/node_modules/@eidnara/pi/dist/index.js:13050:15     at registeredHandler (file:///data/tsw/tmp/h410.rwXr/g/p12/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-I52WLI6L.js:694:6829)     at ExtensionRunner.emit (file:///data/tsw/tmp/h410.rwXr/g/p12/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-I52WLI6L.js:509:20281)
+[2026-12-31T06:38:59.337Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] fact error {"class":"WaiterDetachedError"}
+[2026-12-31T06:38:59.337Z] [eidnara][01a2cad2-b32a-70de-9caa-a3ad5cbd7279] fact capture {"event":"pending","class":"WaiterDetachedError"}
+[2026-12-31T06:38:59.370Z] fact connection_let_go {"how":"release"}

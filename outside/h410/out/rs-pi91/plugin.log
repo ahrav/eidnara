@@ -1,0 +1,49 @@
+[2026-12-31T06:38:35.434Z] [eidnara][pi] loaded | harness=pi | project=dir:f13edead786e | dir=/data/tsw/tmp/h410.rwXr/i
+[2026-12-31T06:38:35.435Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h410.rwXr/h/rs-pi91/.config/eidnara/eidnara.jsonc
+[2026-12-31T06:38:35.436Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T06:38:35.437Z] fact fold_authority {"kind":"native"}
+[2026-12-31T06:38:35.438Z] [eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)
+[2026-12-31T06:38:35.438Z] [eidnara][pi] registered todowrite overlay
+[2026-12-31T06:38:35.439Z] [eidnara][pi] registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered model-invisible eidnara-status entry renderer
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered /eidnara-status
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered eidnara status line
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered /eidnara-flush
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered /eidnara-recomp
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered /eidnara-wrapup
+[2026-12-31T06:38:35.440Z] [eidnara][pi] registered /eidnara-forget
+[2026-12-31T06:38:35.441Z] [eidnara][pi] registered /eidnara-memory-mark
+[2026-12-31T06:38:35.442Z] [eidnara][pi] registered context transform handler
+[2026-12-31T06:38:39.585Z] [eidnara][pi] loaded | harness=pi | project=git:eb5354f3449ebb8da64ef7b67b04b91a3e44c6f6 | dir=/data/tsw/tmp/h410.rwXr/w/rs-pi91/repo
+[2026-12-31T06:38:39.587Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h410.rwXr/h/rs-pi91/.config/eidnara/eidnara.jsonc
+[2026-12-31T06:38:39.587Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T06:38:39.588Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T06:38:39.591Z] [eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos
+[2026-12-31T06:38:39.591Z] [eidnara][pi] registered todowrite overlay
+[2026-12-31T06:38:39.591Z] [eidnara][pi] registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)
+[2026-12-31T06:38:39.592Z] [eidnara][pi] registered model-invisible eidnara-status entry renderer
+[2026-12-31T06:38:39.592Z] [eidnara][pi] registered /eidnara-status
+[2026-12-31T06:38:39.593Z] [eidnara][pi] registered eidnara status line
+[2026-12-31T06:38:39.593Z] [eidnara][pi] registered /eidnara-flush
+[2026-12-31T06:38:39.593Z] [eidnara][pi] registered /eidnara-recomp
+[2026-12-31T06:38:39.593Z] [eidnara][pi] registered /eidnara-wrapup
+[2026-12-31T06:38:39.593Z] [eidnara][pi] registered /eidnara-forget
+[2026-12-31T06:38:39.593Z] [eidnara][pi] registered /eidnara-memory-mark
+[2026-12-31T06:38:39.594Z] [eidnara][pi] registered context transform handler
+[2026-12-31T06:38:39.771Z] [managed-start] pi offers no files of the pinned release: the installed release is not 1.10.0, 1.11.0 or 1.12.0
+[2026-12-31T06:38:39.802Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] system prompt hash initialized: 43987d6dd39c63a9e9f86603d3e51075 (len=3340)
+[2026-12-31T06:38:42.404Z] [eidnara] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details.
+[2026-12-31T06:38:42.408Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.prefix_guard elapsed=1.9ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T06:38:42.409Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.prepare elapsed=0.9ms
+[2026-12-31T06:38:42.409Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T06:38:42.410Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.wire_build elapsed=0.6ms
+[2026-12-31T06:38:42.410Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.serialize elapsed=0.3ms
+[2026-12-31T06:38:42.431Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.transport elapsed=20.4ms page=1/1
+[2026-12-31T06:38:42.431Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] rust module stages: handler=14.2 apply_once=5.4 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.3 selection=0.0 build_output=0.0 store_commit=4.1 trigger=3.6 trigger_boundary=0.0 trigger_eval=0.1 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=3.0
+[2026-12-31T06:38:42.431Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T06:38:42.433Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.apply elapsed=1.6ms
+[2026-12-31T06:38:42.433Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T06:38:42.434Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T06:38:42.434Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=1 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=455 invocation_charged=163 history_budget=14625 elapsed=2629.0 ms module=14.2 ms stages=prefix_guard:2.2 prepare:0.9 wire_build:0.5 wire_messages:1 serialize:0.3 transport:20.4 transport_pages:1 transport_bytes:1715 apply:2.3 other:2602.4 work=scanned:0 charged:5679 retained:3535
+[2026-12-31T06:38:42.434Z] [eidnara][01a2cad2-7326-701e-92db-8c4a411edf4a] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":2629,"daemon_ms":14,"messages":1}
+[2026-12-31T06:38:42.633Z] fact connection_let_go {"how":"release"}
