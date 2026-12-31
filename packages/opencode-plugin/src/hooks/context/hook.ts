@@ -401,7 +401,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isStopped = () =>
             deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
         if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
-        const projectRoot = await sessionDirectoryFor(sessionId, fallbackDirectory);
+        // A held session's read goes by the project that its note names, unless a root is pinned for it: the caller's
+        // directory can lie in another project.
+        const noted = heldSessions.get(sessionId)?.deletion.projectRoot;
+        const projectRoot = await sessionDirectoryFor(sessionId, noted ?? fallbackDirectory);
         if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
