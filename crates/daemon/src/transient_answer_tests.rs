@@ -1411,7 +1411,8 @@ async fn a_later_pass_reads_the_task_list_of_a_durable_call() {
 
 /// A list that a newer to-do call has superseded is shown to nobody, also where that call stands in a transient answer and
 /// the daemon does not know what it says. A pass that renders anew places no pair behind it, asks for no further rebuild and
-/// leaves a pair that an earlier pass placed where it is. A selection that skips the call shows the older list as the newest.
+/// leaves a pair that an earlier pass placed where it is. A selection that skips the call shows the older list as the newest,
+/// and the pass forgets that list, which the daemon held.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
     let list = |id: &str, status: &str| {
@@ -1456,8 +1457,8 @@ async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
             placed = hard(&rows[..3], "cfg1").await.2;
             assert!(placed.is_some());
         }
-        assert_eq!(hard(&rows, "cfg2").await, (true, true, placed.clone()));
-        assert_eq!(hard(&rows, "cfg2").await, (false, true, placed));
+        assert_eq!(hard(&rows, "cfg2").await, (true, false, placed.clone()));
+        assert_eq!(hard(&rows, "cfg2").await, (false, false, placed));
         if !is_gone {
             let fold = stored_comp(1, 1, 3, "u2", "a segment");
             store.append_history_segments(SESSION, &[fold]).unwrap();

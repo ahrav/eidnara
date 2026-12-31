@@ -6695,6 +6695,17 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
 
+    // The daemon does not know the list of a withheld call, only that each older one is superseded. It forgets the one
+    // that it holds, or the pass behind a fold of that call would show it to the model as the newest.
+    if todo_active
+        && todo_synthesis_verdict(req) != Some(false)
+        && newest_todo_call_is_withheld(&live, loaded.meta.coverage_ordinal)
+    {
+        meta.last_todo_state = None;
+        meta.last_todo_state_hash = None;
+        meta.last_todo_state_owner_message_id = None;
+        meta.last_todo_state_place = None;
+    }
     if todo_active && !shows_a_list(meta.coverage_ordinal) {
         // The pair that stands stays in its place, and with the message of that place behind a fold it stands nowhere.
         let pair = meta.synthetic_todo.as_ref();
