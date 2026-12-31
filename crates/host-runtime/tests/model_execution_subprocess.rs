@@ -1795,6 +1795,12 @@ fn opencode_argv_env_stdin_contract() {
         env.get("HOME").map(PathBuf::from).as_deref(),
         Some(private_dir)
     );
+    // What the child's runtime unpacks and loads stands with the run and not in the machine's `/tmp`: an adapter
+    // that names no temporary directory leaves the variable out.
+    assert_eq!(
+        env.get("TMPDIR").map(PathBuf::from).as_deref(),
+        Some(private_dir)
+    );
     assert_eq!(
         private_dir.parent(),
         Some(state_root().path().join("runs").as_path())

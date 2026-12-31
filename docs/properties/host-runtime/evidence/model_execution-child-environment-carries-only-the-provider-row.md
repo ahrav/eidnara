@@ -42,7 +42,7 @@ only adapter-owned variables. OpenCode
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`,
 `OPENCODE_DISABLE_MODELS_FETCH`, `npm_config_offline`,
-`EIDNARA_MODEL_EXECUTION_CHILD`, `HOME`, and, for a run whose row is `google`'s,
+`EIDNARA_MODEL_EXECUTION_CHILD`, `HOME`, `TMPDIR`, and, for a run whose row is `google`'s,
 `GOOGLE_GENERATIVE_AI_API_KEY`: the row's `GEMINI_API_KEY` value again, under the
 name that the Google client of OpenCode 1.19.6 reads. That name is measured for
 a release: no test asks a real OpenCode for it. Pi

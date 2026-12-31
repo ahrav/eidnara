@@ -1,0 +1,37 @@
+The daemon's own OpenCode model child and the machine's /tmp, in the census of the outside seat h397. 04:16 to 04:27 UTC on 31 December.
+Run: the repository's tests/bedrock-only-opencode.test.ts (12 pass each time), OpenCode 1.19.6, the fixture daemon with --harness-runtime,
+started under strace -f -qq -y -e trace=%file,connect,bind,listen (rig/fixture-wrapper.sh). The test process had TMPDIR=<scratch>/tmp7.
+
+At 9d78a21f2e (71,310 traced lines, 4 model children, 23 lines that name /tmp):
+  execve("/proc/self/fd/96", ["/proc/self/fd/96", "run", "--model", "amazon-bedrock/...", "--agent", "model_execution", "--format", "json",
+    "--title", "model_execution"], 0x... /* 13 vars */) = 0
+  newfstatat(11</tmp>, ".bun-1001-89812e6e6a68aaeb.so", 0x7fff825fb1a0, AT_SYMLINK_NOFOLLOW) = -1 ENOENT (No such file or directory)
+  renameat(11</tmp>, ".917715e1e9a5c5f1-0.so", 11</tmp>, ".bun-1001-89812e6e6a68aaeb.so") = 0
+  openat(AT_FDCWD<<data home>/eidnara/model_execution/cwd>, "/tmp/.bun-1001-89812e6e6a68aaeb.so", O_RDONLY|O_CLOEXEC) = 11
+  newfstatat(14</tmp>, ".bun-1001-71b650bef1b3e52c.node", 0x7fff825fba40, AT_SYMLINK_NOFOLLOW) = -1 ENOENT (No such file or directory)
+  renameat(14</tmp>, ".69406b3177f5a023-1.node", 14</tmp>, ".bun-1001-71b650bef1b3e52c.node") = 0
+  mkdir("/tmp/opencode", 0777)     = 0
+ and in each later child:
+  newfstatat(11</tmp>, ".bun-1001-89812e6e6a68aaeb.so", {st_mode=S_IFREG|0600, st_size=12846400, ...}, AT_SYMLINK_NOFOLLOW) = 0
+  openat(AT_FDCWD<...>, "/tmp/.bun-1001-89812e6e6a68aaeb.so", O_RDONLY|O_CLOEXEC) = 11
+  mkdir("/tmp/opencode", 0777)     = -1 EEXIST (File exists)
+ Behind the run, ls -la /tmp:  -rw------- tsw 514960 .bun-1001-71b650bef1b3e52c.node ; -rw------- tsw 12846400 .bun-1001-89812e6e6a68aaeb.so ;
+   drwxr-xr-x tsw opencode (empty). Seen three times (04:16 under the trace, twice more without it); the seat removed them each time.
+
+With the prototype (TMPDIR of the child is the run's own directory; 71,300 traced lines, 4 model children, 0 lines that name /tmp):
+  newfstatat(11<<data home>/eidnara/model_execution/runs/model_execution-opencode-<id>>, ".bun-1001-89812e6e6a68aaeb.so", ...) = -1 ENOENT
+  renameat(11<...runs/model_execution-opencode-<id>>, ".9177159fc078c742-0.so", 11<...>, ".bun-1001-89812e6e6a68aaeb.so") = 0
+  mkdir("<data home>/eidnara/model_execution/runs/model_execution-opencode-<id>/opencode", 0777) = 0
+ Behind the run /tmp held none of the three.
+
+The three cases that run a model child, in milliseconds as the test printed them, two runs of each build without the trace:
+  build        classifies       History Summarizer   wraps up
+  9d78a21f2e   2299.35 2316.49  3392.64 3362.90      2473.10 2517.27
+  prototype    2288.72 2197.95  3334.39 3521.25      2502.71 2488.31
+ The difference between the builds is inside the spread of the two runs of one build.
+
+cargo +1.98 test -p host-runtime --test model_execution_subprocess --locked:
+  with the prototype:               model_execution_subprocess: 98 run, 0 failed
+  with the adapter of 9d78a21f2e and the extended case:  98 run, 1 failed; failed: opencode_argv_env_stdin_contract
+    assertion `left == right` failed   left: None   right: Some("<state root>/runs/model_execution-opencode-...")
+The Pi closure's children in tests/bedrock-only-pi.test.ts named no path under /tmp (p8-daemon-model-children.txt).

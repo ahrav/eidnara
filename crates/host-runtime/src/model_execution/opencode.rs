@@ -355,6 +355,10 @@ async fn run_opencode(
         OsString::from("1"),
     ));
     child_env.push((OsString::from("HOME"), dir.path().as_os_str().to_owned()));
+    // OpenCode's runtime unpacks two libraries of its own into the temporary directory and loads them from there,
+    // and OpenCode makes a directory in it. With no `TMPDIR` that is the machine's `/tmp`, which every data root and
+    // every user of the machine shares; the run's own directory keeps what the child loads with the run.
+    child_env.push((OsString::from("TMPDIR"), dir.path().as_os_str().to_owned()));
     // The Google client of OpenCode 1.19.6 reads its key under another name than the row's.
     let google_key = child_env.iter().find(|(name, _)| name == "GEMINI_API_KEY");
     if let Some((_, key)) = google_key.cloned() {
