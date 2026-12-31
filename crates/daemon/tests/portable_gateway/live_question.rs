@@ -30,6 +30,12 @@ const NIGHT: &str = "harbor lantern quay at night";
 const NIGHT_KEY: &str = "mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a";
 const BENS: &str = "harbor lantern quay for ben";
 const OVER_BOUND: &str = "live_question: the service's answer is over 1024 records or 8 MiB";
+const NO_CONNECTION: &str = "live_question: the service took no connection";
+const LATE: &str = "live_question: the service gave no whole line within 5000 ms";
+const CUT: &str = "live_question: the service ended its answer ahead of a line feed";
+const NO_FORM: &str = "live_question: the service's answer is not of the form";
+const ANOTHER: &str = "live_question: the service gave another record than the one asked for";
+const USAGE: &str = "usage: live_question <service ip>:<port> <person> <workspace> <query> <gateway program> [<gateway argument>...]";
 const OTHER: &str = r#"{"given":{"key":"harbor-tide","revision":2,"text":"harbor quay buoy"}}"#;
 const TIDE: &str = "harbor-tide";
 const TURNED: &str = "harbor tide has turned";
@@ -38,7 +44,8 @@ const CRANE: &str = "harbor-crane";
 
 type Change = fn(&mut Held);
 
-/// The records shown of two terms and of one at the ranking, and the service's word: `over` is `unavailable`, its bound said.
+/// The records shown of two terms and of one at the ranking, and the service's word. `over`, `cut` and `another` are
+/// `unavailable` with the cause said, and `<count> unsent` is `partial` with that count of records said.
 type Shown<'a> = (&'a [Value], &'a [Value], &'a str);
 
 /// What the service holds and what befalls it.
@@ -50,6 +57,9 @@ struct Held {
     part: bool,
     /// The request behind which it closes the connection with no line.
     closes_at: Option<&'static str>,
+    /// The request behind which it keeps the connection and gives no line, and the connections so kept.
+    holds_at: Option<&'static str>,
+    kept: Vec<BufReader<TcpStream>>,
     /// A line that it gives in place of its answer to the request of this name.
     raw: Option<(&'static str, &'static str)>,
     /// A change that it makes once, behind its answer to the request of this name.
@@ -134,6 +144,10 @@ fn serve(listener: &TcpListener, held: &Mutex<Held>) {
         if held.closes_at == Some(ask) {
             continue;
         }
+        if held.holds_at == Some(ask) {
+            held.kept.push(stream);
+            continue;
+        }
         let answer = match held.raw {
             Some((behind, raw)) if behind == ask => raw.to_owned(),
             _ => held.answer(ask, &asked).to_string(),
@@ -204,9 +218,16 @@ impl Host {
     async fn check(&self, service: &Service, person: &str, (two, one, outcome): Shown<'_>) {
         let own = &self.of_ben[..usize::from(person == "ben")];
         let results = [own, &self.night, two, &self.last, one].concat();
-        let over = outcome == "over";
-        let outcome = if over { "unavailable" } else { outcome };
-        let said = if over { vec![OVER_BOUND] } else { vec![] };
+        let unsent = |count| {
+            format!("live_question: the host did not send {count} of the service's records")
+        };
+        let (outcome, said) = match (outcome, outcome.strip_suffix(" unsent")) {
+            ("over", _) => ("unavailable", vec![OVER_BOUND.to_owned()]),
+            ("cut", _) => ("unavailable", vec![CUT.to_owned()]),
+            ("another", _) => ("unavailable", vec![ANOTHER.to_owned()]),
+            (_, Some(count)) => ("partial", vec![unsent(count)]),
+            (word, None) => (word, vec![]),
+        };
         let expected = json!({"said": said, "results": results, "sources": [
             {"source": "memory", "outcome": "complete", "freshness": "current"},
             {"source": "host_records", "outcome": outcome},
@@ -290,23 +311,23 @@ async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_tex
 async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories() {
     let two = [BUOY, TIDE].map(content);
     let crane = [content(CRANE)];
-    let unavailable: Shown<'_> = (&[], &[], "unavailable");
+    let cut: Shown<'_> = (&[], &[], "cut");
     #[rustfmt::skip]
     let rows: [(&str, Change, Shown<'_>, usize); 11] = [
-        ("no line at access", |held| held.closes_at = Some("access"), unavailable, 1),
-        ("no line at records", |held| held.closes_at = Some("records"), unavailable, 2),
-        ("no line at the second record", |held| held.change = Some(("record", |held| held.closes_at = Some("record"))), unavailable, 4),
-        ("a record of another key", |held| held.raw = Some(("record", OTHER)), unavailable, 3),
+        ("no line at access", |held| held.closes_at = Some("access"), cut, 1),
+        ("no line at records", |held| held.closes_at = Some("records"), cut, 2),
+        ("no line at the second record", |held| held.change = Some(("record", |held| held.closes_at = Some("record"))), cut, 4),
+        ("a record of another key", |held| held.raw = Some(("record", OTHER)), (&[], &[], "another"), 3),
         ("a part", |held| held.part = true, (&two, &crane, "partial"), 5),
         ("records that are no candidates", |held| {
             held.put(CRANE, 5, &"harbor ".repeat(586));
             held.put(BUOY, 1 << 53, "harbor quay buoy");
             held.put("", 1, "harbor");
             held.readers.insert("ada", vec![TIDE, BUOY, CRANE, "", TIDE]);
-        }, (&two[1..], &[], "partial"), 3),
+        }, (&two[1..], &[], "4 unsent"), 3),
         ("a record too many", |held| drop(held.readers.insert("ada", vec![TIDE; 1025])), (&[], &[], "over"), 2),
         ("a line too long", |held| held.put(CRANE, 5, &"harbor ".repeat(1_200_000)), (&[], &[], "over"), 2),
-        ("an answer to both bounds", |held| { held.put(CRANE, 5, &"harbor ".repeat(1_180_000)); held.readers.insert("ada", [vec![TIDE; 1023], vec![CRANE]].concat()); }, (&two[1..], &[], "partial"), 3),
+        ("an answer to both bounds", |held| { held.put(CRANE, 5, &"harbor ".repeat(1_180_000)); held.readers.insert("ada", [vec![TIDE; 1023], vec![CRANE]].concat()); }, (&two[1..], &[], "1023 unsent"), 3),
         ("no match", |held| held.records.values_mut().for_each(|(_, text)| *text = "a pier".into()), (&[], &[], "complete"), 2),
         ("no record", |held| held.records.clear(), (&[], &[], "complete"), 2),
     ];
@@ -348,24 +369,58 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     assert_eq!(ended["sources"][1]["outcome"], "unavailable");
 }
 
+/// The bounds are the contract's: 1 to 256 bytes for a workspace and a principal, 4,096 for a query. An example that
+/// leaves them to the client asks the service first and names no argument, and one that holds a name to 255 bytes or
+/// a query to 4,095 ends the row of the bounds themselves with 2. The last column is what the service was asked.
 #[test]
-fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
+fn a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1() {
     let program = example_of(&PACKAGE, "live_question");
-    for (address, status) in [("harbor", 2), ("127.0.0.1:0", 1)] {
+    let service = Service::start(Held::new());
+    let address = service.address.to_string();
+    let (name, query) = ("p".repeat(256), "harbor ".repeat(585));
+    let (long, longer) = (format!("{name}p"), format!("{query}ab"));
+    let full = format!("{query}a");
+    let did_not_start = "live_question: the gateway did not start";
+    let unknown = format!("access {name} -;");
+    /// The phrase that names the argument behind the usage line, or the lines of a run that ends with 1.
+    type End<'a> = Result<&'a str, &'a [&'a str]>;
+    #[rustfmt::skip]
+    let rows: [([&str; 4], End<'_>, &str); 9] = [
+        (["harbor", "ada", "ws-alpha", QUERY], Ok("the service's address is no <ip>:<port>"), ""),
+        (["localhost:7", "ada", "ws-alpha", QUERY], Ok("the service's address is no <ip>:<port>"), ""),
+        ([&address, "", "ws-alpha", QUERY], Ok("the person is not of 1 to 256 bytes"), ""),
+        ([&address, &long, "ws-alpha", QUERY], Ok("the person is not of 1 to 256 bytes"), ""),
+        ([&address, "ada", "", QUERY], Ok("the workspace is not of 1 to 256 bytes"), ""),
+        ([&address, "ada", &long, QUERY], Ok("the workspace is not of 1 to 256 bytes"), ""),
+        ([&address, "ada", "ws-alpha", &longer], Ok("the query is over 4096 bytes"), ""),
+        ([&address, &name, &name, &full], Err(&[did_not_start]), &unknown),
+        (["127.0.0.1:0", "ada", "ws-alpha", QUERY], Err(&[NO_CONNECTION, did_not_start]), ""),
+    ];
+    for (args, end, asked) in rows {
         let mut command = Command::new(&program);
-        command.args([address, "ada", "ws-alpha", QUERY, "/dev/null/no-gateway"]);
-        let (code, printed, said) = ended(command);
-        assert_eq!((code, printed, said.len()), (status, vec![], 1));
-        let did_not_start = said[0] == "live_question: the gateway did not start";
-        assert_eq!(did_not_start, status == 1, "{said:?}");
+        command.args(args).arg("/dev/null/no-gateway");
+        let named = |phrase| [USAGE.to_owned(), format!("live_question: {phrase}")];
+        let (status, said) = match end {
+            Ok(phrase) => (2, named(phrase).to_vec()),
+            Err(said) => (1, said.iter().map(|line| (*line).to_owned()).collect()),
+        };
+        assert_eq!(ended(command), (status, vec![], said), "{:?}", &args[..3]);
+        let was_asked = std::mem::take(&mut service.held().log);
+        assert_eq!(was_asked, asked, "{:?}", &args[..3]);
     }
+    let mut command = Command::new(&program);
+    command.args([&address, "ada", "ws-alpha", QUERY]);
+    let fewer = "live_question: fewer than five arguments".to_owned();
+    assert_eq!(ended(command), (2, vec![], vec![USAGE.to_owned(), fewer]));
 }
 
 /// What no other test here has the gateway answer, from a shell that gives each request line the next of its arguments: a
-/// row's change of the service, whether the Bind lists candidates, the answers behind the Bind's, the line printed or the
-/// phrase said, and the count of requests. The first answer's inner line feed comes in one write and its end in another, so
-/// an example that takes a line for ended where a read ends goes on to `records`. In the fourth row an example that trusts
-/// the gateway asks a service that gave no answer again, and prints its record.
+/// row's change of the service, whether the Bind lists candidates, the answers behind the Bind's, what the example says of
+/// the service, the line printed or the phrase said, and the count of requests. The first answer's inner line feed comes in
+/// one write and its end in another, so an example that takes a line for ended where a read ends goes on to `records`. In
+/// the fourth row an example that trusts the gateway asks a service that gave no answer again, and prints its record. The
+/// last row waits out the 5,000 ms of one request: an example with one phrase for a service that is late and for one that
+/// ends its answer says the other row's there.
 #[test]
 fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     let serve = r#"while read -r l; do [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
@@ -384,20 +439,22 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         json!({"source": "memory", "key": "m", "revision": 1, "told": "changed", "text": "harbor"}),
     );
     type End = Result<Value, &'static str>;
-    type Row = (&'static str, Change, bool, Vec<Value>, End, usize);
+    type Said = &'static [&'static str];
+    type Row = (&'static str, Change, bool, Vec<Value>, Said, End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 8] = [
-        ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 1),
-        ("no candidates taken and none sent", denies, false, vec![found(&[], json!([memory]))], Ok(found(&[], with("denied"))), 1),
-        ("no candidates taken and some to send", |_| {}, false, vec![], Err("the gateway takes no candidates"), 2),
-        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, vec![found(&[ranked("host_records", BUOY)], searched)], Err("the Find was not served; see the gateway's log"), 2),
-        ("records that were not searched", |_| {}, true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 2),
-        ("a gap of a later build", denies, true, vec![found(&[], partial)], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
-        ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone()], Ok(found(&[read], with("denied"))), 1),
-        ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], Err("the Read was not served; see the gateway's log"), 1),
+    let rows: [Row; 9] = [
+        ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, vec![found(&[], with("unavailable"))], &[NO_FORM], Ok(found(&[], with("unavailable"))), 1),
+        ("no candidates taken and none sent", denies, false, vec![found(&[], json!([memory]))], &[], Ok(found(&[], with("denied"))), 1),
+        ("no candidates taken and some to send", |_| {}, false, vec![], &[], Err("the gateway takes no candidates"), 2),
+        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, vec![found(&[ranked("host_records", BUOY)], searched)], &[CUT], Err("the Find was not served; see the gateway's log"), 2),
+        ("records that were not searched", |_| {}, true, vec![found(&[], with("unavailable"))], &[], Ok(found(&[], with("unavailable"))), 2),
+        ("a gap of a later build", denies, true, vec![found(&[], partial)], &[], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
+        ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone()], &[], Ok(found(&[read], with("denied"))), 1),
+        ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], &[], Err("the Read was not served; see the gateway's log"), 1),
+        ("an answer that does not come", |held| held.holds_at = Some("access"), true, vec![found(&[], with("unavailable"))], &[LATE], Ok(found(&[], with("unavailable"))), 1),
     ];
     let program = example_of(&PACKAGE, "live_question");
-    for (row, set, takes, mut answers, expected, asked) in rows {
+    for (row, set, takes, mut answers, of_service, expected, asked) in rows {
         let mut held = Held::new();
         set(&mut held);
         let service = Service::start(held);
@@ -411,9 +468,13 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
             answer["request_id"] = json!(format!("c{}", at + 1));
             command.arg(answer.to_string());
         }
+        let mut said: Vec<String> = of_service.iter().map(|line| (*line).to_owned()).collect();
         let expected = match expected {
-            Ok(line) => (0, vec![line], vec![]),
-            Err(phrase) => (1, vec![], vec![format!("live_question: {phrase}")]),
+            Ok(line) => (0, vec![line], said),
+            Err(phrase) => {
+                said.push(format!("live_question: {phrase}"));
+                (1, vec![], said)
+            }
         };
         assert_eq!(ended(command), expected, "{row}");
         assert_eq!(service.held().log.matches(';').count(), asked, "{row}");

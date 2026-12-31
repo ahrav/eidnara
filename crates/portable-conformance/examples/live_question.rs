@@ -1,8 +1,8 @@
 //! A host's one question for one person over the memory and over a service of the host's own that changes meanwhile:
 //! one ranked list of both, of which each result is read again before anything is printed.
 //!
-//! `live_question <service address> <person> <workspace> <query> <gateway program> [<gateway argument>...]` asks once,
-//! keeps nothing for a next run and writes no file. The host vouches for the person and for the service at
+//! `live_question <service ip>:<port> <person> <workspace> <query> <gateway program> [<gateway argument>...]` asks
+//! once, keeps nothing for a next run and writes no file. The host vouches for the person and for the service at
 //! `<ip>:<port>`, whose connection is plain. The service takes one request a connection, a JSON line of `ask`, `person`
 //! and `key`, which is `null` but for `record`. It answers a JSON line, ended by a line feed: `"denied"` where she may
 //! read nothing, else `{"given":...}` with:
@@ -27,17 +27,21 @@
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
 //! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
-//! key, or whose key, revision or text is out of the contract's bounds, is not sent, and the word is then `partial`
-//! too. Where the service denies her at any request, the host's word is `denied`, and where it gives no usable answer
-//! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
-//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind the
-//! Find, the example sends one Find more, without the records, so that they leave no gap in the list. The line then
-//! holds what that Find gave, which a memory written in between can change.
+//! key, or whose key, revision or text is out of the contract's bounds, is not sent, the word is then `partial` too,
+//! and a line on standard error counts those records. Where the service denies her at any request, the host's word is
+//! `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`, and it is asked nothing more. A line
+//! on standard error then names the cause: no connection, no whole line in that time, an answer that ends ahead of a
+//! line feed, a line of another form, another record than the one asked for, or an answer of more than 1,024 records
+//! or over 8 MiB. Where she is denied or the service fails behind the Find, the example sends one Find more, without
+//! the records, so that they leave no gap in the list. The line then holds what that Find gave, which a memory written
+//! in between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
-//! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
-//! and a phrase that holds no text, key, query or handle. The log is the host's alone, since it tells of each Find. It
-//! says nothing of a value that the client refuses itself.
+//! Read. A usage error is also an address that is no `<ip>:<port>`, a person or a workspace that is not of 1 to 256
+//! bytes and a query over 4,096 bytes: a second line names the argument, and neither the service nor the gateway is
+//! asked. But for the usage, each line of the example's on standard error, beside the gateway's log, is
+//! `live_question: ` and a phrase that holds no text, key, query or handle. The log is the host's alone, since it tells
+//! of each Find. It says nothing of a value that the client refuses itself.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -49,8 +53,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION_2, Candidate, Capability, Client, Coverage,
     DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, KEY_BYTES,
-    LIMIT, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_CHANGED_FOLLOWS, MAX_REVISION,
-    ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
+    LIMIT, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_CHANGED_FOLLOWS, MAX_QUERY_BYTES,
+    MAX_REVISION, NAME_BYTES, ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -68,6 +72,14 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 /// The phrase that says why the run ends with 1.
 type Fault = &'static str;
 const OVER_BOUND: &str = "the service's answer is over 1024 records or 8 MiB";
+
+/// The other phrases for a service that gave no usable answer, one for each cause that asks another act of its
+/// operator: to start it, to wait for it, to look at what ends it, and to correct the form of its answers.
+const NO_CONNECTION: &str = "the service took no connection";
+const LATE: &str = "the service gave no whole line within 5000 ms";
+const CUT: &str = "the service ended its answer ahead of a line feed";
+const NO_FORM: &str = "the service's answer is not of the form";
+const ANOTHER: &str = "the service gave another record than the one asked for";
 
 /// What the service gave, or the outcome word for the source where it gave nothing: `denied` or `unavailable`.
 type Given<T> = Result<T, Coverage>;
@@ -94,11 +106,15 @@ struct Record {
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let Some(question) = Question::of(&args) else {
-        let usage = "usage: live_question <service address> <person> <workspace> <query> \
-                     <gateway program> [<gateway argument>...]";
-        let _ = writeln!(std::io::stderr(), "{usage}");
-        return ExitCode::from(2);
+    let question = match Question::of(&args) {
+        Ok(question) => question,
+        Err(untaken) => {
+            let usage = "usage: live_question <service ip>:<port> <person> <workspace> <query> \
+                         <gateway program> [<gateway argument>...]";
+            let _ = writeln!(std::io::stderr(), "{usage}");
+            say(untaken);
+            return ExitCode::from(2);
+        }
     };
     match question.run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -123,15 +139,29 @@ struct Question<'a> {
 }
 
 impl<'a> Question<'a> {
-    fn of(args: &'a [OsString]) -> Option<Self> {
+    /// The question of `args`, or the phrase for the first of them that is not taken. The three values that go into a
+    /// request are held to the contract's bounds here, so that a run that can ask nothing asks the service nothing.
+    fn of(args: &'a [OsString]) -> Result<Self, Fault> {
         let [service, person, workspace, query, program, rest @ ..] = args else {
-            return None;
+            return Err("fewer than five arguments");
         };
-        Some(Self {
-            service: service.to_str()?.parse().ok()?,
-            person: person.to_str()?,
-            workspace: workspace.to_str()?,
-            query: query.to_str()?,
+        let text = |of: &'a OsString| of.to_str().ok_or("an argument is no UTF-8");
+        let named = |name: &str| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len());
+        let (person, workspace, query) = (text(person)?, text(workspace)?, text(query)?);
+        let service = text(service)?.parse();
+        let service = service.map_err(|_| "the service's address is no <ip>:<port>")?;
+        if !named(person) {
+            return Err("the person is not of 1 to 256 bytes");
+        } else if !named(workspace) {
+            return Err("the workspace is not of 1 to 256 bytes");
+        } else if query.len() > MAX_QUERY_BYTES {
+            return Err("the query is over 4096 bytes");
+        }
+        Ok(Self {
+            service,
+            person,
+            workspace,
+            query,
             program,
             gateway_args: rest,
         })
@@ -156,6 +186,12 @@ impl<'a> Question<'a> {
                     && keys.insert(record.key.clone())
             });
             *all &= records.len() == count;
+            if records.len() < count {
+                let unsent = count - records.len();
+                say(&format!(
+                    "the host did not send {unsent} of the service's records"
+                ));
+            }
         }
         let (mut client, handle) = self.bound(given.is_ok())?;
         let line = self.answered(&mut client, &handle, given, fetched_at_ms);
@@ -167,31 +203,41 @@ impl<'a> Question<'a> {
 
     fn ask<T: DeserializeOwned>(&self, ask: &str, key: Option<&str>) -> Given<T> {
         let request = json!({"ask": ask, "person": self.person, "key": key});
-        let line = self.exchange(&format!("{request}\n")).unwrap_or_default();
-        if line.len() > MAX_ANSWER_BYTES {
-            say(OVER_BOUND);
-            return Err(Coverage::Unavailable);
-        }
-        match serde_json::from_slice(&line) {
+        let answer = self.exchange(&format!("{request}\n")).and_then(|line| {
+            if line.len() > MAX_ANSWER_BYTES {
+                return Err(OVER_BOUND);
+            }
+            serde_json::from_slice(&line).map_err(|_| NO_FORM)
+        });
+        match answer {
             Ok(Answer::Given(given)) => Ok(given),
             Ok(Answer::Denied) => Err(Coverage::Denied),
-            Err(_) => Err(Coverage::Unavailable),
+            Err(cause) => {
+                say(cause);
+                Err(Coverage::Unavailable)
+            }
         }
     }
 
-    fn exchange(&self, request: &str) -> std::io::Result<Vec<u8>> {
+    /// The line of the service's answer to `request`, or the phrase for the way in which none came.
+    fn exchange(&self, request: &str) -> Result<Vec<u8>, Fault> {
         // No time left is a timeout of zero, which the socket refuses, and so an end of the exchange.
         let until = Instant::now() + SERVICE_WAIT;
         let left = || until.saturating_duration_since(Instant::now());
-        let mut stream = TcpStream::connect_timeout(&self.service, left())?;
-        stream.set_write_timeout(Some(left()))?;
-        stream.write_all(request.as_bytes())?;
+        let ended = |error: std::io::Error| match error.kind() {
+            ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::InvalidInput => LATE,
+            _ => CUT,
+        };
+        let stream = TcpStream::connect_timeout(&self.service, left());
+        let mut stream = stream.map_err(|_| NO_CONNECTION)?;
+        stream.set_write_timeout(Some(left())).map_err(ended)?;
+        stream.write_all(request.as_bytes()).map_err(ended)?;
         let (mut line, mut part) = (Vec::new(), [0; 8192]);
         while !line.ends_with(b"\n") && line.len() <= MAX_ANSWER_BYTES {
-            stream.set_read_timeout(Some(left()))?;
-            let read = stream.read(&mut part)?;
+            stream.set_read_timeout(Some(left())).map_err(ended)?;
+            let read = stream.read(&mut part).map_err(ended)?;
             let mut lines = part[..read].split_inclusive(|byte| *byte == b'\n');
-            line.extend_from_slice(lines.next().ok_or(ErrorKind::UnexpectedEof)?);
+            line.extend_from_slice(lines.next().ok_or(CUT)?);
         }
         Ok(line)
     }
@@ -279,7 +325,10 @@ impl<'a> Question<'a> {
                     continue;
                 }
                 Ok(None) => continue,
-                Ok(Some(_)) => Coverage::Unavailable,
+                Ok(Some(_)) => {
+                    say(ANOTHER);
+                    Coverage::Unavailable
+                }
                 Err(ended) => ended,
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
