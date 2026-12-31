@@ -1229,8 +1229,10 @@ export function refusedNotice(
  */
 const STORE_UNWRITTEN =
     /database or disk is full|disk I\/O error|attempt to write a readonly database/;
-/** Those, and SQLite's sentence for a damaged file. */
-const STORE_FAULT = new RegExp(`${STORE_UNWRITTEN.source}|database disk image is malformed`);
+/** Those, and SQLite's for a damaged file. */
+const STORE_FAULT = new RegExp(
+    `${STORE_UNWRITTEN.source}|database disk image is malformed|malformed database schema|file is not a database`,
+);
 
 /** Whether the daemon answered `code` for a {@link STORE_FAULT}. */
 const isStoreFault = (error: unknown, code: string): boolean =>

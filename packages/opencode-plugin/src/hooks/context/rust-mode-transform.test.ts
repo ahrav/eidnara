@@ -5303,7 +5303,12 @@ describe("fail-open after an applied pass", () => {
             ]);
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
-        await transform.run(sessionId, { messages: rowMessages(sessionId, rows.slice(0, 3)) });
+        const served = { messages: rowMessages(sessionId, rows.slice(0, 3)) as unknown[] };
+        await transform.run(sessionId, served);
+        // The form that a failure could send again.
+        expect(served.messages).toEqual([
+            { info: { role: "user" }, parts: [{ type: "text", text: m0 }] },
+        ]);
         const own = rowMessages(sessionId, rows);
         const output = { messages: [...own] as unknown[] };
         await transform.run(sessionId, output);
@@ -5317,6 +5322,8 @@ describe("fail-open after an applied pass", () => {
         ["disk I/O error", "store_load_failed", false],
         ["attempt to write a readonly database", "store_load_failed", false],
         ["database disk image is malformed", "store_load_failed", false],
+        ["malformed database schema (notes)", "store_load_failed", false],
+        ["file is not a database", "store_load_failed", false],
         ["no such table: cache_state", "store_load_failed", true],
         ["disk I/O error", "bad_request", true],
     ])("serves the last form where the look for the boundary fails with %s under %s, with the memory block: %p", async (words, code, hasMemory) => {

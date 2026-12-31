@@ -1373,7 +1373,9 @@ alone, and sends no rule of before" (#2346) in
 `packages/opencode-plugin/src/hooks/context/hook.test.ts`; the daemon's code
 and words by
 `a_pass_whose_store_write_fails_answers_with_the_engines_sentence` (#2346) in
-`crates/daemon/tests/stage1_routes.rs`.
+`crates/daemon/tests/stage1_routes.rs`, and the sentence of a read-only
+database by `a_write_to_a_read_only_database_is_refused_in_the_engines_sentence`
+(#2346) in `crates/storage/src/lib.rs`.
 Impact: High. A wrong basis duplicates or omits context.
 Open questions: None.
 

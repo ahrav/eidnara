@@ -12324,6 +12324,7 @@ describe("eidnara hook", () => {
             "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
         const failed = (sent: string) =>
             `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
+        const CUT = "without its new summaries and memory";
         const KEPT =
             "with the summary and the memory that it had, also what you marked or erased since, and nothing new";
         const HISTORY = "<session-history>\nTags ship.\n</session-history>";
@@ -12337,11 +12338,9 @@ describe("eidnara hook", () => {
             // Another refusal can quote the engine.
             [`${engine} disk I/O error`, failed(KEPT), whole, "internal_error"],
             // A damaged file has every word that stands ahead of the engine's.
-            [
-                `${engine} database disk image is malformed`,
-                failed("without its new summaries and memory"),
-                HISTORY,
-            ],
+            [`${engine} database disk image is malformed`, failed(CUT), HISTORY],
+            [`${engine} malformed database schema (notes)`, failed(CUT), HISTORY],
+            [`${engine} file is not a database`, failed(CUT), HISTORY],
         ] as const) {
             const sessionID = `ses-${failure}`;
             const client = createClientMock();

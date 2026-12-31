@@ -5,6 +5,8 @@
 mod retained_log;
 mod support;
 
+use std::os::unix::fs::FileExt as _;
+
 use daemon::dispatch::PreparedOutcome;
 use serde_json::json;
 use storage::log_sync_fault::{
@@ -177,22 +179,40 @@ async fn a_pass_whose_store_write_fails_answers_with_the_engines_sentence() {
     let look = || daemon.outcome(json!({"method": "transform.boundary", "session_id": SESSION}));
     assert!(matches!(look().await, PreparedOutcome::Response(_)));
     let store = daemon.memory_store().unwrap();
+    // The first page of the file is overwritten and then dropped from the cache, so the next read of it meets the damage.
+    // In that order: what a served pass leaves to a thread behind it can read the page into the cache again.
     store
-        .execute_tag_sql_for_test("ALTER TABLE cache_state RENAME TO moved")
+        .execute_tag_sql_for_test("PRAGMA wal_checkpoint(TRUNCATE)")
         .unwrap();
-    let PreparedOutcome::Error { code, message } = look().await else {
-        panic!("the look was answered without the table that it reads");
-    };
-    assert_eq!(
-        (code.as_str(), message.as_str()),
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(log.with_file_name("store.db"))
+        .unwrap();
+    file.write_all_at(&[0x5a; 100], 0).unwrap();
+    store
+        .execute_tag_sql_for_test("PRAGMA shrink_memory")
+        .unwrap();
+    for (outcome, answer) in [
         (
-            "store_load_failed",
-            "store: storage backend: no such table: cache_state"
-        )
-    );
-    store
-        .execute_tag_sql_for_test("ALTER TABLE moved RENAME TO cache_state")
-        .unwrap();
+            pass().await,
+            (
+                "transform_failed",
+                "store: store: storage backend: file is not a database",
+            ),
+        ),
+        (
+            look().await,
+            (
+                "store_load_failed",
+                "store: storage backend: file is not a database",
+            ),
+        ),
+    ] {
+        let PreparedOutcome::Error { code, message } = outcome else {
+            panic!("the damaged file was served");
+        };
+        assert_eq!((code.as_str(), message.as_str()), answer);
+    }
     daemon.shutdown().await;
 }
 

@@ -882,6 +882,7 @@ describe("Pi context handler in compaction-off mode", () => {
                 [`${engine} attempt to write a readonly database`, UNWRITTEN],
                 ["store: cas conflict: expected Some(3), found 4", FAILED],
                 [`${engine} database disk image is malformed`, FAILED],
+                [`${engine} file is not a database`, FAILED],
             ] as const) {
                 const notices: string[] = [];
                 harness = await createTestAgentSession({
