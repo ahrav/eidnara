@@ -253,7 +253,9 @@ fn main() {
     p.find("g", &g, "harbor", &["memory", "host_references"], 4);
     p.find("g", &g, "harbor", &["host_references", "memory"], 4);
 
-    println!("I. Lines 537 and 576: an `end` of the whole binding, and a gateway that is ended with no `end`, behind a hand-in");
+    println!(
+        "I. Lines 537 and 576: an `end` of the whole binding, and a gateway that is ended with no `end`, behind a hand-in"
+    );
     let mut p = Probe::new(None);
     let g = p.bind("g", "team-a", "carol", &["find", "write", "end"]);
     p.refer("g", &g, "doc-1", 1, 1, json!(["harbor"]));

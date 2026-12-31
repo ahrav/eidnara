@@ -72,6 +72,8 @@ pub struct Host {
     /// Every answer to a `write` that was not `written`, and every place where no sentence told the host what to do.
     pub notes: Vec<String>,
     sent: u64,
+    /// The most Finds that one question sends where the host asks again behind its retires: the host's own bound.
+    pub most_finds: u64,
 }
 
 impl Host {
@@ -85,6 +87,7 @@ impl Host {
             bindings: BTreeMap::new(),
             notes: Vec::new(),
             sent: 0,
+            most_finds: 16,
         }
     }
 
@@ -249,7 +252,7 @@ impl Host {
                 self.retire_pair(bridge, principal, key, *revision);
             }
             asked.retires += dead.len() as u64;
-            if dead.is_empty() || !again || asked.finds >= 16 {
+            if dead.is_empty() || !again || asked.finds >= self.most_finds {
                 return asked;
             }
         }

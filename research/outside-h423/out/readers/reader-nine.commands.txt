@@ -1,0 +1,31 @@
+grep -n -i 'host_references\|host references' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n '^#' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1,76p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '98,192p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '193,260p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n -i 'reference' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-260
+grep -n '`order`\|\border\b' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-240
+sed -n '354,457p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '520,611p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '612,708p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '709,800p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '800,908p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1005,1102p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1170,1282p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1283,1374p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1375,1470p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1572,1656p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n 'version 2\|`write`\|`reference`\|host_' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n '/^16[5-9][0-9]:\|^1[7-9][0-9][0-9]:\|^2[0-9][0-9][0-9]:/p' | cut -c1-300
+sed -n '1655,1662p;1866,1982p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1008,1130p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+sed -n '1130,1260p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+sed -n '1260,1469p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+sed -n '1,110p' /data/tsw/tmp/h423-kDWoUP/patched2/crates/portable-conformance/src/lib.rs
+grep -n 'gateways at\|four gateways\|fifteen\|five connections\|at most four\|at a time' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-400
+grep -n 'workspace identity\|one principal\|each principal\|for a principal\|for each principal\|principal it was handed' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-300
+grep -n 'host_references\|`refer`\|reference source\|references' /data/tsw/tmp/h423-kDWoUP/patched2/README.md | cut -c1-300
+sed -n '1832,1860p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n 'a grant\|grant behind\|access ends\|dead reference\|its own fetch\|own count\|does not fall back\|fall back\|store stands' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-260
+grep -n 'A gateway process holds one binding\|So a host that takes a workspace from a principal\|principal sends `end` to each gateway\|A host that cannot wait\|ends the gateway.s process\|Without `source`, `end` ends the binding\|and ranges and holds the handle answers\|A host reads it in Bind.s answer before\|turned off, or while the daemon cannot read\|whatever key or `write_id` it names\|The host alone sends Bind\|`host_session` names\|A `write` holds no field' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-200
+grep -n 'No program of this repository\|lists no `write` yet\|holds its report in its own checks\|test references\|scripted provider is a Rust value\|No release$\|names these cases yet' /data/tsw/tmp/h423-kDWoUP/patched2/README.md | cut -c1-220

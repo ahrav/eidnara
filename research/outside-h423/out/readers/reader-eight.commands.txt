@@ -1,0 +1,31 @@
+grep -n -i 'host_references' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | head -200
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | head -200
+grep -n '^#' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1,76p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '98,192p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '193,360p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '360,460p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '520,612p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '612,800p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '798,910p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1005,1102p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1170,1236p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1237,1375p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n -i 'reference' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-260
+sed -n '1375,1400p;1594,1655p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1866,1983p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-1200
+sed -n '1008,1130p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md | cut -c1-1500
+sed -n '1130,1300p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md | cut -c1-1800
+sed -n '1300,1469p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md | cut -c1-1800
+grep -n 'host_references\|No program of this repository\|No release\|names these cases\|--test references\|lists no `write` yet' /data/tsw/tmp/h423-kDWoUP/patched2/README.md | cut -c1-300
+sed -n '1,110p' /data/tsw/tmp/h423-kDWoUP/patched2/crates/portable-conformance/src/lib.rs
+grep -n '`order`\|hand-in\|hands in\|handed in\|hand in' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-220
+sed -n '1471,1594p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-1500
+grep -n -i 'five connections\|four gateways\|at most four\|fifteen\|connections of the daemon\|five of\|gateways at a time\|gateways at once\|at a time' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-400
+sed -n '1833,1856p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-900; sed -n '1655,1662p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-900
+grep -n 'No `write` yet\|serves no `reference` source\|The pinned build of release 1 serves nothing\|Version 2 beside version 1' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-200; sed -n '1326,1340p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+grep -n 'A gateway process holds one binding\|The host sends Bind to each gateway\|So a host that takes a workspace from a principal\|principal, or ends that gateway\|A host that cannot wait\|ends the gateway.s process' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-200
+grep -n '' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n '668,689p;704,707p;1032,1034p;1081,1087p;1091,1101p;1642,1652p'
+grep -n '' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n '33,39p;45,50p;123,129p;149,154p;227,230p;400,403p;1024,1030p'
+grep -n 'gateway of the same commit\|no `host_references`\|fifth gateway\|with_write\|A `write` of `host_references` states' /data/tsw/tmp/h423-kDWoUP/patched2/crates/portable-conformance/src/lib.rs | head -20 | cut -c1-200
+grep -n '' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n '537,538p;741,744p;1173,1174p' | cut -c1-170

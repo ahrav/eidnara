@@ -1,0 +1,4 @@
+dead pointers ahead 40: one question shows 5 of 5 behind 3 Finds, 50 fetches of the host's own and 40 retire lines; notes 0
+dead pointers ahead 320: one question shows 5 of 5 behind 11 Finds, 325 fetches of the host's own and 320 retire lines; notes 0
+dead pointers ahead 1000: one question shows 5 of 5 behind 33 Finds, 1010 fetches of the host's own and 1000 retire lines; notes 0
+dead pointers ahead 5000: one question shows 5 of 5 behind 158 Finds, 5010 fetches of the host's own and 5000 retire lines; notes 0

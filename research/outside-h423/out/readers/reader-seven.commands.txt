@@ -1,0 +1,27 @@
+wc -l /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md /data/tsw/tmp/h423-kDWoUP/patched2/README.md /data/tsw/tmp/h423-kDWoUP/patched2/crates/portable-conformance/src/lib.rs; grep -n 'host_references' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n -i 'refer\b\|`refer`\|retire\|caller.s action for each word\|`end`\|`order`' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1,135p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '200,240p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md; echo ------; sed -n '370,450p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '515,610p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '610,760p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '760,850p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '850,880p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md; echo -----; sed -n '1000,1110p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1165,1236p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1236,1270p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | cut -c1-2500 2>/dev/null || true
+sed -n '1268,1345p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1345,1460p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1500,1665p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n -i 'reference' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n '1,200p' | grep -v -n 'XXXX' | sed -n 's/^\([0-9]*\):\([0-9]*\):\(.\{0,260\}\).*/\2: \3/p'
+sed -n '880,900p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md; sed -n '1850,1880p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md; sed -n '1950,1975p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1880,1950p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1975,2060p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1008,1130p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+sed -n '1130,1260p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+sed -n '1260,1384p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+grep -n 'host_references\|No program of this repository\|lists no `write` yet\|--test references\|No release' /data/tsw/tmp/h423-kDWoUP/patched2/README.md; sed -n '1384,1469p' /data/tsw/tmp/h423-kDWoUP/patched2/README.md
+sed -n '1,110p' /data/tsw/tmp/h423-kDWoUP/patched2/crates/portable-conformance/src/lib.rs
+grep -n 'five connections\|four gateways\|fifteen gateways\|at most four\|connections for\|bounded number of connections\|gateways at a time' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md; sed -n '135,200p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+grep -n 'turned off\|memory is off\|memory was off\|follow a change' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n 's/^\([0-9]*\):\(.\{0,200\}\).*/\1: \2/p'; sed -n '1826,1842p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '236,300p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md
+sed -n '1474,1490p' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md; grep -n 'workspace identity' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n 's/^\([0-9]*\):\(.\{0,160\}\).*/\1: \2/p' | head -12
+grep -n 'No listing\|restored from a$\|the bound and any wait between\|It answers a `write` `denied` too\|A `write` answers `denied` for an unknown handle\|A gateway process holds one binding\|A `write` holds no field for a\|does not say which of the two causes\|No `write` yet\|A title and labels\|takes it from a count' /data/tsw/tmp/h423-kDWoUP/patched2/docs/portable-contract.md | sed -n 's/^\([0-9]*\):\(.\{0,110\}\).*/\1: \2/p'

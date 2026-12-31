@@ -20,6 +20,7 @@ it at the default branch's tip `4a6ff1b9eb`, walked from the chair of a host's d
   - `src/bin/gateway.rs` and `walk.ts`: the bridge as a program on standard input and output (a line is a gateway's
     name, a tab and a request line), and a host in TypeScript under Bun, written from the contract's tables alone, that
     walks a short day through it.
+  - `src/bin/repair.rs`: one question behind D dead pointers, with the Finds, fetches and retires that it costs.
   - `src/bin/report.rs`, `scale.rs`, `needs.rs`: the suite's report for version 2's directory, the count of lines and
     gateways for R readers and N records, and what the scripted provider needs ahead of a Bind.
 - `bin/gw.sh`, `bin/fan.sh`, `bin/held.sh`: lines sent to a real gateway (the pinned build of release 1 and a debug build
@@ -27,7 +28,9 @@ it at the default branch's tip `4a6ff1b9eb`, walked from the chair of a host's d
 - `lines/`: the request lines of those runs.
 - `out/`: what each run printed. `out/day/` holds the three tables, transcripts, notes and counts; `out/day-run2/` the
   second run's tables; `out/readers/` the answers of three fresh readers and their commands.
-- `readers-brief.md`: the brief of the three fresh readers.
+- `readers-brief.md`, `readers-brief-rounds-2-3.md`: the briefs of the nine fresh readers (three a round).
+- `candidate-sentences.diff`, `candidate-sentences-2.diff`: the sentences that the findings would add to the contract
+  and to the README, as read by rounds two and three; each applies with `git apply -p0` and neither is applied here.
 - `requests/`: the seat's requests to the lead as filed, with the answers that had arrived.
 
 ## How to run

@@ -1,0 +1,29 @@
+grep -n 'host_references' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n "caller's action for each word\|^#" /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1,100p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '100,260p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '260,460p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '460,612p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '612,800p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '800,905p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1000,1100p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1165,1232p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1232,1280p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-6000
+sed -n '1280,1400p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1513,1650p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n -i 'reference' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | grep -v 'host_references' | sed -n '1,80p'
+grep -n '`order`\|hand-in\|hands in\|handed in\|hand in' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n '`write`' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | sed -n '1,200p' | grep -n '' | sed -n '1,200p' | head -120
+sed -n '1400,1512p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1860,1977p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1008,1130p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+sed -n '1130,1300p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+sed -n '1300,1468p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+grep -n 'refer\b\|host_references\|references\|with_write\|no `write` yet' /data/tsw/tmp/h423-kDWoUP/patched/README.md | sed -n '1,60p'
+sed -n '1,110p' /data/tsw/tmp/h423-kDWoUP/patched/crates/portable-conformance/src/lib.rs
+grep -n 'connections\|at a time\|four gateways\|fifteen' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | sed -n '1,60p'
+sed -n '1826,1836p;1980,1996p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n '' /data/tsw/tmp/h423-kDWoUP/patched/README.md | sed -n '1326,1340p'
+grep -n 'restored from\|store is lost\|store stands\|new store\|another store\|same store' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | sed -n '1,40p'
+grep -n 'delete-memory\|delete_memory\|erase_project\|deletes a workspace\|delete of one workspace\|deleted workspace\|workspace.s memory is deleted' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | sed -n '1,30p'

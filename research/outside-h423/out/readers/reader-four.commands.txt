@@ -1,0 +1,29 @@
+wc -l /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md; grep -n 'host_references' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1,60p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '100,160p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '196,240p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '240,330p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n '^#' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '354,460p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '520,612p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '612,704p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '704,800p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '800,904p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1000,1100p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1165,1230p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1231,1234p;1237p;1239p;1242,1277p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1278,1370p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1370,1400p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md; echo ------; sed -n '1589,1650p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n -i 'reference' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-260
+sed -n '1860,1976p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1008,1130p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+sed -n '1130,1260p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+sed -n '1260,1470p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+grep -n 'refer\b\|`refer`\|host_references\|references' /data/tsw/tmp/h423-kDWoUP/patched/README.md | cut -c1-300; echo -----; sed -n '1,110p' /data/tsw/tmp/h423-kDWoUP/patched/crates/portable-conformance/src/lib.rs
+grep -n '' /data/tsw/tmp/h423-kDWoUP/patched/README.md | sed -n '1326,1339p'; echo ----; grep -n 'connection' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-240
+sed -n '1826,1852p;1977,1995p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n -i 'hand-in\|hands in\|handed in\|hand in\|hands it in\|hands a record' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-330; echo ----; grep -n '`order`\|order for\|no order\|its order\|the order\b' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-260
+sed -n '60,76p;1466,1484p;1513,1530p;1567,1589p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n 'host_references\|with_write\|fifth gateway\|ThroughProgram`\] carries' /data/tsw/tmp/h423-kDWoUP/patched/crates/portable-conformance/src/lib.rs | head -20; grep -n 'no `reach` makes\|no new Bind of that build\|or the host has ended the source' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-60; sed -n '1084,1090p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n 'has the file repaired\|binds a new one\|The configuration is read when the binding is made' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-120

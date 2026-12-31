@@ -1,0 +1,64 @@
+--- docs/portable-contract.md	2026-12-31 08:10:36.369283354 +0000
++++ docs/portable-contract.md	2026-12-31 09:10:18.249877269 +0000
+@@ -665,12 +665,22 @@
+ own, and a result returns both as they were sent: the host rereads a selected record through its own access and
+ compares that record's revision with the result's.
+ 
+-No capability lists `read` for `host_references`, so a Read of it answers `denied`. A host shows a reader no result of
+-a `reference` source before its own fetch of the record has passed for that reader. It retires the reference when the
+-record is deleted or the principal's access ends, and also where its fetch shows either, before it asks again. Where
++No capability lists `read` for `host_references`, so a Read of it answers `denied`. A host hands a record in for a
++principal when that principal may first read it, and hands it in again, at a higher `order`, when the record's revision
++changes or when a field that it handed in no longer holds or is no longer permitted; the fields of a later hand-in take
++the place of the earlier ones. A host shows a reader no result of
++a `reference` source before its own fetch of the record has passed for that reader. Where a result's revision is not the
++record's present one, the host shows the record as it stands and hands it in again. It retires the reference when the
++record is deleted or the principal's access ends, and also where its fetch shows either, before it asks again. It sends
++each such `retire` ahead of an `end` of the source or of the binding and ahead of the gateway's end, since neither
++retires a reference and behind either the binding takes no `retire`; the rule on what the host holds under an ended
++source does not reach the host's own list of the keys it handed in. Where
+ a `refer` of its key has an unknown outcome, the [caller's action for `unavailable`](#the-callers-action-for-each-word)
+ says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match and take
+-a place at `limit`. A reference is found under the principal it was handed in for, in that workspace, and under no
++a place at `limit`. Where its fetch took a result out, the host asks the same Find again once the `retire`s are
++answered, a bounded number of times, until a Find's results all pass or none is left. It passes no `complete` of the
++source on beside results that it took out: what it shows is partial until such a Find has passed. A reference is found
++under the principal it was handed in for, in that workspace, and under no
+ other.
+ 
+ A source takes candidates only where Bind's capabilities list `candidates: true` for it. A Find that carries the
+@@ -1227,7 +1237,7 @@
+ | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
+ | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stands under the key. |
+ | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
+-| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, one that an `end` has ended or one that begins `host_`, and other entries are left, send a `reach` without it. For a name that begins `host_` no new Bind changes the answer: reach that workspace by an alias of another form, and bind a new gateway first where Bind's `sources` lists none for it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For `host_records`, neither Read nor `write` is served and a new binding changes nothing: the host reads or writes its own record through its own access. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
++| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, one that an `end` has ended or one that begins `host_`, and other entries are left, send a `reach` without it. For a name that begins `host_` no new Bind changes the answer: reach that workspace by an alias of another form, and bind a new gateway first where Bind's `sources` lists none for it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off, or the host has ended the source; no `reach` makes the write allowed. For a `write`, a Find or a Read of `host_references` under a Bind whose answer lists no capability for it, no new Bind of that build changes the answer. For `host_records`, neither Read nor `write` is served and a new binding changes nothing: the host reads or writes its own record through its own access. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
+ | `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. Under version 2, where the Find named a source that takes candidates and carried no `candidates` member, resending it without the member cannot search that source: send the candidates, or send `"candidates":[]` if the host has no record to rank. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For `host_references` a resend is judged against what stands then; before resending a `retire`, decide whether a later hand-in of the same revision should also be retired. Ahead of a `retire` of `host_references`, send each `refer` of its key whose outcome is unknown again under the retry bound above, with its pair, order and fields unchanged, and defer the `retire` unless each such `refer` answers `written`, `changed` or `missing` on a binding of the same store, workspace identity and principal: a `retire` alone does not bar a `refer` for which the provider knows no order or whose order is above the last one it knows. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
+ | an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
+ | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
+@@ -1629,7 +1639,9 @@
+ `reference` source a provider keeps, for each reference, the key, the revision, the order and the fields as the host
+ handed them in, and the workspace and the principal they were handed in for. Behind a `retire` a provider keeps the
+ workspace, the principal, the key or a digest of it, and the order, and nothing else of the reference, for as long as
+-the store stands. A host hands in no field that holds content of the record or text made from it. The provider
++the store stands. A host hands in no field that holds content of the record or text made from it. A title and labels
++are metadata. A host chooses a key that holds no content of the record, no text made from it and no name that it would
++not leave in the store, since the key or a digest of it stays behind a `retire`. The provider
+ keeps a field as it was sent and cannot tell a name from content. Of a `transient` source it keeps no content and no
+ digest of it, as the section on records the host owns gives for `host_records`. A retention class says what a provider
+ keeps, and nothing of what a host or a harness keeps itself.
+--- README.md	2026-12-31 08:10:36.159283961 +0000
++++ README.md	2026-12-31 09:10:18.259877244 +0000
+@@ -1331,7 +1331,11 @@
+ runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, nor the source
+ `host_references`, so its report names each case that needs one, or that source, as not served, and which leaves the
+ cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned
+-build of release 1, which binds version 1 alone.
++build of release 1, which binds version 1 alone. The first is `cargo test --locked -p portable-conformance --test version_2`,
++with the cases of `host_references` also under `--test references`, and the second is
++`cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`; each
++holds its report in its own checks and prints none. No program of this repository takes a `refer` line from a host yet:
++the scripted provider is a Rust value that takes typed requests.
+ 
+ A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
+ members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name

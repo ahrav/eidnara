@@ -1,0 +1,24 @@
+grep -n -i 'host_references\|host references' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | head -200
+grep -n '^#' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1,100p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '100,240p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '240,460p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '460,715p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '715,905p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1000,1100p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1165,1232p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1232,1280p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-6000
+sed -n '1280,1480p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n -i 'refer\b\|`refer`\|reference\|retire\b\|`retire`' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-260
+sed -n '1513,1650p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1649,1660p;1860,1980p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+sed -n '1008,1200p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+sed -n '1200,1468p' /data/tsw/tmp/h423-kDWoUP/patched/README.md
+grep -n 'refer\|host_references\|reference' /data/tsw/tmp/h423-kDWoUP/patched/README.md | cut -c1-300
+sed -n '1,110p' /data/tsw/tmp/h423-kDWoUP/patched/crates/portable-conformance/src/lib.rs
+sed -n '1326,1339p' /data/tsw/tmp/h423-kDWoUP/patched/README.md | cat -n | sed 's/^ *\([0-9]*\)/+\1/' | cut -c1-200; grep -n 'order' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-220
+grep -n -i 'connections\|gateways at\|at a time\|at once' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-330
+sed -n '1818,1850p;1977,2000p' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md
+grep -n '' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | sed -n '668,684p;697,702p;1027,1029p;1074,1082p;1637,1646p;1924,1925p;1961,1963p;1887,1888p;1829,1832p;438,440p;575,577p;1430,1432p' | cut -c1-140
+grep -n 'A gateway process holds one binding\|A version is fixed from\|Bind names the workspace, the principal\|No contract release has published\|writes nothing. A `write` under it\|holds no field for a\|The conformance crate\|five gateway\|fifth gateway' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md /data/tsw/tmp/h423-kDWoUP/patched/README.md /data/tsw/tmp/h423-kDWoUP/patched/crates/portable-conformance/src/lib.rs | cut -c1-240
+grep -n 'A `write` needs more than the capability\|A `write` answers `denied` for an unknown handle\|A `write` passes this step only\|An `end` of `host_references` retires no reference\|No listing\|an unknown `gap` word as partial\|Without `source`, `end` ends the binding\|a source that an `end` has ended counts\|A source that an$\|`end` has ended counts here as one that Bind' /data/tsw/tmp/h423-kDWoUP/patched/docs/portable-contract.md | cut -c1-200
