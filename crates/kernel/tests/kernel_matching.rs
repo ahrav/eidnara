@@ -9,8 +9,8 @@ use std::cell::RefCell;
 use kernel::applicability::EvalBudget;
 use kernel::{
     CommitIntent, DecisionPayload, DecisionSpec, Dimension, DomainSpec, KernelStore,
-    MatchingDecisions, ProjectScope, ScopeListSlot, ScopeSpec, ScopeTermFilter, ScopeTermSpec,
-    Sensitivity, ServingPosition, WalkBounds,
+    MatchingDecisions, ProjectScope, RemediationTarget, ScopeListSlot, ScopeSpec, ScopeTermFilter,
+    ScopeTermSpec, Sensitivity, ServingPosition, WalkBounds,
 };
 
 /// Commits of the store, each of [`COMMIT_ROWS`] decisions.
@@ -738,6 +738,69 @@ fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alon
         let behind = walk(&store, tip, Some((middle, "")), None, usize::MAX).unwrap();
         assert_eq!(behind.0.by_scope, !second);
         assert_eq!(ids(&behind.0), at_tip, "behind a position");
+    }
+}
+
+/// A walk tests each erased decision that it reaches, counts it toward its bound and lists none: with as many erased ones
+/// ahead as the bound holds it answers no candidate and ends before the live decision behind them, which the walk behind
+/// that cut lists first. So under one scope and under two. It rejects a walk that passes erased decisions over ahead of its
+/// test, whose length no bound holds.
+#[test]
+fn an_erased_decision_counts_toward_the_bound_of_the_walk_that_leaves_it_out() {
+    const BOUND: usize = 3;
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, _) = store(root.path(), second);
+        let rows = ["live", "gone-1", "gone-2", "gone-3"];
+        for id in rows {
+            let written = store.commit(intent(id), |envelope| {
+                envelope.insert_decision(under_scope_a(id, "needle", String::new()))?;
+                Ok(String::new())
+            });
+            written.unwrap();
+        }
+        let noted = store.tip().unwrap();
+        let live = noted - BOUND as i64;
+        let erased = store.commit(intent("erase"), |envelope| {
+            for id in &rows[1..] {
+                let object_id = (*id).to_string();
+                let target = RemediationTarget::DecisionPayload { object_id };
+                envelope.remediate_text(target, "operator", 1)?;
+                envelope.retire_decision(id)?;
+            }
+            Ok(String::new())
+        });
+        erased.unwrap();
+        let walk = |after| {
+            let mut tested = 0;
+            let found = store.matching_decisions_within_budget(
+                noted,
+                after,
+                ALPHA,
+                &ProjectScope::new(ALPHA_DIGEST).unwrap(),
+                None,
+                &ScopeListSlot::default(),
+                WalkBounds {
+                    decisions: BOUND,
+                    ..UNBOUNDED
+                },
+                &mut |_, _| {
+                    tested += 1;
+                    true
+                },
+                &EvalBudget::unbounded(),
+            );
+            (found.unwrap(), tested)
+        };
+        let (found, tested) = walk(None);
+        assert_eq!((found.by_scope, tested), (!second, BOUND));
+        assert_eq!((ids(&found), found.cut), (vec![], Some(live)));
+        let behind = ServingPosition {
+            created_commit_seq: live,
+            object_id: "",
+        };
+        let (found, _) = walk(Some(behind));
+        assert_eq!(ids(&found)[0], (live, "live".to_string()));
     }
 }
 

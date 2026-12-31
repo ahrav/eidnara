@@ -5169,6 +5169,43 @@ mod tests {
         }
     }
 
+    /// A memory whose writer stored exactly what an erase writes reads as erased once an ordinary act retired it: at a commit
+    /// ahead of the retirement no page holds it. A live one is served, and so is, at that commit, a retired one that stores
+    /// the marker beside a rationale of its own. It rejects a test of the summary alone.
+    #[test]
+    fn a_retired_memory_whose_whole_payload_is_the_marker_reads_as_erased() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(directory.path());
+        remember(&store, directory.path(), "live", MARKER);
+        remember(&store, directory.path(), "ended", MARKER);
+        commit_memories(
+            &store,
+            directory.path(),
+            &[("reasoned", "PROJECT_RULES", MARKER)],
+        );
+        let noted = store.tip().unwrap();
+        let of = (&store, &project);
+        let ids = ["live", "ended", "reasoned"];
+        let read = |name| ids_of_pages(read_to_its_end(name, of, noted, &ids, MAX_READ_ROWS));
+        for name in READS {
+            let whole = page_of(&["reasoned", "ended", "live"], false);
+            assert_eq!(read(name), [whole], "{name} ahead of the retirement");
+        }
+
+        let intent = crate::kernel_route_fixtures::intent("retire");
+        let retired = store.commit(intent, |envelope| {
+            envelope.retire_decision("ended")?;
+            envelope.retire_decision("reasoned")?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        for name in READS {
+            let left = page_of(&["reasoned", "live"], false);
+            assert_eq!(read(name), [left], "{name}");
+        }
+    }
+
     /// A visible decision whose decision row the snapshot lacks fails the read beside an erased row that is left out, also
     /// where that decision row holds the marker: its registry row is live, so no erase wrote it. A matching page passes over
     /// such a decision, as the wire document says. It rejects a read that takes the one for the other.
