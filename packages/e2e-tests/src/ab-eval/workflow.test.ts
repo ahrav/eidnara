@@ -126,6 +126,13 @@ describe("readWorkflow", () => {
     const FRESH = ["projects", "fresh"];
     const AGED = ["projects", "aged"];
 
+    it("reads a step that calls a named tool with its arguments, a prototype of the outside seat h419", () => {
+        const call = { tool: "call" as const, name: "eidnara_memory", input: { action: "create" } };
+        const file = readWorkflow(planted([...AGED, "sessions", 0, 0, "steps", 0], call));
+        const [turn] = file.projects.aged.sessions[0] ?? [];
+        expect(turn && "steps" in turn && turn.steps[0]).toEqual(call);
+    });
+
     for (const [path, named] of [
         [["kind"], "$.kind"],
         [["outcome", "judge"], "$.outcome.judge"],
@@ -185,6 +192,27 @@ describe("readWorkflow", () => {
         [[...AGED, "sessions", 0, 0, "steps", 0, "path"], undefined, "steps[0].path is absent"],
         [[...AGED, "sessions", 0, 0, "steps", 2, "text"], 1, "steps[2].text is not a string"],
         [[...AGED, "sessions", 0, 0, "steps", 0], { text: "" }, "steps[0] is a text ahead of"],
+        // The prototype of the outside seat h419: a call of a named tool states its name and its arguments.
+        [
+            [...AGED, "sessions", 0, 0, "steps", 0],
+            { tool: "call", name: "t" },
+            "steps[0].input is absent",
+        ],
+        [
+            [...AGED, "sessions", 0, 0, "steps", 0],
+            { tool: "call", name: "t", input: "x" },
+            "steps[0].input is not an object",
+        ],
+        [
+            [...AGED, "sessions", 0, 0, "steps", 0],
+            { tool: "call", name: 1, input: {} },
+            "steps[0].name is not a string",
+        ],
+        [
+            [...AGED, "sessions", 0, 0, "steps", 0],
+            { tool: "call", name: "t", input: {}, path: "x" },
+            "steps[0].path is an unknown member",
+        ],
         [["tasks", 0, "prompt"], "", "$.tasks[0].prompt is empty"],
         [["tasks", 1, "id"], "", "$.tasks[1].id is empty"],
         [["tasks", 1, "id"], "task-001", "$.tasks holds one id twice"],
