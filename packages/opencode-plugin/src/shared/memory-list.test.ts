@@ -1447,8 +1447,9 @@ describe("renderMemoryList", () => {
             ]);
             for (const at of [1, 2])
                 expect(h.transport.calls[at]?.body).toMatchObject({ ids: [id(1)] });
-            const place = disposition === "stale" ? "stale, not in block" : "not in block";
-            expect(page).toContain(`  ${place}: Assistant reported: The limit is 500.`);
+            expect(page).toContain(
+                `  ${disposition}, not in block: Assistant reported: The limit is 500.`,
+            );
             expect(page).toContain("  block: User stated: The limit is 300.");
             expect(page).not.toContain('"contested":');
             expect(await listedMemory(h.client, id(2))).toBe(
@@ -2215,7 +2216,7 @@ describe("renderMemoryList", () => {
             // A labeled row can be a stale one, and no answer on the marks comes here.
             off.kernel.readRowCap = null;
             expect((await off.list()).split("\n")).toContain(
-                "Which of these are marked stale could not be read.",
+                "Which of these are marked stale or disputed could not be read.",
             );
 
             off.kernel.readRowCap = 1;
@@ -2268,7 +2269,7 @@ describe("renderMemoryList", () => {
 
 describe("a rule marked stale", () => {
     const LEGEND = '"stale": you marked it so. To have it back, state the rule again.';
-    const UNREAD = "Which of these are marked stale could not be read.";
+    const UNREAD = "Which of these are marked stale or disputed could not be read.";
     const RULE = "User stated: Always run clippy.";
 
     test("the_list_names_a_stale_rule_stale_and_an_agents_note_not", async () => {
@@ -2325,6 +2326,56 @@ describe("a rule marked stale", () => {
         expect(await h.list()).toContain(
             `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: ${RULE}\n`,
         );
+    });
+
+    test("the_list_names_a_disputed_memory_disputed_and_says_how_to_have_it_back", async () => {
+        const legend = (back: string) => `\n"disputed": the daemon holds it as disputed. ${back}\n`;
+        const h = harness();
+        h.capture(1, RULE, true).disposition = "disputed";
+        h.capture(2, RULE, true).disposition = "stale";
+        // What else the row says stands behind the word, as before.
+        const later = { effect: "moot", session: "s2", message: "m2" };
+        h.capture(3, RULE, true, { changed_by: later }).disposition = "disputed";
+        const page = await h.list();
+        const row = `- ${id(1)}\n  disputed, not in block: ${RULE}`;
+        expect(page).toContain(`\n${row}\n`);
+        expect(page).toContain(`- ${id(2)}\n  stale, not in block: ${RULE}\n`);
+        expect(page).toContain(
+            `- ${id(3)}\n  disputed, not in block, no longer applies: ${RULE}\n`,
+        );
+        expect(page).toContain(legend("To have it back, state the rule again."));
+        // The one that `show` and the question ahead of a mark print.
+        expect(await listedMemory(h.client, id(1))).toBe(row);
+
+        // The legend stands by itself too, in the words of a session that names a person.
+        Object.assign(h.kernel.objects.get(id(2)) as object, { disposition: "active" });
+        h.transport.person = ALICE;
+        expect(await h.list()).toContain(
+            legend(
+                "To have it back, state the rule again in a session that is captured: it is then kept under that session's name, or for the project where it has none.",
+            ),
+        );
+        h.transport.person = undefined;
+        for (const n of [1, 3])
+            Object.assign(h.kernel.objects.get(id(n)) as object, { disposition: "active" });
+        expect(await h.list()).not.toContain("disputed");
+    });
+
+    test("calls no memory of a page disputed where a later part of the marks got no answer", async () => {
+        const h = harness();
+        for (let n = 1; n <= 65; n += 1) h.capture(n, `User stated: Rule ${n}.`, true);
+        // The newest, so the first of the two questions names it.
+        Object.assign(h.kernel.objects.get(id(65)) as object, { disposition: "disputed" });
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            const asked = (call.body as { ids?: string[] }).ids;
+            return asked?.includes(id(1))
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        };
+        const all = await h.list("list --all");
+        expect(all).toContain(UNREAD);
+        expect(all.replace(UNREAD, "")).not.toContain("disputed");
     });
 
     test("puts no answer of one daemon beside the rows of another", async () => {
@@ -2537,7 +2588,9 @@ describe("list --all", () => {
         const unread = await h.list("list --all");
         expect(ids(unread)).toHaveLength(66);
         expect(unread).not.toContain("stale, ");
-        expect(unread.split("Which of these are marked stale could not be read.")).toHaveLength(2);
+        expect(
+            unread.split("Which of these are marked stale or disputed could not be read."),
+        ).toHaveLength(2);
     });
 
     /** Rules 101 to 170, each contested by one of the memories 1 to 70. */
@@ -2705,7 +2758,7 @@ describe("the footer", () => {
     });
 
     test("explains a later message's word on the newest version of an earlier id, and says where its mark was not read", async () => {
-        const unread = "Which of these are marked stale could not be read.";
+        const unread = "Which of these are marked stale or disputed could not be read.";
         for (const args of [`list ${id(1)}`, `list --all ${id(1)}`]) {
             const h = harness();
             h.capture(1, "User stated: Cut releases on Mondays.", false);

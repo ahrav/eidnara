@@ -72,7 +72,7 @@ export const BLOCK_OFF =
 const BLOCK_OFF_LEGEND = `"block": it can enter the block${BLOCK_OFF}`;
 const BLOCK_LEGEND =
     '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
-const MARKS_UNREAD = "Which of these are marked stale could not be read.";
+const MARKS_UNREAD = "Which of these are marked stale or disputed could not be read.";
 const LIST_WORD = "list";
 const ALL_WORD = "--all";
 /**
@@ -296,11 +296,12 @@ async function laterRuleOf(
     return stands ? markableId(id) : undefined;
 }
 
-/** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
+/** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. One that is disputed says so ahead of the rest. */
 function listedRow(
     row: ReadRow,
     result: KernelMemorySearchResult,
     isStale: boolean,
+    isDisputed: boolean,
     keptForSearch: ReadonlySet<ReadRow>,
     withoutRoom: ReadonlySet<string> | undefined,
     laterRule: string | undefined,
@@ -311,6 +312,7 @@ function listedRow(
     const state = [keptForSearch.has(row) ? `${place} (${toolNoteWords(row)})` : place];
     const owner = isNamed ? keptFor(row) : undefined;
     if (owner !== undefined) state.push(OWNER_WORDS[owner]);
+    if (isDisputed) state.unshift("disputed");
     if (isStale) state.unshift("stale");
     else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
@@ -437,6 +439,7 @@ export async function readListedMemory(
         row,
         result,
         isStale,
+        disputed.has(objectId),
         kept,
         withoutRoom,
         laterRule,
@@ -747,7 +750,10 @@ async function renderPage(
     const pages = Math.ceil(ordered.length / pageRows);
     const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
     const forMarks = client.startDeadline(MARKS_DEADLINE_MS);
-    const stale = await readStaleMarks(client, shown, input.signal);
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, shown, input.signal, undefined, disputed);
+    // The answers on a part of the rows say nothing where the rest is not known.
+    if (stale === undefined) disputed.clear();
     const listed = shown.map((row) => ({
         row,
         result: memoryResultFromRow(row, 0, "exact"),
@@ -786,6 +792,10 @@ async function renderPage(
     const place = paged
         ? `${count}${position}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
+    const wayBack =
+        name === undefined
+            ? "To have it back, state the rule again."
+            : "To have it back, state the rule again in a session that is captured: it is then kept under that session's name, or for the project where it has none.";
     const text = [
         place,
         ...(name === undefined
@@ -800,6 +810,7 @@ async function renderPage(
                     row,
                     result,
                     isStale,
+                    disputed.has(row.object.object_id),
                     keptForSearch,
                     withoutRoom,
                     laterRules.get(row),
@@ -830,11 +841,10 @@ async function renderPage(
               ]),
         ...(stale?.size
             ? [
-                  name === undefined
-                      ? '"stale": you marked it so. To have it back, state the rule again.'
-                      : '"stale": it was marked so. To have it back, state the rule again in a session that is captured: it is then kept under that session\'s name, or for the project where it has none.',
+                  `"stale": ${name === undefined ? "you marked it so" : "it was marked so"}. ${wayBack}`,
               ]
             : []),
+        ...(disputed.size > 0 ? [`"disputed": the daemon holds it as disputed. ${wayBack}`] : []),
         ...(stale === undefined ? [MARKS_UNREAD] : []),
         ...(keptForSearch.size > 0
             ? [
