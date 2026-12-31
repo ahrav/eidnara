@@ -7653,6 +7653,9 @@ async fn a_drop_that_meets_a_held_capture_gate_writes_nothing_and_a_later_one_ta
     let writer = hold_store_writer(dir.path());
     let (dropped, ()) = tokio::join!(drop_waiting(&handler, false, None), async {
         until_the_gate_is_held(&handler).await;
+        // A drop that has let the gate go, and waits for the writer without it, was met in the act of taking it.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(gate_is_held(&handler), "the drop waits without the gate");
         writer.execute_batch("ROLLBACK").unwrap();
     });
     assert_eq!(dropped["count"], 1, "{dropped}");
