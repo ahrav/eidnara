@@ -223,7 +223,9 @@ each search and `get` behind a route that the run opened last in the first perso
 person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
-against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
+against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it: where a request
+shows a replaced value beside the current one it names the current one, and a caller can make it with another reader
+(`replaced`, `first`, `last`), which the comparison's own test does not. The driver,
 `src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of
 `docs/evaluator.md`), the means, the fixed inputs and the model as values and reads no label. It leaves `records/`, the
 manifest and a record for each harness, age and means in the form of `docs/evaluator.md`, which

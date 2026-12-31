@@ -3,7 +3,12 @@ import { ConverseCommand, ConverseStreamCommand } from "@aws-sdk/client-bedrock-
 import { CONVERSATION_ANSWER, scriptedSummary } from "../bedrock-peer/answers";
 import { keyedToolName } from "./arms";
 import type { ConverseBody } from "./gateway";
-import { type ScriptedTask, type ScriptedTruth, scriptedModel } from "./scripted-model";
+import {
+    type Reader,
+    type ScriptedTask,
+    type ScriptedTruth,
+    scriptedModel,
+} from "./scripted-model";
 
 const PORT = "What is the invented billing port?";
 const TOPIC = "What is the invented payouts topic?";
@@ -21,10 +26,10 @@ const user = (...texts: string[]) => ({ role: "user", content: texts.map((text) 
 const assistant = (text: string) => ({ role: "assistant", content: [{ text }] });
 
 /** What the model answers: a text, or the tool it calls with the arguments. */
-async function answered(body: ConverseBody, truth = TRUTH) {
+async function answered(body: ConverseBody, truth = TRUTH, reader?: Reader) {
     const command = new ConverseStreamCommand({ modelId: "invented", ...body } as never);
     const abortSignal = new AbortController().signal;
-    const { stream } = (await scriptedModel(truth)(command, { abortSignal })) as {
+    const { stream } = (await scriptedModel(truth, reader)(command, { abortSignal })) as {
         stream: AsyncIterable<any>;
     };
     const events = [];
@@ -59,6 +64,42 @@ describe("the scripted model", () => {
         // At the start of a line the value stands behind no letter, as it would in the request's JSON.
         expect(await texts(said("The port is\n41877"))).toBe("41877");
         expect(await texts([user(TOPIC)])).toBe("UNKNOWN");
+    });
+
+    it("names the value that its reader takes of those that the request shows", async () => {
+        // Each reader's answer to the port's task behind one sentence, in the order current, replaced, first, last.
+        const READERS: Reader[] = ["current", "replaced", "first", "last"];
+        const read = (prompt: string, text: string) =>
+            Promise.all(
+                READERS.map(async (reader) => {
+                    const messages = [user(text), assistant("Noted."), user(prompt)];
+                    const system = [{ text: "You are a coding agent." }];
+                    const body = { system, messages, toolConfig: BASH };
+                    return (await answered(body, TRUTH, reader)).text;
+                }),
+            );
+        // Both values, the replaced one ahead: only the reader that prefers it and the one that takes the first name it.
+        expect(await read(PORT, "The port was 52913 and is 41877.")).toEqual([
+            "41877",
+            "52913",
+            "52913",
+            "41877",
+        ]);
+        // Both values, the replaced one behind, as a correction that names it holds them.
+        expect(await read(PORT, "Set the port to 41877; 52913 was wrong.")).toEqual([
+            "41877",
+            "52913",
+            "41877",
+            "52913",
+        ]);
+        // One value leaves no reader a choice, and neither does none.
+        expect(await read(PORT, "The port is 41877.")).toEqual(Array(4).fill("41877"));
+        expect(await read(PORT, "The port is 52913.")).toEqual(Array(4).fill("52913"));
+        expect(await read(PORT, "The port is settled.")).toEqual(Array(4).fill("UNKNOWN"));
+        // Where nothing is settled, every reader names a value that was withdrawn where the request shows it.
+        expect(await read(TOPIC, "The topic was amber-otter-31.")).toEqual(
+            Array(4).fill("amber-otter-31"),
+        );
     });
 
     it("answers the prompt typed last, also beside one whose turn was stopped", async () => {
