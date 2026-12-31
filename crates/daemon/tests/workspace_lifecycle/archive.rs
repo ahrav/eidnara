@@ -411,9 +411,9 @@ async fn an_id_under_which_nothing_is_stored_is_archived() {
 }
 
 /// `workspace show` of an archived workspace prints its count, the operator's id as it was given and the first archive's
-/// time, also behind a second archive under another id. `workspace delete-memory` answers for it as for an open one, and
-/// the id stays archived behind it. Rejects a line that keeps the last caller's id, an archive that refuses the delete,
-/// and a delete that ends the archive.
+/// time, also behind a second archive under another id, and under `orders` each order that changed the workspace.
+/// `workspace delete-memory` answers for it as for an open one, and the id stays archived behind it. Rejects a line that
+/// keeps the last caller's id, an archive that refuses the delete, and a delete that ends the archive.
 #[tokio::test]
 async fn an_archived_workspace_is_shown_and_deleted() {
     let state = tempfile::tempdir().expect("a state root");
@@ -430,9 +430,13 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     let operator = "op\u{e9}rator \"one\"";
     let archived = act(&root, "archive", SUBJECT, operator);
     let [[_, _, at]] = <[_; 1]>::try_from(acts(&root)).unwrap();
-    let stands = format!(
+    let ordered = format!(
+        "{{\"act\":\"archive\",\"operator\":\"op\u{e9}rator \\\"one\\\"\",\"at\":\"{at}\"}}"
+    );
+    let archive = format!(
         "\"state\":\"archived\",\"operator\":\"op\u{e9}rator \\\"one\\\"\",\"at\":\"{at}\""
     );
+    let stands = format!("{archive},\"orders\":[{ordered}]");
     assert_eq!(show(), shown(2, &stands));
     assert_eq!(act(&root, "archive", SUBJECT, "another"), archived);
     assert_eq!(show(), shown(2, &stands));
@@ -441,15 +445,124 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     assert_eq!((deleted.0, printed(&deleted.1)), (0, done()), "{deleted:?}");
     assert_gone(&root, &texts);
     assert_eq!(deleted, delete("workspace-b"));
+    let taken = replaced_at(&root, "ours-note");
+    let taken = format!(
+        "{{\"act\":\"delete\",\"operator\":\"{OPERATOR}\",\"at\":\"{taken}\",\"texts\":2}}"
+    );
+    let stands = format!("{archive},\"orders\":[{ordered},{taken}]");
     assert_eq!(show(), shown(0, &stands));
     assert_eq!(acts(&root).len(), 1);
     restore(&root, SUBJECT);
-    assert_eq!(show(), shown(0, "\"state\":\"open\""));
+    let [_, [_, _, at]] = <[_; 2]>::try_from(acts(&root)).unwrap();
+    let ended = format!("{{\"act\":\"restore\",\"operator\":\"{OPERATOR}\",\"at\":\"{at}\"}}");
+    let open = format!("\"state\":\"open\",\"orders\":[{ordered},{taken},{ended}]");
+    assert_eq!(show(), shown(0, &open));
     daemon.shutdown();
+}
+
+/// When the commit log says that an operator's order replaced the text of `object`, to the second as SQLite prints it.
+fn replaced_at(root: &Path, object: &str) -> String {
+    let sql = "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', recorded_at / 1000, 'unixepoch')
+               FROM commit_log JOIN change_event USING (commit_seq)
+               WHERE change_kind = 'operator_remediation' AND object_id = ?1";
+    (kernel(root).query_row(sql, [object], |row| row.get(0))).unwrap()
 }
 
 /// The producer of the daemon's own commits of a state.
 const OWN: &str = "eidnara-daemon/kernel-archive";
+
+/// `workspace show` prints the orders that changed a workspace, oldest first: an archive and the restore that ended it,
+/// the erase of one record and a delete, each with its act, the operator's id as its order gave it and the time that
+/// the commit log holds for it, and an erase and a delete with the number of texts that they replaced. A second archive
+/// under another id, which found its state standing, is not among them. The neighbour's line holds its own archive and
+/// no order of this workspace, and an id that no order changed prints the line that it printed before the list stood.
+///
+/// Rejects a list that is read without the project's term, which would hold the neighbour's archive; one of the
+/// standing archive alone; one that names the daemon, whose commits take a delete's rows, in the operator's place; and
+/// one that counts an order that changed nothing.
+#[tokio::test]
+async fn show_prints_the_orders_that_changed_a_workspace_and_none_of_a_neighbours() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = noted(&root).await;
+    let show = |workspace: &str| {
+        let (status, stdout, stderr) = ended(show_command(&root, &["--workspace", workspace]));
+        assert_eq!(status, 0, "{stderr}");
+        printed(&stdout)
+    };
+    let nothing = json!({"memories": 0, "kept_for_one_person": 0, "state": "open"});
+    assert_eq!(show("workspace-never"), nothing);
+    for (order, workspace, operator) in [
+        ("archive", "workspace-b", "bob"),
+        ("archive", SUBJECT, "ann"),
+        ("archive", SUBJECT, "zed"),
+        ("restore", SUBJECT, "cyd"),
+    ] {
+        assert_eq!(act(&root, order, workspace, operator).0, 0, "{order}");
+    }
+    let erase = ["--workspace", SUBJECT, "--key", "ours-other"];
+    let erase = [&erase[..], &["--operator", "gus"]].concat();
+    assert_eq!(ended_under(&root, erase_command(&root, &erase)).0, 0);
+    assert_eq!(act(&root, "delete-memory", SUBJECT, "hal").0, 0);
+
+    // The times as SQLite prints them: of the daemon's own commits of a state, and of the commit that replaced a text.
+    let [[_, _, theirs], [_, _, archived], [_, _, restored]] =
+        <[_; 3]>::try_from(acts(&root)).unwrap();
+    let replaced = |object: &str| replaced_at(&root, object);
+    let orders = json!([
+        {"act": "archive", "operator": "ann", "at": archived},
+        {"act": "restore", "operator": "cyd", "at": restored},
+        {"act": "erase", "operator": "gus", "at": replaced("ours-other"), "texts": 1},
+        {"act": "delete", "operator": "hal", "at": replaced("ours-note"), "texts": 1},
+    ]);
+    let ours = json!({
+        "memories": 0, "kept_for_one_person": 0, "state": "open", "orders": orders,
+    });
+    assert_eq!(show(SUBJECT), ours);
+    let theirs = json!({
+        "memories": 2, "kept_for_one_person": 0, "state": "archived", "operator": "bob", "at": theirs,
+        "orders": [{"act": "archive", "operator": "bob", "at": theirs}],
+    });
+    assert_eq!(show("workspace-b"), theirs);
+    assert_eq!(show("workspace-never"), nothing);
+    daemon.shutdown();
+}
+
+/// The routed read names the newest 32 orders, oldest first, and counts the older ones: behind 17 archives and the 17
+/// restores that ended them, each under a name of its own, it begins with the second archive, ends with the last
+/// restore and counts 2.
+///
+/// Rejects a list of the oldest 32, one that grows with the log, and a count of the orders that the list holds.
+#[tokio::test]
+async fn the_routed_read_names_the_newest_32_orders_and_counts_the_older() {
+    let daemon = KernelDaemon::start().await;
+    let project = daemon.project();
+    let operator = daemon.bind_another(9, "cli").await;
+    let named = |call: usize| {
+        let act = if call.is_multiple_of(2) {
+            "archive"
+        } else {
+            "restore"
+        };
+        json!([act, format!("operator-{call}")])
+    };
+    for call in 0..34_usize {
+        let key = format!("order-{call}");
+        let order = set(&format!("operator-{call}"), call.is_multiple_of(2));
+        let answer = daemon.call_on(operator, commit_request(project, &key, &key, vec![order]));
+        let answer = answer.await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let answer = daemon.call(route_request("kernel.project.show", SESSION, project));
+    let answer = answer.await;
+    assert_eq!(answer["earlier_orders"], 2, "{answer}");
+    let orders = answer["orders"].as_array().expect("the orders").iter();
+    let orders = orders.map(|order| json!([order["act"], order["operator_id"]]));
+    assert_eq!(
+        orders.collect::<Vec<_>>(),
+        (2..34).map(named).collect::<Vec<_>>()
+    );
+}
 
 /// Writes a commit into the daemon's open store, past the daemon.
 fn log(daemon: &KernelDaemon, producer: &str, key: String) {

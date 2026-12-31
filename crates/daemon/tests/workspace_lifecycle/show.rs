@@ -262,8 +262,8 @@ async fn show_counts_where_memory_is_off() {
 }
 
 /// The routed method's answer is the two numbers and the state, alike on a route that names no principal, on one that
-/// names the person who keeps a record and on one that names a person who keeps none, which is told an archive too. A
-/// body with a further member is refused.
+/// names the person who keeps a record and on one that names a person who keeps none, which is told an archive too,
+/// with the order that set it. A body with a further member is refused.
 ///
 /// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
 /// that is dropped in silence.
@@ -290,6 +290,8 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     let at_ms = &archived["archive"]["at_ms"];
     let mut whole = numbers(2, 1);
     whole["archive"] = json!({"state": "archived", "operator_id": OPERATOR, "at_ms": at_ms});
+    whole["orders"] = json!([{"act": "archive", "operator_id": OPERATOR, "at_ms": at_ms}]);
+    whole["earlier_orders"] = json!(0);
     assert!(at_ms.is_i64(), "{archived}");
     assert_eq!(daemon.call_on(boris, ask.clone()).await, whole);
     let mut further = ask;
@@ -424,9 +426,11 @@ async fn a_count_holds_the_root_that_its_bind_resolved() {
     assert_eq!(daemon.call_on(second, ask(&other)).await, numbers(2, 0));
 }
 
-/// Of two live memories one counts behind the erase of the other, and none behind the delete of the project.
+/// Of two live memories one counts behind the erase of the other, and none behind the delete of the project; the answer
+/// names each of the two orders with its operator and the one text that it replaced.
 ///
-/// Rejects a count of rows whose text an operator replaced, which stay in the store.
+/// Rejects a count of rows whose text an operator replaced, which stay in the store, and an order that counts the text
+/// that an earlier one replaced.
 #[tokio::test]
 async fn an_erased_and_a_deleted_memory_do_not_count() {
     let daemon = KernelDaemon::start().await;
@@ -434,11 +438,28 @@ async fn an_erased_and_a_deleted_memory_do_not_count() {
     let both = vec![insert("one", "one"), insert("two", "two")];
     write(&daemon, "both", both).await;
     assert_eq!(daemon.call(ask.clone()).await, numbers(2, 0));
+    // The answer less its orders, and of each order what a time does not vary.
+    let ordered = |mut answer: Value| {
+        let orders = answer["orders"].take();
+        let members = answer.as_object_mut().expect("an object");
+        members.remove("orders");
+        assert_eq!(members.remove("earlier_orders"), Some(json!(0)));
+        let orders = orders.as_array().expect("the orders").iter();
+        let orders = orders.map(|order| {
+            assert!(order["at_ms"].is_i64(), "{order}");
+            json!([order["act"], order["operator_id"], order["texts"]])
+        });
+        (answer, orders.collect::<Vec<_>>())
+    };
     write(&daemon, "erase", vec![erase("one")]).await;
-    assert_eq!(daemon.call(ask.clone()).await, numbers(1, 0));
+    let erased = json!(["erase", OPERATOR, 1]);
+    let answer = ordered(daemon.call(ask.clone()).await);
+    assert_eq!(answer, (numbers(1, 0), vec![erased.clone()]));
     let delete = json!({"op": "erase_project", "operator_id": OPERATOR});
     write(&daemon, "delete", vec![delete]).await;
-    assert_eq!(daemon.call(ask).await, numbers(0, 0));
+    let deleted = json!(["delete", OPERATOR, 1]);
+    let answer = ordered(daemon.call(ask).await);
+    assert_eq!(answer, (numbers(0, 0), vec![erased, deleted]));
 }
 
 /// A message that waits to become a record stands behind the read as it stood, with its text; the capture ahead of the

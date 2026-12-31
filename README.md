@@ -1487,7 +1487,11 @@ type is not read into memory later, and
 and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
 be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
 workspace of the data root. An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with
-`eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
+`eidnara-host workspace show`. Under `orders` that line also holds what was done to the workspace before: each archive,
+restore, erase and delete that changed it, oldest first, the newest 32 of them, with the `--operator` that its line gave
+and its time in UTC, and for an erase and a delete the number of stored texts that it replaced. An order that changed
+nothing is not among them, and neither is an export, which writes nothing to the store and keeps its `--operator`
+nowhere. A workspace that no order changed prints no `orders`. For the memory of a project that a harness works in, or that a host mapped, add
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
 meant.
 An id without `--directory` names a host's workspace and never a project that a harness works in.
@@ -1644,7 +1648,8 @@ its old path once a directory stands there again; an empty one is enough, and wh
 The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
-erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
+erase, nothing checks it and no erase removes it, so put no text of the memory there; `eidnara-host workspace show`
+prints it with the erase's time. A memory kept for one principal
 needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
 configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
 written, and its text stays. A principal, a key, a workspace or an operator whose name is spelled like one of the
@@ -1756,7 +1761,7 @@ in a folder below the root, other than deleting all, as [Removing what Eidnara s
 says. A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
-delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
+delete takes, so put no text of a memory there; `eidnara-host workspace show` prints it with the delete's time. A workspace for which nothing was ever stored prints `done` as a rule,
 so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
 holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
 is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.

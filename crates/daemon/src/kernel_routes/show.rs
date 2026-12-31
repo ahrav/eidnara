@@ -1,5 +1,5 @@
 //! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them,
-//! and whether the project is archived.
+//! whether the project is archived, and the operator's orders that changed it.
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
@@ -39,17 +39,24 @@ impl HandlerCore {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
-                Ok((count, archive))
+                let erasures = preview.operator_erasures(project, MEMORY_DOMAIN_ID)?;
+                let orders = super::archive::orders_in(preview, scope.project.digest(), erasures)?;
+                Ok((count, archive, orders))
             });
             match counted {
-                Ok((_, (count, archive))) => kernel_response(
-                    &KernelOutcome::Available,
-                    json!({
+                Ok((_, (count, archive, (orders, earlier)))) => {
+                    let mut answer = json!({
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
-                    }),
-                ),
+                    });
+                    // A project that no order changed is answered as before this member stood.
+                    if !orders.is_empty() {
+                        answer["orders"] = Value::Array(orders);
+                        answer["earlier_orders"] = json!(earlier);
+                    }
+                    kernel_response(&KernelOutcome::Available, answer)
+                }
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

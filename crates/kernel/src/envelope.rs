@@ -240,6 +240,18 @@ pub struct LoggedCommit {
     pub recorded_at: i64,
 }
 
+/// One commit in which an operator's order replaced the stored text of a project's decisions: the commit's producer,
+/// when the store recorded it, in milliseconds since the Unix epoch, the operator's id as the commit's audit records
+/// hold it, and how many decision rows it took there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperatorErasure {
+    pub commit_seq: i64,
+    pub producer: String,
+    pub recorded_at: i64,
+    pub operator_id: String,
+    pub decisions: u64,
+}
+
 /// Why a mutation token no longer names the object the caller read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenConflict {
@@ -909,6 +921,62 @@ impl Envelope<'_> {
             })
         });
         commits.and_then(Iterator::collect).map_err(map_sqlite)
+    }
+
+    /// The commits in which an operator's order replaced the stored text of a decision of the domain `domain_id` under a
+    /// scope with the exact `project` term, oldest first: the `operator_remediation` events of the project's rows, which
+    /// the store keeps for good, a commit an entry. The rows of every principal are read, as
+    /// [`Self::count_project_decisions`] counts them, whose check of the scopes this is. No text of a record is read.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] as there, and for an event whose audit record names no operator.
+    pub fn operator_erasures(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+    ) -> Result<Vec<OperatorErasure>, KernelError> {
+        self.check_project_scopes(project)?;
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT e.commit_seq,c.producer,c.recorded_at,e.payload
+                 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 CROSS JOIN change_event e ON e.object_id=d.object_id
+                 CROSS JOIN commit_log c ON c.commit_seq=e.commit_seq
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2 AND e.change_kind=?3
+                 ORDER BY e.commit_seq,e.ordinal"
+            )
+        });
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let kind = super::OPERATOR_REMEDIATION_KIND;
+        let mut rows = statement
+            .query(params![project.digest(), domain_id, kind])
+            .map_err(map_sqlite)?;
+        let mut erasures: Vec<OperatorErasure> = Vec::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let commit_seq = row.get(0).map_err(map_sqlite)?;
+            if let Some(last) = erasures
+                .last_mut()
+                .filter(|last| last.commit_seq == commit_seq)
+            {
+                last.decisions += 1;
+                continue;
+            }
+            let payload: Option<Vec<u8>> = row.get(3).map_err(map_sqlite)?;
+            let event = payload.and_then(|payload| serde_json::from_slice(&payload).ok());
+            let event: serde_json::Value = event.ok_or(KernelError::CorruptCanonicalRow)?;
+            let operator_id = event["audit"]["operator_id"].as_str();
+            erasures.push(OperatorErasure {
+                commit_seq,
+                producer: row.get(1).map_err(map_sqlite)?,
+                recorded_at: row.get(2).map_err(map_sqlite)?,
+                operator_id: operator_id
+                    .ok_or(KernelError::CorruptCanonicalRow)?
+                    .to_owned(),
+                decisions: 1,
+            });
+        }
+        Ok(erasures)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write

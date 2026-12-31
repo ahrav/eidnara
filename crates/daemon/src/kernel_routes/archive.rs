@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use kernel::source_identity::identity_digest;
-use kernel::{CommitIntent, Envelope, KernelError, KernelStore, LoggedCommit};
+use kernel::{CommitIntent, Envelope, KernelError, KernelStore, LoggedCommit, OperatorErasure};
 use memory_store::memory_capture::OperatorAct;
 use serde_json::{Value, json};
 
@@ -106,6 +106,47 @@ fn read(commits: Vec<LoggedCommit>) -> Archives {
 pub(super) fn state_in(envelope: &Envelope<'_>, digest: &str) -> Result<Value, KernelError> {
     let mut archives = read(envelope.commits_of(PRODUCER, digest)?);
     Ok(archives.remove(digest).unwrap_or_default().member())
+}
+
+/// As many orders stand in an answer, the newest ones.
+const ORDERS_SHOWN: usize = 32;
+
+/// The members `orders` and `earlier_orders` of a `kernel.project.show` answer: what the store holds of the operator's
+/// orders that changed the project `digest`, oldest first, and how many older ones the list leaves out. An archive and a
+/// restore are the daemon's own commits that set the state, each with its operator as its actor. An erase and a delete are
+/// `erasures`, the commits in which an order replaced stored text: a delete's are the batches of [`super::erase`], one
+/// entry each, and every other one is the erase of one record.
+pub(super) fn orders_in(
+    envelope: &Envelope<'_>,
+    digest: &str,
+    erasures: Vec<OperatorErasure>,
+) -> Result<(Vec<Value>, usize), KernelError> {
+    let mut orders = Vec::new();
+    for commit in envelope.commits_of(PRODUCER, digest)? {
+        let mut parts = commit.operation_key.splitn(4, ':');
+        let key = (parts.next(), parts.next(), parts.next(), parts.next());
+        let act = match key {
+            (Some(of), Some(FAMILY), Some(ARCHIVED), Some(_)) if of == digest => "archive",
+            (Some(of), Some(FAMILY), Some(OPEN), Some(_)) if of == digest => "restore",
+            _ => continue,
+        };
+        let order = json!({"act": act, "operator_id": commit.actor, "at_ms": commit.recorded_at});
+        orders.push((commit.commit_seq, order));
+    }
+    for erasure in erasures {
+        let batch = erasure.producer == super::erase::PRODUCER;
+        let order = json!({
+            "act": if batch { "delete" } else { "erase" },
+            "operator_id": erasure.operator_id,
+            "at_ms": erasure.recorded_at,
+            "texts": erasure.decisions,
+        });
+        orders.push((erasure.commit_seq, order));
+    }
+    orders.sort_by_key(|(commit_seq, _)| *commit_seq);
+    let earlier = orders.len().saturating_sub(ORDERS_SHOWN);
+    let shown = orders.into_iter().skip(earlier).map(|(_, order)| order);
+    Ok((shown.collect(), earlier))
 }
 
 /// [`refuse_write`] over a read of its own, for work that is about to begin. `Err(None)` says that the project is
