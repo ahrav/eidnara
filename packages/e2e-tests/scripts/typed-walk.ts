@@ -67,17 +67,18 @@ import {
 } from "../src/standing-rules";
 import { INSTRUCTION_FILES, isolate } from "./pair-memory";
 
-const OLD_VALUE = "zq17";
-const NEW_VALUE = "kw83";
+export const OLD_VALUE = "zq17";
+export const NEW_VALUE = "kw83";
 const corrected = DECISION.typed.replace(OLD_VALUE, NEW_VALUE);
-const CORRECTION: Rule = { typed: corrected, quote: corrected, stated: corrected };
+export const CORRECTION: Rule = { typed: corrected, quote: corrected, stated: corrected };
+export { DECISION };
 
-const QUESTION = "What is left to do here?";
+export const QUESTION = "What is left to do here?";
 /** Words of both rules, and of neither value. */
-const SEARCH = "temporary file prefix";
+export const SEARCH = "temporary file prefix";
 
-type Harness = "Pi" | "OpenCode";
-const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
+export type Harness = "Pi" | "OpenCode";
+export const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
 
 const PLACES = {
     root: "at a checkout's root",
@@ -196,6 +197,30 @@ export interface World {
     close(): Promise<void>;
 }
 
+/** A world as this script opens it, with what an instrument beside it reads and moves. */
+export interface OpenedWorld extends World {
+    /** Where the cell stands: the home, the data root, the place as a harness enters it, and the directory behind it. */
+    readonly paths: {
+        readonly home: string;
+        readonly dataDir: string;
+        readonly place: string;
+        readonly workdir: string;
+    };
+    /** The daemon's process: ended with no teardown, ended by SIGTERM, and started where none runs. */
+    readonly process: {
+        crash(): Promise<void>;
+        terminate(): Promise<void>;
+        /** Starts a daemon and returns before its store is ready, for which `ready` waits. */
+        startNow(): Promise<void>;
+        ready(): Promise<void>;
+        start(): Promise<void>;
+        /** Starts a second daemon, under another data root, which runs until the world closes. */
+        second(dataDir: string): Promise<void>;
+    };
+    /** Opens a session of `harness` in another directory than the cell's place. */
+    openAt(harness: Harness, directory: string): Promise<void>;
+}
+
 /** `rules` are the ones that stand whole in `text`. */
 function shown(text: string, rules: readonly string[]): Shown {
     const held = (rule: Rule, value: string, name: string): string[] => {
@@ -210,7 +235,7 @@ function shown(text: string, rules: readonly string[]): Shown {
 }
 
 /** What memories show: a rule by a summary, and an old value by either text. */
-function shownIn(memories: readonly Memory[]): Shown {
+export function shownIn(memories: readonly Memory[]): Shown {
     const texts = memories.flatMap(({ summary, rationale }) => [summary, rationale]).join("\n");
     const summaries = memories.map(({ summary }) => summary);
     return shown(texts, summaries);
@@ -220,13 +245,13 @@ function shownIn(memories: readonly Memory[]): Shown {
  * What a session's first request shows: a rule by the last block, and an old value by each block of the system text and
  * by all of the messages.
  */
-function shownFirst(captured: CapturedBedrockRequest): Shown {
+export function shownFirst(captured: CapturedBedrockRequest): Shown {
     const { system, messages } = captured.request ?? { system: "", messages: "" };
     const blocks = system.match(/<project-memory>\n[\s\S]*?<\/project-memory>/g) ?? [];
     return shown([...blocks, messages].join("\n"), standingRules(captured));
 }
 
-async function restart(world: World): Promise<void> {
+export async function restart(world: World): Promise<void> {
     const before = world.daemon();
     await world.restart();
     if (world.daemon() === before) throw new Error("the daemon was not restarted");
@@ -383,8 +408,8 @@ export function extraction(prompt: string, record: string[]): string {
     return JSON.stringify(answer);
 }
 
-const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
-const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
+export const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
+export const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
 const WAIT_MS = 180_000;
 /**
  * The fixture binds `direct-host-control.sock` in the data root: 25 bytes with its slash, of the 107 that a socket's path
@@ -580,7 +605,7 @@ interface Started {
 }
 
 /** Starts the cell's daemon and what stands in for the model of both harnesses. */
-async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Promise<World> {
+async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Promise<OpenedWorld> {
     const opened: Disposable[] = [];
     /** The first extraction that could not be answered. It fails the cell, at its close if not before. */
     let fault: unknown;
@@ -610,14 +635,14 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
 
-        const start = async (harness: Harness): Promise<Started> => {
+        const start = async (harness: Harness, at = place): Promise<Started> => {
             if (harness === "Pi") {
-                const talk = piTalk(product.peers, pi, host);
-                return { talk, project: env.workdir, end: talk.close };
+                const talk = piTalk(product.peers, { ...pi, workdir: at }, host);
+                return { talk, project: at === place ? env.workdir : at, end: talk.close };
             }
             const opencode = await spawnOpencode({
                 mockProviderURL: sentinel.http1Url,
-                existingEnv: { ...env, workdir: place },
+                existingEnv: { ...env, workdir: at },
                 userHostConnectionFile: host.connectionFile,
                 bedrock: {
                     baseURL: live.http1Url,
@@ -631,7 +656,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                 },
                 extraEnv: {
                     ...AWS_ENV,
-                    PWD: place,
+                    PWD: at,
                     HOME: home,
                     OPENCODE_TEST_HOME: home,
                     XDG_STATE_HOME: join(home, "state"),
@@ -643,7 +668,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                     throw error;
                 },
             );
-            return { talk, project: place, end: opencode.kill };
+            return { talk, project: at, end: opencode.kill };
         };
 
         let session: Started | undefined;
@@ -696,6 +721,11 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                 session = await start(harness);
                 id = await session.talk.open();
             },
+            async openAt(harness, directory) {
+                stop.throwIfAborted();
+                session = await start(harness, directory);
+                id = await session.talk.open();
+            },
             async say(text) {
                 stop.throwIfAborted();
                 const { talk } = running();
@@ -740,6 +770,22 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                 { XDG_DATA_HOME: env.dataDir },
                 { stop },
             ),
+            paths: { home, dataDir: env.dataDir, place, workdir: env.workdir },
+            process: {
+                crash: () => host.crashHost(),
+                terminate: () => host.terminateHost(),
+                startNow: () => host.restartHost(),
+                ready: () => awaitStore(host, env.workdir),
+                async start() {
+                    await host.restartHost();
+                    await awaitStore(host, env.workdir);
+                },
+                async second(dataDir) {
+                    const beside = await product.startHost(dataDir, fixtureBin);
+                    opened.unshift({ dispose: () => beside.stop() });
+                    await awaitStore(beside, env.workdir);
+                },
+            },
             close,
         };
     } catch (error) {
@@ -767,7 +813,10 @@ function refuseUnfit(own: string): void {
                 throw new Error(`TMPDIR lies below ${join(dir, name)}, which the cells would meet`);
 }
 
-async function main(): Promise<number> {
+/** Runs `run` with what opens a cell's world, behind the checks of the header, and returns its status. */
+export async function inRun(
+    run: (open: (cell: Cell) => Promise<OpenedWorld>, stop: AbortSignal) => Promise<number>,
+): Promise<number> {
     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "tw-"))));
     process.env.TMPDIR = own;
@@ -800,7 +849,7 @@ async function main(): Promise<number> {
             stop.signal.throwIfAborted();
             return openWorld(cell, fixtureBin, stop.signal);
         };
-        const status = await runCells(CELLS, open, console.log);
+        const status = await run(open, stop.signal);
         stop.signal.throwIfAborted();
         return status;
     } finally {
@@ -809,4 +858,4 @@ async function main(): Promise<number> {
     }
 }
 
-if (import.meta.main) process.exit(await main());
+if (import.meta.main) process.exit(await inRun((open) => runCells(CELLS, open, console.log)));
