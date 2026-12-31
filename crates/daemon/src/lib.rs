@@ -571,21 +571,16 @@ impl RouteBindings {
         }
     }
 
-    /// Empties the hold of each route of `session` that a deletion on the route `deleting` for the projects `deleted_for`
-    /// is for. By each queue of the route, as the gate is asked: one bound through a link behind its directory's removal is
-    /// of the directory's own name too. Where `deleting` names a person, a route of another person keeps its hold, as that
+    /// Empties the hold of each route of `session` that a deletion for the projects `deleted_for` is for. By each queue of
+    /// the route, as the gate is asked: one bound through a link behind its directory's removal is of the directory's own
+    /// name too. Where the deletion's route names a person, `by`, a route of another person keeps its hold, as that
     /// person's queue gets no mark of the deletion.
-    fn empty_holds_of(
-        &self,
-        session: &str,
-        deleting: &SessionBinding,
-        deleted_for: &BTreeSet<String>,
-    ) {
+    fn empty_holds_of(&self, session: &str, by: Option<&str>, deleted_for: &BTreeSet<String>) {
         use memory_store::memory_capture::queue_project;
         for route in self.by_route.values() {
             let queues = memory_capture::capture_queues(&route.binding);
             let is_for = |key: &String| deleted_for.contains(queue_project(key));
-            let (by, of) = (&deleting.principal, &route.binding.principal);
+            let of = route.binding.principal.as_deref();
             let is_anothers = by.is_some() && of.is_some() && by != of;
             if route.binding.session == session && !is_anothers && queues.iter().any(is_for) {
                 *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
@@ -5851,7 +5846,8 @@ impl HandlerCore {
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
         // The deletion has committed by then, so it goes on past the memo's poison. What the deletion takes of the holds
-        // has gone under its gate, with its mark. What stands in one now was said behind it, or is another person's.
+        // has gone under its gate, with its mark. What stands in one now was said behind it, or its route's queue got no
+        // mark of it, as another person's and another project's.
         if trigger == "session_delete" {
             self.capture_memo
                 .lock()
@@ -9009,13 +9005,13 @@ impl HandlerCore {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .remove_session(&session_id, &deleted.projects);
                 // What the session's routes hold goes here, under the gate and with the mark, past a poisoned lock as the
-                // memos are. On these routes a hand-in that comes behind the gate's release leaves in a hold only what was
-                // said behind the deletion, and that stays for the pass that shows it. Another person's route keeps what
-                // it holds.
+                // memos are. On a route whose queue got the mark a hand-in that comes behind the gate's release leaves in a
+                // hold only what was said behind the deletion, and that stays for the pass that shows it. Where this route
+                // names a person, another person's keeps what it holds; that pass queues of it what has a time.
                 core.bindings
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .empty_holds_of(&session_id, &binding, &deleted.projects);
+                    .empty_holds_of(&session_id, binding.principal.as_deref(), &deleted.projects);
                 // The second advance fences a pass observed ahead of it, while this delete held the gate.
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.

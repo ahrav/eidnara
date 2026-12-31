@@ -4,7 +4,7 @@
 //! The model's first answer to a transient result is kept nowhere, and a plugin offers it as any other message. So an
 //! assistant's fragment enters the queue only once a committed pass has shown its message to be no such answer. A
 //! fragment of one is passed over, and one of a message that no pass has shown waits here, in memory alone. The hold is
-//! the route's: it ends with it, with the session's delete and with the process.
+//! the route's: it ends with it, with a delete of the session that is for it, and with the process.
 //!
 //! What a person typed into a listed `question` call of OpenCode stands in its result, so it is passed over too. A long
 //! one comes in fragments whose ids are hashes, as those of a long message do, and no pass shows a message of that name.

@@ -632,7 +632,8 @@ person and those of that project that name nobody, and the others that the
 deletion takes go with the Memory Store rows. Where the route names a person, a
 message that another person queued in the route's own project is none of those
 that the deletion takes: it waits on with its text. The record of a refused
-message in that person's queue goes. It then retires the session's Kernel sources in pages, each source with its
+message in that person's queue goes where the deletion carries proof of the
+session. The delete then retires the session's Kernel sources in pages, each source with its
 evidence where no other live row cites it, then the uncited evidence of sources
 that ended earlier, then marks the use-outcome records, then deletes the Memory
 Store rows. A Kernel that is not Ready and an inventory read that fails, each
@@ -839,8 +840,9 @@ asserts each is swept, but for the marks that the delete leaves in
 Guarantee: The per-session pass timestamp `last_committed_pass_at_ms` lives on
 Memory Store session meta and is deleted with the session.
 Check: `always` - after `delete_session`, no row of the session remains in any
-session-keyed table but a mark of the delete in `memory_capture_jobs`, which holds
-the session's id, a queue's key and the time and no pass timestamp.
+session-keyed table but, in `memory_capture_jobs`, a mark of the delete, which
+holds the session's id, a queue's key and the time, and what the delete leaves of
+other queues. Neither holds a pass timestamp.
 Fault/timing angle: none
 Required faults and enabling state: A session with committed passes, then
 `session.delete`.

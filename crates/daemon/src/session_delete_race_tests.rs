@@ -615,8 +615,11 @@ fn a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone(
         let output = json!({"version": 1, "decisions": [decision]}).to_string();
         let submission = json!({"method": "memory.capture.submit", "session_id": "ses",
             "lease": work["lease"], "model": work["model"], "output": output});
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
         let submitted = handler.handle_native_capture_submit(test_route(HIS), &submission);
         assert_eq!(body(runtime.block_on(submitted))["state"], "processed");
+        assert!(kernel.tip().unwrap() > tip, "his answer is stored");
         let status = store.memory_capture_status(&his).unwrap();
         assert_eq!((status.pending, status.completed), (0, 1), "{beside}");
     }

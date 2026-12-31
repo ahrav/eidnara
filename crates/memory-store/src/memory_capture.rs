@@ -485,7 +485,8 @@ pub enum CaptureEnqueue {
         replayed: bool,
     },
     Full,
-    /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
+    /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, but
+    /// for another person's where the session's accepted passes here are of this one alone, or
     /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
     /// switched conversation then copies no new text into this project's memory. Under each other key of this project
     /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
@@ -979,22 +980,25 @@ pub(crate) fn captures_of_deletion(
     let is_own = |(queue, ..): &(String, String, bool)| {
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
-    // Each row, and whether it is the record of a refusal ([`MemoryStore::record_refused`]).
-    let mut rows: Vec<((String, String, bool), bool)> = tx
-        .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL,last_error IS ?2 AND text='' AND abandoned_at_ms IS NOT NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
-        .query_map([session_id, CAPTURE_REFUSED], |row| Ok(((row.get(0)?, row.get(1)?, row.get(2)?), row.get(3)?)))?
-        .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
-    // Asked of a row that is not the route's own: the route names a person, and the row is another one's in its project.
-    let is_anothers = |(queue, ..): &(String, String, bool)| {
-        let mut own = own.iter().map(|key| (key, queue_project(key)));
-        own.any(|(key, project)| key != project && project == queue_project(queue))
+    // The route names a person, and the row is another one's in the route's own project.
+    let is_anothers = |row: &(String, String, bool)| {
+        let project = queue_project(&row.0);
+        let is_named_there = |key: &String| key != project && queue_project(key) == project;
+        !is_own(row) && own.iter().any(is_named_there)
     };
-    rows.retain(|(row, is_refusal)| {
-        is_own(row) || (!projects.is_empty() && (*is_refusal || !is_anothers(row)))
-    });
-    let rows: Vec<_> = rows.into_iter().map(|(row, _)| row).collect();
+    // The last column: the record of a refusal ([`MemoryStore::record_refused`]). An ended row holds no text.
+    let mut statement = tx.prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL,last_error IS ?2 AND abandoned_at_ms IS NOT NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?;
+    let mut found = statement.query([session_id, CAPTURE_REFUSED])?;
+    let mut rows = Vec::new();
+    while let Some(found) = found.next()? {
+        let row = (found.get(0)?, found.get(1)?, found.get(2)?);
+        let is_refusal: bool = found.get(3)?;
+        if is_own(&row) || (!projects.is_empty() && (is_refusal || !is_anothers(&row))) {
+            rows.push(row);
+        }
+    }
     let own_rows = rows.iter().filter(|row| is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
@@ -8119,6 +8123,14 @@ mod tests {
                 &ACME.to_owned(),
                 Some(&[&acme_bob]),
             ),
+            // His mark is on another root, where his row is not.
+            (
+                &["/acme", "/globex"],
+                &[hers, ("/globex", "bob")],
+                &[his_row],
+                &acme_alice,
+                None,
+            ),
             // Her mark lifts nothing of another project's rows.
             (
                 &["/acme", "/globex"],
@@ -8990,7 +9002,9 @@ mod tests {
     /// hers of before she took a name. Bob's row of her project stays with its text, and so it is not counted. One of his in
     /// another project goes and is not told. Fails for a deletion that takes what bob typed beside her, and for one that
     /// leaves each row of his. The record of her refused message goes from his queue too and is not counted; one that
-    /// leaves it there keeps a digest of her words.
+    /// leaves it there keeps a digest of her words. What he dropped himself stays beside it with no text: one that takes
+    /// each ended row of his lets that message in again. A route with two queues, as one whose root was gone at its bind,
+    /// leaves his row of either project; one that asks for the first queue alone takes one.
     #[test]
     fn a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons() {
         let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
@@ -9011,6 +9025,8 @@ mod tests {
         }
 
         let (_dir, store) = session_of(&["/acme"], &[(&bob, true)]);
+        let dropped = store.drop_unprepared_captures(&bob, "pi", true, None, 2);
+        assert_eq!(dropped.unwrap().count, 1);
         let hers = CaptureSource {
             project: &alice,
             ..source("Run the linter before each commit.")
@@ -9026,7 +9042,13 @@ mod tests {
             "her marks and his row"
         );
         let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
-        assert_eq!((overview.waiting, overview.ended_since_open), (1, 0));
+        assert_eq!((overview.waiting, overview.ended_since_open), (0, 0));
+
+        let (_dir, store) = session_of(&["/acme"], &[(&bob, true), (&elsewhere, true)]);
+        let both = [format!("{GLOBEX}:principal:alice"), alice];
+        assert_eq!(deletes(&store, &both, true, 5).unwrap().rows, 1);
+        let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
+        assert_eq!((overview.waiting, overview.ended_since_open), (2, 0));
     }
 
     #[test]

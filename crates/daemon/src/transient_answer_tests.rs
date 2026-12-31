@@ -2428,9 +2428,9 @@ async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() 
 }
 
 /// A deletion on alice's route empties what her routes and those that name nobody hold of the session, and leaves what
-/// bob's route holds under the same id: behind it the pass that shows his answer durable queues it under his name. One on a
-/// route that names nobody empties his as well. Fails for a deletion that empties each hold of its project, behind which
-/// his answer is stored nowhere, and for one that empties its own person's alone.
+/// bob's route holds under the same id: behind it the pass that shows his answer, which has a time, durable queues it
+/// under his name. One on a route that names nobody empties his as well. Fails for a deletion that empties each hold of
+/// its project, behind which his answer is stored nowhere, and for one that empties its own person's alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_of_one_person_leaves_what_another_ones_route_holds() {
     for (deleting, held_of_his) in [(7, &["m0"][..]), (9, &[])] {
@@ -2461,6 +2461,34 @@ async fn a_deletion_of_one_person_leaves_what_another_ones_route_holds() {
         messages.retain(|id| !id.is_empty());
         assert_eq!(messages, held_of_his, "{deleting}");
     }
+}
+
+/// A deletion of alice's that is for two projects leaves what bob's routes hold in either: his queue gets its mark in none.
+/// Her own route in the further one is emptied. Fails for a rule that asks for the deleting route's own project.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_for_two_projects_leaves_what_another_persons_routes_hold_in_both() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    for (route, root, person) in [
+        (7, &project, "alice"),
+        (8, &project, "bob"),
+        (9, &other, "alice"),
+        (10, &other, "bob"),
+    ] {
+        let mut binding = binding_with_harness(root.to_str().unwrap(), "opencode", SESSION);
+        binding.config = keeping(listed(&[VAULT]));
+        binding.principal = Some(person.to_owned());
+        handler.bind_route(test_route(route), binding);
+        offer_on(&handler, route, json!([assistant("m0", "say")])).await;
+        assert_eq!(held(&handler, route), ["m0"]);
+    }
+    let both = [&project, &other].map(|root| capture_key(root)).into();
+    let bindings = handler.bindings.lock().unwrap();
+    bindings.empty_holds_of(SESSION, Some("alice"), &both);
+    drop(bindings);
+    let left = [7, 8, 9, 10].map(|route| held(&handler, route).len());
+    assert_eq!(left, [0, 1, 0, 1]);
 }
 
 /// A deletion that one project's route sent for a session with no lineage takes what that project's routes hold of it and

@@ -64,7 +64,8 @@ pub enum FamilyRows {
 /// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and empties the answers of
 /// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
-/// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
+/// each row of a session that is proven on the route's project while the store holds its lineage, but for what another
+/// person queued in that project where the route names one, and else the rows of that
 /// route's own queue and those of the same project that name nobody, and it leaves its own mark there.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.

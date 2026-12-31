@@ -2287,8 +2287,8 @@ async fn a_person_with_no_mark_is_refused_in_a_session_that_another_name_capture
     }
 }
 
-/// A delete on a route that names nobody takes every row of the session, whoever typed it, and counts none of a person's.
-/// Fails for a delete that leaves each row of another name than its route's.
+/// A delete on a route that names nobody takes every row of the session, whoever typed it. Fails for a delete that leaves
+/// each row of another name than its route's.
 #[tokio::test]
 async fn a_delete_that_names_nobody_takes_what_each_person_typed() {
     let rig = Rig::new().await;
