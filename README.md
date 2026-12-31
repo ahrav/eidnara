@@ -103,8 +103,8 @@ sessions, and a long session keeps working inside its context window where the h
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
-  kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
-  are normally kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden: the same words
+  are normally kept out when the agent says them again in an answer that memory reads, and a later call of `eidnara_memory` can store them again as a new memory; to have them as a rule, state them yourself. Where the memory
   has no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
   you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
   rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question
@@ -373,7 +373,7 @@ keep it in one place. After you change the file, `/eidnara-memory-mark list WORD
 and `/eidnara-memory-mark mark_stale <object_id>` takes one out of the block. Several plain sentences in one message can
 be stored as several rules. Where a rule of yours and a file of the project disagree, the agent is told to name the
 disagreement to you before it acts on either. A memory that you rejected is normally kept out when the agent reads the
-same line in a file again and reports it in the same words; a report in other words is stored as a new one.
+same line in a file again and reports it in the same words in an answer that memory reads; what the agent writes with `eidnara_memory` is not held to this; a report in other words is stored as a new one.
 
 ## Supported harnesses and platform
 

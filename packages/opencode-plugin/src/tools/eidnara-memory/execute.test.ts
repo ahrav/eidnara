@@ -256,6 +256,8 @@ describe("a create asked again under another call id", () => {
         ["of another domain", { domain_id: "named-files" }, undefined],
         ["marked stale", { disposition: "stale" }, undefined],
         ["held as disputed", { disposition: "disputed" }, undefined],
+        ["that the user rejected", { disposition: "rejected" }, undefined],
+        ["that the user quarantined", { disposition: "quarantined" }, undefined],
         ["of capture's lineage", { source_id: "memory_capture" }, undefined],
         ["archived", {}, "archived"],
         ["of one principal's scope", {}, `project:${"a".repeat(64)}:principal:${"b".repeat(64)}`],
@@ -278,7 +280,11 @@ describe("a create asked again under another call id", () => {
         const answer = await create(client, ARGS, "call-1");
         expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
         expect(answer.objectId).not.toBe("mem_a");
-        const asked = "disposition" in seed ? ["kernel.chain"] : [];
+        // No read serves a rejected or a quarantined memory, so no mark is asked of it.
+        const marked =
+            "disposition" in seed &&
+            (seed.disposition === "stale" || seed.disposition === "disputed");
+        const asked = marked ? ["kernel.chain"] : [];
         const sent = transport.methods().slice(reads);
         expect(sent).toEqual(["kernel.read", ...asked, "kernel.commit"]);
     });
