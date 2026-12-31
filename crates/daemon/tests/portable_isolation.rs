@@ -36,13 +36,13 @@
 //! real build's daemon alone, probes 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22 report instead that they did not run
 //! there, with the reason.
 //!
-//! The last step of each test holds the names that reported against the case's pinned list and against the case's
-//! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
-//! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
+//! The last step of each test holds the names that reported against the case's pinned list, its rows and its entries in
+//! the table of rulings, and a test that drops its table without that step fails. A pull request that fixes an answer
+//! changes the probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
 //! assertion, cites the sentence, enters the two in `cited::RULINGS` with the word for whom the answer reaches, reports
-//! the probe `same` and removes its row; a new probe takes its case's next free number, and no probe changes
-//! its name. Either way, where a real build's daemon does not run the probe, its flag in `NOT_RUN_ON_A_BUILD` and the
-//! test of that list turn with the row.
+//! the probe `same` and removes its row; a new probe takes its case's next free number, and no probe changes its name.
+//! Either way, where a real build's daemon does not run the probe, its flag in `NOT_RUN_ON_A_BUILD` and the test of that
+//! list turn with the row.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables that the harness's own tests print
 //! for a case 0 that the registry does not have, and the failure reports that those tests provoke and expect:

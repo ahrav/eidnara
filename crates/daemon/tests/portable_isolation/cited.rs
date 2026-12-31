@@ -75,10 +75,10 @@ pub fn ruling(probe: &str) -> Option<(IsolationRuling, &'static [&'static str])>
     ruling.map(|(_, word, sentences)| (*word, *sentences))
 }
 
-/// The probes of `case` that the contract rules. A name begins with its case's number, behind which `3b` has a letter.
+/// The probes of `case` that the contract rules: a name begins with its case's digit.
 pub fn ruled_of(case: &str) -> impl Iterator<Item = &'static str> {
     let names = RULINGS.iter().map(|(probe, ..)| *probe);
-    names.filter(move |name| name.split(|c: char| !c.is_ascii_digit()).next() == Some(case))
+    names.filter(move |name| name.starts_with(case))
 }
 
 /// The figure and the line that the run prints of [`RULINGS`].

@@ -86,37 +86,36 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    // Three Finds and no more. The gateway takes the Read ahead of them up as it arrives, and the close, which follows
-    // the write at once, is expected to find lines behind it read and not yet taken up: the count is past the line in
-    // work and inside the 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of
-    // the gateway tests' `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no
-    // daemon. The last Find answers `unavailable` in two ways. It waits for three lines, so the gateway sheds it where
-    // the Read and the two Finds ahead of it together take longer than the deadline of one Find and the client's grace.
-    // Taken up in time, it answers so too where its own budget ends before its first usable page.
+    // Three Finds and no more, and a Read behind the first. The gateway takes that Find up as it arrives, and the close,
+    // which follows the write at once, is expected to find the lines behind it read and not yet taken up: the count is
+    // past the line in work and inside the 1,024 lines that a gateway reads ahead. The lines past those are held by the
+    // 1,100 Reads of the gateway tests' `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`,
+    // which reach no daemon. The last Find answers `unavailable` in two ways. It waits for three lines, so the gateway
+    // sheds it where the two Finds and the Read ahead of it together take longer than the deadline of one Find and the
+    // client's grace. Taken up in time, it answers so too where its own budget ends before its first usable page.
     let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
-    let finds: Vec<String> = (ids.iter())
-        .map(|id| find(id, &handle, "rotation").to_string())
-        .collect();
-    // The Read ahead of them is of the revision that he found while he was a member.
-    let first = read("c-0", &handle, &rota.object_id, rota.revision);
-    his.send(format!("{first}\n{}", finds.join("\n")).as_bytes());
-    let (status, left, log) = his.finish();
-    assert_eq!((status, left.len()), (0, 1 + ids.len()), "{log}");
-    let served = serde_json::from_str(&left[0]).expect("an answer line is JSON");
-    assert_content(&served, "c-0", rota.revision, said);
+    let finds = ids.iter().map(|id| find(id, &handle, "rotation"));
+    let mut lines: Vec<String> = finds.map(|find| find.to_string()).collect();
+    // Of the revision that he found while he was a member.
+    let text = read("c-text", &handle, &rota.object_id, rota.revision);
+    lines.insert(1, text.to_string());
+    his.send(lines.join("\n").as_bytes());
+    let (status, mut left, log) = his.finish();
+    assert_eq!((status, left.len()), (0, lines.len()), "{log}");
+    let served = serde_json::from_str(&left.remove(1)).expect("an answer line is JSON");
+    assert_content(&served, "c-text", rota.revision, said);
     let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"}});
     let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-    for (id, line) in ids.iter().zip(&left[1..]) {
+    for (id, line) in ids.iter().zip(&left) {
         let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
         let expected = json!({"request_id": id, "results": [result], "sources": [report]});
         assert_eq!(answer, expected, "{log}");
     }
     table.same(
         "5.2",
-        &format!("the host revokes by closing the gateway's input behind a Read and {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
-        "the Read is answered with the note's text and each Find with the note, in the order sent, and the process \
-         exits 0",
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's and a Read, the second line, in one write, ahead of reading an answer", ids.len()),
+        "each Find is answered with the note and the Read with its text, in the order sent, and the process exits 0",
         &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
 

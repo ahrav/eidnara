@@ -1365,16 +1365,16 @@ impl Table {
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
         let mut faults = faults(pinned, &self.reported, &rows, real_build());
         for name in ruled_of(self.case) {
-            if !self.reported.contains(&(name, Report::Same)) {
-                faults.push(format!("{name} has a ruling and no `same` report"));
+            if !self.reported.iter().any(|(probe, _)| *probe == name) {
+                faults.push(format!("{name} has a ruling and did not report"));
             }
         }
         faults
     }
 
-    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
-    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
+    /// Prints the table, and fails where the case's probes, its `pinned` names, its rows and its rulings disagree, or
+    /// where a probe did not run that this daemon does not leave out. Behind that check it writes the case's record
+    /// where [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
@@ -1945,16 +1945,19 @@ fn a_row_with_no_probe_is_a_fault() {
 }
 
 /// An entry of the table of rulings that no probe holds is a fault of its case, since the counts line counts it: here
-/// one of the three ruled probes of case 4 did not run and one did not report.
+/// one of the three ruled probes of case 4. A ruled probe that did not run holds its entry, and is a fault by that
+/// alone where its daemon does not leave it out.
 #[test]
 fn a_ruling_with_no_probe_is_a_fault() {
     let mut table = Table::new("4", "a shared project");
     table.report("4.5", Report::Same, String::new());
     table.not_run("4.6", "a reason");
-    let held = table.faults(&["4.5", "4.6"]);
-    let unheld = |name| format!("{name} has a ruling and no `same` report");
-    assert!(held.ends_with(&["4.6", "4.7"].map(unheld)), "{held:?}");
-    assert!(!held.contains(&unheld("4.5")), "{held:?}");
+    let not_run = "4.6 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
+    let unheld = "4.7 has a ruling and did not report";
+    let mut held = table.faults(&["4.5", "4.6"]);
+    // A row that the registry has for the case is another fault here.
+    held.retain(|fault| !fault.contains("has a row"));
+    assert_eq!(held, [not_run, unheld]);
 }
 
 #[test]
