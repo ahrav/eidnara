@@ -346,7 +346,9 @@ Environment:
   `target/debug/examples/eval_runner`, built on demand with the
   `direct-host-fixture` and `eval-runner` features). A set variable must name
   an executable file; a stale path fails the prerequisite check and the build
-  step rather than falling back to a build. `scripts/check-rust-prerequisites.ts
+  step rather than falling back to a build. A runner built before
+  a change of the isolation record's form refuses the record at the report's
+  step: build it anew. `scripts/check-rust-prerequisites.ts
   --build` builds whichever examples are not yet resolved.
 - `EIDNARA_RUST_E2E_FOLD=1` and `EIDNARA_RUST_E2E_DUPLICATE_IDS=1` enable the
   two tests that drive the daemon past its pressure thresholds.
