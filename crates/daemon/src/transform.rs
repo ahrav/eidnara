@@ -8926,6 +8926,9 @@ fn first_applied_pending_command_ids(
 
 /// Splits off the requests to drop text of a message that is not the assistant's, which the daemon
 /// refuses. What a harness wrote beside a user's words reads the same here, so it stays with them.
+/// A result of [`crate::tool_vocabulary::QUESTION_TOOL`] is refused too: the answer that a person typed
+/// is in it. The block holds the tool's name and its output and no metadata that tells a typed answer
+/// from a chosen option, so every result of a tool of that name is held.
 /// The refusal is about an agent's request alone: the strip of host reminders, terse text compression
 /// where it is on, and a seed can still change the text a user's message is served with. A transform
 /// that commits takes a refused request out of the queue, and the request never reaches the selector,
@@ -8937,17 +8940,21 @@ pub(crate) fn split_user_text_drops(
     if pending.is_empty() {
         return (Vec::new(), pending);
     }
-    let user_text = projection
+    let users_words = projection
         .blocks
         .iter()
-        .filter(|block| {
-            block.role != "assistant" && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
+        .filter(|block| match block.wire.kind() {
+            wire::BlockKind::Text { .. } => block.role != "assistant",
+            wire::BlockKind::ToolResult { tool_name, .. } => {
+                tool_name == crate::tool_vocabulary::QUESTION_TOOL
+            }
+            _ => false,
         })
         .map(FlatBlock::id)
         .collect::<HashSet<_>>();
     pending
         .into_iter()
-        .partition(|drop| user_text.contains(drop.target_id.as_str()))
+        .partition(|drop| users_words.contains(drop.target_id.as_str()))
 }
 
 fn consumed_pending_drop_ids(
@@ -32448,6 +32455,94 @@ pub(crate) mod tests {
             let pending = store.load_pending_agent_drops("user-text").unwrap();
             let waiting: Vec<_> = pending.iter().map(|row| row.target_id.as_str()).collect();
             assert_eq!(waiting, ["fresh#0"], "{cfg}");
+        }
+    }
+
+    /// A typed message, an answered call of `question` and one of `read`, and 20 more messages, as `profile`'s window
+    /// holds them, and the blocks of the first three texts. OpenCode's window has a call and its result in one message of
+    /// the assistant's, and Pi's has the result in a message of its own.
+    pub(crate) fn window_with_a_typed_answer(
+        profile: SerializerProfile,
+    ) -> (Vec<IngressMessage>, [&'static str; 3]) {
+        let answer = "User has answered your questions: \"What comes before a merge?\"=\"Rebase onto wallaby-1013.\". You can now continue with the user's answers in mind.";
+        let mut messages = vec![item("typed", 0, "Squash with the taipan-1012 template.")];
+        for (call, result, name, text) in [
+            ("ask", "answer", "question", answer),
+            ("look", "output", "read", "old tool output"),
+        ] {
+            let mut asked = assistant_tool_call(call, 0, call);
+            let mut answered = tool_result(result, 0, call, text);
+            if let wire::BlockKind::ToolCall { name: tool, .. } =
+                asked.ck.content_mut()[0].kind_mut()
+            {
+                *tool = name.to_string();
+            }
+            if let wire::BlockKind::ToolResult { tool_name, .. } =
+                answered.ck.content_mut()[0].kind_mut()
+            {
+                *tool_name = name.to_string();
+            }
+            if profile == SerializerProfile::OpencodeAiSdk {
+                asked.ck.content_mut().append(answered.ck.content_mut());
+                messages.push(asked);
+            } else {
+                messages.extend([asked, answered]);
+            }
+        }
+        messages.extend((1..=20).map(|n| item(&format!("m{n}"), 0, &format!("text {n}"))));
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let blocks = match profile {
+            SerializerProfile::OpencodeAiSdk => ["typed#0", "ask#1", "look#1"],
+            _ => ["typed#0", "answer#0", "output#0"],
+        };
+        (messages, blocks)
+    }
+
+    /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
+    /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses every tool's
+    /// result. Under Pi a tool of that name is an extension's.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
+        for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let (messages, targets) = window_with_a_typed_answer(profile);
+            let request = |cfg: &str| {
+                let mut request = profile_req(profile, "answered", cfg, messages.clone());
+                request.tool_present = true;
+                request
+            };
+            // The second pass serves the tags the first one minted, so the newest 20 are protected.
+            run(&store, &request("cfg0"), &spine());
+            run(&store, &request("cfg0"), &spine());
+            store
+                .append_pending_agent_drops("answered", &targets.map(str::to_string), 1)
+                .unwrap();
+
+            let served = run(&store, &request("cfg1"), &spine());
+            let profile = profile.wire_id();
+            assert_eq!(served.action, "HARD", "{profile}");
+            let wire = serde_json::to_string(served.messages()).unwrap();
+            assert!(
+                wire.contains("taipan-1012"),
+                "the typed message is served: {profile}"
+            );
+            assert!(
+                wire.contains("wallaby-1013"),
+                "the typed answer is served: {profile}"
+            );
+            assert!(
+                !wire.contains("old tool output"),
+                "the other tool's result is dropped: {profile}"
+            );
+            let frozen = frozen_red_targets(&store.load("answered").unwrap().core);
+            for (target, dropped) in targets.iter().zip([false, false, true]) {
+                assert_eq!(frozen.contains(*target), dropped, "{profile}: {target}");
+            }
+            let pending = store.load_pending_agent_drops("answered").unwrap();
+            assert!(pending.is_empty(), "{profile}: {pending:?}");
         }
     }
 

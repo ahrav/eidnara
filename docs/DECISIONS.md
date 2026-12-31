@@ -533,8 +533,9 @@ repository.
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
   change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
   `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
-  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
-  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  the user gave to the host's question tool is a tool result. An agent's drop of it is refused, as the drop of the
+  user's text is; the selection by age and at an emergency can still take it, although only the user could give it
+  again. A drop an earlier version froze
   stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
   covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
   includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
