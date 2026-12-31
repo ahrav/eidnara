@@ -662,9 +662,11 @@ fn notes_window(session: &str) -> TransformRequest {
 
 /// A recorded file is gone from the project, and a link at the root's path leads to a sibling
 /// directory that holds a file under its name: a block read with the binding held from before
-/// lists nothing and is no withheld read, which would take the facts from the block too.
-/// Rejects an open of the root that asks nothing of the directory it reached, which lists the
-/// file with the time of the sibling's.
+/// lists nothing and is no withheld read, which would take the facts from the block too. That
+/// read does not show the line of the read before it, so a block that holds the line is
+/// rebuilt. Rejects an open of the root that asks nothing of the directory it reached, which
+/// lists the file with the time of the sibling's, and a read that hands the recorded paths
+/// back as shown while the root is not taken.
 #[tokio::test]
 async fn a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
@@ -672,19 +674,23 @@ async fn a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names() {
     assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
     let reader = session_binding(&project, "s2");
     let budget = reader.config.memory_budget_tokens;
+    let project_read = &reader.kernel_project;
+    let available =
+        || match canonical_memory::read_project_memory(&handler.kernel, project_read, "s2", budget)
+        {
+            canonical_memory::CanonicalMemoryRead::Available(read) => read,
+            withheld => panic!("{withheld:?}"),
+        };
     let listed = lines_read_with(&handler, &reader, budget);
     assert_eq!(paths_of(&listed), [NOTES]);
+    let before = available();
+    assert!(before.shows(before.inventory()));
 
     std::fs::remove_file(project.join(NOTES)).unwrap();
     put_a_link_in_the_roots_place(&project);
     assert!(project.join(NOTES).is_file(), "the path leads to a file");
     assert_eq!(lines_read_with(&handler, &reader, budget), [""; 0]);
-    let project = &reader.kernel_project;
-    let read = canonical_memory::read_project_memory(&handler.kernel, project, "s2", budget);
-    assert!(
-        matches!(read, canonical_memory::CanonicalMemoryRead::Available(_)),
-        "{read:?}"
-    );
+    assert!(!available().shows(before.inventory()));
 }
 
 /// A message names a file that stands only in the directory a link at the root's path leads

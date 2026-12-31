@@ -545,6 +545,28 @@ mod tests {
         }
     }
 
+    /// A root whose own entry is a link to a directory that is gone at the
+    /// bind has no name noted, spelled plainly and under a link above it, so
+    /// that directory is not taken once it is made. A binding taken anew gets
+    /// it. Rejects a bind that notes the link's target as the second name, and
+    /// one that notes a name for every root under a link.
+    #[test]
+    fn a_root_that_is_a_link_to_a_gone_directory_is_not_taken_once_it_is_made() {
+        for spelled in ["plain/own", "above/own"] {
+            let dir = tempfile::tempdir().unwrap();
+            let at = |name: &str| dir.path().join(name);
+            std::fs::create_dir(at("plain")).unwrap();
+            symlink(at("plain"), at("above")).unwrap();
+            symlink(at("target"), at("plain/own")).unwrap();
+            let project = ProjectBinding::new(&at(spelled));
+            assert!(project.named.is_none(), "{spelled}");
+            std::fs::create_dir(at("target")).unwrap();
+            assert!(open_root(&project).is_none(), "{spelled}");
+            let anew = ProjectBinding::new(&at(spelled));
+            assert!(open_root(&anew).is_some(), "{spelled}");
+        }
+    }
+
     /// A root that can be searched and not read lists nothing, though `docs`
     /// beneath it can be. Rejects a listing of `docs` behind a root that gave
     /// no listing. A user that reads every directory shows nothing here, so
