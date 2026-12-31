@@ -274,3 +274,20 @@ the first prototype). OpenCode's terminal and Pi's interactive terminal were not
 With these the counts read: second sends under the identity of the first 18 of 18 (P8 added), three sends that were the
 first to take effect behind an answer that had not come or a refusal (K2, K7, P7), and acts by a session that may not
 15 of 15 refused (P2 and P5 added, under the operator's archive).
+
+## S, T and U. Run behind the table's filing (00:03 to 00:05 UTC on 31 December)
+
+| Cell | Who, where | Act | Answer | Count | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| S1 | alice, Pi (project p3) | `create` of a note of her own | `"applied"`, `Kept for alice alone` | 4/3 -> 5/4 | holds |
+| S2 | alice, OC | the same call from the other harness, under the session and call id of S1 | `Error: The write named an id the registry already holds; retrying the same write cannot succeed.` | 5/4 | once holds |
+| S3 | alice, Pi | S1 again | `"already applied"` | 5/4 | once holds |
+| S4 | bob, Pi | the same session and call id under another name | the refusal of S2 | 5/4 | once holds |
+| T1 | nobody, Pi (project p4) | the `create` of O1 again, the same call id, behind the person's reject of what it wrote | `"outcome":"already applied"`, `"served":"search_only"`, `"note":"Stored for search. ..."`; a `get` of the id it names lists it as missing | 3/0 | once holds; the answer speaks of the first send and not of the memory as it stands, as the contract says of a `write` sent again |
+| T3, T4 | nobody, OC and Pi | another session archives the note of O3; O3's `create` again, the same call id | `"applied"` (the archive); `"already applied"`, `Stored for search`; a `get` lists it as missing | 3/0 -> 2/0; 2/0 | once holds; as T1 |
+| U1 | host | `workspace delete-memory --workspace w --directory <p5> --operator op-h383` over nine notes of nine names | `{"joined":[],"state":"done"}` | 9/9 -> 0/0 | README lines 450 to 451 hold: the delete takes the memories "whoever stated them, with a name or without" |
+| U3 | the first name, Pi | Q1's `create` again, the same call id, behind the delete | `Error: The operation key was already used.` | 0/0 | once holds |
+| U4 | the first name, Pi | the same words under a new call | `"applied"` | 0/0 -> 1/1 | silent |
+
+With these: second sends under the identity of the first 24 of 24 left the count as it was (S2, S3, S4, T1, T4 and U3
+added to the 18).

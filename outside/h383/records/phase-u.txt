@@ -1,0 +1,24 @@
+# Phase U: the operator deletes the memory of a project that holds nine notes of nine names; the list of one of them, and one of the writes sent again (the plugins' source with the seat's two prototypes, which touch none of this; 2026-12-31T00:04:57Z)
+count before: {"memories":9,"kept_for_one_person":9,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## U1-delete-memory
+command: eidnara-host workspace delete-memory --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p5 --operator op-h383
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+status: 0
+count: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## U2-list-as-the-first-name
+command: harness=pi principal=alice@example.com project=/data/tsw/tmp/h383.p3Cubs/proj/p5 session=pi-u1 /eidnara-memory-mark list 1
+{"atMs":21,"list":"/data/tsw/tmp/h383.p3Cubs/proj/p5 has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.\nThis session reads as \"alice@example.com\"."}
+## U3-first-names-create-again-same-call
+call: harness=pi principal=alice@example.com project=/data/tsw/tmp/h383.p3Cubs/proj/p5 session=pi-q1 toolCallId=toolu_Q1 action=create args={"content":"The wallaby note number 1","category":"PROJECT_RULES"}
+{"atMs":21,"answer":"Error: The operation key was already used."}
+count: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## U4-first-names-create-same-words-new-call
+call: harness=pi principal=alice@example.com project=/data/tsw/tmp/h383.p3Cubs/proj/p5 session=pi-u1 toolCallId=toolu_U4 action=create args={"content":"The wallaby note number 1","category":"PROJECT_RULES"}
+{"atMs":27,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":66,\"knownAsOf\":66,\"objectId\":\"mem_ad900a1ba172f9ae6fa4c092e92da9ef\",\"served\":\"search_only\",\"note\":\"Kept for alice@example.com alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ad900a1ba172f9ae6fa4c092e92da9ef\"]}"}
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}
+## U5-delete-memory-again
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+status: 0
+count: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p5"}

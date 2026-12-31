@@ -1,0 +1,22 @@
+# Phase T: a write sent again behind the person's reject of what it wrote, and behind another session's archive (the plugins' source with the seat's two prototypes, which touch no write; 2026-12-31T00:04:26Z)
+count before: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p4"}
+## T1-create-again-same-call-behind-the-reject
+call: harness=pi principal=- project=/data/tsw/tmp/h383.p3Cubs/proj/p4 session=pi-o1 toolCallId=toolu_O1 action=create args={"content":"The kowari cache is flushed every night at two","category":"CONFIG_VALUES"}
+{"atMs":21,"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":44,\"knownAsOf\":44,\"objectId\":\"mem_7104f5f8d92bc5a38571536afdc1a855\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_7104f5f8d92bc5a38571536afdc1a855\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p4"}
+## T2-get-the-id-it-names
+call: harness=pi principal=- project=/data/tsw/tmp/h383.p3Cubs/proj/p4 session=pi-o1 toolCallId=read action=get args={"objectIds":["mem_7104f5f8d92bc5a38571536afdc1a855"]}
+{"atMs":22,"answer":"{\"action\":\"get\",\"knownAsOf\":62,\"memories\":[],\"missingObjectIds\":[\"mem_7104f5f8d92bc5a38571536afdc1a855\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p4"}
+## T3-other-session-archives-O3s
+call: harness=opencode principal=- project=/data/tsw/tmp/h383.p3Cubs/proj/p4 session=ses_t1 toolCallId=call_T3 action=archive args={"objectId":"mem_32720e11775f51d556792a5847ac3f0e","reason":"a copy"}
+{"atMs":26,"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":63,\"knownAsOf\":63,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_32720e11775f51d556792a5847ac3f0e\"]}"}
+count: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p4"}
+## T4-create-again-same-call-behind-the-archive
+call: harness=pi principal=- project=/data/tsw/tmp/h383.p3Cubs/proj/p4 session=pi-o2 toolCallId=toolu_O3 action=create args={"content":"The kowari cache is flushed every night at two","category":"CONFIG_VALUES"}
+{"atMs":21,"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":46,\"knownAsOf\":46,\"objectId\":\"mem_32720e11775f51d556792a5847ac3f0e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_32720e11775f51d556792a5847ac3f0e\"]}"}
+count: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p4"}
+## T5-get-the-id-it-names
+call: harness=pi principal=- project=/data/tsw/tmp/h383.p3Cubs/proj/p4 session=pi-o2 toolCallId=read action=get args={"objectIds":["mem_32720e11775f51d556792a5847ac3f0e"]}
+{"atMs":21,"answer":"{\"action\":\"get\",\"knownAsOf\":63,\"memories\":[],\"missingObjectIds\":[\"mem_32720e11775f51d556792a5847ac3f0e\"]}"}
+count: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p4"}

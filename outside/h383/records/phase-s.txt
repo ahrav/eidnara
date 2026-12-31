@@ -1,0 +1,21 @@
+# Phase S: a write sent again from the other harness under the session and call id of the first (the plugins' source with the seat's two prototypes, which touch no write; 2026-12-31T00:03:32Z)
+count before: {"memories":4,"kept_for_one_person":3,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## S1-own-create-pi
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=shared-s1 toolCallId=call_S1 action=create args={"content":"Alice feeds the bettong job at noon","category":"PROJECT_RULES"}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":62,\"knownAsOf\":62,\"objectId\":\"mem_64ef4bb8966dec7c1aad74d0efba3e3a\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_64ef4bb8966dec7c1aad74d0efba3e3a\"]}"}
+count: {"memories":5,"kept_for_one_person":4,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## S2-same-ids-from-opencode
+call: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=shared-s1 toolCallId=call_S1 action=create args={"content":"Alice feeds the bettong job at noon","category":"PROJECT_RULES"}
+{"atMs":22,"answer":"Error: The write named an id the registry already holds; retrying the same write cannot succeed."}
+count: {"memories":5,"kept_for_one_person":4,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## S3-same-ids-from-pi-again
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=shared-s1 toolCallId=call_S1 action=create args={"content":"Alice feeds the bettong job at noon","category":"PROJECT_RULES"}
+{"atMs":22,"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":62,\"knownAsOf\":62,\"objectId\":\"mem_64ef4bb8966dec7c1aad74d0efba3e3a\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_64ef4bb8966dec7c1aad74d0efba3e3a\"]}"}
+count: {"memories":5,"kept_for_one_person":4,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## S4-same-ids-from-pi-as-bob
+call: harness=pi principal=bob project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=shared-s1 toolCallId=call_S1 action=create args={"content":"Alice feeds the bettong job at noon","category":"PROJECT_RULES"}
+{"atMs":22,"answer":"Error: The write named an id the registry already holds; retrying the same write cannot succeed."}
+count: {"memories":5,"kept_for_one_person":4,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## S5-bob-list
+command: harness=pi principal=bob project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-s2 /eidnara-memory-mark list 1
+{"atMs":26,"list":"1 memory of /data/tsw/tmp/h383.p3Cubs/proj/p3, page 1 of 1.\nThis session reads as \"bob\": 0 of them are kept under that name, 1 for the project.\n\n- mem_395badb880e435b3829776f3bd939c8e\n  stale, not in block, the project's: The bandicoot report goes to the whole team on Fridays\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"yours\": kept under the name \"bob\", for the sessions of this project that name it. A mark changes it for them alone.\n\"the project's\": kept for every session of this project, whatever name it has. A mark changes it for all of them.\n\"stale\": it was marked so. To have it back, state the rule again in a session that is captured: it is then kept under that session's name, or for the project where it has none.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"}
