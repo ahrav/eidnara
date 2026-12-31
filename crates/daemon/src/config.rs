@@ -14634,8 +14634,8 @@ mod users_own {
             true => Err(unread()),
             false => directory_status(path),
         };
-        let statuses: [&dyn Fn(&Path) -> io::Result<fs::Metadata>; 3] =
-            [&|_| Err(unread()), &below_the_root, &of_another];
+        type Status<'a> = &'a dyn Fn(&Path) -> io::Result<fs::Metadata>;
+        let statuses: [Status; 3] = [&|_| Err(unread()), &below_the_root, &of_another];
         for status in statuses {
             let mut cache = ConfigCache::default();
             let (number, _, held) = cache.begin_load();
