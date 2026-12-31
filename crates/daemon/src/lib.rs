@@ -15825,12 +15825,13 @@ impl HandlerCore {
                                         now_ms: now,
                                     })
                                     ?;
-                                facade_text_response(
+                                let stored = note.surface_condition.as_deref().unwrap_or_default();
+                                note_write_response(
                                     format!(
                                         "Created conditional note #{}. MemoryClassifier will evaluate the condition during nightly runs:\n- Content: {}\n- Condition: {}",
-                                        note.id, note.content, condition
+                                        note.id, note.content, stored
                                     ),
-                                    false,
+                                    is_masked(Some(content), &note.content) || is_masked(Some(condition), stored),
                                 )
                             },
                         ),
@@ -15847,7 +15848,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let (note_id, saved) = tx.insert_note_once(NoteInput {
+                                let (note_id, saved, masked) = tx.insert_note_once(NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15863,7 +15864,7 @@ impl HandlerCore {
                                 } else {
                                     format!("Session note #{note_id} already holds these words; nothing was saved.")
                                 };
-                                facade_text_response(answer, false)
+                                note_write_response(answer, saved && masked)
                             },
                         ),
                         "notes",
@@ -16048,13 +16049,14 @@ impl HandlerCore {
                                 ?
                             {
                                 // An update of the condition alone leaves the content as it was stored.
-                                NoteCasOutcome::Applied(note) => facade_text_response(
+                                NoteCasOutcome::Applied(note) => note_write_response(
                                     format!(
                                         "Updated note #{}: {}",
                                         note.id,
                                         served_text::served(&note.content)
                                     ),
-                                    false,
+                                    is_masked(content.as_deref(), &note.content)
+                                        || is_masked(condition.as_deref(), note.surface_condition.as_deref().unwrap_or_default()),
                                 ),
                                 NoteCasOutcome::Conflict { .. } => Ok(facade_text_response(
                                     format!(
@@ -16092,9 +16094,9 @@ impl HandlerCore {
                                 .dismiss_note(project, session, note_id, resolution, now)
                                 ?;
                             match dismissed {
-                                Some(_) => facade_text_response(
+                                Some(note) => note_write_response(
                                     format!("Note #{note_id} dismissed."),
-                                    false,
+                                    is_masked(resolution, &note.dismissal_resolution.unwrap_or_default()),
                                 ),
                                 None => facade_text_response(
                                     format!(
@@ -21029,6 +21031,19 @@ fn command_id_from_facade_request(
         ));
     }
     Ok(Some(command_id.to_string()))
+}
+
+/// Whether a note holds another text than the one `given` for it, which a scan alone brings about.
+fn is_masked(given: Option<&str>, stored: &str) -> bool {
+    given.is_some_and(|given| given.trim() != stored.trim())
+}
+
+/// `answer` of the note tool, which says so behind its words where a scan took a value out of a text that it stored.
+fn note_write_response(mut answer: String, masked: bool) -> Result<Vec<u8>, MemoryStoreError> {
+    if masked {
+        answer += "\nA value that looks like a secret was taken out of the stored text, which holds a placeholder in its place.";
+    }
+    facade_text_response(answer, false)
 }
 
 fn facade_text_response(
@@ -38995,6 +39010,40 @@ mod tests {
         let accepted = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
         let accepted_text = tool_text(accepted);
         assert!(accepted_text.contains("Created conditional note"));
+        let [typed, mark] = [made_up_token(), "<GITHUB_TOKEN_REDACTED>".to_owned()];
+        let condition = |value: &str| format!("when {value} is rotated");
+        let holds = json!({"action": "write", "content": "Sign in anew.", "surface_condition": condition(&typed)});
+        let shown = tool_text(call_facade(&handler, "eidnara_note", holds).await);
+        let end = format!("- Condition: {}\n{MASKED_TEXT_CLAUSE}", condition(&mark));
+        assert!(
+            shown.ends_with(&end) && !accepted_text.contains(MASKED_TEXT_CLAUSE),
+            "{shown}"
+        );
+        let content = |value: &str| format!("Sign in with {value}.");
+        let holds =
+            json!({"action": "write", "content": content(&typed), "surface_condition": "when due"});
+        let shown = tool_text(call_facade(&handler, "eidnara_note", holds).await);
+        let end = format!("- Condition: when due\n{MASKED_TEXT_CLAUSE}");
+        assert!(
+            shown.contains(&content(&mark)) && shown.ends_with(&end),
+            "{shown}"
+        );
+        let id = shown
+            .split(['#', '.'])
+            .nth(1)
+            .unwrap()
+            .parse::<i64>()
+            .unwrap();
+        let update =
+            json!({"action": "update", "note_id": id, "surface_condition": condition(&typed)});
+        let shown = tool_text(call_facade(&handler, "eidnara_note", update).await);
+        assert_eq!(
+            shown,
+            format!(
+                "Updated note #{id}: {}\n{MASKED_TEXT_CLAUSE}",
+                content(&mark)
+            )
+        );
         let note_id: i64 = accepted_text
             .split('#')
             .nth(1)
@@ -46048,6 +46097,44 @@ mod tests {
         notes
     }
 
+    /// Behind the scan each answer that stored another text than it was given says so, and shows no part of the value. A
+    /// second write of the same words stored nothing, and a typed placeholder is stored as it is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_whose_stored_text_differs_from_the_text_given_says_so() {
+        let (handler, store, _dir) = three_note_routes();
+        let [token, mark] = [made_up_token(), "<GITHUB_TOKEN_REDACTED>".to_owned()];
+        let with = |value: &str| format!(" The bot signs in with {value}. \n");
+
+        let saved = write_note(&handler, 7, "call-1", &with(&token)).await;
+        let shown = format!("Saved session note #1.\n{MASKED_TEXT_CLAUSE}");
+        assert_eq!(saved, note_answer(&shown));
+        let again = write_note(&handler, 7, "call-2", &with(&token)).await;
+        assert_eq!(again, note_answer(NOTE_1_STANDS));
+        assert_eq!(active_notes(&store), [(1, with(&mark).trim().to_owned())]);
+        let typed = write_note(&handler, 7, "call-3", &format!("Typed: {mark}")).await;
+        assert_eq!(typed, note_answer("Saved session note #2."));
+
+        let edited = update_note(&handler, 7, 2, &format!("Now {token}")).await;
+        let shown = format!("Updated note #2: Now {mark}\n{MASKED_TEXT_CLAUSE}");
+        assert_eq!(edited, note_answer(&shown));
+        let behind = format!("\n{MASKED_TEXT_CLAUSE}");
+        for (id, content, clause) in [
+            (1, format!("Gone with {token}"), &*behind),
+            (2, "Gone".into(), ""),
+        ] {
+            let command_id = format!("dismiss-{id}");
+            let dismiss = json!({"action": "dismiss", "note_id": id, "content": content, "command_id": command_id});
+            let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+            assert_eq!(text, format!("Note #{id} dismissed.{clause}"));
+        }
+    }
+
+    const MASKED_TEXT_CLAUSE: &str = "A value that looks like a secret was taken out of the stored text, which holds a placeholder in its place.";
+
+    fn made_up_token() -> String {
+        ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
+    }
+
     /// It fails a write that looks for its command id alone, and so stores the words again under a new one, and one that
     /// touches the note that stands.
     #[tokio::test(flavor = "current_thread")]
@@ -46176,11 +46263,12 @@ mod tests {
     async fn a_note_saved_again_is_compared_as_the_store_keeps_it() {
         let (handler, store, _dir) = three_note_routes();
         let (secret, masked) = served_text::tests::older("the deploy");
+        let says_so = format!("Saved session note #3.\n{MASKED_TEXT_CLAUSE}");
         for (command_id, content, answer) in [
             ("call-1", "the harbor opens", "Saved session note #1."),
             ("call-2", " \n the harbor opens\t ", NOTE_1_STANDS),
             ("call-3", "the harbor  opens", "Saved session note #2."),
-            ("call-4", &secret, "Saved session note #3."),
+            ("call-4", &secret, says_so.as_str()),
             (
                 "call-5",
                 &secret,

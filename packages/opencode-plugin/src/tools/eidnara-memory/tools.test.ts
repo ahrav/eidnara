@@ -260,9 +260,10 @@ describe("eidnara_memory create and revise through the cached token", () => {
             "OpenCode uses the kernel routes.",
         );
         expect(tool.kernel.objects.get(survivor)?.decision?.decision_kind).toBe("ARCHITECTURE");
-        // The tool's own read supplies the token; the client does not read a second time.
-        expect(tool.transport.methods()).toEqual(["kernel.commit", "kernel.read", "kernel.commit"]);
-        const commit = tool.transport.calls[2]?.body as { tokens: unknown[] };
+        // The tool's own read supplies the token; the client does not read a second time. The read behind each write asks for the stored text.
+        const written = ["kernel.commit", "kernel.read"];
+        expect(tool.transport.methods()).toEqual([...written, "kernel.read", ...written]);
+        const commit = tool.transport.calls[3]?.body as { tokens: unknown[] };
         expect(commit.tokens).toEqual([{ object_id: objectId, known_as_of: 1 }]);
     });
 
@@ -300,7 +301,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
             ),
         );
         expect(revised.outcome).toBe("applied");
-        expect(tool.transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        expect(tool.transport.methods()).toEqual(["kernel.read", "kernel.commit", "kernel.read"]);
     });
 
     test("a duplicate create on the same tool call replays and creates no second object", async () => {
@@ -2957,7 +2958,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             ] as const) {
                 const create = { action: "create", ...written, forProject };
                 parseJson<CommitJson>((await execute(create, `call-${forProject}`)) as string);
-                const { operations } = transport.calls.at(-1)?.body as {
+                const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+                const { operations } = commits.at(-1)?.body as {
                     operations: { spec: { principal_only?: boolean } }[];
                 };
                 expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);

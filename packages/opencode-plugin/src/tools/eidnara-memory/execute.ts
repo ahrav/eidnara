@@ -409,8 +409,8 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
-/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
-function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
+/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, on a route that names a person whom it is kept for, and whether a value was `isMasked` in it. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
+function writtenMemory(client: KernelClient, spec: DecisionSpecInput, isMasked = false) {
     const person = client.person();
     let kept = "Stored for search.";
     if (person !== undefined) {
@@ -421,9 +421,13 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
     return {
         objectId: spec.object_id,
         served: "search_only",
-        note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.`,
+        note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.${isMasked ? MASKED_TEXT_CLAUSE : ""}`,
     };
 }
+
+/** What the answer to a write adds where the store's scan changed its text. */
+const MASKED_TEXT_CLAUSE =
+    " A value that looks like a secret was taken out of the stored text, which holds a placeholder in its place.";
 
 /** What the answer to an applied archive says that the act did. */
 const ARCHIVE_NOTE =
@@ -600,6 +604,20 @@ async function readMemoryRows(
         knownAsOf: read.known_as_of,
         truncated: read.truncated,
     };
+}
+
+/** Whether a read of the memory that `spec` wrote serves another text than the call sent, which the store's scan alone brings about. A read that fails says nothing of it, and the write stands. */
+async function isTextMasked(
+    { client, signal }: ExecuteEidnaraMemoryArgs,
+    result: CommitResult,
+    { object_id: id, payload }: DecisionSpecInput,
+): Promise<boolean> {
+    if (!isAvailable(result)) return false;
+    const read = await readMemoryRows(client, signal, [id]).catch(() => undefined);
+    const row = read?.ok ? read.rows.find(({ object }) => object.object_id === id) : undefined;
+    const stored = row?.decision?.payload;
+    if (stored === undefined) return false;
+    return stored.summary !== payload.summary || stored.rationale !== payload.rationale;
 }
 
 /** The revise and merge preflight reads its targets through chunked filtered reads: the id filter bypasses the daemon's row cap but not its byte budget, and a byte-truncated preflight would misclassify the dropped live targets as missing. After chunking, `truncated` is true only for an id whose single-row read stayed truncated, so `requireVisible` rejects only targets the daemon provably does not serve. */
@@ -1008,7 +1026,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
-        const written = writtenMemory(client, spec);
+        const written = writtenMemory(client, spec, await isTextMasked(input, result, spec));
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
@@ -1143,11 +1161,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sensitivity: strictestSensitivity(predecessors),
         };
         if (predecessors.every(isOwnRow)) spec.principal_only = true;
+        const revision = { ...mutation, sourceKind: lineage.sourceKind };
+        const result = await client.revise(target, spec, revision);
         return renderCommit(
             action,
-            await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
+            result,
             predecessors,
-            writtenMemory(client, spec),
+            writtenMemory(client, spec, await isTextMasked(input, result, spec)),
             input.captureOff,
             client.person() !== undefined,
         );
@@ -1249,11 +1269,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         sensitivity: strictestSensitivity(predecessors),
     };
     if (predecessors.every(isOwnRow)) spec.principal_only = true;
+    const survivor = { ...mutation, sourceKind: lineage.sourceKind };
+    const result = await client.merge(targets, spec, survivor);
     return renderCommit(
         action,
-        await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
+        result,
         predecessors,
-        writtenMemory(client, spec),
+        writtenMemory(client, spec, await isTextMasked(input, result, spec)),
         input.captureOff,
         person !== undefined,
     );

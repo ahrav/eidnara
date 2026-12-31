@@ -8385,13 +8385,17 @@ impl<'a> FacadeMutationTxn<'a> {
     }
 
     /// Inserts a session's note, unless one of the session holds these words already: then nothing is inserted, and the
-    /// answer is that note's id with `false` beside it. A note of the type `session` stands so where it is active, of the
+    /// answer is that note's id with `false` beside it. The last member says whether the scan changed the words. A note
+    /// of the type `session` stands so where it is active, of the
     /// same project and session, holds no condition, is not of a turn that the user took back
     /// ([`StoredNote::is_undone`]), and its stored text equals, byte for byte, the text this write would store. Of
     /// several the one with the lowest id is the answer. The write's scan entries take the id in the answer as their
     /// owner. A write with a condition always inserts. A caller of another project, or one whose notes authority has
     /// moved, is refused as an insert is.
-    pub fn insert_note_once(&self, input: NoteInput<'_>) -> Result<(i64, bool), MemoryStoreError> {
+    pub fn insert_note_once(
+        &self,
+        input: NoteInput<'_>,
+    ) -> Result<(i64, bool, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8443,7 +8447,7 @@ impl<'a> FacadeMutationTxn<'a> {
             input.project_path,
             note_id.to_string(),
         );
-        Ok((note_id, inserted))
+        Ok((note_id, inserted, prepared.content != content))
     }
 
     pub fn insert_project_note(
@@ -24424,7 +24428,7 @@ mod tests {
                 })
                 .unwrap()
         };
-        assert_eq!(write("call-1", words, None), (1, true));
+        assert_eq!(write("call-1", words, None), (1, true, false));
         assert_eq!(content_scans_of_note("1"), 1);
         let scans: i64 = store
             .inner
@@ -24438,12 +24442,18 @@ mod tests {
             .unwrap();
         assert_eq!(scans, 1, "a write records one scan of its text");
         let with_edges = format!(" \n{words}\t ");
-        assert_eq!(write("call-2", &with_edges, None), (1, false));
+        assert_eq!(write("call-2", &with_edges, None), (1, false, false));
         let standing = store.get_note_by_id("/project", "ses", 1).unwrap();
         assert_eq!(standing.unwrap().anchor_block_id.as_deref(), Some("call-1"));
         assert_eq!(content_scans_of_note("1"), 2);
-        assert_eq!(write("call-3", words, Some("a condition")), (2, true));
-        assert_eq!(write("call-4", words, Some("a condition")), (3, true));
+        assert_eq!(
+            write("call-3", words, Some("a condition")),
+            (2, true, false)
+        );
+        assert_eq!(
+            write("call-4", words, Some("a condition")),
+            (3, true, false)
+        );
         assert_eq!(content_scans_of_note("1"), 2);
     }
 
@@ -24479,7 +24489,7 @@ mod tests {
         let applied = |answer: &str| FacadeMutationOutcome::Applied(answer.as_bytes().to_vec());
         assert_eq!(
             write("/project", "call-1", "a note").unwrap(),
-            applied("(1, true)")
+            applied("(1, true, false)")
         );
         let audit = scan_audit_rows(&store);
         let notes = store.read_notes("/project", "ses", 10, 0).unwrap();
@@ -24495,7 +24505,7 @@ mod tests {
         // The refused command left no answer, so its id runs.
         assert_eq!(
             write("/project", "call-2", "a note").unwrap(),
-            applied("(1, false)")
+            applied("(1, false, false)")
         );
     }
 

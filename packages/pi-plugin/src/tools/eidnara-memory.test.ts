@@ -205,7 +205,8 @@ describe("Pi eidnara_memory revise", () => {
         expect(tool.kernel.objects.get(survivor)?.decision?.payload.summary).toBe(
             "Pi uses the kernel routes.",
         );
-        expect(tool.transport.methods()).toEqual(["kernel.commit", "kernel.read", "kernel.commit"]);
+        const written = ["kernel.commit", "kernel.read"];
+        expect(tool.transport.methods()).toEqual([...written, "kernel.read", ...written]);
     });
 
     it("renders the same conflict text as OpenCode after a concurrent change", async () => {
@@ -1024,7 +1025,8 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
             ] as const) {
                 const create = { action: "create", ...written, forProject };
                 parseResult<CommitJson>(await execute(create, directory, `call-${forProject}`));
-                const { operations } = transport.calls.at(-1)?.body as {
+                const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+                const { operations } = commits.at(-1)?.body as {
                     operations: { spec: { principal_only?: boolean } }[];
                 };
                 expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);

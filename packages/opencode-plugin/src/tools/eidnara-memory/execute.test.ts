@@ -843,6 +843,64 @@ describe("executeEidnaraMemory", () => {
         }
     });
 
+    test("a write whose stored text differs from the text sent says so, and one whose read fails answers as before", async () => {
+        const CLAUSE =
+            " A value that looks like a secret was taken out of the stored text, which holds a placeholder in its place.";
+        const value = ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].join("");
+        const holds = `The bot signs in with ${value}, once <NPM_TOKEN_REDACTED>.`;
+        const [a, b] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        const cases: ["create" | "revise" | "merge", EidnaraMemoryArgs][] = [
+            ["create", { category: "NAMING", content: holds }],
+            ["create", { category: "NAMING", content: "The bot signs in.", reason: holds }],
+            ["revise", { objectId: a, content: holds }],
+            ["merge", { objectIds: [a, b], category: "NAMING", content: holds }],
+        ];
+        for (const [action, args] of cases) {
+            const notes: string[] = [];
+            for (const [scans, answers] of [
+                [true, true],
+                [false, true],
+                [true, false],
+            ]) {
+                const { kernel, transport, client } = harness();
+                for (const object_id of [a, b])
+                    kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+                const call = transport.call.bind(transport);
+                let readsBehind: number | undefined;
+                transport.call = async (request) => {
+                    if (request.method !== "kernel.commit") {
+                        if (readsBehind !== undefined) readsBehind += 1;
+                        if (readsBehind !== undefined && !answers) throw new Error("lost");
+                        return call(request);
+                    }
+                    const reply = await call(request);
+                    readsBehind = 0;
+                    for (const { decision } of kernel.objects.values()) {
+                        if (!decision || !scans) continue;
+                        const [summary, rationale] = [
+                            decision.payload.summary,
+                            decision.payload.rationale,
+                        ].map((text) => text.replace(value, "<GITHUB_TOKEN_REDACTED>"));
+                        decision.payload = { summary, rationale } as typeof decision.payload;
+                    }
+                    return reply;
+                };
+                const answer = await run(client, action, args, "call-scanned");
+                expect(answer).not.toContain(value);
+                const { outcome, objectId, note } = JSON.parse(answer);
+                expect(outcome).toBe("applied");
+                if (answers) {
+                    expect(readsBehind).toBe(1);
+                    expect(transport.calls.at(-1)?.body).toMatchObject({ object_ids: [objectId] });
+                }
+                notes.push(note);
+            }
+            const [masked, whole, unread] = notes;
+            expect([action, masked]).toEqual([action, `${whole}${CLAUSE}`]);
+            expect([action, unread]).toEqual([action, whole]);
+        }
+    });
+
     test("a refusal names no earlier write where a target is still served", async () => {
         const { kernel, transport, client } = harness();
         const [a, b] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
@@ -2563,8 +2621,11 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
         ],
     ];
-    const sentBytes = ({ calls }: FakeKernelTransport) =>
-        JSON.stringify(calls.map(({ method, body }) => [method, body]));
+    const sentBytes = ({ calls }: FakeKernelTransport) => {
+        const commit = calls.findLastIndex(({ method }) => method === "kernel.commit");
+        const sent = commit < 0 ? calls : calls.slice(0, commit + 1);
+        return JSON.stringify(sent.map(({ method, body }) => [method, body]));
+    };
 
     // Rejects an argument that is passed over, and a `principal_only: false`, which changes the digest of a write sent again.
     test("a create for the project sends the bytes that it sent before", async () => {
@@ -2724,7 +2785,8 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             const { answer, kernel, transport } = route({});
             for (const id of ["mem_a", "mem_b"]) kernel.scopeIds.set(id, scope);
             expect((await answer(action, args)).outcome).toBe("applied");
-            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+            const behind = action === "archive" ? [] : ["kernel.read"];
+            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit", ...behind]);
         }
     });
 
