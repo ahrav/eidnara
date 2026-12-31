@@ -1675,7 +1675,8 @@ repository.
   by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
-  with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
+  with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow, and
+  not at all where the run's last pass got no answer. From
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
   itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
@@ -1867,7 +1868,7 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. While the daemon is not up, the notice about the
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, or is there and gave no answer, the notice about the
   project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
   fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
@@ -2566,7 +2567,8 @@ exception and no precedent.
 - Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
   session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
   first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
-  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent.
+  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent, and
+  a daemon that is there and gave a pass no answer has two notices of its own, the second at the first request it serves.
 - A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
   that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
 - Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
