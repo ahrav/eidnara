@@ -860,7 +860,7 @@ mod gateway_pages {
     static AHEAD_OF_MAIN: extern "C" fn() = turn_huge_pages_off;
 
     /// Whether `read` gives the arguments of a serving gateway, as the kernel holds them: `gateway` behind the
-    /// program's name, and behind it nothing, or `--scan-bound` or `--tools` and at most the five arguments that a tool
+    /// program's name, and behind it nothing, or `--scan-bound` or `--tools` and at most the seven arguments that a tool
     /// mode's launch has behind that word, which are not read. `parse_args` refuses each such line that it does not
     /// serve, `--scan-bound` without its rows or with rows that are no count among them, and a later mode of `gateway`
     /// passes once it is named here. A host that started the binary through the dynamic loader has an argument of the
@@ -868,7 +868,7 @@ mod gateway_pages {
     /// with the advice.
     pub(super) fn names_serving_gateway(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
         let fits = |place: usize, argument: &[u8]| match place {
-            0 | 3..=7 => true,
+            0 | 3..=9 => true,
             1 => argument == b"gateway",
             2 => argument == b"--scan-bound" || argument == b"--tools",
             _ => false,
@@ -1370,7 +1370,7 @@ usage: eidnara-host <command>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
   gateway [--scan-bound <rows>]
-  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+  gateway --tools <bind> [--reach <sources>] [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
@@ -1378,11 +1378,12 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
     "--tools",
+    "--reach",
     "--deadline-ms",
     "--seed",
     "--authorization",
@@ -1411,7 +1412,7 @@ fn refusal(reason: &'static str, arg: &str) -> String {
 /// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
 const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
 
-const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--reach <sources>] [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
 
 /// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
 /// that `gateway` takes, so a word that `gateway` does not know is refused here.
@@ -1431,11 +1432,19 @@ fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
     match args {
         ["--tools", bind, rest @ ..] if !asks_help(bind) => {
+            let (reach, rest) = match rest {
+                ["--reach", sources, rest @ ..] => (Some(*sources), rest),
+                _ => (None, rest),
+            };
             let (deadline_ms, rest) = match rest {
                 ["--deadline-ms", ms, rest @ ..] => (ms.parse().ok(), rest),
                 _ => (Some(TOOL_DEADLINE_MS), rest),
             };
             let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
+            let launch = launch.map(|launch| match reach {
+                Some(sources) => launch.reaching(sources),
+                None => launch,
+            });
             let (least, most) = portable_contract::DEADLINE_MS;
             let refused = format!("--deadline-ms requires a number from {least} to {most}");
             Ok(GatewayMode::Serve {
@@ -4922,6 +4931,18 @@ mod tests {
                 "--scan-bound",
                 "7",
             ],
+            &["gateway", "--tools", "{}", "--reach", "[]"],
+            &[
+                "gateway",
+                "--tools",
+                "{}",
+                "--reach",
+                "[]",
+                "--deadline-ms",
+                "7",
+                "--scan-bound",
+                "7",
+            ],
             &["gateway", "--seed", statement],
             &["gateway", "--help"],
             &["gateway", "-h"],
@@ -5014,7 +5035,7 @@ mod tests {
             }
         }
         // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (6, 18));
+        assert_eq!((served, others), (8, 18));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();
@@ -5047,6 +5068,21 @@ mod tests {
             let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
             assert!(expected.is_some() && tools == expected, "{options:?}");
         }
+    }
+
+    /// The host's `reach` stands behind the Bind and ahead of the deadline. A parse that drops it gives the launch
+    /// without one, and a parse that takes it in any place takes the second line.
+    #[test]
+    fn a_tool_modes_launch_takes_the_hosts_reach_behind_its_bind() {
+        let reaching = ["--tools", "b", "--reach", "r", "--deadline-ms", "7"];
+        let Ok(GatewayMode::Serve { tools, .. }) = parse_gateway(&reaching) else {
+            panic!("no launch");
+        };
+        let plain = portable_gateway::ToolLaunch::new("b", 7).expect("a deadline in its range");
+        assert!(tools.is_some() && tools != portable_gateway::ToolLaunch::new("b", 7));
+        assert!(tools == Some(plain.reaching("r")));
+        let misplaced = ["--tools", "b", "--deadline-ms", "7", "--reach", "r"];
+        assert!(parse_gateway(&misplaced).is_err());
     }
 
     #[test]

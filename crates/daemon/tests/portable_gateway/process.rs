@@ -1378,7 +1378,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         (&["--help", "extra"], "unexpected argument"),
         (
             &["gateway", "--help", "extra"],
-            "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+            "gateway takes --scan-bound <rows>, or --tools <bind> [--reach <sources>] [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
         ),
         (
             &["search", "--help"],

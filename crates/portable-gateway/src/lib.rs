@@ -561,6 +561,9 @@ pub struct Gateway<D: Daemon = Wire> {
     /// Whether the next Bind keeps no source but [`MEMORY_SOURCE`], whatever sources it lists, and lists that capability
     /// alone: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
     binds_memory_alone: bool,
+    /// Whether that Bind keeps its aliases beside [`MEMORY_SOURCE`]: [`serve_tools`] sets it where its launch carries a
+    /// `reach`, which maps them behind the Bind.
+    keeps_aliases: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -608,6 +611,7 @@ impl<D: Daemon> Gateway<D> {
             binding: None,
             is_over: false,
             binds_memory_alone: false,
+            keeps_aliases: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -673,6 +677,7 @@ impl<D: Daemon> Gateway<D> {
     ) -> BindAnswer {
         *cause = None;
         let binds_memory_alone = std::mem::take(&mut self.binds_memory_alone);
+        let keeps_aliases = std::mem::take(&mut self.keeps_aliases);
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -721,7 +726,10 @@ impl<D: Daemon> Gateway<D> {
         };
         let (mut sources, mut capabilities) = (request.sources.clone(), capabilities(version));
         if binds_memory_alone {
-            sources.retain(|source| source == MEMORY_SOURCE);
+            // A name of the contract's own takes candidates, which no call carries; an alias takes none.
+            sources.retain(|source| {
+                source == MEMORY_SOURCE || (keeps_aliases && !has_host_prefix(source))
+            });
             capabilities.retain(|capability| capability.source == MEMORY_SOURCE);
         }
         self.binding = Some(Binding {

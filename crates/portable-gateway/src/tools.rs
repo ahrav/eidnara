@@ -33,6 +33,8 @@ const REVISION: &str = "2025-11-25";
 pub struct ToolLaunch {
     bind: String,
     deadline_ms: u32,
+    /// The entries of the host's `reach`, as JSON text, where the launch carries one.
+    reach: Option<String>,
 }
 
 impl ToolLaunch {
@@ -44,7 +46,16 @@ impl ToolLaunch {
         (least..=most).contains(&deadline_ms).then(|| Self {
             bind: bind.into(),
             deadline_ms,
+            reach: None,
         })
+    }
+
+    /// The launch with the host's `reach`: `sources` is the list of a `reach`'s entries as JSON text on one line. The
+    /// server sends it once, behind its Bind, and a launch whose `reach` does not answer `reached` serves no call.
+    #[must_use]
+    pub fn reaching(mut self, sources: impl Into<String>) -> Self {
+        self.reach = Some(sources.into());
+        self
     }
 }
 
@@ -52,7 +63,9 @@ impl ToolLaunch {
 /// daemon is lost. `None` where the Bind is refused: no message is then answered and nothing is written to `output`.
 /// The launch's Bind keeps no source but `memory`, since no call carries the candidates that another source takes: its
 /// answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
-/// the launch lists it, with the operations that the launch allows.
+/// the launch lists it, with the operations that the launch allows. A launch that carries a `reach` keeps the Bind's
+/// aliases as well and sends the `reach` once, behind the Bind: `None` too where it is not answered `reached`, with
+/// nothing written to `output`.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
@@ -63,6 +76,8 @@ impl ToolLaunch {
 ///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root;
 /// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
 ///   the message's id;
+/// - the launch's `reach` has an `answered` line of its own behind the Bind's, under the id `reach` (`reach-1` where
+///   that is the launch's);
 /// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
 /// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
 ///   the one `served`.
@@ -78,8 +93,17 @@ pub async fn serve_tools<D: Daemon>(
     mut output: impl Write,
     mut log: impl Write,
 ) -> io::Result<Option<Served>> {
-    let Some((launched, handle)) = bind(gateway, &launch.bind, &mut log).await? else {
+    let Some((launched, handle)) =
+        bind(gateway, &launch.bind, launch.reach.is_some(), &mut log).await?
+    else {
         return Ok(None);
+    };
+    let reached = match &launch.reach {
+        Some(sources) => match reach(gateway, sources, (&launched, &handle), &mut log).await? {
+            Some(reached) => reached,
+            None => return Ok(None),
+        },
+        None => Vec::new(),
     };
     // No call's id is the launch's.
     let numbered = if launched.starts_with("call-") {
@@ -111,7 +135,7 @@ pub async fn serve_tools<D: Daemon>(
                         Ok(initialized())
                     }
                     "ping" => Ok(json!({})),
-                    "tools/list" => Ok(json!({"tools": tools()})),
+                    "tools/list" => Ok(json!({"tools": tools(&reached)})),
                     "tools/call" => match Call::of(params) {
                         Ok(call) => {
                             calls += 1;
@@ -161,10 +185,12 @@ pub async fn serve_tools<D: Daemon>(
 async fn bind<D: Daemon>(
     gateway: &mut Gateway<D>,
     bind: &str,
+    keeps_aliases: bool,
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
     gateway.binds_memory_alone = true;
+    gateway.keeps_aliases = keeps_aliases;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -176,6 +202,7 @@ async fn bind<D: Daemon>(
     .await;
     // A text that is no Bind reaches no Bind to take this.
     gateway.binds_memory_alone = false;
+    gateway.keeps_aliases = false;
     let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;
@@ -200,6 +227,49 @@ async fn bind<D: Daemon>(
     note(log, &launched);
     note_another_build(gateway, log);
     Ok(bound)
+}
+
+/// Sends the launch's `reach` under `handle` and logs its answer as a call's is logged; the names of the sources that
+/// it mapped, or `None` where it did not answer `reached`. `launched` is the Bind's request id, which the reach's is
+/// not.
+async fn reach<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    sources: &str,
+    (launched, handle): (&str, &str),
+    log: &mut impl Write,
+) -> io::Result<Option<Vec<String>>> {
+    #[derive(Deserialize)]
+    struct Entry {
+        source: String,
+    }
+    let received = gateway.received();
+    let request_id = if launched == "reach" {
+        "reach-1"
+    } else {
+        "reach"
+    };
+    let line = format!(
+        r#"{{"reach":{{"request_id":"{request_id}","handle":"{handle}","sources":{sources}}}}}"#
+    );
+    let answered = answer(
+        gateway,
+        line.as_bytes(),
+        received.at,
+        Duration::ZERO,
+        received,
+    )
+    .await?;
+    let took = (gateway.clock)().saturating_duration_since(received.at);
+    note(log, &Note::answered(&answered, took, Duration::ZERO));
+    note_another_build(gateway, log);
+    if answered.outcome != "reached" {
+        return Ok(None);
+    }
+    // The contract's decoder took the text as a list of entries, each with its `source`.
+    let entries: Vec<Entry> = serde_json::from_str(sources)?;
+    Ok(Some(
+        entries.into_iter().map(|entry| entry.source).collect(),
+    ))
 }
 
 /// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace, the data
@@ -555,8 +625,26 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
 }
 
-/// The two tools, as `README.md` lists them, each bound rendered from the contract crate's constant.
-fn tools() -> Value {
+/// The two tools, as `README.md` lists them, each bound rendered from the contract crate's constant. Where the launch
+/// reached further workspaces, each description names their sources behind what the README lists.
+fn tools(reached: &[String]) -> Value {
+    let (mut find, mut read, mut served) = (
+        FIND_DESCRIPTION.to_owned(),
+        READ_DESCRIPTION.to_owned(),
+        "This build serves one: pass `[\"memory\"]`.".to_owned(),
+    );
+    if !reached.is_empty() {
+        let names = reached.join("`, `");
+        find.push_str(&format!(
+            " This server's launch also reached further workspaces, each under a source name of its own: `{names}`. \
+             Name them in `sources` beside `memory` to search them in the same call; each result's `source` says in \
+             which of them it stands."
+        ));
+        read.push_str(" A result of a reached source is read under that `source`.");
+        served = format!(
+            "This server serves `memory` and the sources that its launch reached: `{names}`."
+        );
+    }
     let query_bytes = format!("{},{:03}", MAX_QUERY_BYTES / 1000, MAX_QUERY_BYTES % 1000);
     let (fewest_word, most_word) = WORD_BYTES;
     let (fewest_results, most_results) = LIMIT;
@@ -564,7 +652,7 @@ fn tools() -> Value {
     json!([
         {
             "name": FIND.name,
-            "description": FIND_DESCRIPTION,
+            "description": find,
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -574,8 +662,7 @@ fn tools() -> Value {
                     )},
                     "sources": {"type": "array", "items": {"type": "string"}, "description": format!(
                         "The sources to search: 1 to {MAX_LIST_ENTRIES} distinct source names, each {fewest_word} to \
-                         {most_word} bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass \
-                         `[\"memory\"]`."
+                         {most_word} bytes of lower-case ASCII letters, digits and `_`. {served}"
                     )},
                     "limit": {"type": "integer", "description": format!(
                         "The most results to return, {fewest_results} to {most_results}. A number outside that range \
@@ -589,7 +676,7 @@ fn tools() -> Value {
         },
         {
             "name": READ.name,
-            "description": READ_DESCRIPTION,
+            "description": read,
             "inputSchema": {
                 "type": "object",
                 "properties": {

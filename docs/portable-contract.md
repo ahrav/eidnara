@@ -1938,7 +1938,8 @@ says so.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
-  `candidates`, or one Read under that binding and returns that request's answer whole. It serves `memory` alone: its
+  `candidates`, or one Read under that binding and returns that request's answer whole. It serves `memory` and, where
+  its launch carries a `reach`, the aliases that the `reach` maps, which the gateway sends once behind the Bind: its
   Bind's answer lists no capability for `host_records`, and a Find that names that source reports it `denied`. What
   this document says of the Bind that a host sends, of a caller's handle and of the lines on standard input and output
   is said of a gateway started otherwise. The rules on Bind's values and on the answers to Find and Read hold in the

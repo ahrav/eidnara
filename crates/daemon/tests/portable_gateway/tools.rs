@@ -216,6 +216,92 @@ async fn a_call_of_any_other_name_reaches_no_decoder() {
     assert_eq!(outcomes(&log), ["bound"], "{log}");
 }
 
+/// A launch that carries the host's `reach` serves one `memory_find` over the bound workspace and the reached one, each
+/// result under the source that the launch gave its workspace, and the listing names that source. The same call on a
+/// launch without `--reach` reports the alias `denied` and returns the bound workspace's record alone. A third
+/// workspace, which neither launch names, holds a record of the query's word and stands in no answer. A launch whose
+/// Bind does not allow `reach` serves no call and ends with status 3. A mode that drops the alias at its Bind, one that
+/// maps the alias to the bound workspace, and one that serves on behind a `reach` that was denied each fail.
+#[tokio::test]
+async fn a_launch_with_the_hosts_reach_serves_one_find_over_both_workspaces() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let mine = seeded(&daemon, &put("ws-mine", "mine", "a lantern of mine")).await;
+    let theirs = seeded(&daemon, &put("ws-theirs", "theirs", "a lantern of theirs")).await;
+    seeded(&daemon, &put("ws-third", "third", "a lantern of a third")).await;
+    let bind = |operations: &[&str]| {
+        json!({"request_id": "launch", "versions": [2], "workspace": "ws-mine", "principal": "p-1",
+            "host_session": "s-1", "sources": ["memory", "shelf"], "operations": operations})
+        .to_string()
+    };
+    let reach = json!([{"source": "shelf", "workspace": "ws-theirs"}]).to_string();
+    let find = call(
+        1,
+        "memory_find",
+        r#"{"query":"lantern","sources":["memory","shelf"],"limit":8}"#,
+    );
+    // Each result's source and key, in the order of the sources' names, and each source's outcome.
+    let found = |answer: &Value| {
+        let answer = &answer["structuredContent"];
+        let mut results: Vec<(String, String)> = answer["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .map(|result| (result["source"].to_string(), result["key"].to_string()))
+            .collect();
+        results.sort();
+        let reports: Vec<String> = answer["sources"]
+            .as_array()
+            .expect("reports")
+            .iter()
+            .map(|report| format!("{}: {}", report["source"], report["outcome"]))
+            .collect();
+        (results, reports)
+    };
+    let (mine, theirs) = (
+        mine["object_id"].to_string(),
+        theirs["object_id"].to_string(),
+    );
+    let allowed = bind(&["find", "read", "reach"]);
+
+    let mut reaching = started(&daemon, &["--tools", &allowed, "--reach", &reach]).await;
+    let listed = result(
+        &mut reaching,
+        &request(0, "tools/list", json!({})).to_string(),
+    );
+    let sources = &listed["tools"][0]["inputSchema"]["properties"]["sources"]["description"];
+    assert!(
+        sources.as_str().expect("a description").contains("`shelf`"),
+        "{sources}"
+    );
+    let (results, reports) = found(&result(&mut reaching, &find));
+    let both = [
+        ("\"memory\"".to_owned(), mine.clone()),
+        ("\"shelf\"".to_owned(), theirs),
+    ];
+    assert_eq!(results, both);
+    assert_eq!(
+        reports,
+        [r#""memory": "complete""#, r#""shelf": "complete""#]
+    );
+    let (status, _, log) = reaching.finish();
+    assert_eq!(status, 0, "{log}");
+    assert_eq!(outcomes(&log), ["bound", "reached", "complete"], "{log}");
+
+    let mut plain = started(&daemon, &["--tools", &allowed]).await;
+    let (results, reports) = found(&result(&mut plain, &find));
+    assert_eq!(results, [("\"memory\"".to_owned(), mine)]);
+    assert_eq!(reports, [r#""memory": "complete""#, r#""shelf": "denied""#]);
+    let (status, _, log) = plain.finish();
+    assert_eq!(status, 0, "{log}");
+
+    let no_reach = bind(&["find", "read"]);
+    let refused = started(&daemon, &["--tools", &no_reach, "--reach", &reach]).await;
+    let (status, replies, log) = refused.finish();
+    assert_eq!((status, replies.len()), (3, 0), "{log}");
+    assert_eq!(outcomes(&log), ["bound", "denied"], "{log}");
+}
+
 /// ID6: a call that names an authority, or any member its tool does not define, is refused with `malformed_request` as
 /// an error of the result, and so is one that writes a number with a fraction or gives a member twice. The log names the
 /// rule that each broke, so none is refused for another's reason: a list of `candidates` in a Find by the mode itself,
@@ -542,6 +628,8 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         &["--tools", bind, "--zebrine", "1"],
         &["--tools", bind, "--tools", bind],
         &["--tools", bind, "--seed", bind],
+        &["--tools", bind, "--reach"],
+        &["--tools", bind, "--deadline-ms", "1", "--reach", "[]"],
         &["--tools", bind, "--deadline-ms"],
         &["--tools", bind, "--deadline-ms", "0"],
         &["--tools", bind, "--deadline-ms", "5001"],
@@ -558,7 +646,8 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty(), "{args:?}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
-        let usage = "gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]";
+        let usage =
+            "gateway --tools <bind> [--reach <sources>] [--deadline-ms <ms>] [--scan-bound <rows>]";
         for usage in [usage, "(the options in this order)"] {
             assert!(stderr.lines().any(|line| line.trim() == usage), "{stderr}");
         }
