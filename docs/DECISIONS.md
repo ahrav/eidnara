@@ -2943,14 +2943,14 @@ exception and no precedent.
   - **Whether a feature earns its place as a default is to be decided by a comparison** with the harness alone and with
     a plain lookup, whose thresholds are set ahead of the first run that counts. No such run stands at this close: the
     defaults of today were set without one.
-- Reason: each is a choice between two forms that the code would both allow. Of the second, third and fourth, the one
-  that is taken would rather leave out a memory that somebody could have used than show one to a reader that it is not
-  for. The first is taken so that a client written against release 1 goes on unchanged. The fifth is taken so that a
-  default rests on a measured benefit and not on a belief.
+- Reason: each is a choice between two forms that the code would both allow. Of the second, for what was captured under
+  a name, and of the third and fourth, the one that is taken would rather leave out a memory that somebody could have
+  used than show one to a reader that it is not for. The first is taken so that a client written against release 1
+  goes on unchanged. The fifth is taken so that a default rests on a measured benefit and not on a belief.
 - What was tried and dropped: a run of the comparison that was started on 2026-12-31 was ended and is no run of record,
   since its arm for Pi could take a failed attempt for a turn's answer. The cure is a change of that program, and the
   run is made anew behind it.
-- Evidence: `docs/portable-contract.md`; the parent specifications #1324 and #2032, and under them #1622 (identity and
+- Evidence: `docs/portable-contract.md`; the parent specifications #1324 and #2032, and beside them #1622 (identity and
   isolation), #2021 (retention classes), #2433 (a source that keeps a pointer) and #2027 (the comparison), each
   open at this close; the isolation target `crates/daemon/tests/portable_isolation/`; the tests
   `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
