@@ -153,6 +153,8 @@ type MemoryRead =
     | {
           rows: ReadRow[];
           truncated: boolean;
+          /** The scan left a kept labeled row unasked for its stale mark. */
+          marksCut: boolean;
           unresolvedObjectIds: string[];
           /** The store state the rows were read at. */
           knownAsOf: number | null;
@@ -386,6 +388,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
                 ? {
                       rows: read.rows,
                       truncated: false,
+                      marksCut: false,
                       unresolvedObjectIds: read.unresolvedObjectIds,
                       knownAsOf: read.knownAsOf,
                       state: null,
@@ -404,6 +407,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
             ? {
                   rows: read.rows,
                   truncated: read.truncated,
+                  marksCut: read.marksCut,
                   unresolvedObjectIds: [],
                   knownAsOf: read.knownAsOf,
                   state: null,
@@ -445,7 +449,12 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     if (memoryTruncated) {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
-    // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
+    if (memory.marksCut) {
+        notes.push(
+            "Memory: more labeled memories hold these words than the search asked about for a stale mark; one that still holds can stand behind those shown.",
+        );
+    }
+    // The scan keeps at most `MAX_LABELED_ROWS` labeled rows that it does not know to be marked stale and `limit` that it does, so this question takes two requests at most. It asks about all of them again: a mark that landed while the scan read counts. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
     const scanned = ids === null ? memoryRows : [];
     const stale = await readStaleMarks(client, scanned, toolContext.abort);
     if (stale === undefined) {

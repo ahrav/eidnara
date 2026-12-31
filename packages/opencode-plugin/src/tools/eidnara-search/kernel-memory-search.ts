@@ -699,25 +699,57 @@ const CHAIN_IDS = 64;
 const MAX_LABELED_ROWS = CHAIN_IDS;
 
 /**
- * The rows a scan carries from page to page, in rank order: the best `MAX_LABELED_ROWS` labeled rows, the best
- * `limit` unlabeled rows that cannot expire, and the best `limit` unlabeled anti-memories that carry an expiry.
- * A row's sort key and its group stay the same across pages, so the caps on each page's merge keep the best rows
- * of each group over every page read. The final ranking fills up to `limit` slots from the retained rows still
- * eligible after the scan.
- *
- * Which labeled rows are marked stale is asked once, behind the scan. So an unmarked labeled row behind
- * `MAX_LABELED_ROWS` labeled rows of better rank is not asked about, and it can lose its place where most of those
- * are marked stale or expire while the scan reads.
+ * The most questions for stale marks that one scan sends behind its pages' merges, each of at most `CHAIN_IDS` ids
+ * (prototype of the outside seat h469). A working value: as many as the scan reads pages.
  */
-function retainRankedRows(rows: readonly ReadRow[], words: SnapshotWords, limit: number) {
-    const room = { labeled: MAX_LABELED_ROWS, lasting: limit, expiring: limit };
+const MAX_SCAN_MARK_CALLS = 16;
+
+/**
+ * The rows a scan carries from page to page, in rank order: the best `MAX_LABELED_ROWS` labeled rows that are not
+ * known to be marked stale, the best `limit` labeled rows that are, the best `limit` unlabeled rows that cannot
+ * expire, and the best `limit` unlabeled anti-memories that carry an expiry.
+ * A row's sort key stays the same across pages, and a row changes its group once at most, when its mark is read, so
+ * the caps on each page's merge keep the best rows of each group over every page read. The final ranking fills up to
+ * `limit` slots from the retained rows still eligible after the scan.
+ *
+ * The scan asks which of the labeled rows it keeps are marked stale behind a page's merge that left a labeled row out
+ * (`askMarks` below), so a row marked stale takes no place among the `MAX_LABELED_ROWS`. While every labeled row is
+ * kept it asks nothing, and the caller's one question behind the scan stands as before. Where the daemon does not
+ * answer, or the scan has sent `MAX_SCAN_MARK_CALLS` questions, the rest are kept unasked, as every labeled row was
+ * before.
+ */
+function retainRankedRows(
+    rows: readonly ReadRow[],
+    words: SnapshotWords,
+    limit: number,
+    stale: ReadonlySet<string> = new Set(),
+): { kept: ReadRow[]; crowded: boolean } {
+    const room = { labeled: MAX_LABELED_ROWS, stale: limit, lasting: limit, expiring: limit };
     const kept: ReadRow[] = [];
     for (const { row } of rankLexicalRows(rows, words, Number.POSITIVE_INFINITY)) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
-        const group = row.labeled ? "labeled" : canExpire ? "expiring" : "lasting";
+        const group = row.labeled
+            ? stale.has(row.object.object_id)
+                ? "stale"
+                : "labeled"
+            : canExpire
+              ? "expiring"
+              : "lasting";
         if (room[group]-- > 0) kept.push(row);
     }
-    return kept;
+    // A labeled row that is not known to be marked stale found no room.
+    return { kept, crowded: room.labeled < 0 };
+}
+
+/** What a scan knows of the stale marks: the ids it asked about, those of them marked stale, and how the asking went. */
+interface ScanMarks {
+    asked: Set<string>;
+    stale: Set<string>;
+    calls: number;
+    /** The daemon did not answer a question, so the scan asks no further one. */
+    lost: boolean;
+    /** The scan had sent `MAX_SCAN_MARK_CALLS` questions when a kept labeled row was still unasked. */
+    cut: boolean;
 }
 
 export type SnapshotScan =
@@ -727,6 +759,8 @@ export type SnapshotScan =
           truncated: boolean;
           /** The first page's `known_as_of`, the store state every page was read at; `null` when `maxPages` is zero. */
           knownAsOf: number | null;
+          /** A kept labeled row was left unasked for its stale mark, since the scan had sent its bound of questions. */
+          marksCut: boolean;
       }
     | { ok: false; state: MemoryState };
 
@@ -767,11 +801,48 @@ export async function scanSnapshotForLexicalSearch(args: {
     let kept: ReadRow[] = [];
     let position: ScanPosition | null = null;
     let knownAsOf: number | null = null;
+    const marks: ScanMarks = {
+        asked: new Set(),
+        stale: new Set(),
+        calls: 0,
+        lost: false,
+        cut: false,
+    };
+    // Asks which of the kept labeled rows are marked stale, and keeps the rows of `pool` anew by each answer that
+    // names one, for as long as a labeled row of `pool` finds no room and a kept one is unasked. A question names the
+    // kept labeled rows not yet asked, which are at most `MAX_LABELED_ROWS`, the ids that one request takes.
+    const askMarks = async (pool: readonly ReadRow[], crowdedAtFirst: boolean): Promise<void> => {
+        let crowded = crowdedAtFirst;
+        while (crowded) {
+            const unasked = kept
+                .filter((row) => row.labeled && !marks.asked.has(row.object.object_id))
+                .map((row) => row.object.object_id);
+            if (unasked.length === 0 || marks.lost) return;
+            if (marks.calls === MAX_SCAN_MARK_CALLS) {
+                marks.cut = true;
+                return;
+            }
+            marks.calls += 1;
+            const answer = await args.client.staleMarks({
+                objectIds: unasked,
+                deadlineMs: deadline.remainingMs(),
+                ...(args.signal ? { signal: args.signal } : {}),
+            });
+            if (!isAvailable(answer) || args.client.connectionIdentity() !== connection) {
+                marks.lost = true;
+                return;
+            }
+            for (const id of unasked) marks.asked.add(id);
+            if (answer.stale.length === 0) return;
+            for (const id of answer.stale) marks.stale.add(id);
+            ({ kept, crowded } = retainRankedRows(pool, words, args.limit, marks.stale));
+        }
+    };
     for (let page = 0; page < maxPages; page += 1) {
         // `prior` is null on the first page alone.
         const prior = position;
         if (prior !== null && deadline.isExpired()) {
-            return { ok: true, rows: kept, truncated: true, knownAsOf };
+            return { ok: true, rows: kept, truncated: true, knownAsOf, marksCut: marks.cut };
         }
         const read = await args.client.read({
             surface: args.surface,
@@ -787,7 +858,7 @@ export async function scanSnapshotForLexicalSearch(args: {
             const cancelled = args.signal?.aborted === true;
             return prior === null || cancelled
                 ? { ok: false, state: read.state }
-                : { ok: true, rows: kept, truncated: true, knownAsOf };
+                : { ok: true, rows: kept, truncated: true, knownAsOf, marksCut: marks.cut };
         }
         // A reply from another daemon connection can reuse the same `known_as_of` for a different store state.
         const continuesSnapshot =
@@ -795,13 +866,24 @@ export async function scanSnapshotForLexicalSearch(args: {
             (read.known_as_of === prior.asOf &&
                 args.client.connectionIdentity() === connection &&
                 read.rows.every((row) => followsCursor(prior, row)));
-        if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
+        if (!continuesSnapshot) {
+            return { ok: true, rows: kept, truncated: true, knownAsOf, marksCut: marks.cut };
+        }
         knownAsOf = read.known_as_of;
         const candidates = read.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
-        kept = retainRankedRows([...kept, ...candidates], words, args.limit);
+        const pool = [...kept, ...candidates];
+        const merged = retainRankedRows(pool, words, args.limit, marks.stale);
+        kept = merged.kept;
+        await askMarks(pool, merged.crowded);
         const last = read.rows.at(-1);
         if (!read.truncated || last === undefined || words.terms.length === 0) {
-            return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };
+            return {
+                ok: true,
+                rows: kept,
+                truncated: read.truncated,
+                knownAsOf,
+                marksCut: marks.cut,
+            };
         }
         const before = {
             createdCommitSeq: last.object.created_commit_seq,
@@ -813,5 +895,5 @@ export async function scanSnapshotForLexicalSearch(args: {
             beforeId: Buffer.from(before.objectId, "utf8"),
         };
     }
-    return { ok: true, rows: kept, truncated: true, knownAsOf };
+    return { ok: true, rows: kept, truncated: true, knownAsOf, marksCut: marks.cut };
 }

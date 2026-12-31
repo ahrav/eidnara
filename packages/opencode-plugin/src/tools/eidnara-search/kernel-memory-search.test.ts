@@ -1611,7 +1611,13 @@ describe("scanSnapshotForLexicalSearch", () => {
             limit: 10,
             nowMs: 0,
         });
-        expect(scan).toEqual({ ok: true, rows: [], truncated: true, knownAsOf: kernel.tip });
+        expect(scan).toEqual({
+            ok: true,
+            rows: [],
+            truncated: true,
+            knownAsOf: kernel.tip,
+            marksCut: false,
+        });
         expect(transport.calls).toHaveLength(1);
     });
 
@@ -1675,6 +1681,7 @@ describe("scanSnapshotForLexicalSearch", () => {
             truncated: true,
             // The scan reports the first page's snapshot, which the contest read continues.
             knownAsOf: 9,
+            marksCut: false,
         });
         // Only the first page is gated.
         expect(reads.map((args) => (args as { gated: boolean }).gated)).toEqual([true, false]);
@@ -2181,7 +2188,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         ]);
     });
 
-    test("asks about the best 64 labeled memories at once, also where the answer holds fewer", async () => {
+    test("asks about the labeled memories it keeps once one finds no room, and a stale one takes no place of a live one", async () => {
         const kernel = new FakeKernel();
         const id = (index: number) => `mem_${String(index).padStart(32, "0")}`;
         // The newer a memory is, the better its rank. All but the six oldest are marked stale.
@@ -2210,20 +2217,27 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             { sessionID: "ses-paged", directory: "/tmp/paged" },
         );
         const asked = transport.calls.filter(({ method }) => method === "kernel.chain");
-        // The daemon refuses a body with any other member.
-        expect(asked.map(({ body }) => body)).toEqual([
-            {
+        // The daemon refuses a body with any other member, and a question of more than 64 ids.
+        for (const { body } of asked) {
+            const { ids, ...rest } = body as { ids: string[] };
+            expect(rest).toEqual({
                 method: "kernel.chain",
                 session_id: "ses-paged",
                 project_root: "/tmp/paged",
-                ids: Array.from({ length: 64 }, (_, place) => id(68 - place)),
-            },
-        ]);
-        // The question orders rows that are read already, so it waits for less than the scan does.
-        expect(asked[0]?.timeoutMs).toBeLessThanOrEqual(2_000);
+            });
+            expect(ids.length).toBeGreaterThan(0);
+            expect(ids.length).toBeLessThanOrEqual(64);
+        }
+        // While every labeled row has room the scan asks nothing: six pages hold 59 labeled rows. The seventh brings
+        // the count past 64, and the scan asks once about the 64 it keeps; the caller's question behind the scan is the
+        // second. An implementation that asked behind every page would send seven.
+        expect(asked.length).toBe(2);
+        // The question behind the scan orders rows that are read already, so it waits for less than the scan does.
+        expect(asked.at(-1)?.timeoutMs).toBeLessThanOrEqual(2_000);
         if (execution.status !== "complete") throw new Error(execution.text);
-        // The one asked about that is not marked stale stands ahead of every stale one. The five behind it are not asked about: a stated limit.
-        expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([id(99), id(5), id(68)]);
+        // The memories marked stale take no place of the six that are not: the two newest of those stand behind the
+        // unlabeled one.
+        expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([id(99), id(5), id(4)]);
     });
 
     test("counts a mark that lands on a labeled memory while the scan reads", async () => {
