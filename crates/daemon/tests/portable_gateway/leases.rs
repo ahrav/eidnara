@@ -618,11 +618,13 @@ async fn order(daemon: &Daemon, act: MemoryAct) {
 }
 
 /// An operator archives the workspace while a lease stands. Each form of a `capture` is then `denied`, to the binding made
-/// ahead of the archive and to one made under it, and none moves the queue or the store: an `offer` queues no part, a `work`
+/// ahead of the archive, to one made under it and to one that has reached another workspace, which is not archived, and none
+/// moves the queue or the store: an `offer` queues no part, a `work`
 /// leases none and the `result` of the lease stores nothing. The tip is read through another workspace's route. Behind the
 /// restore the same `result` is `taken`, since such a `denied` left its lease standing, its statement is found once, and
 /// the binding made under the archive hands a part in: these are the control. Rejects a build whose capture goes by the
-/// memory switch as the route read it at its open: its first `offer` under an archive is `accepted`.
+/// memory switch as the route read it at its open: its first `offer` under an archive is `accepted`. Rejects too a gateway
+/// that sends a `capture` to the workspace that a `reach` mapped.
 #[tokio::test]
 async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
     let daemon = Daemon::start().await;
@@ -633,13 +635,21 @@ async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
     let leased = host.work().await;
     order(&daemon, MemoryAct::Archive).await;
     let under_the_archive = Host::bind(&daemon, names).await;
+    let mut bind = bind_of(names);
+    bind.sources.push("notes".to_owned());
+    bind.operations.push("reach".to_owned());
+    let mut reaching = Host::on(daemon.gateway(), &bind).await;
+    let reach = reach_of(&reaching.handle, &[("notes", "ws-beta")]);
+    let reached = json!(reaching.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
     let moved = async || {
         let read = daemon.read(Path::new(BETA_ROOT), Some(&["no-such-object"]));
         (rows(&root), read.await["tip"].clone())
     };
     let lamp = offer_of(&[("a-lamp", "user", LAMP)]);
     let result = result_of(&leased.work_id, &extraction_of(&leased, &[KITE]));
-    for (case, host) in [&host, &under_the_archive].into_iter().enumerate() {
+    let hosts = [&host, &under_the_archive, &reaching];
+    for (case, host) in hosts.into_iter().enumerate() {
         for form in [&lamp, &work(), &result] {
             let before = moved().await;
             assert_eq!(host.word(form.clone()).await, "denied", "{case}, {form}");
@@ -1069,6 +1079,42 @@ async fn a_piece_waits_behind_each_outcome_as_the_wire_document_states() {
         }
         host.gateway.close().await;
     }
+    in_process.stop().await;
+}
+
+/// Two parts of one piece each end with `failed`, `failed` and `refused`. No rest follows the third end, though the three
+/// are as many as bring one: a `refused` rests a part by the count of its own kind alone. Past the longest wait that is no
+/// rest, 128 seconds, one piece holds both again. The same three ends in the order `refused`, `failed`, `failed` bring a
+/// rest, which the test of the waits holds.
+#[tokio::test]
+async fn a_refusal_behind_two_failed_ends_rests_no_part_and_the_parts_come_back_together() {
+    if ran_in_a_child(
+        "a_refusal_behind_two_failed_ends_rests_no_part_and_the_parts_come_back_together",
+    ) {
+        return;
+    }
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (_daemon, in_process, config) = in_process().await;
+    let bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    let host = Host::on(Gateway::new(config), &bind).await;
+    let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
+    assert_eq!(host.offer(&parts).await, "accepted");
+    for (outcome, pieces) in [
+        ("failed", &[&[KITE, LAMP][..]][..]),
+        ("failed", &[&[KITE], &[LAMP]]),
+        ("refused", &[&[KITE], &[LAMP]]),
+    ] {
+        for piece in pieces {
+            let leased = host.work().await;
+            assert_eq!(sources(&leased), *piece, "{outcome}");
+            let result = outcome_of(&leased.work_id, outcome);
+            assert_eq!(host.word(result).await, "taken", "{outcome}");
+        }
+        clock.step(128_000);
+    }
+    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+    host.gateway.close().await;
     in_process.stop().await;
 }
 

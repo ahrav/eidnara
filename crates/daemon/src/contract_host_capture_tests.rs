@@ -448,28 +448,20 @@ async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
     }
 }
 
-/// Alone here: a second answer under a lease whose first is still being settled. The first one, an output, is held at its
-/// look at the user's file. A `cancelled` under the same lease is dropped meanwhile and answered `pending` with `settling`,
-/// so that its sender is not told that it ended the lease. Where the look then says yes, the output is stored and the
-/// lease is over. Where the look gets no answer, the lease stands, and the same `cancelled` then ends it: without the
-/// member that answer reads as the one of an outcome that was settled.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() {
-    use crate::memory_capture::{UserConsent, switch::CaptureWord};
-    for (is_answered, first, then, stored) in [
-        (true, "processed", "stale", &[STATED_BY_THE_USER][..]),
-        (false, "unavailable", "pending", &[]),
-    ] {
-        let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+/// A look at the user's file that waits: 0 while every look answers, 1 to hold the next one, 2 once it waits, and 3 to let
+/// it go on.
+struct HeldLook(Arc<AtomicUsize>);
+
+impl HeldLook {
+    /// The held look answers as the file does, or gives no answer where `is_answered` does not hold.
+    fn of(handler: &mut Handler, is_answered: bool) -> Self {
+        use crate::memory_capture::{UserConsent, switch::CaptureWord};
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
-        // 0: every look answers. 1: the next look waits. 2: a look waits. 3: it may go on.
         let held = Arc::new(AtomicUsize::new(0));
         let (at, of_the_file) = (Arc::clone(&held), core.capture_consent.clone());
         core.capture_consent = UserConsent::of(move || {
-            if at
-                .compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst)
-                .is_err()
-            {
+            let is_held = at.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst);
+            if is_held.is_err() {
                 return of_the_file.word();
             }
             while at.load(Ordering::SeqCst) != 3 {
@@ -482,6 +474,41 @@ async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() 
                 CaptureWord::Unanswered
             }
         });
+        Self(held)
+    }
+
+    /// What `first` answers, held at its look until `meanwhile` has ended, and what that gives.
+    async fn during<A, B>(
+        &self,
+        first: impl Future<Output = A>,
+        meanwhile: impl Future<Output = B>,
+    ) -> (A, B) {
+        self.0.store(1, Ordering::SeqCst);
+        let meanwhile = async {
+            while self.0.load(Ordering::SeqCst) != 2 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            let answer = meanwhile.await;
+            self.0.store(3, Ordering::SeqCst);
+            answer
+        };
+        tokio::join!(first, meanwhile)
+    }
+}
+
+/// Alone here: a second answer under a lease whose first is still being settled. The first one, an output, is held at its
+/// look at the user's file. A `cancelled` under the same lease is dropped meanwhile and answered `pending` with `settling`,
+/// so that its sender is not told that it ended the lease. Where the look then says yes, the output is stored and the
+/// lease is over. Where the look gets no answer, the lease stands, and the same `cancelled` then ends it: without the
+/// member that answer reads as the one of an outcome that was settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() {
+    for (is_answered, first, then, stored) in [
+        (true, "processed", "stale", &[STATED_BY_THE_USER][..]),
+        (false, "unavailable", "pending", &[]),
+    ] {
+        let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let look = HeldLook::of(&mut handler, is_answered);
         let host = Host::bind(
             &handler,
             7,
@@ -491,16 +518,8 @@ async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() 
         let work = host.work().await;
         let output = extraction(&work, said_by_the_user(STATED));
         let cancelled = || json!({"lease": work["lease"], "error": "cancelled"});
-        held.store(1, Ordering::SeqCst);
-        let second = async {
-            while held.load(Ordering::SeqCst) != 2 {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-            let dropped = tool_body(host.submit(cancelled()).await);
-            held.store(3, Ordering::SeqCst);
-            dropped
-        };
-        let (settled, dropped) = tokio::join!(host.answer(&work, &output), second);
+        let second = async { tool_body(host.submit(cancelled()).await) };
+        let (settled, dropped) = look.during(host.answer(&work, &output), second).await;
         assert_eq!(dropped, json!({"state": "pending", "settling": true}));
         assert_eq!(settled["state"], first);
         assert_eq!(summaries(&handler, &project), stored);
@@ -509,6 +528,41 @@ async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() 
             json!({ "state": then })
         );
     }
+}
+
+/// Alone here: what a second answer meets ahead of the first one's settlement. The first is held at its look at the user's
+/// file. On a binding of the same names whose capture is off the second is `disabled`, and once the lease has run out it is
+/// `stale`: neither is dropped for the first one's sake, so neither holds `settling`. The answer ahead of the two is the
+/// control. Rejects a daemon that asks whether the work is taken ahead of the binding's own no or of the lease's end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bindings_own_no_and_the_leases_end_go_ahead_of_an_answer_that_is_being_settled() {
+    let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let look = HeldLook::of(&mut handler, true);
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    let on = Host::bind(&handler, 7, binding.clone());
+    binding.config.memory_auto_capture = false;
+    let off = Host::bind(&handler, 8, binding);
+    on.offer("m1", "user", STATED).await;
+    let work = on.work().await;
+    let output = extraction(&work, said_by_the_user(STATED));
+    let cancelled = async |host: &Host<'_>| {
+        let fields = json!({"lease": work["lease"], "error": "cancelled"});
+        tool_body(host.submit(fields).await)
+    };
+    let meanwhile = async {
+        let dropped = cancelled(&on).await;
+        let of_the_off = cancelled(&off).await;
+        let lease = Duration::from_secs(180);
+        (handler.native_capture.lock().unwrap()).age_leases_for_test(lease);
+        [dropped, of_the_off, cancelled(&on).await]
+    };
+    let (_, answers) = look.during(on.answer(&work, &output), meanwhile).await;
+    let expected = [
+        json!({"state": "pending", "settling": true}),
+        json!({"state": "disabled"}),
+        json!({"state": "stale"}),
+    ];
+    assert_eq!(answers, expected);
 }
 
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
