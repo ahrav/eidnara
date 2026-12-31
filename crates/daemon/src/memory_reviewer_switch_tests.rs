@@ -25,6 +25,8 @@ use crate::memory_reviewer::worker::{
     MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
 };
 
+#[path = "refused_review_tests.rs"]
+mod refused_review_tests;
 #[path = "who_is_asked_tests.rs"]
 mod who_is_asked_tests;
 
@@ -180,6 +182,21 @@ impl Rig {
             project,
             worker,
             status,
+        }
+    }
+
+    /// Binds the sessions anew with no statement of a key or an address, as a test host takes them.
+    fn bind_without_addresses(&self) {
+        for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+            self.handler.bind_route(
+                test_route(channel),
+                SessionBinding {
+                    config: self.config.clone(),
+                    credential_fingerprints: BTreeMap::new(),
+                    provider_addresses: StatedAddresses::default(),
+                    ..binding_with_harness(self.project.to_str().unwrap(), "pi", session)
+                },
+            );
         }
     }
 
@@ -713,17 +730,7 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
     )
     .await;
     let rig = Rig::open(ReviewApply::Propose).await;
-    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
-        rig.handler.bind_route(
-            test_route(channel),
-            SessionBinding {
-                config: rig.config.clone(),
-                credential_fingerprints: BTreeMap::new(),
-                provider_addresses: StatedAddresses::default(),
-                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
-            },
-        );
-    }
+    rig.bind_without_addresses();
     rig.state_rules(&[THURSDAY]).await;
     rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
         .await;

@@ -179,7 +179,7 @@ impl TestHost {
         })
     }
 
-    async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
+    pub(crate) async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
         let root = tempfile::tempdir().unwrap();
         let routes = Arc::new(AtomicUsize::new(0));
         let stated = Arc::default();
@@ -247,7 +247,7 @@ impl TestHost {
     }
 
     /// Waits until the routes of the runs that ended are gone, and no other one with them.
-    async fn standing(&self, routes: usize) {
+    pub(crate) async fn standing(&self, routes: usize) {
         let begun = std::time::Instant::now();
         loop {
             let stand = self.routes.load(Ordering::SeqCst);

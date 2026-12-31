@@ -9,7 +9,7 @@
 //! No single function sends every request. There are four roads:
 //!
 //! 1. A producer of `HistorySummarizerProducerFactory`: `run_history_summarizer_firing` for a summary,
-//!    `block_order::judging` for the sorting, `HostExecution::complete_gated` for the first look and both reviews.
+//!    `block_order::judging` for the sorting, `HostExecution::send_gated` for the first look and both reviews.
 //! 2. The answer to `memory.capture.next` (`handle_native_capture_next`): the harness asks the model of the reading, of
 //!    the question for changes and of the extraction. Here the work that the daemon hands out counts as asked.
 //! 3. The answer to `memory.review.classify.next` (`handle_review_classify_next`): the harness asks the classifier.

@@ -39,6 +39,7 @@ use super::classifier::ClassifierRoute;
 use super::disclosure::{
     Disclosed, Disclosure, DisclosureApproval, DisclosureRefusal, ModelProfile, prepare_body,
 };
+use super::host_execution::{pause, resend_wait};
 use super::model_request::SendError;
 use super::model_response::StopReason;
 use super::project_text::{ProjectText, SearchQuery};
@@ -172,7 +173,7 @@ pub struct StageOne {
     pub book: Arc<StageOneBook>,
     /// The Kernel project digest the book records failures under.
     pub project: String,
-    /// The pause between two stage-1 attempts of one run after an attempt ended without an answer.
+    /// The pause between two stage-1 attempts of one run after an attempt ended without an answer, but for one that the host classed as transient ([`resend_wait`]).
     pub retry_pause: Duration,
     /// Whether the stage-1 model is a default derived from the review model's name that no answer has proven. A run whose request to it fails asks the review model for its remaining stage-1 attempts, so the review is decided whatever the host's catalog holds.
     pub unproven_default: bool,
@@ -375,6 +376,7 @@ impl Coordinator {
             review: None,
             later_evidence: Vec::new(),
             stage_one_by_review_model: false,
+            refused: None,
             withheld_later: None,
         };
         let settled = run
@@ -554,6 +556,8 @@ struct Run<'a> {
     later_evidence: Vec<String>,
     /// Set once a request to an unproven default stage-1 model failed: the review model answers the run's remaining stage-1 attempts.
     stage_one_by_review_model: bool,
+    /// The deadline of the last attempt's send where the host classed its run as transient. The next round waits ahead of its own send, up to this deadline.
+    refused: Option<Instant>,
     /// The refusal of a later reference that counts as evidence, that the store still holds, and that the policy withheld from the model. A review with one records no keep.
     withheld_later: Option<RefusalCode>,
 }
@@ -660,7 +664,15 @@ impl Run<'_> {
         };
         // Stage 1 decides a memory review first; a review it flags goes on to the review model.
         let mut undecided = self.coordinator.stage_one.is_some() && self.review.is_some();
+        let mut refusals = 0;
         for round in 0..MAX_ROUNDS {
+            if let Some(deadline) = self.refused.take() {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if let Some(wait) = resend_wait(refusals, left) {
+                    cancel.run_until_cancelled(pause(wait)).await;
+                }
+                refusals += 1;
+            }
             if cancel.is_cancelled() {
                 return Err(InvestigationError::Cancelled);
             }
@@ -1003,10 +1015,11 @@ impl Run<'_> {
             admits: None,
         };
         let by_classifier = classifier.is_some();
+        let deadline;
         // Each arm yields the decision, the answers as the log names them, and the request's digest.
         let decided = match classifier {
             None => {
-                let deadline = Instant::now()
+                deadline = Instant::now()
                     .checked_add(Duration::from_millis(MEMORY_REVIEWER_ATTEMPT_MAX_MS as u64))
                     .map_or(cutoff, |attempt| attempt.min(cutoff));
                 disclosure(Some(approval))
@@ -1028,7 +1041,7 @@ impl Run<'_> {
                     })
             }
             Some((route, request)) => {
-                let deadline = Instant::now()
+                deadline = Instant::now()
                     .checked_add(route.wait)
                     .map_or(cutoff, |wait| wait.min(cutoff));
                 disclosure(None)
@@ -1110,6 +1123,13 @@ impl Run<'_> {
                     decider.kind(),
                     decider.model(),
                 );
+                if let DisclosureRefusal::Send {
+                    error: SendError::Transient,
+                    ..
+                } = refusal
+                {
+                    self.refused = Some(deadline);
+                }
                 if moves {
                     // The review model answers this run's next stage-1 attempt, and the worker sends the project's later reviews to it.
                     stage.book.note_default_refused(&stage.project);
@@ -1118,6 +1138,9 @@ impl Run<'_> {
                 }
                 // The attempt was charged and ended without an answer. The project's other reviews wait out the failure, and this run pauses before its next attempt, so an outage of the decider spends this job's attempts alone.
                 stage.book.note_failure(&stage.project);
+                if self.refused.is_some() {
+                    return Ok(Classified::Spent);
+                }
                 tokio::select! {
                     biased;
                     () = cancel.cancelled() => return Err(InvestigationError::Cancelled),
@@ -1459,6 +1482,13 @@ impl Run<'_> {
                 // The assembled body formed a secret across a buffer seam: nothing was sent, and no body of this run's disclosures may be.
                 DisclosureRefusal::RenderCheck => Attempt::Refused(RefusalCode::RenderCheck),
                 DisclosureRefusal::Store(error) => return Err(InvestigationError::Store(error)),
+                DisclosureRefusal::Send {
+                    error: SendError::Transient,
+                    ..
+                } => {
+                    self.refused = Some(deadline);
+                    Attempt::Spent
+                }
                 // The request was charged and failed or was withheld; the disclosure recorded the attempt's terminal, and the remaining budget decides whether another is made.
                 DisclosureRefusal::Send { .. }
                 | DisclosureRefusal::ModelMismatch { .. }

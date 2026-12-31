@@ -12,7 +12,7 @@
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
 //! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
-//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request whose run the host classed as transient is sent again inside its own wait ([`HostExecution::complete_gated`]). One that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -54,7 +54,7 @@ pub const MAX_MESSAGE_BYTES: usize = 24 * 1024;
 pub const MAX_ONE_MESSAGE_BYTES: usize = 6 * 1024;
 /// The statement text one request carries. Statements split by section into requests of at most this many bytes and at most 64 statements, each with the same messages.
 pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
-/// Requests one pass sends at most, so at most 256 statements a pass. Statements past them are loaded and left out of the prompts, and the pass counts them in its log line.
+/// Requests one pass sends at most, a request sent again counted once, so at most 256 statements a pass. Statements past them are loaded and left out of the prompts, and the pass counts them in its log line.
 pub const MAX_REQUESTS_PER_PASS: usize = 4;
 /// The answer's output cap. An answer lists only the statements that changed.
 pub const MAX_TOKENS: u32 = 4096;
@@ -66,7 +66,7 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 pub const CAPTURE_WAIT: Duration = Duration::from_secs(30 * 60);
 /// Recent sessions of a project a pass considers for one whose user messages no pass covered: the newest four that hold a user message, by their newest message.
 pub const MAX_SESSIONS_CONSIDERED: usize = 4;
-/// The longest a request waits for its answer.
+/// The longest a request waits for its answer, its further sends behind a refusal included.
 const REQUEST_WAIT: Duration = Duration::from_secs(90);
 /// Changes one answer may carry; an answer with more is read as cut short. [`chunks`] closes a request at this many statements, so an answer that names each listed statement once fits the count.
 const MAX_CHANGES_PER_ANSWER: usize = 64;
@@ -1970,7 +1970,6 @@ pub async fn pass(
                 *locked(&gated) = recheck;
                 recheck == Recheck::Allowed
             };
-            outcome.requests += 1;
             let answered = tokio::select! {
                 biased;
                 () = cancel.cancelled() => {
@@ -1984,6 +1983,7 @@ pub async fn pass(
                     ResponseAllowance::FULL,
                     &mut accounting,
                     &gate,
+                    &mut outcome.requests,
                 ) => answered,
             };
             let (text, credit) = match answered {
