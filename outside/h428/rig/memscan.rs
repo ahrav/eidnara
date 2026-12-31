@@ -15,6 +15,7 @@
 //   SUM   label word kind in_core copies
 //   TOTAL label word copies copies_in_core
 //   STAT  label mappings scanned_bytes_of_mappings scanned_bytes_of_memfd_files unreadable_bytes read_errors
+//   REFUSED path error   (and status 3) where the kernel refuses the scanner a file of the process
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -40,11 +41,25 @@ struct Mapping {
     hugetlb: bool,
 }
 
+/// Where the kernel refuses the scanner a file of the process (as it does for a process that is not dumpable), the
+/// scan says so in one line, `REFUSED path error`, and ends with status 3.
+fn refused(path: &str, error: &str) -> ! {
+    println!("REFUSED\t{path}\t{error}");
+    std::process::exit(3);
+}
+
+fn open_or_refused(path: &str) -> File {
+    match File::open(path) {
+        Ok(file) => file,
+        Err(error) => refused(path, &error.to_string()),
+    }
+}
+
 fn read_mappings(pid: &str) -> Vec<Mapping> {
     let mut out: Vec<Mapping> = Vec::new();
-    let file = File::open(format!("/proc/{pid}/smaps")).expect("smaps");
+    let file = open_or_refused(&format!("/proc/{pid}/smaps"));
     for line in BufReader::new(file).lines() {
-        let line = line.expect("smaps line");
+        let Ok(line) = line else { refused(&format!("/proc/{pid}/smaps"), "a read failed") };
         let mut fields = line.splitn(6, ' ');
         let first = fields.next().unwrap_or("");
         if let Some((a, b)) = first.split_once('-') {
@@ -218,8 +233,8 @@ fn main() {
         }
     }
 
-    let mem = File::open(format!("/proc/{pid}/mem")).expect("mem");
-    let pagemap = File::open(format!("/proc/{pid}/pagemap")).expect("pagemap");
+    let mem = open_or_refused(&format!("/proc/{pid}/mem"));
+    let pagemap = open_or_refused(&format!("/proc/{pid}/pagemap"));
     for m in &mappings {
         if m.perms.as_bytes().first() != Some(&b'r') || m.path == "[vvar]" || m.path == "[vsyscall]" {
             unreadable += m.end - m.start;

@@ -28,7 +28,9 @@ const mark = (family: string, n: number) => `h428${family}${tag}${String(n).padS
 // ur, ud, ua: the same of the tool that is not listed. ty: a typed line. nv: never sent to anything.
 const FAMILIES = ["lr", "ld", "la", "lg", "ur", "ud", "ua", "ty", "nv"] as const;
 const WORDS = [...FAMILIES.flatMap((family) => [1, 2].map((n) => mark(family, n)))];
-const resultText = (family: string, n: number) => `The prepared value ${n} follows on the next line.\n${mark(family, n)}\n${ballastProse(600)}`;
+// H428_RESULT_TOKENS sets the length of each result in tokens of four characters (600 by default, some 2,500 bytes).
+const RESULT_TOKENS = Number(process.env.H428_RESULT_TOKENS ?? 600);
+const resultText = (family: string, n: number) => `The prepared value ${n} follows on the next line.\n${mark(family, n)}\n${ballastProse(RESULT_TOKENS)}`;
 
 const env = createPiIsolatedEnv();
 const base = env.baseDir;
@@ -89,7 +91,7 @@ function cpuOf(pid: number): Cpu | undefined {
         return { utime: Number(fields[11]), stime: Number(fields[12]), hwmKb: Number(hwm?.[1] ?? 0) };
     } catch { return undefined; }
 }
-const report = { tag, arm: ARM, daemonEnv: process.env.H428_DAEMON_ENV ?? "", window: WINDOW, commit: process.env.H428_COMMIT ?? "", fixture: FIXTURE, dataDir, notes: [] as string[], scans: [] as Scan[], failed: false };
+const report = { tag, arm: ARM, daemonEnv: process.env.H428_DAEMON_ENV ?? "", resultTokens: RESULT_TOKENS, window: WINDOW, commit: process.env.H428_COMMIT ?? "", fixture: FIXTURE, dataDir, notes: [] as string[], scans: [] as Scan[], failed: false };
 const note = (text: string) => { report.notes.push(`[${Date.now() - t0} ms] ${text}`); };
 
 // H428_DAEMON_ENV=NAME=value,NAME=value goes into the daemon's environment (the instrument's switch).

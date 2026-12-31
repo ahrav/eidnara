@@ -1,0 +1,931 @@
+{
+ "tag": "gwa003",
+ "arm": "G",
+ "families": [
+  "hc",
+  "hk",
+  "hq",
+  "mq",
+  "nv"
+ ],
+ "daemonEnv": "",
+ "commit": "0826bd0a30",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-tip",
+ "gateway": "/data/tsw/tmp/h428.BEYa8h/host-tip",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/g-gwa003/pi-e2e-1798712566612-riuoid/host",
+ "notes": [],
+ "scans": [
+  {
+   "at": "0-bound",
+   "ms": 277,
+   "pid": 34876,
+   "who": "gateway",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "76 16240640 32768 401915904 0",
+   "requestHolds": {},
+   "onDisk": {}
+  },
+  {
+   "at": "0-bound",
+   "ms": 528,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "95 40222720 61440 198266880 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "1-behind-the-find-with-candidates",
+   "ms": 638,
+   "pid": 34876,
+   "who": "gateway",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 8,
+     "inCore": 8,
+     "kinds": {
+      "anon-private/yes": 8
+     }
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 4
+     }
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 3
+     }
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "76 16314368 32768 401915904 0",
+   "requestHolds": {},
+   "onDisk": {}
+  },
+  {
+   "at": "1-behind-the-find-with-candidates",
+   "ms": 903,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "95 40222720 61440 198266880 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "2-three-finds-of-memory-later",
+   "ms": 1021,
+   "pid": 34876,
+   "who": "gateway",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 8,
+     "inCore": 8,
+     "kinds": {
+      "anon-private/yes": 8
+     }
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 3
+     }
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 3
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "76 16322560 32768 401915904 0",
+   "requestHolds": {},
+   "onDisk": {}
+  },
+  {
+   "at": "2-three-finds-of-memory-later",
+   "ms": 1276,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "95 40464384 61440 198266880 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "3-idle-15s",
+   "ms": 16386,
+   "pid": 34876,
+   "who": "gateway",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 8,
+     "inCore": 8,
+     "kinds": {
+      "anon-private/yes": 8
+     }
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 3
+     }
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 3
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "74 16314368 32768 401911808 0",
+   "requestHolds": {},
+   "onDisk": {}
+  },
+  {
+   "at": "3-idle-15s",
+   "ms": 16638,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "87 40321024 61440 198250496 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "4-thirty-finds-with-other-candidates-later",
+   "ms": 16749,
+   "pid": 34876,
+   "who": "gateway",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 2
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "74 16314368 32768 401911808 0",
+   "requestHolds": {},
+   "onDisk": {}
+  },
+  {
+   "at": "4-thirty-finds-with-other-candidates-later",
+   "ms": 17000,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "87 40321024 61440 198250496 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "5-gateway-ended",
+   "ms": 17554,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "85 40292352 28672 198250496 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "6-another-gateway-thirty-finds",
+   "ms": 17815,
+   "pid": 34791,
+   "who": "daemon",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 1,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1
+     }
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "89 40476672 61440 198254592 0",
+   "requestHolds": {},
+   "onDisk": {
+    "h428hcgwa00301q": 0,
+    "h428hcgwa00302q": 0,
+    "h428hkgwa00301q": 0,
+    "h428hkgwa00302q": 0,
+    "h428hqgwa00301q": 0,
+    "h428hqgwa00302q": 0,
+    "h428mqgwa00301q": 0,
+    "h428mqgwa00302q": 0,
+    "h428nvgwa00301q": 0,
+    "h428nvgwa00302q": 0
+   }
+  },
+  {
+   "at": "6-another-gateway-thirty-finds",
+   "ms": 17924,
+   "pid": 44327,
+   "who": "gateway-2",
+   "totals": {
+    "h428hcgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hcgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hkgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428hqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428mqgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00301q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvgwa00302q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "76 16363520 32768 401915904 0",
+   "requestHolds": {},
+   "onDisk": {}
+  }
+ ],
+ "answers": {
+  "bind": "{\"request_id\":\"b-1\",\"version\":2,\"handle\":\"71c3bd42fed0f7d40cf65ca831a5198d3e1b6019de34c04d482f1ca655f49c10\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws-h428-gwa003\",\"principal\":\"me\"}}",
+  "findWithCandidates": "{\"request_id\":\"f-1\",\"results\":[{\"source\":\"host_records\",\"key\":\"rec-h428hkgwa00301q\",\"revision\":1}],\"sources\":[{\"source\":\"host_records\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+  "findMemory1": "{\"request_id\":\"m-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+  "findMemory2": "{\"request_id\":\"m-2\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+  "findMemory3": "{\"request_id\":\"m-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+ },
+ "failed": false
+}

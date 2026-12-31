@@ -1,0 +1,37 @@
+# The checks of the prototype's tree (commit 4d4dcb59c7), run on this host on 31 December 2026
+
+## cargo fmt --all -- --check
+exit 0, no output
+
+## cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 00s
+exit 0
+
+## cargo nextest run --profile ci -p daemon -p portable-gateway --locked
+     Summary [1246.077s] 8303 tests run: 8303 passed (20 slow), 111 skipped
+exit 0
+lines of SLOW: 22
+
+## cargo nextest run --profile ci -p daemon --lib --locked process_memory (ahead of the gateway change)
+        PASS [   0.015s] (13/14) daemon process_memory::tests::a_block_goes_back_to_its_allocator_as_zeros_also_where_a_reallocation_moved_it
+     Summary [   0.032s] 14 tests run: 14 passed, 5077 skipped
+exit 0
+
+## cargo nextest run --profile ci -p portable-gateway --lib --locked serve
+        PASS [   0.008s] ( 8/25) portable-gateway serve::tests::the_input_reader_keeps_no_byte_that_the_gateway_has_taken
+     Summary [   0.370s] 25 tests run: 25 passed, 18 skipped
+exit 0
+
+## The same two tests on a wrong build each (a reallocation handed on as it came; a consume that clears nothing)
+    thread 'process_memory::tests::a_block_goes_back_to_its_allocator_as_zeros_also_where_a_reallocation_moved_it' (681307) panicked at crates/daemon/src/process_memory.rs:587:9:
+    assertion `left == right` failed
+      left: [(64, false), (4096, false), (16, true)]
+     right: [(64, true), (4096, true), (16, true)]
+     Summary [   0.030s] 1 test run: 0 passed, 1 failed, 5090 skipped
+exit 100
+    thread 'serve::tests::the_input_reader_keeps_no_byte_that_the_gateway_has_taken' (680154) panicked at crates/portable-gateway/src/serve.rs:738:9:
+    assertion `left == right` failed
+      left: [102, 105, 114, 115, 116, 32, 108, 105, 110, 101, 10, 115, 101, 99, 111, 110, 100, 10]
+     right: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 115, 101, 99, 111, 110, 100, 10]
+     Summary [   0.007s] 1 test run: 0 passed, 1 failed, 42 skipped
+exit 100

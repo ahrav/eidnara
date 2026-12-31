@@ -1,0 +1,14 @@
+diff --git a/crates/daemon/examples/direct_host_fixture.rs b/crates/daemon/examples/direct_host_fixture.rs
+index 9983404441..f7f27029dc 100644
+--- a/crates/daemon/examples/direct_host_fixture.rs
++++ b/crates/daemon/examples/direct_host_fixture.rs
+@@ -1964,6 +1964,9 @@ static GLOBAL_ALLOCATOR: daemon::process_memory::ClearOnFree<mimalloc::MiMalloc>
+ 
+ #[cfg(unix)]
+ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
++    // Seat h428's alternative, for one measurement and no commit: the process is marked as not dumpable, so that the
++    // kernel makes no core record of it and refuses a reader of the same user its memory.
++    let _ = rustix::process::set_dumpable_behavior(rustix::process::DumpableBehavior::NotDumpable);
+     daemon::process_memory::limit_c_heap_arenas();
+     daemon::descriptor_table::reserve();
+     tokio::runtime::Builder::new_multi_thread()
