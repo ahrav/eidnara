@@ -1,0 +1,12 @@
+{
+  "name": "a write sent again is still subject to the checks: under a write_id that has written, the same members with a deadline above its range, and with one below it, are malformed as a first write is, and the first write still answers as it did",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "the first text"}}}, "name": "sent", "expect": {"written": {"memory": "new"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5001, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "the first text"}}}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 0, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "the first text"}}}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "new"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["new"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

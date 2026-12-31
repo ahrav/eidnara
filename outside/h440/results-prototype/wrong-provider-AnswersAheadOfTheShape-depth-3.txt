@@ -1,0 +1,6 @@
+## AnswersAheadOfTheShape against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1493968 | answers that part 0 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history

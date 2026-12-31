@@ -1,7 +1,8 @@
 # Seat h440 (outside, explore, fields): a write sent again, held to a model of its section
 
 The rig and the records behind the requests `OUTSIDE-explore-bet`, `OUTSIDE-explore-erase-rule-no-case`,
-`OUTSIDE-explore-rules-no-case-holds`, `OUTSIDE-explore-prototype-erase-cases`, `OUTSIDE-explore-result-table` and
+`OUTSIDE-explore-rules-no-case-holds`, `OUTSIDE-explore-prototype-erase-cases`, `OUTSIDE-explore-text-that-reads-alike`,
+`OUTSIDE-explore-spent-id-ahead-of-the-shape`, `OUTSIDE-explore-result-table` and
 `OUTSIDE-explore-result`, for the source's statement O5.1 (explicit authorized memory writes and corrections work across
 harnesses, and a retried write takes effect once). This directory is a seat's measurement and belongs to no tree that a
 ticket lands.
@@ -22,7 +23,7 @@ one sentence broken in each, run against the published cases (a specification's 
 
 ## What stands here
 
-- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, five tests.
+- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, six tests.
   - `the_scripted_provider_against_the_model`: every history up to `H440_DEPTH` steps over the first `H440_WRITERS`
     of seven writers (bob in `a`, carol in `a`, bob in `b`, bob in `a` on a binding that lists no `write`, bob in `a`
     under another host session, and dora under two workspace names of one existing project), two `write_id`s, fourteen
@@ -32,12 +33,14 @@ one sentence broken in each, run against the published cases (a specification's 
   - `the_published_cases_by_rule`: the 134 published case files through the same shadow, which names the rule of the
     section that each of their 240 `write`s exercises, beside the rules that the histories reach and the rules that the
     seat's own case files exercise.
-  - `the_wrong_providers_against_the_published_cases`: seventeen wrong providers, each against the 134 cases and against
+  - `the_wrong_providers_against_the_published_cases`: eighteen wrong providers, each against the 134 cases and against
     the histories of `H440_MUTANT_DEPTH` steps.
   - `the_new_cases_against_the_wrong_providers`: the seat's case files on the scripted provider and on each wrong one.
   - `the_loader_takes_no_case_of_the_erase_rule`: what the loader says of three cases that send a write again behind
     an erase of its record.
-- `cases/`: five case files that the loader of the default branch takes as they stand.
+  - `the_new_cases_give_the_same_results_through_a_program`: the seat's case files through `env` in a client's place,
+    as the tree's own test runs version 2's.
+- `cases/`: six case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
 - `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch);
   the two files named `-writers-7` were written by the rig of this branch's head over that commit's `src/`.

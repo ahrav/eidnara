@@ -125,6 +125,9 @@ enum Mutant {
     /// A write under a spent `write_id` whose text differs from the first in letter case or in spaces at its ends alone is
     /// answered as the first.
     FoldsTheText,
+    /// A `write_id` is looked up ahead of the line's shape: a line that is malformed under a spent one is answered as the
+    /// first write was.
+    AnswersAheadOfTheShape,
     /// A `write` that was `denied` spends its `write_id`.
     SpendsOnDenied,
     /// A `write` that was `missing` spends its `write_id` for another pair or form.
@@ -138,7 +141,7 @@ enum Mutant {
     ForgetsAtARestart,
 }
 
-const MUTANTS: [Mutant; 17] = [
+const MUTANTS: [Mutant; 18] = [
     Mutant::ErasePutsBack,
     Mutant::DeletePutsBack,
     Mutant::RefusesARetireBehindAnErase,
@@ -150,6 +153,7 @@ const MUTANTS: [Mutant; 17] = [
     Mutant::CutsAt(16),
     Mutant::CutsAt(8),
     Mutant::FoldsTheText,
+    Mutant::AnswersAheadOfTheShape,
     Mutant::SpendsOnDenied,
     Mutant::SpendsOnMissing,
     Mutant::MissesACorrectBehindARetire,
@@ -731,7 +735,7 @@ impl<P: Provider> Provider for Shadow<P> {
         // Behind an `end` the model does not say what the binding allows, so a mutant leaves the write as it is.
         let known = bound.as_ref().filter(|_| !self.ended.contains(gateway));
         let route = self.route(request, known, identity.as_ref(), receipt.as_ref());
-        let answer = match route {
+        let mut answer = match route {
             Route::Same => self.inner.write(gateway, sent)?,
             Route::Under(write_id) => {
                 let mut other = sent.clone();
@@ -743,6 +747,13 @@ impl<P: Provider> Provider for Shadow<P> {
                 body,
             },
         };
+        if self.mutant == Some(Mutant::AnswersAheadOfTheShape)
+            && word(&answer.body) == "malformed_request"
+            && let Some(receipt) = &receipt
+        {
+            let (key, revision) = receipt.pair.clone();
+            answer.body = WriteBody::Answered(WriteOutcome::Written { key, revision });
+        }
         let said = word(&answer.body);
         let actual = match &answer.body {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) => {
@@ -1770,4 +1781,39 @@ fn the_new_cases_against_the_wrong_providers() {
         }
     }
     keep("new-cases-against-the-wrong-providers.txt", &text);
+}
+
+/// The seat's case files through a program on the scripted provider, as the tree's own test runs version 2's: `env` in
+/// the client's place hands every line on, so each request and each answer crosses the contract's line form twice. Each
+/// case has the result of the run at the interface: a `write_id` of 128 bytes, one with a space at its end and one with an
+/// accent in two code points reach the provider as the case writes them.
+#[cfg(unix)]
+#[test]
+fn the_new_cases_give_the_same_results_through_a_program() {
+    let cases = own_cases();
+    let direct = run(&mut scripted(), &cases, "h440");
+    let scratch = std::env::temp_dir().join(format!("h440-through-{}", std::process::id()));
+    std::fs::create_dir(&scratch).expect("a scratch directory of the seat's own");
+    let program = vec!["env".into()];
+    let mut provider =
+        portable_conformance::ThroughProgram::new(scripted(), program, Vec::new(), scratch.clone());
+    let through = run(&mut provider, &cases, "h440");
+    let ended = provider.into_inner().map(drop);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let differ = portable_conformance::comparison(&direct, &through);
+    let passed = |report: &portable_conformance::Report| {
+        (report.cases.iter())
+            .filter(|case| case.result == CaseResult::Pass)
+            .count()
+    };
+    let text = format!(
+        "## the seat's {} case files through a program (`env`) on the scripted provider\nat the interface: {} pass | through the program: {} pass | cases whose results differ: {differ:?} | each program ended: {}\n",
+        cases.len(),
+        passed(&direct),
+        passed(&through),
+        ended.is_ok()
+    );
+    keep("new-cases-through-a-program.txt", &text);
+    assert_eq!(differ, Vec::<String>::new());
+    assert_eq!(passed(&through), cases.len());
 }

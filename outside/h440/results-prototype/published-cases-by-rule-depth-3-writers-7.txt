@@ -3,7 +3,7 @@ cases 134 | passed 134 | writes seen 240
 
 ### writes of the cases whose answer parts from the model: count | rules | the section | the provider
 
-### rule | last steps of the histories (depth 3, 7 writers) | writes of the published cases | writes of the seat's 8 cases (8 pass)
+### rule | last steps of the histories (depth 3, 7 writers) | writes of the published cases | writes of the seat's 9 cases (9 pass)
 again.other+erased-since | 240 | 0 | 1  <- no published case
 again.other.content | 30132 | 8 | 6
 again.other.form | 350928 | 3 | 1
@@ -14,7 +14,7 @@ again.same.correct+other-gateway | 5808 | 1 | 0
 again.same.correct+other-host-session | 5808 | 1 | 0
 again.same.correct+restart | 40 | 2 | 0
 again.same.correct+retired-since | 168 | 0 | 1  <- no published case
-again.same.put | 15580 | 12 | 11
+again.same.put | 15580 | 12 | 12
 again.same.put+corrected-since | 336 | 2 | 0
 again.same.put+other-gateway | 6216 | 3 | 0
 again.same.put+other-host-session | 3056 | 2 | 0
@@ -38,11 +38,11 @@ erased.correct.same-members | 80 | 0 | 1  <- no published case
 erased.put.other-members | 520 | 0 | 1  <- no published case
 erased.put.same-members | 40 | 0 | 3  <- no published case
 first.correct | 740968 | 18 | 3
-first.put | 879072 | 16 | 13
+first.put | 879072 | 16 | 14
 first.retire | 370484 | 4 | 2
 id.written-under-by-another-principal | 321888 | 3 | 0
 id.written-under-in-another-workspace | 207312 | 3 | 0
-malformed | 0 | 2 | 0
+malformed | 0 | 2 | 2
 noeffect.changed | 108336 | 9 | 0
 noeffect.missing | 4054644 | 17 | 0
 pair-not-readable | 0 | 3 | 0
