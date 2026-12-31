@@ -180,6 +180,49 @@ fn arena_limit_is_operator_set(
 /// is an allocation, a copy and a cleared free, since `A` may move the block and leave the old bytes behind.
 pub struct ClearOnFree<A>(pub A);
 
+/// A block of this size or more is cleared by giving its whole pages back to the kernel, and is written over at its
+/// two ends alone: zeros written over a large block's unused capacity would make every page of it resident.
+const DISCARD_FROM_BYTES: usize = 64 * 1024;
+
+/// The system's page size, read at the first large block; 0 until then, and where the system names none.
+static PAGE_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Leaves zeros in the `size` bytes at `ptr`, a live block of an allocator that maps private anonymous memory, as
+/// mimalloc and glibc do: the kernel answers a later read of a discarded page of such a mapping with zeros. Where
+/// the kernel refuses the discard, the block is written over whole.
+#[allow(unsafe_code)]
+unsafe fn clear(ptr: *mut u8, size: usize) {
+    #[cfg(target_os = "linux")]
+    if size >= DISCARD_FROM_BYTES {
+        let mut page = PAGE_BYTES.load(Ordering::Relaxed);
+        if page == 0 {
+            // SAFETY: `sysconf` takes one integer and reads no memory of the caller's.
+            page = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).unwrap_or(0);
+            PAGE_BYTES.store(page, Ordering::Relaxed);
+        }
+        let head = if page.is_power_of_two() {
+            ptr.align_offset(page)
+        } else {
+            usize::MAX
+        };
+        if head < size {
+            let whole = (size - head) & !(page - 1);
+            // SAFETY: the `whole` bytes from `ptr + head` are whole pages inside the block, which its caller still
+            // holds; the two writes cover the block's bytes ahead of them and behind them.
+            unsafe {
+                if whole > 0 && libc::madvise(ptr.add(head).cast(), whole, libc::MADV_DONTNEED) == 0
+                {
+                    std::ptr::write_bytes(ptr, 0, head);
+                    std::ptr::write_bytes(ptr.add(head + whole), 0, size - head - whole);
+                    return;
+                }
+            }
+        }
+    }
+    // SAFETY: the caller holds `size` bytes at `ptr`.
+    unsafe { std::ptr::write_bytes(ptr, 0, size) };
+}
+
 // SAFETY: every block comes from `A` and goes back to `A` with the layout it was allocated with. The caller of
 // `dealloc` and of `realloc` guarantees that `ptr` is a live block of `layout`, so the zeros stay inside the block;
 // the copy reads no more than the old block holds and writes no more than the new one does, and the two blocks are
@@ -196,7 +239,7 @@ unsafe impl<A: std::alloc::GlobalAlloc> std::alloc::GlobalAlloc for ClearOnFree<
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
         unsafe {
-            std::ptr::write_bytes(ptr, 0, layout.size());
+            clear(ptr, layout.size());
             self.0.dealloc(ptr, layout);
         }
     }
@@ -209,7 +252,7 @@ unsafe impl<A: std::alloc::GlobalAlloc> std::alloc::GlobalAlloc for ClearOnFree<
         if !new.is_null() {
             unsafe {
                 std::ptr::copy_nonoverlapping(ptr, new, layout.size().min(new_size));
-                std::ptr::write_bytes(ptr, 0, layout.size());
+                clear(ptr, layout.size());
                 self.0.dealloc(ptr, layout);
             }
         }
@@ -549,7 +592,8 @@ mod tests {
     }
 
     /// Fails for an allocator that hands a free or a reallocation on as it came: the inner allocator then gets the
-    /// 64 bytes, or the 4,096 that a reallocation left, with what the block held.
+    /// 64 bytes, or the 4,096 that a reallocation left, with what the block held; and for one that gives a large
+    /// block's whole pages back and leaves the bytes ahead of them and behind them.
     #[test]
     #[allow(unsafe_code)]
     fn a_block_goes_back_to_its_allocator_as_zeros_also_where_a_reallocation_moved_it() {
@@ -580,10 +624,16 @@ mod tests {
                     .all(|byte| *byte == 0x5A)
             );
             allocator.dealloc(shrunk, layout(16));
+            // A large block that starts and ends inside a page: its whole pages go back to the kernel, and its two
+            // ends are written over.
+            let large = allocator.alloc(layout(1_048_676));
+            assert!(!large.is_null());
+            std::ptr::write_bytes(large, 0xC3, 1_048_676);
+            allocator.dealloc(large, layout(1_048_676));
         }
         assert_eq!(
             *returned.lock().expect("witness"),
-            [(64, true), (4096, true), (16, true)]
+            [(64, true), (4096, true), (16, true), (1_048_676, true)]
         );
     }
 }
