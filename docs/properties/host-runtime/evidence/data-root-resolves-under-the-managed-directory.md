@@ -80,8 +80,8 @@ lifecycle command, both gateway modes, `search`, each act of `workspace` and
 `install-search-admission` (`crates/daemon/src/bin/eidnara-host.rs`). `InstanceGuard::acquire`
 (`instance.rs:251-265`) resolves `runtime_dir_path` (`instance.rs:265`) with
 `config.data_dir.as_deref()` from `crates/host-runtime/src/runtime.rs:674-677`;
-`HostConfig::data_dir` (`crates/host-runtime/src/config.rs:318`) defaults to
-`None` (`crates/host-runtime/src/config.rs:334`), and the shipped daemon sets it
+`HostConfig::data_dir` (`crates/host-runtime/src/config.rs:357`) defaults to
+`None` (`crates/host-runtime/src/config.rs:376`), and the shipped daemon sets it
 from its startup envelope.
 
 Length bound. `MAX_DATA_DIR_LEN` (`instance.rs:185-187`) is the longest data

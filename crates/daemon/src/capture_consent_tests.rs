@@ -687,6 +687,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         1,
     )];
     reply[0].ck.meta.created_at_ms = Some(edited + 21);
+    tokio::time::sleep(Duration::from_millis(40)).await;
     let request = capture_transform_request(&reply);
     let checkpointed = handler
         .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
@@ -694,6 +695,14 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     assert_eq!(checkpointed, 1);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(status.pending, 4);
+    // Its row holds that time, as a row of the capture request does.
+    let jobs = store.pending_memory_captures(&capture_key(&project), "pi", now_ms());
+    let jobs = jobs.unwrap();
+    let behind = jobs
+        .iter()
+        .find(|job| job.text == "Use port 2468.")
+        .unwrap();
+    assert_eq!(behind.said_at_ms, Some(edited + 21));
 }
 
 /// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`
@@ -1274,13 +1283,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         (None, None, None),
     ] {
         let mut binding = capture_binding(&project, "pi");
-        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        let says = handler.capture_says(looked.clone(), &store, &binding).await;
         assert_eq!(says, with_our_key, "{looked:?}");
         // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
         for (held, says) in [(true, with_another), (false, Some("off"))] {
             binding.config.session_keys.held = held;
-            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
+            let said = handler.capture_says(looked.clone(), &store, &binding).await;
             assert_eq!(said, says, "{looked:?}, held: {held}");
         }
     }

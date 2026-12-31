@@ -47,7 +47,7 @@ import {
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
-import { ALICE, ALICE_LINE, evenBlanks } from "../testing/named-person";
+import { ALICE, ALICE_LINE, evenBlanks, memoryReadsAs } from "../testing/named-person";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
@@ -260,20 +260,32 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    test("status-detail says the name that the session's route was opened with, or that there is none", async () => {
+    // Rejects a status that reads one route, a second name where both agree, none where memory is off, where the user's list and
+    // three marks still go out under it, and one for a session of no instance here, where nobody knows whether the memory
+    // commands refuse it.
+    test("status-detail says the name that the session's route was opened with, or that there is none, and that of its memory commands where it is another", async () => {
         const sessionId = "ses-handler-person";
-        configurePrincipal({ ...ALICE, name: "mallory" });
+        const mallory = { ...ALICE, name: "mallory" };
+        const off = { memory: { enabled: false } };
         try {
-            for (const [person, line] of [
-                [ALICE, ALICE_LINE],
-                [undefined, "Name: none"],
+            // No route of the memory commands is open, so they read as the name of now.
+            for (const [person, now, line, overrides = {}, named = () => process.cwd()] of [
+                [ALICE, mallory, `${ALICE_LINE}\n${memoryReadsAs("mallory")}`],
+                [ALICE, undefined, `${ALICE_LINE}\n${memoryReadsAs()}`],
+                [undefined, mallory, `Name: none\n${memoryReadsAs("mallory")}`],
+                [ALICE, { ...ALICE }, ALICE_LINE],
+                [undefined, undefined, "Name: none"],
+                [ALICE, mallory, `${ALICE_LINE}\n${memoryReadsAs("mallory")}`, off],
+                [ALICE, mallory, ALICE_LINE, {}, () => null],
             ] as const) {
-                const none = [undefined, undefined, undefined, undefined, undefined] as const;
+                configurePrincipal(now);
+                const none = [undefined, undefined, undefined, undefined] as const;
                 const asked: unknown[] = [];
                 const { handlers } = register(
-                    {},
+                    overrides,
                     DAEMON_STATUS,
                     ...none,
+                    named,
                     undefined,
                     undefined,
                     (...session) => {
@@ -292,6 +304,56 @@ describe("registerRpcHandlers", () => {
             }
         } finally {
             configurePrincipal(undefined);
+        }
+    });
+
+    // Rejects the name of the configuration in the place of the open route's, the route at the checkout's root, over which the
+    // agent's memory tools go, and a line for a session that the memory commands refuse, whose directory is a fallback.
+    test("status-detail says the name of the route that the memory commands go over, below the root of a checkout too", async () => {
+        const tree = checkoutTree();
+        const sessionId = "ses-handler-below";
+        const names = new Map([
+            [tree.first, "carol"],
+            [tree.below, "bob"],
+        ]);
+        const personOf = spyOn(HostModuleTransport.prototype, "personOf").mockImplementation(
+            (id, root) => ({ ...ALICE, name: (id === sessionId && names.get(root)) || "mallory" }),
+        );
+        try {
+            // The instance that owns the session has not looked for its directory in the last one, and another one polls.
+            for (const [pinned, line, isNamed = pinned !== undefined] of [
+                [tree.below, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
+                [tree.first, ALICE_LINE],
+                [tree.below, ALICE_LINE, false],
+                [undefined, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
+            ] as const) {
+                const live = createLiveSessionState();
+                if (pinned !== undefined) live.sessionDirectoryBySession.set(sessionId, pinned);
+                if (isNamed) live.namedDirectoryBySession.set(sessionId, tree.below);
+                const lifetime = new AbortController();
+                const of = (state: typeof live, directory: string) =>
+                    register(
+                        {},
+                        DAEMON_STATUS,
+                        state,
+                        undefined,
+                        lifetime.signal,
+                        directory,
+                        () => tree.below,
+                        undefined,
+                        undefined,
+                        () => ALICE,
+                    ).handlers;
+                const own = of(live, tree.below);
+                const handlers = isNamed ? own : of(createLiveSessionState(), tree.linked);
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                lifetime.abort();
+                const { personLine } = detail as unknown as StatusDetail;
+                expect(evenBlanks(personLine ?? "")).toBe(line);
+            }
+        } finally {
+            personOf.mockRestore();
+            tree.remove();
         }
     });
 
@@ -536,6 +598,8 @@ describe("registerRpcHandlers", () => {
     const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    const REFUSED =
+        "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
     const PROJECT_OFF =
         "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
     test.each<[string, string | undefined, string[], string[]]>([
@@ -548,10 +612,12 @@ describe("registerRpcHandlers", () => {
             [CAPTURE_ON, MEMORY_EXTRACTION_WAITS_NOTICE],
         ],
         ["the user's own", "unanswered", [CAPTURE_OFF], [UNANSWERED]],
+        ["the user's own", "refused", [CAPTURE_OFF], [REFUSED]],
         ["the user's own", "off", [PROJECT_OFF], [PROJECT_OFF]],
         ["the user's own", undefined, [], []],
         ["a subagent's", "on", [], []],
         ["a subagent's", "unanswered", [], []],
+        ["a subagent's", "refused", [], []],
     ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
@@ -889,7 +955,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "on" | "off" } = {},
+            status: { summary?: string; capture?: "on" | "off" | "refused" } = {},
             /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
             memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
@@ -1038,8 +1104,9 @@ describe("registerRpcHandlers", () => {
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
-                // The daemon's "on" for the session ends what an instance that does not run it read. No word of it ends nothing.
-                for (const status of [{ capture: "on" }, {}] as const) {
+                // The daemon's "on" for the session ends what an instance that does not run it read, and so does its
+                // "refused", which it says only where memory and capture were on at the bind. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, { capture: "refused" }, {}] as const) {
                     const now = two(() => at, status, memoryOff);
                     const later = await now.poll(`ses-memory-now-${at?.length}`);
                     const isSaid = at === otherAt || !("capture" in status);
