@@ -236,8 +236,8 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
  * not known again: the daemon answers `operation_key_reused` and writes nothing.
  *
  * A route that names a person keeps its receipts apart from the project's, so a call that was delivered on one and is
- * delivered again on the other finds no receipt: a create is refused for its id, which the registry holds, and the
- * other three answer by the state of their targets.
+ * delivered again on the other finds no receipt: a create is refused for its id, which the registry holds, a revise and
+ * a merge for the object that a look finds under it, and an archive answers by the state of its target.
  */
 function derivedId(prefix: string, identity: RootedWriteIdentity, index: number): string {
     return deriveObjectId(
@@ -574,7 +574,7 @@ async function readMemoryRows(
     };
 }
 
-/** The revise and merge preflight reads its targets through chunked filtered reads: the id filter bypasses the daemon's row cap but not its byte budget, and a byte-truncated preflight would misclassify the dropped live targets as missing. After chunking, `truncated` is true only for an id whose single-row read stayed truncated, so `requireVisible` rejects only targets the daemon provably does not serve. */
+/** The revise and merge preflight reads its targets through chunked filtered reads: the id filter bypasses the daemon's row cap but not its byte budget, and a byte-truncated preflight would misclassify the dropped live targets as missing. After chunking, `truncated` is true only for an id whose single-row read stayed truncated, so `servedTargets` rejects only targets the daemon provably does not serve. */
 async function readMemoryRowsChunked(
     client: KernelClient,
     objectIds: readonly string[],
@@ -878,11 +878,11 @@ async function unservedText(
     if (writtenId && objectIds.length > 0) objectIds.push(writtenId);
     const lookup = objectIds.length > 0 && (await client.chainEnds({ objectIds, signal }));
     const ends = new Map(lookup && isAvailable(lookup) && same() ? lookup.ends : []);
+    if (writtenId && ends.has(writtenId)) return unmatchedWriteText(writtenId);
     const heads = [...ends].filter(([id, { head, live }]) => live && head !== id);
     const headIds = [...new Set(heads.map(([, { head }]) => head))];
     const found = await readMemoryRowsChunked(client, headIds, signal);
     if (!same()) ends.clear();
-    if (writtenId && ends.has(writtenId)) return unmatchedWriteText(writtenId);
     const nowMs = Date.now();
     const rows = found.ok ? found.rows.filter((row) => isServedMemoryDecisionRow(row, nowMs)) : [];
     const newest = new Map<string, ReadRow>();
@@ -1058,6 +1058,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const equal = args.antiMemory ? undefined : await findEqualMemory(client, spec, signal);
         if (typeof equal === "object") return renderStoredOutcome(client, action, spec, equal);
         const result = await client.create(spec, createMutation);
+        const connection = client.connectionIdentity();
         let written = writtenMemory(client, spec, args.reason);
         if (equal === "not_compared") written.note += NOT_COMPARED;
         const key = stateKey(result.state);
@@ -1065,9 +1066,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isSpent || (isAvailable(result) && result.receipt.replayed)) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
             const stands = read.ok && read.rows.length > 0;
+            const isRead = read.ok && client.connectionIdentity() === connection;
             if (isSpent)
                 return `${renderCommit(action, result, [])} ${unmatchedWriteText(stands ? spec.object_id : undefined)}`;
-            if (!stands) written = unservedWritten(spec.object_id, read.ok);
+            if (!stands) written = unservedWritten(spec.object_id, isRead);
         }
         // The id derives from this call, so the object that holds it is an earlier delivery's, whose receipt is another reader's.
         if (key === "invalid:already_exists")

@@ -2374,7 +2374,7 @@ describe("eidnara_memory on what serves a write", () => {
                 },
             };
             const { replayed } = await written(rejected, "call-5");
-            // Past the day its expiry was made on, the replay is answered from the stored row and not from a receipt.
+            // Past the day its expiry was made on, the receipt answers the replay still.
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await answer(rejected, "call-5")).toEqual(replayed);
 

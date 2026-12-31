@@ -682,21 +682,26 @@ describe("a call delivered again under its tool-call id", () => {
             }
     });
 
-    // Rejects a failed read that is taken for a memory which is gone.
-    test("a create whose memory cannot be read back says so", async () => {
-        const { second } = await twice("create", ({ kernel }) =>
-            kernel.surfaceStates.set("explicit_search", {
-                kind: "unavailable",
-                reason: "store_busy",
-            }),
-        );
-        expect(JSON.parse(second)).toMatchObject({
-            outcome: "already applied",
-            note: GONE.replace(
-                /Another change has .* since/,
-                "Whether it still stands could not be read",
-            ),
-        });
+    // Rejects a failed read, and one that another daemon answered, taken for a memory which is gone.
+    test("whose memory could not be read from the daemon that answers says so", async () => {
+        const busy = { kind: "unavailable", reason: "store_busy" } as const;
+        const changes: Move = (h) => {
+            const connectionIdentity = () => String(h.transport.calls.length);
+            Object.assign(h.transport, { connectionIdentity });
+        };
+        for (const [action, move] of [
+            ["create", ({ kernel }) => kernel.surfaceStates.set("explicit_search", busy)],
+            ["create", changes],
+            ["revise", changes],
+        ] as [Action, Move][]) {
+            const { second } = await twice(action, async (h, written) => {
+                await revised(h, written);
+                move(h, written);
+            });
+            const unread = "Whether it still stands could not be read";
+            const note = GONE.replace(/Another change has .* since/, unread);
+            expect(JSON.parse(second)).toMatchObject({ outcome: "already applied", note });
+        }
     });
 });
 
@@ -1184,6 +1189,15 @@ describe("executeEidnaraMemory", () => {
                 `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:${key}).`,
             );
         }
+        // Behind an answer that says nothing of a first delivery, a revise names the memory that one would have left.
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            throw Object.assign(new Error("refused"), silent);
+        };
+        const revise = { objectId: "mem_a", content: "B." };
+        expect(await run(client, "revise", revise, "call-revise")).toMatch(
+            / If an earlier delivery of this call was stored, its memory is `mem_\w{32}`: read it before/,
+        );
         transport.call = send;
         // The store answers these ahead of its receipt lookup.
         for (const state of [
@@ -2644,7 +2658,9 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         h.kernel.seedDecision(seed("4"));
         expect(await refusal(h, action, args)).toBe(reads("1", id("2"), "Version 2"));
         const lookups = h.transport.calls.filter(({ method }) => method === "kernel.chain");
-        expect(lookups.map(({ body }) => (body as { ids: string[] }).ids[0])).toEqual([id("1")]);
+        expect(lookups.map(({ body }) => (body as { ids: string[] }).ids)).toEqual([
+            action === "archive" ? [id("1")] : [id("1"), expect.stringMatching(/^mem_/)],
+        ]);
     });
 
     test("a rejected approach stands only where every part that the call states is the newest version's", async () => {
@@ -3410,7 +3426,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a probe that rebuilds the `spec` without the member or with the route's default, and a replayed answer that prints another note.
+    // Rejects a replayed answer that prints another note.
     test("a write delivered twice takes effect once and says the same of its reader", async () => {
         const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
         const revised = { objectId: "mem_a", content: "A2." };
@@ -3625,7 +3641,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a row probe that passes over the reader. A generated expiry drifts, so the stored row alone tells a second delivery.
+    // Rejects a digest that passes over the reader, also behind the day of a generated expiry.
     test("a create delivered again is the same write for the same reader alone", async () => {
         const args = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
