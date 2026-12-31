@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
+import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
@@ -353,6 +354,89 @@ async function type(pi: Awaited<ReturnType<typeof openPi>>, id: string, isAsked 
     pi.branch.push(entry(id, "user", text));
     if (isAsked) await pi.emit("context", { type: "context", messages: [] });
 }
+
+const noAnswer = () => new HostCallError("outcome_unknown", "no answer", "request_deadline");
+const coded = (code: string, more: object = {}) =>
+    Object.assign(new Error("made up"), { code, ...more });
+const inPause = (behind: unknown) => coded(moduleTransport.CONNECTION_BACKOFF_CODE, { behind });
+
+/** Sends one request for each of `ends`: an error that its pass fails with, or what the daemon answers it. */
+async function passes(pi: Awaited<ReturnType<typeof openPi>>, ends: unknown[]) {
+    const call = spyOn(moduleTransport.HostModuleTransport.prototype, "call");
+    const other = call.getMockImplementation();
+    for (const end of ends) {
+        call.mockImplementation(async (given) => {
+            if (!given.method.startsWith("transform")) return other?.(given);
+            if (end instanceof Error) throw end;
+            return given.method === "transform.boundary" ? { anchors: [] } : end;
+        });
+        await pi.emit("context", { type: "context", messages: [] });
+    }
+}
+
+// Rejects a turn that waits for the checkpoint of a daemon that gives no answer, and one that drops the checkpoint.
+it.each([
+    ["behind_the_sending", noAnswer()],
+    [
+        "in_the_pause_behind_a_start_check_that_got_none",
+        inPause(coded("startup_timeout", { state: "running", isUnanswered: true })),
+    ],
+])("a_turn_whose_pass_got_no_answer_ends_ahead_of_its_checkpoint: %s", async (_when, end) => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [end]);
+    // The offer at the message's own model call is held first, and the turn's checkpoint waits for that.
+    await eventually(() => checkpoints.length === 1);
+    const ended = pi.emit("agent_end").then(() => "returned");
+    const waits = Bun.sleep(3_000).then(() => "waits for the checkpoint");
+    expect(await Promise.race([ended, waits])).toBe("returned");
+    expect(checkpoints).toHaveLength(1);
+    checkpoints[0]?.end.reject(noAnswer());
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints.map(({ ids }) => ids)).toEqual([["one"], ["one"]]);
+});
+
+const sessionBusy = { status: "session_busy" };
+// Rejects a turn that goes on ahead of its checkpoint behind each pass that failed, or behind one ahead of its last.
+it.each<[string, unknown[]]>([
+    ["a_refusal_of_the_daemons_own", [new HostCallError("terminal", "no", "internal_error")]],
+    ["a_busy_daemon", [new HostCallError("terminal", "busy", "server_busy")]],
+    ["the_answer_that_the_session_is_busy", [sessionBusy]],
+    ["a_full_lane", [coded("EBUSY", { name: "ModuleLaneFullError" })]],
+    ["a_full_ring", [new HostCallError("not_sent", "full", "ring_full")]],
+    [
+        "the_pages_of_another_pass",
+        [new HostCallError("terminal", "pages", "authority_transform_page_in_progress")],
+    ],
+    [
+        "a_connection_that_was_lost_behind_the_sending",
+        [new HostCallError("outcome_unknown", "lost", "generation_retired")],
+    ],
+    ["a_wait_that_ran_out_while_queued", [coded("ETIMEDOUT")]],
+    [
+        "a_time_that_ran_out_ahead_of_the_sending",
+        [new HostCallError("not_sent", "late", "deadline_expired")],
+    ],
+    ["a_daemon_on_its_way_up", [new WaiterDetachedError("deadline")]],
+    ["a_dial_that_nothing_took_up", [coded("ECONNREFUSED")]],
+    ["the_pause_behind_such_a_dial", [inPause(coded("ECONNREFUSED"))]],
+    ["a_full_daemon", [coded("connections_full")]],
+    ["a_start_that_failed_for_a_reason_that_stays", [coded("native_payload_missing")]],
+    ["an_answer_behind_a_pass_that_got_none", [noAnswer(), sessionBusy]],
+])("a_turn_waits_for_its_checkpoint_behind_%s", async (_cause, ends) => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    await passes(pi, ends);
+    const order: string[] = [];
+    const ended = pi.emit("agent_end").then(() => order.push("returned"));
+    await eventually(() => checkpoints.length === 1);
+    order.push("released");
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await ended;
+    expect(order).toEqual(["released", "returned"]);
+});
 
 it("a_second_turn_starts_no_second_checkpoint", async () => {
     const pi = await openPi();

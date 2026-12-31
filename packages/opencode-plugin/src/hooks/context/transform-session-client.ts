@@ -40,6 +40,7 @@ import {
 } from "./invocation-budget";
 import {
     answersLater,
+    gotNoAnswer,
     isModuleTransportGenerationChangedResult,
     isNotUp,
     type Later,
@@ -906,6 +907,8 @@ export class PassDeclined extends Error {
     later: Later | "unasked" | undefined;
     /** Whether the daemon had the call that failed. */
     wasSent = false;
+    /** What {@link gotNoAnswer} says of the call that failed, or that the end of a wait cut off a call that was sent. */
+    gotNoAnswer = false;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1257,6 +1260,18 @@ export const NOT_UP_NOTICE =
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
 
+/** Shown once in a session whose pass was declined with `gotNoAnswer`, where the harness's own messages went out. */
+export const NO_ANSWER_NOTICE =
+    "This request went out without the project's memory: Eidnara's daemon gave no answer.";
+
+/** The same where the last output went out once more. */
+export const NO_ANSWER_LAST_FORM_NOTICE =
+    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
+
+/** Shown once behind either of them, at the first request that the daemon serves, with a memory block or without one. */
+export const ANSWERS_AGAIN_NOTICE =
+    "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
+
 /** What the gate read of a request that it declined, for {@link overLimitNotice}. */
 export interface OverLimit {
     /** The request with what Eidnara adds: the provider's count where that decided, and the charge elsewhere. */
@@ -1301,7 +1316,7 @@ export type TransformPassOutcome =
           readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
-           * known to have a summary, and nothing was said of it but `isNotUp`.
+           * known to have a summary, and nothing was said of it but `isNotUp` or `gotNoAnswer`.
            */
           readonly isBareAgain?: true;
           /** The session's requests are refused for this, and the next one will be as well. */
@@ -1311,6 +1326,11 @@ export type TransformPassOutcome =
            * neither `overLimit` nor `isBareAgain` of the pass.
            */
           readonly isNotUp?: true;
+          /**
+           * The daemon is there and gave the last run of the pass no answer, whatever went out. It stands in the place of
+           * `isNotUp`, and a plugin that says so says nothing else of what the request lacks.
+           */
+          readonly gotNoAnswer?: true;
       };
 
 export interface TransformSessionClient {
@@ -1793,20 +1813,24 @@ export function createTransformSessionClient(
          * bring that count over the limit.
          */
         const isKnownTooLong = Boolean(rerun?.absent?.isTooLong || rerun?.ahead?.from);
-        /** Why a pass that waited was ended. */
-        const endOfWait = (): PassDeclined =>
-            new PassDeclined(
+        /** Why a pass that waited was ended, behind the call that failed with `cut` where one was under way. */
+        const endOfWait = (cut?: unknown): PassDeclined => {
+            const end = new PassDeclined(
                 sessionId,
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
+            const isCut = isHostCallError(cut) && cut.code === "aborted" && wasSent(cut);
+            end.gotNoAnswer = isCut || gotNoAnswer(cut);
+            return end;
+        };
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
-        const assertCurrentPass = (): void => {
+        const assertCurrentPass = (cut?: unknown): void => {
             if (states.get(sessionId) !== state) throw new PassDeclined(sessionId, "cleared");
             if (lease.signal.aborted) throw new PassDeclined(sessionId, "superseded");
             source.assertCurrent?.();
             // The time is read as well, since a timer does not fire within a long synchronous step.
             const isOver = signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
-            if (isOver && !isLate) throw endOfWait();
+            if (isOver && !isLate) throw endOfWait(cut);
         };
         let hasTold: SummaryWait | undefined;
         /** The log has it too, for a harness that runs without a screen. */
@@ -2432,7 +2456,7 @@ export function createTransformSessionClient(
                         timeoutMs: remainingMs,
                     });
                 } catch (error) {
-                    assertCurrentPass();
+                    assertCurrentPass(error);
                     const failed = new PassDeclined(
                         sessionId,
                         "discovery_declined",
@@ -2441,6 +2465,7 @@ export function createTransformSessionClient(
                     );
                     failed.later = answersLater(error);
                     failed.wasSent = wasSent(error);
+                    failed.gotNoAnswer = gotNoAnswer(error);
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3295,7 +3320,7 @@ export function createTransformSessionClient(
                 caught instanceof CaptureBudgetExceeded
                     ? new PassDeclined(sessionId, "capture_bytes", caught.message)
                     : !(caught instanceof PassDeclined) && signal.aborted && !lease.signal.aborted
-                      ? endOfWait()
+                      ? endOfWait(caught)
                       : caught;
             const reason = error instanceof PassDeclined ? error.reason : undefined;
             isLate ||= reason === "summary_late" || reason === "answer_late";
@@ -3426,7 +3451,9 @@ export function createTransformSessionClient(
                 const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
                 const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
+                if (error instanceof PassDeclined ? error.gotNoAnswer : gotNoAnswer(error))
+                    deliveries.outcome = { ...deliveries.outcome, gotNoAnswer: true };
+                else if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&

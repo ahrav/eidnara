@@ -62,7 +62,9 @@ import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
+    ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
+    NO_ANSWER_NOTICE,
     NOT_UP_NOTICE,
     overLimitNotice,
     refusedNotice,
@@ -1352,10 +1354,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
+    /** Sessions whose latest pass got no answer from a daemon that is there, until their turn ends. */
+    const unansweredSessions = new Set<string>();
     const stateNoticed = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
+    const noAnswerNoticed = new Set<string>();
+    const answersAgainNoticed = new Set<string>();
     const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
@@ -1370,6 +1376,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
+        unansweredSessions.delete(sessionId);
         // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
         // it what it has not sent.
         offerTyped(sessionId, ctx);
@@ -1462,6 +1469,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
+            if (declined?.gotNoAnswer) unansweredSessions.add(sessionId);
             const refused = outcome && refusedNotice(outcome, "pi");
             const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
@@ -1472,6 +1480,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
             const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
             const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
+            const answersAgain = outcome?.kind === "applied" && noAnswerNoticed.has(sessionId);
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
             // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
@@ -1483,7 +1492,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     m.summary.includes("\n</project-memory>"),
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
-            const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const isSilent = declined?.gotNoAnswer;
+            const lacksMemory = (isSilent || declined?.isNotUp) && hasMemory && !hasOldMemory;
             const unresolved = declined?.sessionUnresolved;
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
@@ -1492,8 +1502,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
-                [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
+                [lacksMemory && !isSilent, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
+                [lacksMemory && isSilent, noAnswerNoticed, NO_ANSWER_NOTICE],
+                [answersAgain, answersAgainNoticed, ANSWERS_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
@@ -2442,9 +2454,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     let switches = 0;
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
         // With no route on the present connection the daemon does not serve the session, as while it
-        // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
-        // what the user types, so it goes on behind the turn.
-        const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
+        // starts, and one that gave the turn's pass no answer can keep the route. The checkpoint can then
+        // take the time limits of two calls, for which Pi would hold what the user types, so it goes on
+        // behind the turn.
+        const gotNoAnswer = unansweredSessions.delete(sessionId);
+        const isAwaited = !gotNoAnswer && moduleClient.hasSessionRoute?.(sessionId) !== false;
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
@@ -2837,6 +2851,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
+        unansweredSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
         unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);

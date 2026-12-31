@@ -132,13 +132,14 @@ export interface ManagedDemandResult {
     reason: string;
     /** The daemon's state behind a refused start. */
     state?: string;
+    checks?: DaemonResultV1["checks"];
     storage: StorageReadiness | null;
     /** `false` where no daemon said so: the look for the store failed. */
     storageReported?: boolean;
     authenticatedDaemonId?: Uint8Array;
 }
 
-type RefusedDemand = Pick<ManagedDemandResult, "reason" | "state">;
+type RefusedDemand = Pick<ManagedDemandResult, "reason" | "state" | "checks">;
 
 export interface ManagedDemandStart {
     (request: {
@@ -481,6 +482,7 @@ export function createLazyManagedDemandStart(
             ok: outcome.result.ok,
             reason: outcome.result.reason,
             state: outcome.result.state,
+            checks: outcome.result.checks,
             storage: outcome.storage,
             ...(outcome.storageReported === undefined
                 ? {}
@@ -626,6 +628,16 @@ export const wasSent = (error: unknown): boolean => hostCallErrorKind(error) ===
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
+}
+
+/**
+ * Whether the daemon is there and gave the call that failed with `error` no answer: nothing came back in the time of a
+ * call that was sent, or a start check met a running daemon that did not answer. It holds in the pause behind that too.
+ */
+export function gotNoAnswer(error: unknown): boolean {
+    if (!isRecord(error)) return false;
+    if (error.code === CONNECTION_BACKOFF_CODE) return gotNoAnswer(error.behind);
+    return error.isUnanswered === true || (wasSent(error) && error.code === "request_deadline");
 }
 
 /**
@@ -1951,9 +1963,16 @@ export class HostModuleTransport {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
         if (this.startsNone) throw new Error("no daemon is started while the instance closes");
-        const refusedStart = ({ reason: code, state }: RefusedDemand): Error => {
+        const refusedStart = ({ reason: code, state, checks }: RefusedDemand): Error => {
             const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
-            return Object.assign(new Error(said), { code, state });
+            // A start that was cut ahead of any look at a running daemon has this reason too, and its check passes.
+            const isUnanswered =
+                code === "startup_timeout" &&
+                state === "running" &&
+                checks?.some(
+                    ({ id, status }) => id === "lifecycle.publication" && status === "fail",
+                );
+            return Object.assign(new Error(said), { code, state, isUnanswered });
         };
         const onLateRefusal = (refused: RefusedDemand): void => {
             if (performance.now() >= this.nextProbeMs) this.beginBackoff(refusedStart(refused));
