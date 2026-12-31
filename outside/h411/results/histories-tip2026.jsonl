@@ -1,0 +1,151 @@
+{"build":"tip2026","n":1,"history":"revise / pi-archive, pi-revise","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":2,"history":"merge / oc-revise, pi-revise, pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":3,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":4,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":5,"history":"revise / user-reject, user-stale, oc-revise","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":6,"history":"revise / pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":7,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":8,"history":"merge / pi-merge, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":9,"history":"merge / pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":10,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":11,"history":"create / user-reject, user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":12,"history":"revise / user-stale, pi-archive, user-stale","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":13,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":14,"history":"create / oc-revise, oc-revise, pi-merge","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":15,"history":"revise / user-reject, pi-revise, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":16,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":17,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":18,"history":"create / pi-merge, pi-merge, pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":19,"history":"create / pi-archive, oc-revise, pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":20,"history":"revise / oc-revise, oc-revise, user-stale","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":21,"history":"merge / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":22,"history":"revise-anti / oc-revise, oc-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":23,"history":"create / pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":24,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":25,"history":"revise-anti+day / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":26,"history":"create / pi-revise, oc-revise, oc-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":27,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":28,"history":"revise / pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":29,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":30,"history":"merge / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":31,"history":"create-anti+day / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":32,"history":"create / user-stale, oc-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":33,"history":"create / user-reject, user-stale, oc-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":34,"history":"revise / pi-archive, oc-revise, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":35,"history":"revise / user-stale, user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":36,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":37,"history":"create-anti+day / pi-revise","first":"applied","retry":"refused: key used","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":38,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":39,"history":"revise / pi-archive, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":40,"history":"revise-anti / user-reject, user-stale, oc-revise","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":41,"history":"merge / pi-revise, user-stale","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":42,"history":"revise-anti / pi-archive, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":43,"history":"merge / pi-merge, pi-merge, user-stale","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":44,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":45,"history":"create / pi-archive, user-reject, user-reject","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":46,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":47,"history":"merge / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":48,"history":"merge / oc-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":49,"history":"merge / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":50,"history":"create / pi-archive, pi-archive","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":51,"history":"revise / user-reject, user-reject, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":52,"history":"merge / user-reject, pi-revise, pi-revise","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":53,"history":"revise-anti+day / pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":54,"history":"merge / pi-merge, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":55,"history":"create / user-reject, user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":56,"history":"revise / pi-merge","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":57,"history":"create / pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":58,"history":"revise / user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":59,"history":"create / oc-revise, pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":60,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":61,"history":"merge / user-reject, user-stale","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":62,"history":"merge / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":63,"history":"merge / oc-revise, pi-archive, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":64,"history":"revise-anti / pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":65,"history":"create / pi-archive","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":66,"history":"merge / pi-merge, oc-revise, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":67,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":68,"history":"create / user-stale, user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":69,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":70,"history":"create / user-reject","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":71,"history":"revise-anti+day / oc-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":72,"history":"create / user-reject","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":73,"history":"create-anti+day / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":74,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":75,"history":"create-anti / user-stale, pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":76,"history":"revise-anti+day / user-reject, pi-archive, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":77,"history":"merge / user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":78,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":79,"history":"revise / pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":80,"history":"create-anti+day / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":81,"history":"merge / user-stale, oc-revise, pi-merge","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":82,"history":"merge / user-stale, oc-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":83,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":84,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":85,"history":"create / oc-revise, oc-revise, oc-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":86,"history":"revise / pi-merge","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":87,"history":"merge / pi-merge, pi-merge","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":88,"history":"merge / pi-archive, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":89,"history":"revise-anti / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":90,"history":"revise-anti / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":91,"history":"revise / pi-archive, pi-merge, user-stale","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":92,"history":"merge / pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":93,"history":"revise / user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":94,"history":"revise / user-stale, pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":95,"history":"create / pi-merge, user-stale, pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":96,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":97,"history":"merge / user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":98,"history":"revise / user-stale, pi-merge, pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":99,"history":"revise / user-reject, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":100,"history":"merge / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":101,"history":"create / user-reject","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":102,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":103,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":104,"history":"merge / pi-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":105,"history":"create-anti+day / pi-archive","first":"applied","retry":"refused: key used","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":106,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":107,"history":"revise / user-reject, oc-revise, oc-revise","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":108,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":109,"history":"revise-anti / oc-revise, oc-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":110,"history":"create / oc-revise, oc-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":111,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":112,"history":"create-anti / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":113,"history":"revise / pi-archive, pi-merge, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":114,"history":"create-anti+day / user-stale, user-reject","first":"applied","retry":"refused: key used","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":115,"history":"revise / pi-merge, user-stale","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":116,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":117,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":118,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":119,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":120,"history":"revise / oc-revise, user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":121,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":122,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":123,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":124,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":125,"history":"create / oc-revise, pi-archive","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":126,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":127,"history":"revise / pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":128,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":129,"history":"merge / oc-revise","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":130,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":131,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":132,"history":"create / pi-revise","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":133,"history":"revise / oc-revise, pi-archive","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":134,"history":"revise / oc-revise, user-stale","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":135,"history":"create-anti+day / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":136,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":137,"history":"merge / pi-merge, pi-revise, user-stale","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":138,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":139,"history":"revise / pi-archive, user-stale","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":140,"history":"create / pi-archive, oc-revise, user-stale","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":141,"history":"archive / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"2|1 -> 2|1"}
+{"build":"tip2026","n":142,"history":"create / pi-merge, oc-revise, pi-merge","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":143,"history":"create / pi-archive","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":144,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":145,"history":"revise / pi-archive, pi-revise","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":146,"history":"revise / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":147,"history":"create / pi-archive","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":148,"history":"create / nothing","first":"applied","retry":"already applied","told":true,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","n":149,"history":"revise / pi-merge","first":"applied","retry":"refused: revise the newer","told":false,"once":true,"rows":"1|0 -> 1|0"}
+{"build":"tip2026","n":150,"history":"merge / user-reject","first":"applied","retry":"refused: not found","told":false,"once":true,"rows":"1|1 -> 1|1"}
+{"build":"tip2026","seed":"2026","histories":150,"firstApplied":150,"told":90,"once":150,"byClass":{"refused: not found":33,"refused: revise the newer":24,"already applied":90,"refused: key used":3}}

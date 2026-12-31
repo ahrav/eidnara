@@ -47,6 +47,9 @@ same send again, and what does the tool answer once it has the gateway's shape?
   prototype alone, `a6e8c841d8`), `results/drift-tipfirst-shim*.jsonl`, `results/kinds-tipfirst-shim.txt` and
   `results/other-words-tipfirst-shim.txt` (the branch's head, `063b10217a`); `results/drift-shim.jsonl` is the whole
   table at that head.
+- `rig/histories.ts`: 300 generated histories of a call, zero to three changes by other hands and the call again (two
+  seeds of 150; `results/histories-*.jsonl` and `.log`): the tip tells 174 of 300 that the call took effect, the
+  branch's head 300 of 300; no second delivery wrote at either.
 - `results/e2e-proto.log`: six files of the tree's end-to-end suite on bundles built from `a6e8c841d8`; `rig/e2e-both.sh`
   and `results/e2e-both.log`: eleven files on bundles of the branch's head and on bundles with the tip's `execute.ts`
   (38 pass, 6 skip, 0 fail on each, equal file by file).
