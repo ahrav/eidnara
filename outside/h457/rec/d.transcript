@@ -1,0 +1,118 @@
+
+## d01 a fresh data root gets the copy of eidnara alone; no admission records are installed here  [17:11:28 UTC]
+$ cp -a /data/tsw/tmp/h457.uzp8jB/b/copy-eidnara /data/tsw/tmp/h457.uzp8jB/d/data/eidnara
+--- stdout
+--- stderr
+--- status 0
+
+## d02 daemon start  [17:11:33 UTC]
+$ eidnara daemon start
+--- stdout
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## d03 status  [17:11:36 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":20},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## d04 scan before the erase  [17:11:36 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/d/data pelgar thawmonth cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86
+--- stdout
+pelgar	eidnara/context/kernel/kernel.sqlite	1
+pelgar	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+pelgar	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+thawmonth	eidnara/context/kernel/kernel.sqlite	1
+thawmonth	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+thawmonth	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/kernel.sqlite	4
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	5
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	name (artifact)
+--- stderr
+--- status 1
+
+## d05 erase the twin in ws-b (its last holder)  [17:11:37 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/d/data
+--- status 1
+
+## d06 the same erase 3 s later  [17:11:40 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/d/data
+--- status 1
+
+## d07 search rebuild  [17:11:40 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"kind":"terminal","terminal":"not_current"}
+--- stderr
+--- status 1
+
+## d08 the same erase 40 s later (the maintenance passes run every 30 seconds)  [17:12:15 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/d/data
+--- status 1
+
+## d09 scan  [17:12:16 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/d/data pelgar thawmonth cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86
+--- stdout
+pelgar	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+pelgar	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+thawmonth	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+thawmonth	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/kernel.sqlite	4
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	5
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	name (artifact)
+--- stderr
+--- status 1
+
+## d10 daemon status  [17:12:17 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h457.uzp8jB/d/data
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 14 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (kernel_lagging)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (kernel_lagging) remediation=inspect_kernel_projector
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## d11 daemon stop  [17:12:53 UTC]
+$ eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0

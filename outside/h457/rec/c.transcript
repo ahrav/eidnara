@@ -1,0 +1,231 @@
+
+## c01 a fresh data root gets the copy of eidnara alone (the README's copy), no daemon  [17:10:10 UTC]
+$ cp -a /data/tsw/tmp/h457.uzp8jB/b/copy-eidnara /data/tsw/tmp/h457.uzp8jB/c/data/eidnara
+--- stdout
+--- stderr
+--- status 0
+
+## c02 daemon start  [17:10:15 UTC]
+$ eidnara daemon start
+--- stdout
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## c03 status  [17:10:18 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":20},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## c04 Find and Read in ws-b  [17:10:18 UTC]
+$ bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-b pelgar
+--- stdout
+{"find":{"query":"pelgar","workspace":"ws-b","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_233d4dbf91b05e6b8085f92a6ae72216","label":"inferred","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_233d4dbf91b05e6b8085f92a6ae72216","revision":1,"outcome":"content","summary":"the pelgar orchard is pruned by lantern in thawmonth"}}
+--- stderr
+--- status 0
+
+## c05 install-search-admission  [17:10:18 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host install-search-admission /data/tsw/tmp/h457.uzp8jB/b/admission/runtime-manifest.json /data/tsw/tmp/h457.uzp8jB/b/admission/campaign-evidence.json
+--- stdout
+installed
+--- stderr
+--- status 0
+
+## c06.1 status  [17:10:21 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"lane_not_ready","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: the local embeddings lane is not ready: starting","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":20},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## c06.2 status  [17:10:23 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"lane_not_ready","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: the local embeddings lane is not ready: starting","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":20},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## c06.3 status  [17:10:25 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: source hold names a consumer that is not registered","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c06.4 status  [17:10:27 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: source hold names a consumer that is not registered","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c06.5 status  [17:10:29 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: source hold names a consumer that is not registered","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c06.6 status  [17:10:31 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: source hold names a consumer that is not registered","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":3,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c06.7 status  [17:10:33 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: source hold names a consumer that is not registered","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":3,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c06.8 status  [17:10:35 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: every episode of the allowance is consumed","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":3,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c06.9 status  [17:10:37 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: every episode of the allowance is consumed","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":20},"record":{"attempt_id":"registration-84f4b102fe5a6749d7273ddffc0494ad","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":3,"deadline":1798751424835},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## c07 erase the twin in ws-b  [17:10:59 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/c/data
+--- status 1
+
+## c08 search rebuild  [17:10:59 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"kind":"terminal","terminal":"not_current"}
+--- stderr
+--- status 1
+
+## c09 search disable  [17:10:59 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search disable
+--- stdout
+{"kind":"terminal","reason":"replacement contract mismatch: selection is unfinished","terminal":"refused"}
+--- stderr
+--- status 1
+
+## c10 status  [17:10:59 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"recovery_required","state":"refused"},"kind":"status","progress":{"blocked":null,"checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":23},"record":{"consumer_id":"search-projection","deregistered":false,"state":"disabled","through":null}}
+--- stderr
+--- status 0
+
+## c11 search recover  [17:10:59 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search recover --authorization seat-h457-recovery-c1
+--- stdout
+{"kind":"terminal","reason":"replacement contract mismatch: recovery names another selection","terminal":"refused"}
+--- stderr
+--- status 1
+
+## c12 search abandon  [17:11:00 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search abandon --operator seat-h457 --reason trial
+--- stdout
+{"kind":"terminal","terminal":"nothing_to_abandon"}
+--- stderr
+--- status 1
+
+## c13 the same erase again  [17:11:00 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/c/data
+--- status 1
+
+## c14 scan  [17:11:00 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/c/data pelgar thawmonth cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86
+--- stdout
+pelgar	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+pelgar	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+thawmonth	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+thawmonth	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/kernel.sqlite	4
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	5
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	name (artifact)
+--- stderr
+--- status 1
+
+## c15 daemon stop  [17:11:01 UTC]
+$ eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## c16 the admission records removed again (search-admission), daemon stopped  [17:11:01 UTC]
+$ rm -rf /data/tsw/tmp/h457.uzp8jB/c/data/search-admission /data/tsw/tmp/h457.uzp8jB/c/data/search-lifecycle /data/tsw/tmp/h457.uzp8jB/c/data/search-families
+--- stdout
+--- stderr
+--- status 0
+
+## c17 daemon start  [17:11:01 UTC]
+$ eidnara daemon start
+--- stdout
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## c18 status  [17:11:04 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":25},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## c19 the same erase again, with no admission records  [17:11:04 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/c/data
+--- status 1
+
+## c20 scan  [17:11:05 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/c/data pelgar thawmonth cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86
+--- stdout
+pelgar	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+pelgar	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+thawmonth	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	1
+thawmonth	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	3
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/kernel.sqlite	4
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/lifecycle/generations/19e933920f5b2d21db9b7d94f7485ab65da824a95e915207341d3ffd5c9af30b/search.sqlite	5
+cf8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	eidnara/context/kernel/artifacts/objects/cf/8f237cd0cc7503aaee01cb6b6c131522dae592b266323b5475d7889c23cf86	name (artifact)
+--- stderr
+--- status 1
+
+## c21 daemon stop  [17:11:28 UTC]
+$ eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0

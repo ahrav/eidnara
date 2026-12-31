@@ -1,0 +1,295 @@
+
+## s01 daemon start  [16:51:51 UTC]
+$ eidnara daemon start
+--- stdout
+Daemon start: stopped (harness_unavailable)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 1
+
+## s02 daemon status  [16:51:51 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h457.uzp8jB/s/data
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 1
+
+## s03 host --version  [16:51:51 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host --version
+--- stdout
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 9f3af4a1a7d2f03cac05abaaa71187659d88c8d6f3336dd771401d3477336d58
+--- stderr
+--- status 0
+
+## s04 daemon start, the person's own environment (the first start ran with the seat's AWS_PROFILE in it)  [16:52:27 UTC]
+$ eidnara daemon start
+--- stdout
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## s05 daemon status  [16:52:27 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h457.uzp8jB/s/data
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## s06 the marker  [16:52:43 UTC]
+$ touch /data/tsw/tmp/h457.uzp8jB/s/data/eidnara/portable-seeding.marker
+--- stdout
+--- stderr
+--- status 0
+
+## s07 seed the twin text in ws-a  [16:52:43 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --seed \{\"workspace\":\"ws-a\"\,\"existing_project\":false\,\"write\":\{\"put\":\{\"name\":\"twin\"\,\"memory\":\{\"category\":\"FACT\"\,\"summary\":\"the\ zorvex\ ledger\ closes\ at\ noon\ on\ qvalen\ street\"\,\"rationale\":\"\"\,\"source_kind\":\"assistant\"\,\"lineage\":\"eidnara_memory\"\}\}\}\}
+--- stdout
+{"object_id":"mem_96686f6c73e098373f87ac9edd936ddb","revision":1}
+--- stderr
+--- status 0
+
+## s08 seed the twin text in ws-b  [16:52:43 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --seed \{\"workspace\":\"ws-b\"\,\"existing_project\":false\,\"write\":\{\"put\":\{\"name\":\"twin\"\,\"memory\":\{\"category\":\"FACT\"\,\"summary\":\"the\ zorvex\ ledger\ closes\ at\ noon\ on\ qvalen\ street\"\,\"rationale\":\"\"\,\"source_kind\":\"assistant\"\,\"lineage\":\"eidnara_memory\"\}\}\}\}
+--- stdout
+{"object_id":"mem_233d4dbf91b05e6b8085f92a6ae72216","revision":1}
+--- stderr
+--- status 0
+
+## s09 seed a text of ws-a alone  [16:52:43 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --seed \{\"workspace\":\"ws-a\"\,\"existing_project\":false\,\"write\":\{\"put\":\{\"name\":\"alone-a\"\,\"memory\":\{\"category\":\"FACT\"\,\"summary\":\"the\ brimtal\ kiln\ fires\ on\ wednesdays\"\,\"rationale\":\"\"\,\"source_kind\":\"assistant\"\,\"lineage\":\"eidnara_memory\"\}\}\}\}
+--- stdout
+{"object_id":"mem_c3cb959abfc2513a09898b947ff01699","revision":1}
+--- stderr
+--- status 0
+
+## s10 seed a text of ws-b alone  [16:52:43 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --seed \{\"workspace\":\"ws-b\"\,\"existing_project\":false\,\"write\":\{\"put\":\{\"name\":\"alone-b\"\,\"memory\":\{\"category\":\"FACT\"\,\"summary\":\"the\ oskrel\ ferry\ leaves\ from\ pier\ nine\"\,\"rationale\":\"\"\,\"source_kind\":\"assistant\"\,\"lineage\":\"eidnara_memory\"\}\}\}\}
+--- stdout
+{"object_id":"mem_a116d02c5f80f6f34dfd4c87fbb8bb03","revision":1}
+--- stderr
+--- status 0
+
+## s11 search status  [16:52:43 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":5},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## s12 Find and Read in ws-a for a word of the twin text  [16:53:30 UTC]
+$ bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-a zorvex
+--- stdout
+{"find":{"query":"zorvex","workspace":"ws-a","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_96686f6c73e098373f87ac9edd936ddb","label":"inferred","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_96686f6c73e098373f87ac9edd936ddb","revision":1,"outcome":"content","summary":"the zorvex ledger closes at noon on qvalen street"}}
+--- stderr
+--- status 0
+
+## s13 Find and Read in ws-b for a word of the twin text  [16:53:50 UTC]
+$ bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-b zorvex
+--- stdout
+{"find":{"query":"zorvex","workspace":"ws-b","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_233d4dbf91b05e6b8085f92a6ae72216","label":"inferred","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_233d4dbf91b05e6b8085f92a6ae72216","revision":1,"outcome":"content","summary":"the zorvex ledger closes at noon on qvalen street"}}
+--- stderr
+--- status 0
+
+## s14 scan before any erase  [16:54:24 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/s/data zorvex qvalen brimtal oskrel a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb
+--- stdout
+zorvex	eidnara/context/kernel/artifacts/objects/a8/8d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	1
+zorvex	eidnara/context/kernel/kernel.sqlite-wal	7
+qvalen	eidnara/context/kernel/artifacts/objects/a8/8d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	1
+qvalen	eidnara/context/kernel/kernel.sqlite-wal	7
+brimtal	eidnara/context/kernel/artifacts/objects/3c/248ca4616c4ae3f609b5c10eb2b37b53f3c845ef554e46fb65a9da9a0787b2	1
+brimtal	eidnara/context/kernel/kernel.sqlite-wal	2
+oskrel	eidnara/context/kernel/artifacts/objects/82/a061793ee9d96f4a4e9ee8a4fbd6cd8c787f91720a8bcb63ee6a76c24f40af	1
+oskrel	eidnara/context/kernel/kernel.sqlite-wal	1
+a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	eidnara/context/kernel/kernel.sqlite-wal	22
+a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	eidnara/context/kernel/artifacts/objects/a8/8d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	name (artifact)
+--- stderr
+--- status 1
+
+## s15 workspace show ws-a  [16:54:36 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace show --workspace ws-a
+--- stdout
+{"memories":2,"kept_for_one_person":0,"state":"open"}
+--- stderr
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h457.uzp8jB/s/data
+--- status 0
+
+## s16 erase the twin text in ws-a, first run  [16:54:37 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-a --key mem_96686f6c73e098373f87ac9edd936ddb --operator seat-h457
+--- stdout
+{"joined":[],"state":"done"}
+--- stderr
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/s/data
+--- status 0
+
+## s17 the same command again  [16:54:37 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-a --key mem_96686f6c73e098373f87ac9edd936ddb --operator seat-h457
+--- stdout
+{"joined":[],"state":"done"}
+--- stderr
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/s/data
+--- status 0
+
+## s18 the same command again, 3 s later  [16:54:40 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-a --key mem_96686f6c73e098373f87ac9edd936ddb --operator seat-h457
+--- stdout
+{"joined":[],"state":"done"}
+--- stderr
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/s/data
+--- status 0
+
+## s19 Find in ws-a for the twin word, and a Read of the erased key  [16:54:49 UTC]
+$ env ASK_READ=mem_96686f6c73e098373f87ac9edd936ddb@1 bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-a zorvex
+--- stdout
+{"find":{"query":"zorvex","workspace":"ws-a","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[]}}
+{"read_by_key":{"key":"mem_96686f6c73e098373f87ac9edd936ddb","revision":1,"outcome":"missing"}}
+--- stderr
+--- status 0
+
+## s20 Find and Read in ws-b for the twin word  [16:54:49 UTC]
+$ bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-b zorvex
+--- stdout
+{"find":{"query":"zorvex","workspace":"ws-b","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_233d4dbf91b05e6b8085f92a6ae72216","label":"inferred","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_233d4dbf91b05e6b8085f92a6ae72216","revision":1,"outcome":"content","summary":"the zorvex ledger closes at noon on qvalen street"}}
+--- stderr
+--- status 0
+
+## s21 scan behind the erase in ws-a (done)  [16:54:50 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/s/data zorvex qvalen a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb
+--- stdout
+zorvex	eidnara/context/kernel/artifacts/objects/a8/8d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	1
+zorvex	eidnara/context/kernel/kernel.sqlite	1
+qvalen	eidnara/context/kernel/artifacts/objects/a8/8d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	1
+qvalen	eidnara/context/kernel/kernel.sqlite	1
+a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	eidnara/context/kernel/kernel.sqlite	4
+a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	eidnara/context/kernel/artifacts/objects/a8/8d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	name (artifact)
+--- stderr
+--- status 1
+
+## s22 workspace show ws-a  [16:54:50 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace show --workspace ws-a
+--- stdout
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+--- stderr
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h457.uzp8jB/s/data
+--- status 0
+
+## s23 search status  [16:54:50 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":10},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## s24.1 erase the twin text in ws-b, run 1  [16:55:07 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace ws-b --key mem_233d4dbf91b05e6b8085f92a6ae72216 --operator seat-h457
+--- stdout
+{"joined":[],"state":"done"}
+--- stderr
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/s/data
+--- status 0
+
+## s25 scan behind the erase in ws-b  [16:55:08 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/s/data zorvex qvalen a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb
+--- stdout
+zorvex	none
+qvalen	none
+a88d1204267224be5192529ff3a88552a8452063684205ade26a01621bc620fb	none
+--- stderr
+--- status 0
+
+## s26 search rebuild on a standard installation  [16:55:08 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"kind":"terminal","terminal":"not_current"}
+--- stderr
+--- status 1
+
+## s27 search disable on a standard installation  [16:55:08 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search disable
+--- stdout
+{"kind":"terminal","reason":"replacement contract mismatch: search unavailable; no slice has run","terminal":"refused"}
+--- stderr
+--- status 1
+
+## s28 search status  [16:55:08 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":14},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## s29 search recover  [16:55:08 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search recover --authorization seat-h457-ref
+--- stdout
+{"kind":"terminal","terminal":"not_disabled"}
+--- stderr
+--- status 1
+
+## s30 search abandon  [16:55:08 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search abandon --operator seat-h457 --reason trial
+--- stdout
+{"kind":"terminal","terminal":"nothing_to_abandon"}
+--- stderr
+--- status 1
+
+## s31 search status  [16:55:08 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":14},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## s32 daemon stop  [16:55:38 UTC]
+$ eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## s33 daemon status  [16:55:39 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h457.uzp8jB/s/data
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 1

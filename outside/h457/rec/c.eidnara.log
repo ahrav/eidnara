@@ -1,0 +1,7 @@
+2026-12-31T17:10:14Z daemon: the user's configuration file /data/tsw/tmp/h457.uzp8jB/c/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T17:10:14Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T17:10:14Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T17:10:24Z daemon: search lifecycle did not advance: source hold names a consumer that is not registered
+2026-12-31T17:11:01Z daemon: the user's configuration file /data/tsw/tmp/h457.uzp8jB/c/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T17:11:01Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T17:11:01Z daemon: search lifecycle admission closed: runtime-manifest.json is absent

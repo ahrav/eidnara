@@ -1,0 +1,11 @@
+2026-12-31T17:12:56Z daemon: the user's configuration file /data/tsw/tmp/h457.uzp8jB/e/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T17:12:56Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T17:12:56Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T17:13:06Z daemon: search lifecycle rebuild completed: attempt=registration-a20324b19103f84f9805725f9f30a2d5 consumer=search-projection cause=Registration target=2 elapsed_ms=102
+2026-12-31T17:13:54Z daemon: the user's configuration file /data/tsw/tmp/h457.uzp8jB/e/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T17:13:54Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T17:13:54Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-31T17:13:59Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-31T17:13:59Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=CatchUpHoldLost target=8 elapsed_ms=115
+2026-12-31T17:14:04Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T17:14:09Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-3 consumer=search-projection-3 cause=OperatorRequest target=19 elapsed_ms=unknown
