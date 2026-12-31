@@ -1,12 +1,12 @@
 (pass) the scan's order among rows of one score > a labeled warning keeps the place of a labeled row, also where its record says that work ended [0.19ms]
 (pass) the scan's order among rows of one score > rows whose record names the whole query as its session or message stand in the same order [0.12ms]
-(pass) the scan's order among rows of one score > over several pages the limit keeps an unlabeled row and work in progress that has not ended ahead of newer ended work [1.07ms]
+(pass) the scan's order among rows of one score > over several pages the limit keeps an unlabeled row and work in progress that has not ended ahead of newer ended work [1.11ms]
 (pass) the scan's order among rows of one score > a query of object ids and the daemon's own ranking keep their order [0.94ms]
-(pass) the scan's order among rows of one score > a rule stands ahead of newer labeled rows that say otherwise: a statement typed before it and stored later, and an agent's note [0.11ms]
-(pass) the scan's order among rows of one score > a better score stands ahead of an unlabeled row, also for ended work, and a row marked stale behind both [0.10ms]
+(pass) the scan's order among rows of one score > a rule stands ahead of newer labeled rows that say otherwise: a statement typed before it and stored later, and an agent's note [0.10ms]
+(pass) the scan's order among rows of one score > a better score stands ahead of an unlabeled row, also for ended work, and a row marked stale behind both [0.09ms]
 
- 370 pass
+ 373 pass
  0 fail
- 4097 expect() calls
-Ran 370 tests across 11 files. [1.62s]
+ 4105 expect() calls
+Ran 373 tests across 11 files. [1.78s]
 exit=0
