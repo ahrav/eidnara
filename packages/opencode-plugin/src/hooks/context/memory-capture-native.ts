@@ -18,7 +18,11 @@ import { literalChainModel } from "../../config/fold-authority";
 import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
 import type { AskedModelsConfig } from "../../shared/asked-models";
 import { log } from "../../shared/logger";
-import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
+import {
+    keepsCutAnswers,
+    NativeCaptureError,
+    type NativeCaptureExecutor,
+} from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { isTokenCount } from "../../shared/model-usage";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
@@ -788,13 +792,23 @@ export function openCodeMemoryCaptureExecutor(
             }
             const usage = usageOf(result.info.tokens);
             if (usage) reportUsage?.(usage);
-            if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
+            const textOf = (parts: Array<{ type?: string; text?: string }>) =>
+                parts
+                    .filter((part) => part.type === "text")
+                    .map((part) => part.text ?? "")
+                    .join("\n");
+            // Outside seat h379, prototype: an answer cut at the output limit is in hand here, and under the switch
+            // the word carries it. The time limit ends the prompt ahead of any answer, so it carries none.
+            if (result.info.finish === "length")
+                throw new NativeCaptureError(
+                    "output_limit",
+                    undefined,
+                    false,
+                    keepsCutAnswers() ? textOf(result.parts) : undefined,
+                );
             if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");
-            const text = result.parts
-                .filter((part) => part.type === "text")
-                .map((part) => part.text ?? "")
-                .join("\n");
+            const text = textOf(result.parts);
             if (Buffer.byteLength(text) > work.maxOutputBytes)
                 throw new NativeCaptureError("output_limit");
             answer = { model: work.model, text };

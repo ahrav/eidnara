@@ -315,6 +315,35 @@ describe("OpenCode native memory capture executor", () => {
         }
     });
 
+    // Outside seat h379, prototype: the answer that OpenCode holds at the output limit goes with the word.
+    it("carries an answer cut at the output limit with its word under the switch, and none without", async () => {
+        const reported = async () => {
+            const h = harness({ finish: "length" });
+            lastClient = h.client;
+            const attempt = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            );
+            return attempt.then(
+                () => undefined,
+                (error: { code?: string; partial?: string }) => ({
+                    code: error.code,
+                    partial: error.partial,
+                }),
+            );
+        };
+        const before = process.env.EIDNARA_CAPTURE_KEEP_CUT;
+        try {
+            delete process.env.EIDNARA_CAPTURE_KEEP_CUT;
+            expect(await reported()).toEqual({ code: "output_limit", partial: undefined });
+            process.env.EIDNARA_CAPTURE_KEEP_CUT = "1";
+            expect(await reported()).toEqual({ code: "output_limit", partial: '{"ok":true}' });
+        } finally {
+            if (before === undefined) delete process.env.EIDNARA_CAPTURE_KEEP_CUT;
+            else process.env.EIDNARA_CAPTURE_KEEP_CUT = before;
+        }
+    });
+
     it.each([
         [
             { name: "ProviderAuthError", data: { providerID: "custom", message: "no key" } },
