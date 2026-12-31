@@ -773,6 +773,15 @@ export class OpencodeArm extends Arm {
             extra.plugin = [];
             extra.compaction = { auto: true, prune: true };
         }
+        // The hook of the outside seat h419, which is not meant to land as it stands: an arm whose run turned
+        // Eidnara's compaction off is given the harness's own, as `eidnara setup` leaves it (README, "Turning
+        // Eidnara off"), where `H419_HARNESS_COMPACTS` is set.
+        const laid = JSON.parse(process.env.H419_OVERLAY || "{}") as {
+            compaction?: { enabled?: boolean };
+        };
+        if (process.env.H419_HARNESS_COMPACTS && laid.compaction?.enabled === false) {
+            extra.compaction = { auto: true, prune: true };
+        }
         if (this.spec.memory === "keyed") {
             const server = { type: "local", command: this.keyedCommand(), enabled: true };
             extra.mcp = { [KEYED_SERVER]: server };
