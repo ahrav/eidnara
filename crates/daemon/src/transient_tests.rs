@@ -2292,7 +2292,7 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
 }
 
 /// Once `bash` has gone from the list the line is kept again, as a result is, whatever word a pass has stored of it. The
-/// answer behind it stays withheld while any tool is listed.
+/// answer behind it stays withheld, whatever the list names.
 #[test]
 fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
     let messages = pi_shell_turn("ls", "seven amber maps", "I go on.").messages();

@@ -1406,6 +1406,65 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
     }
 }
 
+/// Under a list that cannot be read a pass shows a result and the answer to it, and the harness's compaction takes the result
+/// ahead of the repair. Nothing tells then whose result the answer is to, so it stays withheld: under a list that names the
+/// result's tool, and under an empty one. A daemon that takes up each answer that has the cause beside its word, at its first
+/// pass under a list that can be read, stores the answer to a listed result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_whose_result_was_compacted_ahead_of_the_repair_stays_withheld() {
+    let compacted = [
+        &[row("pi", "s1", "ask")],
+        &turn("pi")[3..5],
+        &[row("pi", "u2", "ask")],
+    ]
+    .concat();
+    for is_native in [false, true] {
+        for repaired in [&[VAULT][..], &[]] {
+            let case = format!("native: {is_native}, {repaired:?}");
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, dir, project) = bound(Arc::clone(&producer), "pi", &[]).await;
+            let bind = |tools: transient::TransientTools| {
+                let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+                bound.config = keeping(tools);
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+            };
+            bind(transient::TransientTools::every());
+            pass(&handler, request("pi", &turn("pi")[..5], 0, 1_000)).await;
+            bind(listed(repaired));
+            for _ in 0..2 {
+                pass(&handler, request("pi", &compacted, 0, 1_000)).await;
+                let answer = &store.all_block_identities_for_test(SESSION)["a2"];
+                let is_word = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
+                assert!(answer.iter().all(is_word), "{case}: {answer:?}");
+            }
+            let folding = pass(&handler, request("pi", &compacted, 40, 48_000)).await;
+            assert_eq!(folding["history_summarizer"]["fired"], !is_native, "{case}");
+            if !is_native {
+                wait_for_count(&producer.starts, 1).await;
+                wait_for_idle(&store).await;
+            }
+            pass(&handler, request("pi", &compacted, 41, 48_000)).await;
+            assert_eq!(
+                found_below(dir.path(), &needles("pi")),
+                BTreeSet::new(),
+                "{case}"
+            );
+            let prompts = producer.prompts.lock().unwrap().concat();
+            assert_eq!(
+                prompts.contains("[answer withheld; bytes="),
+                !is_native,
+                "{case}"
+            );
+            for text in [VALUE, REASONING, REMINDED, TODO, COMMIT] {
+                assert!(!prompts.contains(text), "{case}: {prompts}");
+            }
+        }
+    }
+}
+
 /// A session `ses` of `harness` that the harness folds, bound on a root of its own at each of the routes 7, 8 and 9.
 async fn three_roots(harness: &str) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
     let (handler, store, dir, first) = bound(Arc::default(), harness, &[]).await;
@@ -3008,6 +3067,47 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
         handler.bind_route(test_route(7), bound);
         pass(&handler, request("opencode", &rows, 0, 1_000)).await;
         assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
+    }
+}
+
+/// The parent has withheld a listed result of its own, and its list is empty by the time that the report of a subagent comes
+/// whose session still waits for the answer to a listed one. The report and what the parent says of it are found nowhere. A
+/// daemon that asks for the subagent's wait only while the route lists a tool stores both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_report_that_comes_behind_an_emptied_list_is_withheld_for_its_subagents_wait() {
+    let needles = [RESULT, VALUE].iter().flat_map(|text| {
+        let half = hex(&sha2::Sha256::digest(text.as_bytes())[1..16]).into_bytes();
+        let digest = (format!("the digest of {text}"), half);
+        [(text.to_string(), text.as_bytes().to_vec()), digest]
+    });
+    let needles: Vec<_> = needles.collect();
+    for is_native in [false, true] {
+        let (handler, _store, dir) = with_a_child(is_native).await;
+        child_pass(&handler, WAITING).await;
+        let own = [
+            ("p0", "ask"),
+            ("p1", "step, call vault"),
+            ("p2", "step, say"),
+        ];
+        let own = own.map(|(id, shown)| row("opencode", id, shown));
+        pass(&handler, request("opencode", &own, 0, 1_000)).await;
+        let root = dir.path().join("project");
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(listed(&[]));
+        if is_native {
+            bound.config.model_chain.clear();
+        }
+        handler.bind_route(test_route(7), bound);
+        let rows = [&own[..], &reported("task", Some(CHILD))].concat();
+        for shown in [5, 6, 6] {
+            let served = pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+            assert!(
+                served.to_string().contains(RESULT),
+                "native: {is_native}: {served}"
+            );
+        }
+        let found = found_below(dir.path(), &needles);
+        assert_eq!(found, BTreeSet::new(), "native: {is_native}");
     }
 }
 
