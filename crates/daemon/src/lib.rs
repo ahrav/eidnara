@@ -126,6 +126,7 @@ pub mod production_inputs;
 pub mod projection_admission;
 pub mod projection_gates;
 pub mod projection_lifecycle;
+mod projects;
 pub mod query_route;
 pub mod release_contract;
 pub mod request_budget;
@@ -159,8 +160,8 @@ use async_trait::async_trait;
 use chrono::{Local, TimeZone};
 use host_runtime::{
     BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
-    ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
-    RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
+    ManifestSnapshot, PrimaryComponent, ProjectList, RequestCtx, RequestOutcome,
+    ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
 #[cfg(test)]
@@ -16427,6 +16428,10 @@ impl CompositeComponent for Handler {
 }
 
 impl PrimaryComponent for Handler {
+    async fn projects(&self, deadline: Instant) -> Option<ProjectList> {
+        self.stored_projects(deadline).await
+    }
+
     async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
         if let Some(message) = *self
             .connection_key_hook_failure
@@ -17076,6 +17081,12 @@ impl HandlerCore {
     #[cfg(any(test, feature = "test-support"))]
     pub fn memory_store_for_test(&self) -> Option<Arc<MemoryStore>> {
         self.store()
+    }
+
+    /// Takes the Memory Store from the daemon, whose Kernel stays ready.
+    #[cfg(feature = "test-support")]
+    pub fn take_memory_store_for_test(&self) -> Option<Arc<MemoryStore>> {
+        self.store.lock().expect("store slot mutex").take()
     }
 
     /// What auto-search did on the newest native-serving pass of any session,

@@ -614,6 +614,14 @@ fn given_up_sql() -> String {
     )
 }
 
+/// What the store knows of the projects that it serves.
+pub struct ProjectTraces {
+    /// The root of each session that sent a pass, once, as the pass brought it.
+    pub roots: Vec<String>,
+    /// How many sources wait in each queue, by the `project` that they were queued under and their harness.
+    pub waiting: Vec<(String, String, i64)>,
+}
+
 /// Pending sources of one harness that hold no frozen plan, for a question whether to drop them. A
 /// fragment of a long message counts as one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2227,6 +2235,28 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
+    /// with [`StoreError::Deadline`] at `deadline`; a lock of SQLite's can outlast it. The pending index lists the sources,
+    /// and each row that it lists says itself whose it is and that it waits. No text is read. A person's mark on a root is
+    /// no root, and is left out.
+    pub fn project_traces(&self, deadline: Instant) -> Result<ProjectTraces, MemoryStoreError> {
+        let is_over = move || Instant::now() >= deadline;
+        let traces = self
+            .inner
+            .with_conn_interruptible(deadline, is_over, |conn| {
+                let roots = conn
+                    .prepare_cached("SELECT DISTINCT project_root FROM transform_session_roots WHERE instr(project_root,?1)=0")?
+                    .query_map([super::MARK.to_string()], |row| row.get(0))?
+                    .collect::<Result<_, _>>()?;
+                let waiting = conn
+                    .prepare_cached("SELECT job.project,job.harness,COUNT(*) FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL GROUP BY job.project,job.harness")?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .collect::<Result<_, _>>()?;
+                Ok(ProjectTraces { roots, waiting })
+            })?;
+        Ok(traces)
+    }
+
     /// The queue of every project at `now_ms`, where the rows `leased` are under a lease of
     /// the caller. It returns no text and reads the pending sources, at most
     /// [`MAX_PENDING_CAPTURE_TOTAL`] of them, through the pending index, and the count of the
@@ -2710,15 +2740,37 @@ mod tests {
             store.begin_memory_capture_attempt(*row, 0).unwrap();
             store.prepare_memory_capture(*row, "[]").unwrap();
         }
+        // Another project's only source, which is finished behind the index.
+        let finished = CaptureSource {
+            project: "/finished",
+            session_id: "another-session",
+            message_id: "native-finished",
+            ..source("Keep this project fact.")
+        };
+        accepted(store.enqueue_memory_capture(finished, 1).unwrap());
         change_behind_the_pending_index(
             dir.path(),
             &format!(
-                "UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
+                "UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE project='/finished';
+                 UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
                  UPDATE memory_capture_jobs SET harness='opencode' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET abandoned_at_ms=7,text='',last_error='source_expired' WHERE job_id='{}';",
                 ids[0], ids[2], ids[3], ids[4], ids[6]
             ),
+        );
+        // The counts by project are of the rows as well, and go by whose they are now. A project of which the index
+        // alone still lists something has none.
+        let traces = store.project_traces(Instant::now() + Duration::from_secs(30));
+        let waiting = traces.unwrap().waiting;
+        let count = |project: &str, harness: &str, count| (project.into(), harness.into(), count);
+        assert_eq!(
+            waiting,
+            [
+                count("/other", "pi", 2),
+                count("/project", "opencode", 1),
+                count("/project", "pi", 2)
+            ]
         );
         assert_eq!(
             store
@@ -6212,6 +6264,13 @@ mod tests {
         };
         let unread = accepted(offer("/project", "pi", "unread"));
         let frozen = accepted(offer("/project", "pi", "frozen"));
+        // A model had this one, and its reading failed: it waits again, with no plan.
+        let failed = accepted(offer("/project", "pi", "failed"));
+        let failed = store.capture_row_for_test("/project", &failed);
+        store.begin_memory_capture_attempt(failed, 0).unwrap();
+        store
+            .fail_memory_capture(failed, "extraction_failed", 0, true, 1)
+            .unwrap();
         accepted(offer("/project", "opencode", "unread"));
         accepted(offer("/other", "pi", "unread"));
         let [unread_row, frozen_row] =
@@ -6220,10 +6279,10 @@ mod tests {
             store.begin_memory_capture_attempt(row, 0).unwrap();
         }
         store.prepare_memory_capture(frozen_row, "[]").unwrap();
-        assert_eq!(waits("pi", false), (1, 1));
-        assert_eq!(waits("pi", true), (2, 0));
+        assert_eq!(waits("pi", false), (2, 1));
+        assert_eq!(waits("pi", true), (3, 0));
 
-        assert_eq!(drops(false, None, 5), (1, 0, 1));
+        assert_eq!(drops(false, None, 5), (2, 0, 1));
         assert_eq!(waits("pi", false), (0, 1));
         let row: (String, String, i64) = store
             .with_conn_for_test(|conn| {
