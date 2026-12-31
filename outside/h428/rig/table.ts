@@ -1,0 +1,57 @@
+// Seat h428: the tables over the reports of mem-pi.ts. bun outside/h428/rig/table.ts <outDir> [<outDir> ...]
+// One table for each set of cells of one build, one arm and one environment of the daemon: instant by family of words,
+// the copies in the daemon's memory as the least and the most over the set's cells, the copies that a core record would
+// hold, the files below the daemon's data root that hold the word, and how often the model's last request holds it.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+interface Total { copies: number; inCore: number; kinds: Record<string, number> }
+interface Scan { at: string; ms: number; pid: number; who: string; totals: Record<string, Total>; stat: string; requestHolds: Record<string, number>; onDisk: Record<string, number>; cpu?: { utime: number; stime: number; hwmKb: number } }
+interface Report { tag: string; arm: string; daemonEnv?: string; commit: string; fixture: string; notes: string[]; scans: Scan[]; failed: boolean }
+
+const FAMILIES = ["lr", "ld", "la", "lg", "ur", "ud", "ua", "ty", "nv"];
+const reports: Report[] = [];
+for (const dir of process.argv.slice(2)) for (const name of readdirSync(dir).sort()) if (/^mem-pi-.*\.json$/.test(name)) reports.push(JSON.parse(readFileSync(join(dir, name), "utf8")) as Report);
+const sets = new Map<string, Report[]>();
+for (const report of reports) {
+    const key = `build ${report.commit || "?"}, arm ${report.arm}, daemon's environment ${report.daemonEnv || "none"}`;
+    sets.set(key, [...(sets.get(key) ?? []), report]);
+}
+const span = (values: number[]) => (values.length === 0 ? "-" : Math.min(...values) === Math.max(...values) ? String(values[0]) : `${Math.min(...values)}..${Math.max(...values)}`);
+for (const [key, cells] of sets) {
+    console.log(`\n## ${key}: ${cells.length} cells (${cells.map((cell) => cell.tag).join(", ")})${cells.some((cell) => cell.failed) ? " SOME FAILED" : ""}\n`);
+    for (const who of ["daemon", "pi"]) {
+        const instants = [...new Set(cells.flatMap((cell) => cell.scans.filter((scan) => scan.who === who).map((scan) => scan.at)))];
+        if (instants.length === 0) continue;
+        console.log(`### The ${who === "daemon" ? "daemon's" : "harness's (Pi's)"} memory: copies of each word (least..most over the cells)\n`);
+        console.log(`| instant | ${FAMILIES.join(" | ")} |`);
+        console.log(`|---|${FAMILIES.map(() => "---").join("|")}|`);
+        for (const at of instants) {
+            const row = FAMILIES.map((family) => span(cells.flatMap((cell) => cell.scans.filter((scan) => scan.who === who && scan.at === at).map((scan) => scan.totals[`h428${family}${cell.tag}01q`]?.copies ?? Number.NaN)).filter((n) => !Number.isNaN(n))));
+            console.log(`| ${at} | ${row.join(" | ")} |`);
+        }
+        console.log("");
+    }
+    const daemonScans = (cell: Report) => cell.scans.filter((scan) => scan.who === "daemon");
+    const instants = [...new Set(cells.flatMap((cell) => daemonScans(cell).map((scan) => scan.at)))];
+    console.log("### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it\n");
+    console.log(`| instant | ${FAMILIES.join(" | ")} |`);
+    console.log(`|---|${FAMILIES.map(() => "---").join("|")}|`);
+    for (const at of instants) {
+        const row = FAMILIES.map((family) => {
+            const of = (pick: (scan: Scan, word: string) => number) => span(cells.flatMap((cell) => daemonScans(cell).filter((scan) => scan.at === at).map((scan) => pick(scan, `h428${family}${cell.tag}01q`))));
+            return `${of((scan, word) => scan.totals[word]?.inCore ?? 0)} / ${of((scan, word) => scan.onDisk[word] ?? 0)} / ${of((scan, word) => scan.requestHolds[word] ?? 0)}`;
+        });
+        console.log(`| ${at} | ${row.join(" | ")} |`);
+    }
+    console.log("\n### The daemon: where the copies stand, by kind of mapping (summed over the cells)\n");
+    console.log("| instant | family | kind of mapping / in a core | copies |");
+    console.log("|---|---|---|---|");
+    for (const at of instants) for (const family of FAMILIES) {
+        const kinds: Record<string, number> = {};
+        for (const cell of cells) for (const scan of daemonScans(cell).filter((item) => item.at === at)) for (const [kind, n] of Object.entries(scan.totals[`h428${family}${cell.tag}01q`]?.kinds ?? {})) kinds[kind] = (kinds[kind] ?? 0) + n;
+        for (const [kind, n] of Object.entries(kinds).sort()) console.log(`| ${at} | ${family} | ${kind} | ${n} |`);
+    }
+    const cpu = cells.map((cell) => daemonScans(cell).at(-1)?.cpu).filter((item): item is NonNullable<Scan["cpu"]> => item !== undefined);
+    if (cpu.length > 0) console.log(`\nThe daemon's CPU time at the last scan, in clock ticks (user+system): ${cpu.map((item) => item.utime + item.stime).join(", ")}; its peak resident set, kB: ${cpu.map((item) => item.hwmKb).join(", ")}`);
+}

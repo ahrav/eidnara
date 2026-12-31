@@ -1,0 +1,87 @@
+diff --git a/crates/daemon/examples/direct_host_fixture.rs b/crates/daemon/examples/direct_host_fixture.rs
+index 573f671d71..d2783458f7 100644
+--- a/crates/daemon/examples/direct_host_fixture.rs
++++ b/crates/daemon/examples/direct_host_fixture.rs
+@@ -1959,10 +1959,16 @@ mod unix {
+ /// The fixture allocates as `eidnara-host` does, so its passes measure the shipped allocator.
+ #[cfg(unix)]
+ #[global_allocator]
+-static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
++static GLOBAL_ALLOCATOR: daemon::process_memory::ClearOnFree<mimalloc::MiMalloc> =
++    daemon::process_memory::ClearOnFree(mimalloc::MiMalloc);
+ 
+ #[cfg(unix)]
+ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
++    // Seat h428's instrument: with this variable set, the allocator clears what it frees, so that a scan of the
++    // process's memory finds what is still held and nothing that was dropped.
++    if std::env::var_os("H428_CLEAR_FREED").is_some_and(|value| value == "1") {
++        daemon::process_memory::clear_freed_memory();
++    }
+     daemon::process_memory::limit_c_heap_arenas();
+     daemon::descriptor_table::reserve();
+     tokio::runtime::Builder::new_multi_thread()
+diff --git a/crates/daemon/src/process_memory.rs b/crates/daemon/src/process_memory.rs
+index 965e0feaa5..57684b53d7 100644
+--- a/crates/daemon/src/process_memory.rs
++++ b/crates/daemon/src/process_memory.rs
+@@ -172,6 +172,60 @@ fn arena_limit_is_operator_set(
+         || glibc_tunables.is_some_and(|tunables| tunables.split(':').any(sets_arena_max))
+ }
+ 
++/// Whether [`ClearOnFree`] clears. Off until a process turns it on at its start.
++static CLEAR_FREED: AtomicBool = AtomicBool::new(false);
++
++/// Has the process's allocator clear each block as it is freed, from here on.
++pub fn clear_freed_memory() {
++    CLEAR_FREED.store(true, Ordering::Relaxed);
++}
++
++/// An allocator that writes zeros over a block before it gives the block back to `A`, so that what a dropped value
++/// held (a window's text, a tool's result) does not stand on in freed memory, where a core record of the process
++/// would take it. A reallocation is an allocation, a copy and a cleared free, since `A` may move the block and leave
++/// the old bytes behind.
++pub struct ClearOnFree<A>(pub A);
++
++// SAFETY: every block comes from `A` and goes back to `A` with the layout it was allocated with; the writes stay
++// inside the block (`layout.size()` bytes from `ptr`, which the caller of `dealloc` and `realloc` guarantees to be
++// a live block of that layout), and the copy reads no more than the old block holds and writes no more than the
++// new one does.
++#[allow(unsafe_code)]
++unsafe impl<A: std::alloc::GlobalAlloc> std::alloc::GlobalAlloc for ClearOnFree<A> {
++    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
++        unsafe { self.0.alloc(layout) }
++    }
++
++    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
++        unsafe { self.0.alloc_zeroed(layout) }
++    }
++
++    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
++        if CLEAR_FREED.load(Ordering::Relaxed) {
++            unsafe { std::ptr::write_bytes(ptr, 0, layout.size()) };
++        }
++        unsafe { self.0.dealloc(ptr, layout) }
++    }
++
++    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
++        if !CLEAR_FREED.load(Ordering::Relaxed) {
++            return unsafe { self.0.realloc(ptr, layout, new_size) };
++        }
++        let Ok(new_layout) = std::alloc::Layout::from_size_align(new_size, layout.align()) else {
++            return std::ptr::null_mut();
++        };
++        let new = unsafe { self.0.alloc(new_layout) };
++        if !new.is_null() {
++            unsafe {
++                std::ptr::copy_nonoverlapping(ptr, new, layout.size().min(new_size));
++                std::ptr::write_bytes(ptr, 0, layout.size());
++                self.0.dealloc(ptr, layout);
++            }
++        }
++        new
++    }
++}
++
+ fn lowered(floor: &AtomicU64, now: u64) -> u64 {
+     floor.fetch_min(now, Ordering::Relaxed).min(now)
+ }

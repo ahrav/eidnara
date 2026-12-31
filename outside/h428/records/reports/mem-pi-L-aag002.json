@@ -1,0 +1,2949 @@
+{
+ "tag": "aag002",
+ "arm": "L",
+ "daemonEnv": "H428_CLEAR_FREED=1",
+ "window": 30000,
+ "commit": "0826bd0a30+clear",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-clear",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/t4/pi-e2e-1798711829126-jonk0u/host",
+ "notes": [
+  "[2559 ms] act start: 2284 ms",
+  "[6918 ms] act listed: 4359 ms",
+  "[11010 ms] act unlisted: 4092 ms",
+  "[15044 ms] act typed: 4034 ms",
+  "[19615 ms] act quiet: 4571 ms",
+  "[22078 ms] fold: the request behind it holds <session-history>: true; it holds the listed result 0 times and the unlisted one 0 times",
+  "[26098 ms] act fold: 6483 ms",
+  "[31155 ms] act after-fold: 5057 ms",
+  "[33450 ms] act pi-exit: 2295 ms",
+  "[50948 ms] act idle: 17498 ms",
+  "[59812 ms] act other: 8864 ms",
+  "[59813 ms] log lines on transient: daemon: project memory block of session \"01a2cb94-656c-7358-9eca-17b8458ae309\": entries served: 0; left out for room: 0; left out as the session's own statements: 0 | daemon: left out a transient tool's result or the answer to one: transient_source_capture | daemon: project memory block of session \"01a2cb95-2bcd-7074-9f4d-b9b4f6cc0753\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [
+  {
+   "at": "0-start",
+   "ms": 738,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "96 42848256 28672 198230016 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 2,
+    "stime": 2,
+    "hwmKb": 41872
+   }
+  },
+  {
+   "at": "0-start",
+   "ms": 2559,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "481 170012672 0 794537984 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 84,
+    "stime": 21,
+    "hwmKb": 198960
+   }
+  },
+  {
+   "at": "1-listed-turn",
+   "ms": 4396,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 2
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "130 118779904 73728 197525504 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 14,
+    "stime": 4,
+    "hwmKb": 116068
+   }
+  },
+  {
+   "at": "1-listed-turn",
+   "ms": 6918,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 34,
+     "inCore": 34,
+     "kinds": {
+      "anon-private/yes": 25,
+      "heap/yes": 8,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 2
+     }
+    },
+    "h428ldaag00201q": {
+     "copies": 27,
+     "inCore": 27,
+     "kinds": {
+      "anon-private/yes": 23,
+      "heap/yes": 2,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 32,
+     "inCore": 32,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 8,
+      "memfd-file/yes": 2
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 33,
+     "inCore": 33,
+     "kinds": {
+      "anon-private/yes": 24,
+      "heap/yes": 8,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 2
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 2
+     }
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "590 230653952 45056 9508216832 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 103,
+    "stime": 25,
+    "hwmKb": 228412
+   }
+  },
+  {
+   "at": "2-unlisted-turn",
+   "ms": 8429,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 3,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 13,
+     "inCore": 13,
+     "kinds": {
+      "anon-private/yes": 9,
+      "memfd-file/yes": 4
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "130 97775616 77824 197423104 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 1,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 2,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 14,
+    "stime": 8,
+    "hwmKb": 102184
+   }
+  },
+  {
+   "at": "2-unlisted-turn",
+   "ms": 11009,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 46,
+     "inCore": 46,
+     "kinds": {
+      "anon-private/yes": 33,
+      "heap/yes": 12,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 4
+     }
+    },
+    "h428ldaag00201q": {
+     "copies": 35,
+     "inCore": 35,
+     "kinds": {
+      "anon-private/yes": 30,
+      "heap/yes": 4,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 39,
+     "inCore": 39,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 16,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 34,
+     "inCore": 34,
+     "kinds": {
+      "anon-private/yes": 18,
+      "heap/yes": 15,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 47,
+     "inCore": 47,
+     "kinds": {
+      "anon-private/yes": 33,
+      "heap/yes": 12,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 4
+     }
+    },
+    "h428udaag00201q": {
+     "copies": 35,
+     "inCore": 35,
+     "kinds": {
+      "anon-private/yes": 30,
+      "heap/yes": 3,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 97,
+     "inCore": 97,
+     "kinds": {
+      "anon-private/yes": 73,
+      "heap/yes": 18,
+      "memfd-file/yes": 4,
+      "stack/yes": 2
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "609 235192320 49152 9507389440 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 1,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 118,
+    "stime": 26,
+    "hwmKb": 229736
+   }
+  },
+  {
+   "at": "3-typed-turn",
+   "ms": 12464,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 3,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 8,
+     "inCore": 8,
+     "kinds": {
+      "anon-private/yes": 6,
+      "memfd-file/yes": 2
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 6,
+     "inCore": 6,
+     "kinds": {
+      "anon-private/yes": 4,
+      "memfd-file/yes": 2
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "130 96178176 77824 197378048 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 1,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 1,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 2,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 2,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 14,
+    "stime": 9,
+    "hwmKb": 102184
+   }
+  },
+  {
+   "at": "3-typed-turn",
+   "ms": 15043,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 48,
+     "inCore": 48,
+     "kinds": {
+      "anon-private/yes": 33,
+      "heap/yes": 14,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 4
+     }
+    },
+    "h428ldaag00201q": {
+     "copies": 33,
+     "inCore": 33,
+     "kinds": {
+      "anon-private/yes": 30,
+      "heap/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 35,
+     "inCore": 35,
+     "kinds": {
+      "anon-private/yes": 16,
+      "heap/yes": 18,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 33,
+     "inCore": 33,
+     "kinds": {
+      "anon-private/yes": 15,
+      "heap/yes": 17,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 50,
+     "inCore": 50,
+     "kinds": {
+      "anon-private/yes": 35,
+      "heap/yes": 13,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 4
+     }
+    },
+    "h428udaag00201q": {
+     "copies": 35,
+     "inCore": 35,
+     "kinds": {
+      "anon-private/yes": 32,
+      "heap/yes": 1,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 101,
+     "inCore": 101,
+     "kinds": {
+      "anon-private/yes": 77,
+      "heap/yes": 20,
+      "memfd-file/yes": 2,
+      "stack/yes": 2
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 29,
+     "inCore": 29,
+     "kinds": {
+      "anon-private/yes": 21,
+      "heap/yes": 6,
+      "memfd-file/yes": 2
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "609 235290624 49152 9507389440 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 1,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 1,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 121,
+    "stime": 26,
+    "hwmKb": 229824
+   }
+  },
+  {
+   "at": "4-four-turns-later",
+   "ms": 16966,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 3,
+     "inCore": 3,
+     "kinds": {
+      "anon-private/yes": 2,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 4,
+     "inCore": 4,
+     "kinds": {
+      "anon-private/yes": 3,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 2,
+     "inCore": 2,
+     "kinds": {
+      "anon-private/yes": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 10,
+     "inCore": 9,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 1,
+      "memfd-file/yes": 2
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 7,
+     "inCore": 6,
+     "kinds": {
+      "anon-private/yes": 5,
+      "file-shared/no": 1,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "131 98578432 81920 197267456 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 1,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 1,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 19,
+    "stime": 11,
+    "hwmKb": 102184
+   }
+  },
+  {
+   "at": "4-four-turns-later",
+   "ms": 19615,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 42,
+     "inCore": 42,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 19,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 26,
+     "inCore": 26,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 3,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 47,
+     "inCore": 47,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 24,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 46,
+     "inCore": 46,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 23,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 43,
+     "inCore": 43,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 19,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 25,
+     "inCore": 25,
+     "kinds": {
+      "anon-private/yes": 22,
+      "heap/yes": 1,
+      "memfd-file/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 97,
+     "inCore": 97,
+     "kinds": {
+      "anon-private/yes": 63,
+      "heap/yes": 30,
+      "memfd-file/yes": 2,
+      "stack/yes": 2
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 37,
+     "inCore": 37,
+     "kinds": {
+      "anon-private/yes": 24,
+      "heap/yes": 12,
+      "memfd-file/yes": 1
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "609 241283072 53248 9507389440 0",
+   "requestHolds": {
+    "h428lraag00201q": 1,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 1,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 1,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 1,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 2,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 1,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 134,
+    "stime": 27,
+    "hwmKb": 235684
+   }
+  },
+  {
+   "at": "5-behind-fold",
+   "ms": 23384,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 13,
+     "inCore": 8,
+     "kinds": {
+      "anon-private/yes": 8,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 15,
+     "inCore": 10,
+     "kinds": {
+      "anon-private/yes": 10,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "132 124833792 303104 196104192 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 44,
+    "stime": 17,
+    "hwmKb": 122204
+   }
+  },
+  {
+   "at": "5-behind-fold",
+   "ms": 26098,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 11,
+     "inCore": 11,
+     "kinds": {
+      "anon-private/yes": 10,
+      "heap/yes": 1
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 10,
+     "inCore": 10,
+     "kinds": {
+      "anon-private/yes": 10
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 11,
+     "inCore": 11,
+     "kinds": {
+      "anon-private/yes": 10,
+      "heap/yes": 1
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 12,
+     "inCore": 12,
+     "kinds": {
+      "anon-private/yes": 11,
+      "heap/yes": 1
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 13,
+     "inCore": 13,
+     "kinds": {
+      "anon-private/yes": 11,
+      "heap/yes": 1,
+      "stack/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 11,
+     "inCore": 11,
+     "kinds": {
+      "anon-private/yes": 11
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 43,
+     "inCore": 43,
+     "kinds": {
+      "anon-private/yes": 34,
+      "heap/yes": 9
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 9,
+     "inCore": 9,
+     "kinds": {
+      "anon-private/yes": 6,
+      "heap/yes": 3
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "869 247341056 274432 9506795520 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 176,
+    "stime": 30,
+    "hwmKb": 241812
+   }
+  },
+  {
+   "at": "6-three-turns-behind-fold",
+   "ms": 28132,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "132 124198912 303104 196001792 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 48,
+    "stime": 19,
+    "hwmKb": 121584
+   }
+  },
+  {
+   "at": "6-three-turns-behind-fold",
+   "ms": 31154,
+   "pid": 23997,
+   "who": "pi",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 10,
+     "inCore": 10,
+     "kinds": {
+      "anon-private/yes": 10
+     }
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 10,
+     "inCore": 10,
+     "kinds": {
+      "anon-private/yes": 10
+     }
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 10,
+     "inCore": 10,
+     "kinds": {
+      "anon-private/yes": 10
+     }
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 11,
+     "inCore": 11,
+     "kinds": {
+      "anon-private/yes": 11
+     }
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 12,
+     "inCore": 12,
+     "kinds": {
+      "anon-private/yes": 11,
+      "stack/yes": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 11,
+     "inCore": 11,
+     "kinds": {
+      "anon-private/yes": 11
+     }
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 34,
+     "inCore": 34,
+     "kinds": {
+      "anon-private/yes": 32,
+      "heap/yes": 2
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 9,
+     "inCore": 9,
+     "kinds": {
+      "anon-private/yes": 8,
+      "heap/yes": 1
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "869 275468288 274432 9506795520 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {},
+   "cpu": {
+    "utime": 186,
+    "stime": 31,
+    "hwmKb": 269280
+   }
+  },
+  {
+   "at": "7-pi-ended",
+   "ms": 33436,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "150 119816192 28672 196042752 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 49,
+    "stime": 19,
+    "hwmKb": 117036
+   }
+  },
+  {
+   "at": "8-idle-5s",
+   "ms": 39705,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "150 119816192 28672 196042752 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 49,
+    "stime": 19,
+    "hwmKb": 117036
+   }
+  },
+  {
+   "at": "8-idle-15s",
+   "ms": 50934,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "132 115666944 28672 196005888 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 49,
+    "stime": 19,
+    "hwmKb": 112984
+   }
+  },
+  {
+   "at": "9-other-session-three-turns",
+   "ms": 53806,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "144 119971840 69632 195887104 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 51,
+    "stime": 22,
+    "hwmKb": 117228
+   }
+  },
+  {
+   "at": "9b-other-session-thirty-turns-more",
+   "ms": 59766,
+   "pid": 23905,
+   "who": "daemon",
+   "totals": {
+    "h428lraag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428ldaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428laaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428lgaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uraag00201q": {
+     "copies": 2,
+     "inCore": 1,
+     "kinds": {
+      "anon-private/yes": 1,
+      "file-shared/no": 1
+     }
+    },
+    "h428uraag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428udaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428uaaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428uaaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428tyaag00201q": {
+     "copies": 12,
+     "inCore": 7,
+     "kinds": {
+      "anon-private/yes": 7,
+      "file-shared/no": 5
+     }
+    },
+    "h428tyaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00201q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    },
+    "h428nvaag00202q": {
+     "copies": 0,
+     "inCore": 0,
+     "kinds": {}
+    }
+   },
+   "stat": "145 125665280 253952 194166784 0",
+   "requestHolds": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 0,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 0,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 0,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "onDisk": {
+    "h428lraag00201q": 0,
+    "h428lraag00202q": 0,
+    "h428ldaag00201q": 0,
+    "h428ldaag00202q": 0,
+    "h428laaag00201q": 0,
+    "h428laaag00202q": 0,
+    "h428lgaag00201q": 0,
+    "h428lgaag00202q": 0,
+    "h428uraag00201q": 3,
+    "h428uraag00202q": 0,
+    "h428udaag00201q": 0,
+    "h428udaag00202q": 0,
+    "h428uaaag00201q": 3,
+    "h428uaaag00202q": 0,
+    "h428tyaag00201q": 3,
+    "h428tyaag00202q": 0,
+    "h428nvaag00201q": 0,
+    "h428nvaag00202q": 0
+   },
+   "cpu": {
+    "utime": 89,
+    "stime": 42,
+    "hwmKb": 122968
+   }
+  }
+ ],
+ "failed": false
+}
