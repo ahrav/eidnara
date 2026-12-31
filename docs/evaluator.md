@@ -5081,14 +5081,16 @@ opening, a file beside the labels that each run of record
 is given as `--opening`. `bun run eval:register` makes both from the four files.
 
 `eval:compare --kind` refuses a run without `--thresholds` or `--opening`, on a
-checkout that tracks no registration, and with thresholds that do not open the
+checkout whose commit holds no registration or whose working tree holds another
+one than the commit, and with thresholds that do not open the
 registration's. Under `held_out` it refuses a harness file, a workflow or labels that
 do not open the held-out ones, and under `development` a harness file or a workflow
 that does. It reads the labels, the thresholds, the workflow and the registration
 again behind the isolation target and, where one changed, says so, ends nonzero and
 leaves no gate object, as for a binary. The registration is fixed ahead of a run where
-the commit that the run's manifest names holds it: the command asks for a clean
-checkout, and the manifest names the registration's bytes. No command says how often
+the commit that the run's manifest names holds it: the command reads the file against
+that commit, whatever `git status` is told to pass over, and the manifest and the
+gate's object name the registration's bytes. No command says how often
 a checkout's history changed the registration; `git log` on its path does.
 
 ### A harness as a file

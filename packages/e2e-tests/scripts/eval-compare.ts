@@ -174,9 +174,12 @@ function checkRegistered(asked: Asked, repo: string): string {
     if (!thresholds) refuse("`--thresholds`, which its registration fixed ahead of it");
     if (!opening) refuse("`--opening`, the opening of its checkout's registration");
     const path = join(repo, registration.REGISTRATION_PATH);
-    const find = ["--literal-pathspecs", "ls-files", "--error-unmatch", path];
-    if (!existsSync(path) || git(repo, ...find).status !== 0)
-        refuse(`a registration that its checkout tracks; ${path} is none`);
+    // The commit that the manifest names holds the registration, also where `git status` is told to pass over its file.
+    const committed = git(repo, "show", `HEAD:${registration.REGISTRATION_PATH}`);
+    if (committed.status !== 0)
+        refuse(`a registration that its checkout's commit holds; ${path} is none`);
+    if (!existsSync(path) || readFileSync(path, "utf8") !== committed.stdout)
+        refuse(`the registration as its checkout's commit holds it; ${path} is another`);
     const held = readAs(path, registration.parseRegistration);
     const { salt } = readAs(opening, registration.parseOpening);
     const opens = (file: string, part: registration.Part) =>

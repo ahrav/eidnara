@@ -78,8 +78,11 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
     /** Texts of labels whose digest is looked for in a run's files. */
     const lookedFor: string[] = [];
 
-    /** Writes the registration of the test's four files into its checkout and commits it; the opening goes to `to`. */
-    async function register(to: string, message: string) {
+    /**
+     * Writes the registration of the test's four files into its checkout, and commits it where a `message` is
+     * given; the opening goes to `to`.
+     */
+    async function register(to: string, message?: string) {
         const { registered } = await import("../src/ab-eval/registration");
         const { harness, workflow, labels } = given.files;
         const made = registered({ thresholds: bounds, harness, workflow, labels });
@@ -87,6 +90,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
         const path = join(given.repo, REGISTRATION);
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, `${JSON.stringify(made.registration, null, 2)}\n`);
+        if (!message) return;
         given.git("add", ".");
         given.git("commit", "--quiet", "-m", message);
     }
@@ -464,6 +468,27 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                     "a9-registration-edited",
                     "the tracked registration edited and not committed",
                     edited,
+                );
+
+                // A11: a registration of the rewritten thresholds in the working tree alone, which `git status` is
+                // told to pass over.
+                writeFileSync(bounds, WRITTEN_AFTER);
+                const opening3 = join(root, "opening-3.json");
+                given.git("update-index", "--assume-unchanged", REGISTRATION);
+                await register(opening3);
+                const status = given.git("status", "--porcelain");
+                const unseen = await run("a11-registration-edited-unseen", {
+                    more: [...ofRecord("held_out", opening3), ...bounded()],
+                }).finally(() => {
+                    given.git("update-index", "--no-assume-unchanged", REGISTRATION);
+                    given.git("checkout", "--", REGISTRATION);
+                    writeFileSync(bounds, FIXED_BEFORE);
+                });
+                row(
+                    "a11-registration-edited-unseen",
+                    "a registration of rewritten thresholds in the working tree alone, hidden from `git status` by `git update-index --assume-unchanged`",
+                    unseen,
+                    { git_status_porcelain: status },
                 );
 
                 // A10: a second registration, of the rewritten thresholds, committed behind the first.

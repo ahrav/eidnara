@@ -348,11 +348,25 @@ describe("eval:compare", () => {
             thresholds: given.files.thresholds,
             opening: given.files.opening,
         });
-        // A checkout that tracks no registration makes no run of record.
+        // A registration in the working tree that is not the commit's, which `git status` is told to pass over.
         const tracked = join(given.repo, "packages/e2e-tests/registration.json");
+        const committed = readFileSync(tracked, "utf8");
+        given.git("update-index", "--assume-unchanged", tracked);
+        const turned = (last: string) => (last === 'f"' ? '0"' : 'f"');
+        writeFileSync(tracked, committed.replace(/[0-9a-f]"/, turned));
+        expect(given.git("status", "--porcelain")).toBe("");
+        const another = `the registration as its checkout's commit holds it; ${tracked} is another`;
+        await refused(another, "held_out", {
+            thresholds: given.files.thresholds,
+            opening: given.files.opening,
+        });
+        given.git("update-index", "--no-assume-unchanged", tracked);
+        writeFileSync(tracked, committed);
+        // A checkout whose commit holds no registration makes no run of record.
         given.git("rm", "--quiet", tracked);
         given.git("commit", "--quiet", "-m", "No registration");
-        await refused(`a registration that its checkout tracks; ${tracked} is none`, "held_out", {
+        const none = `a registration that its checkout's commit holds; ${tracked} is none`;
+        await refused(none, "held_out", {
             thresholds: given.files.thresholds,
             opening: given.files.opening,
         });
