@@ -18,6 +18,8 @@
 
 #[path = "support/cargo_build.rs"]
 mod cargo_build;
+#[path = "portable_build/clean_run.rs"]
+mod clean_run;
 #[allow(dead_code)]
 #[path = "support/data_files.rs"]
 mod data_files;
