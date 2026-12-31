@@ -1391,7 +1391,7 @@ that differ only in raw path bytes stay distinct.
 Within a project and harness there is one queue, with its lease, for each principal that a route names (Section 7.2),
 and one for the routes that name none. A source stands in the queue of the route that queued it, and only a route of
 that queue leases, extracts or publishes it. Where no route of a queue opens any more, a source without a frozen plan
-expires as above, and one with a frozen plan stays until such a route opens, a deletion of its session takes it (above) or an `erase_project` of its project abandons it (Section 7.17). A source that an
+can expire as above, and one with a frozen plan stays until such a route opens, a deletion of its session takes it (above), a drop with `all` takes it (below), an `erase_project` of its project abandons it (Section 7.17), or a restore of its project abandons it because it was first queued at or after the archive's `at_ms` (Section 7.20). A source that an
 earlier build queued stands in the queue of the routes that name none, whatever its route named.
 
 A model dispatch is recorded
@@ -2344,8 +2344,8 @@ waits for that drain, and its calls of `memory.capture.next` name no `model`. A
 judging run that a drained `next` started (above) is the daemon's own and can
 outlive the harness that called.
 
-`memory.capture.drop` drops, at the wish of the user, the pending sources that
-hold no frozen plan: those that `waiting_messages` of `session.status` counts,
+`memory.capture.drop` drops, at the wish of the user, the pending sources of the route's queue, with or without a frozen plan
+(`waiting_messages` of `session.status` counts only those without one),
 or with `all` those of every project of the route's harness from routes that name the same principal, or from routes
 that name none where the calling route names none. The booleans `all`
 and `preview` are both required, and `preview` counts and writes nothing. Its
@@ -2354,9 +2354,9 @@ answer names as `through` the last source that it counted, where it counted any:
 changes nothing in it, and any other text is `invalid_params`. A drop that sends it back takes nothing
 that was queued behind the count; a drop without it takes all that waits. A
 `preview` that sends it is `invalid_params`. A
-source is dropped as one that expires (`memory.capture`, above): its text is
-released, its identity is retained until a prune deletes it at least 30 days after the drop or a deletion of its session takes it, and an extraction that is out
-stores nothing for it. That identity holds the id of its session, so what a fork
+source is dropped as one that expires (`memory.capture`, above): the queue releases its text and any frozen plan
+but keeps its identity until a prune deletes it at least 30 days after the drop or a deletion of its session takes it; an extraction that is out
+stores nothing more for it, and what the Kernel has already committed stays. That identity holds the id of its session, so what a fork
 offers of the same message is a new source. The store of sources is not touched and keeps the
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
 read it there, send it and change a memory by it. A review asks the user's own file ahead of each
@@ -2370,7 +2370,9 @@ up, and the capture switches are not asked. The answer is
 drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
 counted or dropped, `since` what the request covers and was queued behind `through`,
 which still waits, and `elsewhere` what waits in the other projects of the harness and a request with `all`
-would cover too, always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
+would cover too, always 0 with `all`. The preview's `count` and `elsewhere`, and the drop's `count`, `since` and
+`elsewhere`, include pending sources with a frozen plan, unlike `waiting_messages`; a counted source that completes or is
+abandoned before confirmation is not dropped, and no later source takes its place. Beside them `review_of` stands where the user's own file, as it reads
 at the call, has `memory_reviewer.enabled` on with a model and does not turn it off by
 `history_summarizer.disable`: `"sessions"` under `review` `session` and an `apply` other than `propose`, and
 `"memories"` under any other setting. It is `"unanswered"` where that file gave no answer within two seconds,
@@ -2380,8 +2382,9 @@ otherwise. A client says then, in its question and in its receipt, that this rev
 messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
 order of two sources is known within one process of the daemon alone, and a drop covers what its own question
 counted. One of an earlier process, of another harness, of another principal or none, of a count with another `all`, or,
-where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
-is `store_failed`. No model tool sends this call; both plugins send it for
+where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, or where a
+drop waits up to five seconds for the capture gate and does not take it, the answer is `store_failed`; a drop whose wait
+ends this way changes no queue row. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
