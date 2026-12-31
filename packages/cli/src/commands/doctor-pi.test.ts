@@ -1026,6 +1026,24 @@ describe("Pi doctor", () => {
             await runDoctor(baseOptions(root, cwd, prompts));
             expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([...lines]);
         }
+        // Where Pi refuses the configuration, that refusal alone stands: the load that failed gave no line.
+        const twice = '"retention": { "transient_tools": ["bash"] }, "retention": {}';
+        for (const [text, line] of [
+            [
+                `{ ${twice} }`,
+                `warn:WARN [user config] ${user}: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`,
+            ],
+            [
+                `{ ${twice}, "no_such_key": 1 }`,
+                `Pi Eidnara config does not load: Unknown Eidnara configuration key "no_such_key" in ${user}.`,
+            ],
+        ] as const) {
+            writeFileSync(user, text);
+            const prompts = new MockPrompts();
+            const { output } = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+            const told = output.split("\n").filter((m) => /retention|does not load: /.test(m));
+            expect(told).toEqual([expect.stringContaining(line)]);
+        }
     });
 
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {

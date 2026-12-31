@@ -693,6 +693,21 @@ describe("doctor OpenCode conflict repair", () => {
             await runDoctor({ force: true });
             expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toHaveLength(1);
             expect(warns.filter((m) => m.includes("tool's result is transient"))).toHaveLength(1);
+            // Where the plugin refuses the configuration, that refusal alone stands: the load that failed gave no line.
+            const twice = '"retention": { "transient_tools": ["bash"] }, "retention": {}';
+            const listed = () => [...warns, ...errors].filter((m) => m.includes("retention"));
+            writeFileSync(eidnaraConfig, `{ ${twice} }`);
+            for (const lines of [errors, successes, warns]) lines.length = 0;
+            await runDoctor({ force: true });
+            expect(listed()).toEqual([
+                `[user config] ${eidnaraConfig}: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`,
+            ]);
+            writeFileSync(eidnaraConfig, `{ ${twice}, "no_such_key": 1 }`);
+            for (const lines of [errors, successes, warns]) lines.length = 0;
+            expect(await runDoctor({ force: true })).toBe(1);
+            expect(listed()).toEqual([]);
+            const refusal = `Could not load Eidnara config: Unknown Eidnara configuration key "no_such_key" in ${eidnaraConfig}.`;
+            expect(errors.filter((m) => m.startsWith(refusal))).toHaveLength(1);
         } finally {
             warnSpy.mockRestore();
             restore();

@@ -225,6 +225,11 @@
             "cause": "/retention stands more than once"
         },
         {
+            "name": "two empty blocks",
+            "user": "{\"retention\":{},\"retention\":{}}",
+            "cause": "/retention stands more than once"
+        },
+        {
             "name": "an empty block ahead of a list that is one name",
             "user": "{\"retention\":{},\"retention\":{\"transient_tools\":\"vault\"}}",
             "cause": "/retention stands more than once"
