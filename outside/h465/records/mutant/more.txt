@@ -1,0 +1,18 @@
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-4ce170cf2057ac2f)
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.78s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+test isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone ... FAILED
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace ... FAILED
+test result: FAILED. 227 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.36s
+     Running tests/one_decode.rs (target/debug/deps/one_decode-8b39df87f736b53d)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/root_parity.rs (target/debug/deps/root_parity-5d8c39fb35e60f48)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit=101
+thread 'isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone' (369448) panicked at crates/daemon/tests/workspace_lifecycle/isolation.rs:465:17:
+assertion `left == right` failed: (Place { root: 0, workspace: "workspace-b", by: Alias }, "liam"): {"request_id":"","results":[{"key":"mem_5cf48d7ce2f7551461a6eeaee0976139","label":"inferred","provenance":{"scope":"workspace"},"revision":2,"source":"team"},{"key":"mem_70e853953355cecd48094113127ad1d9","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"team"},{"key":"mem_c1139299407ebee2507a8cfc87fc9bd3","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"team"},{"key":"mem_c2bfce005c7ee64ffaf31f5ea143825e","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"team"},{"key":"mem_bdf186f367bd23ff38d96dc8da614e55","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"team"},{"key":"mem_4e3a9185588715624a84ac3db46e93c4","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"team"},{"key":"mem_8d7733ad13a73e38be0c7627bf9a57f0","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"team"}],"sources":[{"freshness":"current","outcome":"complete","source":"team"}]}
+  left: Object {"lineage": String("eidnara_memory"), "scope": String("workspace"), "source_kind": String("assistant")}
+ right: Object {"label": String("inferred"), "lineage": String("eidnara_memory"), "scope": String("workspace"), "source_kind": String("assistant")}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+     Running unittests src/lib.rs (target/debug/deps/portable_gateway-f92b2c67c5738d0a)
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s

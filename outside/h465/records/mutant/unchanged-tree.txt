@@ -1,0 +1,6 @@
+test isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone ... ok
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 227 filtered out; finished in 16.70s
+test outside_h465::outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_with_no_label ... ok
+test outside_h465::outside_h465_both_runners_answer_each_shared_file_alike_and_each_word_is_drawn_from_both_or_listed ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 57.28s

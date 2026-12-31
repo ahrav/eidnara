@@ -1,0 +1,5 @@
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 69.71s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+test result: ok. 383 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 101.87s
+exit=0

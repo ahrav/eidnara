@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/read.rs b/crates/portable-gateway/src/read.rs
+index 595e2a6672..ef3d1eb7a4 100644
+--- a/crates/portable-gateway/src/read.rs
++++ b/crates/portable-gateway/src/read.rs
+@@ -210,7 +210,7 @@ fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Ro
+         provenance: Provenance {
+             source_kind: row.object.source_kind,
+             lineage: row.object.source_id,
+-            label: caution,
++            label: if source.is_own { caution } else { None },
+             scope,
+             author,
+             applies_to,
