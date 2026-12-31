@@ -1,0 +1,16 @@
+host-runtime, prototypes 1 and 3:
+1487:     Summary [  14.947s] 1390 tests run: 1390 passed, 23 skipped
+1488:exit=0
+daemon, prototype 1 (6ee44eb2f9):
+8258:     Summary [1178.796s] 8174 tests run: 8174 passed (14 slow), 115 skipped
+8259:exit=0
+daemon, prototypes 1 and 3:
+8258:     Summary [1178.916s] 8174 tests run: 8174 passed (14 slow), 115 skipped
+8259:exit=0
+daemon, 682 tests beside the cure of holds_of that was taken out:
+273:        FAIL [   0.732s] (268/682) daemon tests::transient_answer_tests::a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds
+324:        FAIL [   0.776s] (296/682) daemon tests::transient_answer_tests::what_is_held_goes_by_the_last_restore_of_its_own_project
+756:     Summary [ 139.965s] 682 tests run: 680 passed (22 slow), 2 failed, 7607 skipped
+757:        FAIL [   0.732s] (268/682) daemon tests::transient_answer_tests::a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds
+758:        FAIL [   0.776s] (296/682) daemon tests::transient_answer_tests::what_is_held_goes_by_the_last_restore_of_its_own_project
+760:exit=100

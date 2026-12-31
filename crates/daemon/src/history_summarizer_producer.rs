@@ -1057,6 +1057,7 @@ impl HistorySummarizerProducer {
             project_root: identity.project_root,
             harness: Harness::parse(&identity.harness)?,
             session: identity.session,
+            principal: None,
         };
         supervisor.claim_usage(&key, run_id)
     }

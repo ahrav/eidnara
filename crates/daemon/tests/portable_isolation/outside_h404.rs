@@ -540,21 +540,25 @@ async fn h404_a_model_run_under_one_session_name_is_shared_by_two_persons() {
     println!("h404-runs\tbob's session.delete\t{deleted}");
     let after = subscribed(&site, hers).await;
     println!("h404-runs\talice's subscription behind bob's delete\t{after:?}");
-    // Today's answers: bob is sent the units of alice's run and reads its status.
-    assert_eq!(other, own, "h404: bob's units are not alice's");
+    // With the person in the session's key (this branch's prototype in `SessionKey`): bob's route under alice's
+    // session name is a session of his own, which has no run until he sends one. His first send starts a run of his,
+    // his send of alice's prompt is then held against that run of his, his delete takes his session, and alice's units
+    // stand behind it. On the default branch at 97144c3e11 bob was sent alice's units, read her run as `completed`, was
+    // refused `idempotency_conflict` against it, was answered her run id for her prompt, and his delete ended her
+    // session (`session_deleted`).
+    assert_eq!(other, ["host.run_missing"], "h404: bob's units");
     assert!(
-        seen.contains(&run) && seen.contains("completed"),
+        seen.contains(&run) && seen.contains("missing"),
         "h404: {seen}"
     );
     assert!(unseen.contains("missing"), "h404: {unseen}");
     assert_eq!(control, ["host.run_missing"], "h404: the control");
-    assert_eq!(conflict, "host.idempotency_conflict");
-    assert!(same.contains(&run), "h404: {same}");
-    assert_eq!(
-        after,
-        ["host.session_deleted"],
-        "h404: alice's session behind bob's delete"
+    assert!(
+        conflict.contains("run_id") && !conflict.contains(&run),
+        "h404: {conflict}"
     );
+    assert_eq!(same, "host.idempotency_conflict");
+    assert_eq!(after, own, "h404: alice's session behind bob's delete");
 }
 
 /// The answer to `session`'s offer of an assistant's message under the message id `id`, and what capture's queue then

@@ -1,0 +1,30 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.13s
+────────────
+ Nextest run ID ee5257b8-8901-4047-aa6e-fb55df318821 with nextest profile: ci
+    Starting 1 test across 1 binary (37 tests skipped)
+        PASS [   0.651s] (1/1) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+────────────
+     Summary [   0.651s] 1 test run: 1 passed, 37 skipped
+        PASS [   0.651s] (1/1) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+  stdout ───
+
+    running 1 test
+    h404-surfaceanother project, no personguidance text holds ["saffron"]tool manifest holds ["saffron"]
+    h404-surfaceanother project, no personthe second's bytes: "## Eidnara\n\nalice wants saffron answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceanother project, no personthe second's eidnara_note: ["\"Notes. alice wants saffron answers.\""]
+    h404-surfaceone project, another personguidance text holds ["saffron"]tool manifest holds ["saffron"]
+    h404-surfaceone project, another personthe second's bytes: "## Eidnara\n\nalice wants saffron answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceone project, another personthe second's eidnara_note: ["\"Notes. alice wants saffron answers.\""]
+    h404-surfaceanother project and personguidance text holds ["saffron"]tool manifest holds ["saffron"]
+    h404-surfaceanother project and personthe second's bytes: "## Eidnara\n\nalice wants saffron answers.\nToday's date: Thu Dec 31 2026"
+    h404-surfaceanother project and personthe second's eidnara_note: ["\"Notes. alice wants saffron answers.\""]
+    h404-surfacecontrol: a session id of its ownholds ["walnut"]
+    h404-surfacecontrol: behind the first's passhost.session_unresolved
+    h404-surfacethe first's route closed ahead of the second's openholds ["walnut"]
+    test outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 0.64s
+
+
+exit=0

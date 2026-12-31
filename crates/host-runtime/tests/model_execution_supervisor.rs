@@ -34,6 +34,7 @@ fn key(session: &str) -> SessionKey {
         project_root: "/workspace/project".into(),
         harness: Harness::OpenCode,
         session: session.to_owned(),
+        principal: None,
     }
 }
 
@@ -540,11 +541,22 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
         project_root: "/workspace/other".into(),
         harness: Harness::OpenCode,
         session: "s-victim".to_owned(),
+        principal: None,
     };
     assert_eq!(
         supervisor.status(&foreign_project, &victim),
         Ok("missing"),
         "another project must not observe this run's state"
+    );
+    // Outside seat h404: a route in another person's name at the same root, harness and session name.
+    let foreign_person = SessionKey {
+        principal: Some("bob".to_owned()),
+        ..key("s-victim")
+    };
+    assert_eq!(
+        supervisor.status(&foreign_person, &victim),
+        Ok("missing"),
+        "another person must not observe this run's state"
     );
 
     // Cancelling an unknown run is a no-op, so the owning run remains running.

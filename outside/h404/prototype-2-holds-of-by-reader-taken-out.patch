@@ -1,0 +1,52 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 30f1e2b2f9..589f7a2893 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -488,7 +488,7 @@ impl RouteBindings {
+     ) -> Option<SessionBinding> {
+         let seq = self.next_bind_seq;
+         self.next_bind_seq += 1;
+-        let held = self.holds_of(&binding.session, &binding.config.transient_tools);
++        let held = self.holds_of(&binding);
+         let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
+         let replaced = self.remove(&channel);
+         self.by_route.insert(
+@@ -549,16 +549,17 @@ impl RouteBindings {
+         self.by_route.get(channel).map(|route| &route.binding)
+     }
+ 
+-    /// The holds of each route of `session` that lists `tools`: what a pass shows goes by the list of its route.
+-    pub(crate) fn holds_of(
+-        &self,
+-        session: &str,
+-        tools: &TransientTools,
+-    ) -> Vec<memory_capture::RouteHold> {
++    /// The holds of each route of `binding`'s session and reader that lists its tools: what a pass shows goes by the
++    /// list of its route, and to the routes of its own project and person alone, since a message's id is a name that
++    /// another project's session and another person's can hold too.
++    pub(crate) fn holds_of(&self, binding: &SessionBinding) -> Vec<memory_capture::RouteHold> {
++        let reader = binding.reader().reader_key();
+         let routes = self.by_route.values();
+         let of_session = routes.filter(|route| {
+-            let own = &route.binding.config.transient_tools;
+-            route.binding.session == session && own == tools
++            let other = &route.binding;
++            other.session == binding.session
++                && other.config.transient_tools == binding.config.transient_tools
++                && other.reader().reader_key() == reader
+         });
+         of_session.map(|route| Arc::clone(&route.held)).collect()
+     }
+diff --git a/crates/daemon/src/memory_capture/held.rs b/crates/daemon/src/memory_capture/held.rs
+index 9aeccdc8bf..76299790a6 100644
+--- a/crates/daemon/src/memory_capture/held.rs
++++ b/crates/daemon/src/memory_capture/held.rs
+@@ -268,7 +268,7 @@ impl HandlerCore {
+         {
+             // A route that binds meanwhile waits here, and then begins with what is shown now.
+             let bindings = self.bindings.lock().expect("bindings mutex");
+-            for hold in bindings.holds_of(&session, &binding.config.transient_tools) {
++            for hold in bindings.holds_of(binding) {
+                 let mut held = lock_hold(&hold);
+                 let shown = shown.clone().unwrap_or_else(|| held.shown());
+                 let shown = held.show(&shown);
