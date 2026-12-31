@@ -332,6 +332,126 @@ impl KernelStore {
             && self.artifact_object_presence(digest) == ObjectPresence::Absent)
     }
 
+    /// Reclaims each of `digests` as [`Self::reclaim_artifact`] does one, and answers for each in their order. All of
+    /// them go under one hold of the writer and two commits: the first marks each one that nothing holds as reclaiming,
+    /// the second removes those files and their rows. A prototype of an outside seat (h420): the call for one digest
+    /// syncs the store's log twice for each artifact, and a project's delete asks for two artifacts a memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::reclaim_artifact`]; an error leaves every digest of the call to a later one.
+    pub fn reclaim_artifacts(
+        &self,
+        digests: &[String],
+        now: i64,
+        deadline: Instant,
+    ) -> Result<Vec<bool>, KernelError> {
+        if digests.iter().any(|digest| !is_artifact_digest(digest)) {
+            return Err(KernelError::InvalidInput);
+        }
+        let look = AcquireLimit::until(deadline.max(Instant::now() + LOOK_WAIT));
+        let owed: Vec<bool> = match self.lock_reader_within(&look) {
+            Ok(reader) => (digests.iter())
+                .map(|digest| artifact_is_reclaiming(&reader, digest))
+                .collect::<Result<_, _>>()?,
+            Err(KernelError::Deadline) => return Ok(vec![false; digests.len()]),
+            Err(error) => return Err(error),
+        };
+        let asked: Vec<Candidate> = (digests.iter().zip(&owed))
+            .filter(|(digest, owed)| **owed || self.artifact_object_is_present(digest))
+            .map(|(digest, _)| Candidate {
+                digest: digest.clone(),
+                modified_at: None,
+                asked_until: Some(deadline),
+            })
+            .collect();
+        let late = match self.reclaim_candidates(&asked, now, deadline) {
+            Ok(()) => false,
+            Err(KernelError::Deadline) => true,
+            Err(error) => return Err(error),
+        };
+        let staged = self
+            .digests_with_staging_temps()
+            .map_err(|_| KernelError::Io)?;
+        let gone = digests.iter().zip(owed).map(|(digest, owed)| {
+            !(late && owed)
+                && !staged.contains(digest)
+                && self.artifact_object_presence(digest) == ObjectPresence::Absent
+        });
+        Ok(gone.collect())
+    }
+
+    /// The two commits of [`Self::reclaim_artifacts`], as [`Self::reclaim_candidate`] makes them for one candidate.
+    fn reclaim_candidates(
+        &self,
+        candidates: &[Candidate],
+        now: i64,
+        deadline: Instant,
+    ) -> Result<(), KernelError> {
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        let mut writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
+        let mut unremoved =
+            (self.remove_owed_reservations(&mut writer).err()).map(|(error, _)| error);
+        let tx = writer
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| KernelError::Io)?;
+        check_fence(&tx, self.lease_epoch())?;
+        let mut going = Vec::with_capacity(candidates.len());
+        for candidate in candidates {
+            let resuming_purge: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM artifact_pending_unlinks WHERE artifact_digest=?1)",
+                    [&candidate.digest],
+                    |row| row.get(0),
+                )
+                .map_err(|_| KernelError::Io)?;
+            if !resuming_purge && let Some(error) = unremoved.take() {
+                return Err(error);
+            }
+            if prepare_reclaim(&tx, candidate, now, self.lease_epoch())?.is_some()
+                && self.artifact_object_is_present(&candidate.digest)
+            {
+                delete_reclaiming_reservations(&tx, &candidate.digest)?;
+            } else {
+                going.push((candidate, resuming_purge));
+            }
+        }
+        tx.commit().map_err(|_| KernelError::Io)?;
+        if going.is_empty() {
+            return Ok(());
+        }
+        // As for one candidate: the unlinks run inside a fenced write transaction, behind the record of the tip.
+        let tx = writer
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| KernelError::Io)?;
+        check_fence(&tx, self.lease_epoch())?;
+        self.record_acknowledged_tip(&tx)?;
+        for (candidate, resuming_purge) in going {
+            self.unlink_artifact(&candidate.digest)?;
+            if resuming_purge {
+                self.sweep_digest_temps(&candidate.digest)
+                    .map_err(|error| self.map_gc_storage_error(error))?;
+            }
+            delete_reclaiming_reservations(&tx, &candidate.digest)?;
+            tx.execute(
+                "DELETE FROM artifact_pending_unlinks WHERE artifact_digest=?1",
+                [&candidate.digest],
+            )
+            .map_err(|_| KernelError::Io)?;
+            tx.execute(
+                "DELETE FROM capture_pin_refs
+                 WHERE released_at IS NOT NULL AND evidence_id IN (
+                     SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1
+                 )",
+                [&candidate.digest],
+            )
+            .map_err(|_| KernelError::Io)?;
+        }
+        tx.commit().map_err(|_| KernelError::Io)
+    }
+
     fn reclaim_candidate(
         &self,
         candidate: &Candidate,

@@ -39,6 +39,9 @@ pub(crate) const CLAIMS: &str = "claims";
 pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
+/// The artifacts that an erase has the collector reclaim under one hold of the writer: a prototype's working value, which
+/// trades two syncs of the store's log for each artifact against a hold of about as many file removals.
+const RECLAIMED_AT_ONCE: usize = 16;
 /// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
 /// about as many as one of the overwrite writes. The commit of one record holds everything published from it, and no
 /// capture past this number.
@@ -567,12 +570,20 @@ fn clear_claims(
         )?);
     }
     let mut held = BTreeSet::new();
-    for digest in digests {
+    let digests = Vec::from_iter(digests);
+    for (index, digests) in digests.chunks(RECLAIMED_AT_ONCE).enumerate() {
         if stopped() {
             return Err(KernelError::Deadline);
         }
-        if store.reclaim_artifact(&digest, crate::now_ms(), deadline) != Ok(true) {
-            held.insert(digest);
+        if index > 0 {
+            std::thread::sleep(WRITER_TURN);
+        }
+        match store.reclaim_artifacts(digests, crate::now_ms(), deadline) {
+            Ok(gone) => {
+                let stays = digests.iter().zip(gone).filter(|(_, gone)| !gone);
+                held.extend(stays.map(|(digest, _)| digest.clone()));
+            }
+            Err(_) => held.extend(digests.iter().cloned()),
         }
     }
     let (_, evidence) = published_ids(decisions.iter())?;
