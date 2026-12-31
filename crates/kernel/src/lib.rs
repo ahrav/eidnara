@@ -74,6 +74,7 @@ pub use backup::{
     RestoreFault, RestorePhase, owner_is_current_for_test, restore_marker_is_valid_for_test,
     sensitivity_bearing_tables_for_test, verify_backup_with_deadline_for_test,
 };
+pub use cas::ENDED_ARTIFACTS_BYTES_BOUND;
 pub use cas::{
     ARTIFACT_DELETION_SOURCE_KIND, ArtifactDeletionIdentity, ArtifactDeletionKind,
     ArtifactDeletionRequest, ArtifactDeletionResult, ArtifactDestination, ArtifactEgressFacts,
@@ -118,10 +119,10 @@ pub use eligibility::{
 };
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
-    Envelope, KnownAsOf, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, Preview,
-    ProjectDecisionCount, RemediationTarget, RepositoryProvenance, Sensitivity,
-    StagingCandidateRow, StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors,
-    SupersessionRow, TokenCheck, TokenConflict,
+    Envelope, KnownAsOf, LoggedCommit, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState,
+    Preview, ProjectDecisionCount, ProjectRevision, RemediationTarget, RepositoryProvenance,
+    Sensitivity, StagingCandidateRow, StagingCandidateSpec, SupersessionPredecessor,
+    SupersessionPredecessors, SupersessionRow, TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};
@@ -149,8 +150,9 @@ pub use retention::{
     STAGING_DELETE_BATCH_RUNS, STAGING_RETENTION_MS, StagingMaintenanceResult, StagingTerminalState,
 };
 pub use review_acceptance::{
-    ACCEPTED_SOURCE_KIND, AcceptanceError, AcceptanceOutcome, AcceptanceRefusal, AdmittedState,
-    ProposalAcceptance, SETTLEMENT_PRODUCER, SETTLEMENT_VERSION, Settlement, SettlementEffect,
+    ACCEPTED_OBJECT_ID_PREFIX, ACCEPTED_SOURCE_KIND, AcceptanceError, AcceptanceOutcome,
+    AcceptanceRefusal, AdmittedState, ProposalAcceptance, SETTLEMENT_PRODUCER, SETTLEMENT_VERSION,
+    Settlement, SettlementEffect,
 };
 pub use review_staging::{
     ByteRange, CanonicalTarget, EvidenceReference, ExtractedFact, MAX_FACT_SPANS,

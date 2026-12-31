@@ -283,6 +283,9 @@ pub struct DaemonConfig {
     /// alone. No file sets this: a bind does ([`Self::shows_a_key_the_daemon_lacks`]). Capture asks
     /// `SessionBinding::capture_keeps_to`, which keeps an observational route to its session whatever this holds.
     pub capture_keeps_to_session: bool,
+    /// What the files say of `memory_enabled` while the route's project is archived and that reads `false`; `None` where
+    /// it is not archived. No file sets this: [`Self::set_archived`] does, on the configuration that a route holds.
+    pub memory_before_archive: Option<bool>,
     /// The keys of the session against the daemon's, which a bind sets and no file.
     pub session_keys: SessionKeys,
     /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
@@ -326,6 +329,8 @@ pub struct DaemonConfig {
     pub inject_docs: bool,
     /// The user-tier `project_docs.files` list: the documents the prompt block reads and source capture retains, in order.
     pub project_doc_files: Vec<crate::project_docs::DocumentPath>,
+    /// Whether the user's file holds a `project_docs.files` that was refused, so that `project_doc_files` is the default in its place and names no wish of the user's.
+    pub project_doc_files_refused: bool,
     /// The overlay option controls temporal gap overlays when the active wire surface supports overlays.
     pub temporal_awareness: bool,
     /// Contains trusted user-tier guidance text resolved during route binding.
@@ -361,6 +366,7 @@ impl Default for DaemonConfig {
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
             capture_keeps_to_session: false,
+            memory_before_archive: None,
             session_keys: SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
@@ -380,6 +386,7 @@ impl Default for DaemonConfig {
             user_profile_budget_tokens: DEFAULT_USER_PROFILE_BUDGET_TOKENS,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
+            project_doc_files_refused: false,
             temporal_awareness: true,
             prompt_surface_guidance_override: None,
             smart_drops: false,
@@ -432,6 +439,17 @@ pub struct SessionKeys {
 }
 
 impl DaemonConfig {
+    pub(crate) fn is_archived(&self) -> bool {
+        self.memory_before_archive.is_some()
+    }
+
+    /// Turns memory off for an archived project, whatever the files say, or puts back what they say.
+    pub(crate) fn set_archived(&mut self, archived: bool) {
+        let says = (self.memory_before_archive).unwrap_or(self.memory_enabled);
+        self.memory_enabled = says && !archived;
+        self.memory_before_archive = archived.then_some(says);
+    }
+
     /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
     /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on.
     /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
@@ -1047,6 +1065,7 @@ impl MergedConfig {
             memory_numbered_block: _,
             memory_auto_capture: _,
             capture_keeps_to_session: _,
+            memory_before_archive: _,
             session_keys: _,
             memory_pasted_text: _,
             source_capture_enabled: _,
@@ -1065,6 +1084,7 @@ impl MergedConfig {
             user_profile_budget_tokens: _,
             inject_docs: _,
             project_doc_files,
+            project_doc_files_refused: _,
             temporal_awareness: _,
             prompt_surface_guidance_override,
             smart_drops: _,
@@ -3267,23 +3287,30 @@ fn apply_key(
             }
         }
         ConfigKey::ProjectDocsFiles => {
+            let block = tier.get("project_docs");
+            let mut refused = block.is_some_and(|block| !block.is_object());
             if let Some(value) = tier.pointer(pointer) {
                 // The warning names the pointer and an index only: a configured path is the user's own text and stays out of logs.
                 let entries: Option<Vec<&str>> = value
                     .as_array()
                     .and_then(|items| items.iter().map(Value::as_str).collect());
+                refused = true;
                 match entries {
                     None => warnings.push(format!(
                         "ignoring {pointer}: not an array of strings; the default documents are read"
                     )),
                     Some(entries) => match crate::project_docs::admit_document_paths(&entries) {
-                        Ok(files) => cfg.project_doc_files = files,
+                        Ok(files) => {
+                            cfg.project_doc_files = files;
+                            refused = false;
+                        }
                         Err(index) => warnings.push(format!(
                             "ignoring {pointer}: entry {index} is not an admissible document path; the default documents are read"
                         )),
                     },
                 }
             }
+            cfg.project_doc_files_refused = refused;
         }
         ConfigKey::TemporalAwareness => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
@@ -5277,6 +5304,7 @@ mod tests {
             let user = serde_json::json!({ "project_docs": { "files": files } });
             let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
             assert_eq!(cfg.project_doc_files, default, "{files}");
+            assert!(cfg.project_doc_files_refused, "{files}");
             assert_eq!(warnings.len(), 1, "{files}: {warnings:?}");
             assert!(warnings[0].contains("/project_docs/files"), "{warnings:?}");
             if let Some(index) = index {
@@ -5294,6 +5322,12 @@ mod tests {
                 assert!(!warnings[0].contains(entry), "{warnings:?} leaks {entry:?}");
             }
         }
+        for block in [serde_json::json!(["A.md"]), serde_json::json!("A.md")] {
+            let user = serde_json::json!({ "project_docs": block });
+            let (cfg, _) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.project_doc_files, default, "{block}");
+            assert!(cfg.project_doc_files_refused, "{block}");
+        }
     }
 
     /// The user tier sets the list, in order; the project tier is ignored with the user-tier-only
@@ -5303,6 +5337,7 @@ mod tests {
         let user = serde_json::json!({ "project_docs": { "files": ["docs/ARCHITECTURE.md", "README.md"] } });
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
         assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!cfg.project_doc_files_refused);
         assert_eq!(
             cfg.project_doc_files
                 .iter()

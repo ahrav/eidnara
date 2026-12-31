@@ -22,6 +22,7 @@ use tokio::time::Instant;
 
 use support::tls_peer::{
     OBSERVATION_WINDOW, Observed, Peer, chunked_response, json_response, message, no_wait,
+    text_response,
 };
 
 /// The body the production Anthropic provider shapes for `request`.
@@ -402,6 +403,17 @@ async fn decoding_and_egress_refusals_carry_host_codes() {
         refused_with(json_response("200 OK", "AKIAQ7RSTUVWXYZ23456", "")).await,
         SendError::Decode(DecodeError::Syntax)
     );
+    // An answer in JSON is judged by its strings: one that holds a value is refused, and one that quotes where a key comes from is released as written.
+    let answer = |sentence: &str| serde_json::json!({ "sentence": sentence }).to_string();
+    let held = ["Set UPLOAD_PASSWORD=", "Qd6Gj5", "Cc3Ly4"].concat();
+    assert_eq!(
+        refused_with(text_response(&answer(&held))).await,
+        SendError::EgressCheck
+    );
+    let rule = answer(r#"The job reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" at its start."#);
+    let mut peer = Peer::start().await;
+    let (released, _) = exchange_with(&mut peer, text_response(&rule)).await;
+    assert_eq!(released.unwrap().text, rule);
 }
 
 #[tokio::test]

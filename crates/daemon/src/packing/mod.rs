@@ -912,6 +912,7 @@ mod tests {
         let line = render_memory_line(&CanonicalMemory {
             object_id: "o".to_owned(),
             category: "decision".to_owned(),
+            mark: String::new(),
             content: content.clone(),
         });
         assert_eq!(line.matches('x').count(), 64 * 1024);

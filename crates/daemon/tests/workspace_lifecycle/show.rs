@@ -18,7 +18,7 @@ use super::route::write;
 use super::scene::*;
 use super::support::data_files::listing;
 use super::support::direct_host::FixtureProcess;
-use super::support::gateway_process::{ended, show_command, workspace_command};
+use super::support::gateway_process::{ended, private_dir, show_command, workspace_command};
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind,
 };
@@ -28,11 +28,11 @@ const READ: &str = "eidnara-host workspace: read; nothing was written\n";
 const NOTHING: &str = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
 const METHOD: &str = "kernel.project.show";
 
-/// The routed method's whole answer with the two numbers.
+/// The routed method's whole answer with the two numbers, for a project that is open.
 fn numbers(memories: u64, kept_for_one_principal: u64) -> Value {
     json!({
         "state": {"kind": "available"}, "memories": memories,
-        "kept_for_one_principal": kept_for_one_principal,
+        "kept_for_one_principal": kept_for_one_principal, "archive": {"state": "open"},
     })
 }
 
@@ -59,7 +59,7 @@ fn refused(word: &str) -> (i32, String, String) {
 }
 
 /// Writes the records `ids`, which `principal` alone reads.
-async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, ids: &[String]) {
+pub async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, ids: &[String]) {
     let operations = ids.iter().map(|id| {
         let mut own = insert(id, id);
         own["spec"]["principal_only"] = json!(true);
@@ -147,7 +147,7 @@ async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
 
 /// The rows of every table of the Kernel store and of the Memory Store, and the name of every file and directory under
 /// the data root.
-fn stored(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>) {
+pub fn stored(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>) {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
     let memory = Connection::open_with_flags(root.join(MEMORY_STORE), flags);
     let rows = [
@@ -262,8 +262,8 @@ async fn show_counts_where_memory_is_off() {
 }
 
 /// The routed method's answer is the two numbers and the state, alike on a route that names no principal, on one that
-/// names the person who keeps a record and on one that names a person who keeps none. A body with a further member is
-/// refused.
+/// names the person who keeps a record and on one that names a person who keeps none, which is told an archive too. A
+/// body with a further member is refused.
 ///
 /// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
 /// that is dropped in silence.
@@ -285,6 +285,13 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     for route in [alice, boris] {
         assert_eq!(daemon.call_on(route, ask.clone()).await, numbers(2, 1));
     }
+    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
+    let archived = write(&daemon, "archive", vec![archive]).await;
+    let at_ms = &archived["archive"]["at_ms"];
+    let mut whole = numbers(2, 1);
+    whole["archive"] = json!({"state": "archived", "operator_id": OPERATOR, "at_ms": at_ms});
+    assert!(at_ms.is_i64(), "{archived}");
+    assert_eq!(daemon.call_on(boris, ask.clone()).await, whole);
     let mut further = ask;
     further["ids"] = json!([]);
     let refused = daemon.outcome(further).await;
@@ -315,13 +322,20 @@ async fn a_routed_read_without_the_numbers_answers_its_state_alone() {
     assert_eq!(daemon.call(ask).await, json!({"state": damaged}));
 }
 
+/// The routed method's answer to a count that names another root than the one its route is pinned to.
+fn mismatch() -> Value {
+    json!({"state": {"kind": "invalid", "reason": "project_mismatch"}})
+}
+
 /// A route is pinned to the project that its root resolved to at the bind, and a count names that root byte for byte.
 /// One that names the link through which its route was opened is refused, behind its body, and still once a directory
-/// stands in the link's place; so is one under a spelling of the pinned root that its route was opened with. The command
-/// prints the root that its request names beside the numbers. A count that names the pinned root is answered.
+/// stands in the link's place; so is one under a spelling of the pinned root that its route was opened with, with `/.`
+/// or with `/` at its end. The command prints the root that its request names beside the numbers. A count that names
+/// the pinned root is answered.
 ///
 /// Rejects the numbers of the pinned project under the name of a root that is not its own, and a check against the
-/// spelling that the route was opened with, by the path's components, or by where the name leads at the request.
+/// spelling that the route was opened with, by the path's components, by where the name leads at the request, or
+/// behind the slashes at the name's end.
 #[tokio::test]
 async fn a_count_names_the_root_that_its_route_is_pinned_to() {
     let daemon = KernelDaemon::start().await;
@@ -330,9 +344,11 @@ async fn a_count_names_the_root_that_its_route_is_pinned_to() {
     let link = links.path().join("link");
     std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
     let dotted = daemon.project().join(".");
+    let slashed = daemon.project().join("");
     let linked = daemon.bind_root(9, &link).await;
     let spelled = daemon.bind_root(10, &dotted).await;
-    let mismatch = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    let ended = daemon.bind_root(11, &slashed).await;
+    let mismatch = mismatch();
     let named = route_request(METHOD, SESSION, &link);
     assert_eq!(daemon.call_on(linked, named.clone()).await, mismatch);
     let mut further = named.clone();
@@ -345,12 +361,67 @@ async fn a_count_names_the_root_that_its_route_is_pinned_to() {
     std::fs::remove_file(&link).unwrap();
     std::fs::create_dir(&link).unwrap();
     assert_eq!(daemon.call_on(linked, named).await, mismatch);
-    let dotted = route_request(METHOD, SESSION, &dotted);
-    assert_eq!(daemon.call_on(spelled, dotted).await, mismatch);
+    for (route, spelling) in [(spelled, &dotted), (ended, &slashed)] {
+        let spelling = route_request(METHOD, SESSION, spelling);
+        assert_eq!(daemon.call_on(route, spelling).await, mismatch);
+    }
     let pinned = route_request(METHOD, SESSION, daemon.project());
-    for route in [linked, spelled] {
+    for route in [linked, spelled, ended] {
         assert_eq!(daemon.call_on(route, pinned.clone()).await, numbers(1, 0));
     }
+}
+
+/// A route opened through a link to a directory whose name is not UTF-8 is pinned to a root that no JSON string names.
+/// A count under the link's name and one under the lossy string of the directory's path each answer the state alone.
+///
+/// Rejects a check that is skipped where the pinned root has no UTF-8 form.
+#[tokio::test]
+async fn a_count_of_a_root_that_no_string_names_answers_its_state_alone() {
+    use std::os::unix::ffi::OsStrExt;
+    let daemon = KernelDaemon::start().await;
+    let roots = tempfile::tempdir().unwrap();
+    let roots = std::fs::canonicalize(roots.path()).unwrap();
+    let unnamed = roots.join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    let link = roots.join("link");
+    std::fs::create_dir(&unnamed).unwrap();
+    std::os::unix::fs::symlink(&unnamed, &link).unwrap();
+    let route = daemon.bind_root(9, &link).await;
+    let lossy = unnamed.to_string_lossy().into_owned();
+    for name in [link.as_path(), Path::new(&lossy)] {
+        let named = route_request(METHOD, SESSION, name);
+        assert_eq!(daemon.call_on(route, named).await, mismatch());
+    }
+}
+
+/// A route keeps the root that its bind resolved, also once that path leads elsewhere. The directory of a project with
+/// one memory is renamed, and a link to the directory of a project with two stands in its place. On the first route the
+/// old path still answers one, and the other directory's path answers the state alone; on the other project's route
+/// its own path answers two.
+///
+/// Rejects a check that resolves the pinned root again at the request.
+#[tokio::test]
+async fn a_count_holds_the_root_that_its_bind_resolved() {
+    let daemon = KernelDaemon::start().await;
+    let roots = tempfile::tempdir().unwrap();
+    let roots = std::fs::canonicalize(roots.path()).unwrap();
+    let [bound, moved, other] = ["bound", "moved", "other"].map(|name| roots.join(name));
+    let written = async |channel: u16, root: &Path, ids: &[&str]| {
+        std::fs::create_dir(root).unwrap();
+        let route = daemon.bind_root(channel, root).await;
+        let operations = ids.iter().map(|id| insert(id, id)).collect();
+        let request = commit_request(root, ids[0], ids[0], operations);
+        let answer = daemon.call_on(route, request).await;
+        assert_eq!(state_kind(&answer), "available", "{answer}");
+        route
+    };
+    let first = written(9, &bound, &["one"]).await;
+    let second = written(10, &other, &["two", "three"]).await;
+    std::fs::rename(&bound, &moved).unwrap();
+    std::os::unix::fs::symlink(&other, &bound).unwrap();
+    let ask = |root: &Path| route_request(METHOD, SESSION, root);
+    assert_eq!(daemon.call_on(first, ask(&bound)).await, numbers(1, 0));
+    assert_eq!(daemon.call_on(first, ask(&other)).await, mismatch());
+    assert_eq!(daemon.call_on(second, ask(&other)).await, numbers(2, 0));
 }
 
 /// Of two live memories one counts behind the erase of the other, and none behind the delete of the project.
@@ -464,16 +535,16 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     running.await.unwrap().expect("the host ends");
 }
 
-/// A word that the entry does not know is a usage error with status 2, whose line names the three acts and not the word.
+/// A word that the entry does not know is a usage error with status 2, whose line names the six acts and not the word.
 ///
-/// Rejects a refusal that still names two acts, and one that repeats what was typed.
+/// Rejects a refusal that names fewer acts, and one that repeats what was typed.
 #[test]
-fn an_unknown_word_behind_workspace_names_the_three_acts() {
+fn an_unknown_word_behind_workspace_names_the_six_acts() {
     let root = tempfile::tempdir().expect("a data root");
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
@@ -486,7 +557,8 @@ fn an_unknown_word_behind_workspace_names_the_three_acts() {
 /// bound that stands one byte below a Bind's.
 #[test]
 fn a_wrong_argument_of_show_is_a_usage_error() {
-    let root = tempfile::tempdir().expect("a data root");
+    // The command refuses a data root that others can write before it looks for a daemon.
+    let root = private_dir();
     let root = std::fs::canonicalize(root.path()).expect("the root resolves");
     let root = root.as_path();
     let wide = "w".repeat(257);

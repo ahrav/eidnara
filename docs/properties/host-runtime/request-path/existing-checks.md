@@ -315,7 +315,7 @@ Six, each held by discipline rather than by a build step.
    constants, so nothing cross-checks the two spellings.
 4. **The five operation names are byte literals on both sides.**
    `crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to
-   `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` against the document's Sections 7.2, 7.3, 7.6, 7.20, and the
+   `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` against the document's Sections 7.2, 7.3, 7.6, 7.24, and the
    `host.shutdown` request and response examples at `:541` and `:545`. A rename
    on either side changes the wire and fails no build.
 5. **The `unreachable!` at `routing.rs:184` states a coupling nothing

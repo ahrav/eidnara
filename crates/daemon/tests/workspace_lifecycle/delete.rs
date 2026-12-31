@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use daemon::claim_sources::ClaimMaterializer;
+use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
 use daemon::harness_sources::{Harness, SessionIdentity, SourcePublisher, pi_units};
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
@@ -25,17 +25,17 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::claims::{
-    NOW, cite, evidence_of, kept_rows, live, materialize_within, put_back, traces,
+    NOW, behind, cite, evidence_of, kept_rows, live, materialize_within, others, put_back, traces,
 };
-use super::command::{Scripted, printed};
-use super::files::{commit, send, start};
+use super::command::{SOON, Scripted, printed};
+use super::files::{commit, send, send_as, start};
 use super::projection;
-use super::route::{approve, preview_under, reused, state, write};
+use super::route::{approve, preview_under, reused, state, write, write_within};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, handle_of,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -47,7 +47,7 @@ pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// The producer of the daemon's own commits behind the request's.
 const DAEMON: &str = "eidnara-daemon/kernel-erase";
 
-fn delete() -> Value {
+pub fn delete() -> Value {
     json!({"op": "erase_project", "operator_id": OPERATOR})
 }
 
@@ -254,6 +254,60 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     assert_eq!(batch_keys(&daemon), (2, 2));
 }
 
+/// The first call of a delete with time to wait answers `done`, and no file holds a text then: the consumer passes the
+/// batch while the call waits for it. So does the first call of another delete, under a key of its own, with no row
+/// left to take: the consumer has to pass that request's commit too. Ahead of each it has records of another project to
+/// publish, so a call that looks once finds it behind.
+#[tokio::test]
+async fn a_delete_that_worked_answers_done_at_its_first_call() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let texts = needles(root, &["note"]);
+    assert_eq!(published(root), [2, 2]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(9, elsewhere.path()).await;
+    // The request's commit, and behind the first request's a batch.
+    for (key, commits) in [("delete", 2), ("anew", 1)] {
+        let theirs = commit_request(elsewhere.path(), key, key, others(key));
+        let written = daemon.call_on(route, theirs).await;
+        assert_eq!(state_kind(&written), "available", "{written}");
+        let taken = daemon.tip() + commits;
+        let consumer = behind(
+            {
+                let store = Arc::clone(&store);
+                move || store.tip().unwrap() >= taken
+            },
+            {
+                let store = Arc::clone(&store);
+                move || materialize(&store)
+            },
+        );
+        let first = write_within(&daemon, key, delete(), 30_000).await;
+        assert_eq!(first["erase"], done(), "{key}");
+        consumer.join().unwrap();
+        assert_eq!(first["receipt"]["replayed"], false, "{key}");
+        assert_gone(root, &texts);
+    }
+}
+
+/// Where the consumer never passes the batch, the wait for it ends ahead of the deadline: the delete answers `pending`
+/// with every row taken and the claims retired.
+#[tokio::test]
+async fn a_delete_whose_consumer_never_passes_is_pending_with_its_claims_retired() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    assert_eq!(published(root), [2, 2]);
+    let answer = write_within(&daemon, "delete", delete(), 6_000).await;
+    assert_eq!(answer["erase"], pending("claim_artifacts"));
+    assert_eq!((left(root), published(root)), (0, [0, 0]));
+}
+
 /// Behind a delete's `done` no retired row holds the SHA-256 or the length of a deleted text, nor does the store's file or
 /// its log, for more evidence than one commit of the step takes, and for a record whose own erase was `pending` ahead
 /// of the delete; evidence of another project with the words of one of them keeps its row. A repeat writes nothing. It
@@ -440,9 +494,10 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
     let stands = (daemon.tip(), left(root), live(root, "evidence"));
     assert_eq!(stands, (tip + 1, 1, evidence));
 
-    // The consumer passes the request's commit here, and no batch: the newest batch is what it has to pass.
+    // The consumer passes the request's commit here, and no batch: the newest batch is what it has to pass. The held-off
+    // log takes five seconds of the deadline, and the steps behind the wait for the consumer have five.
     materialize(&store);
-    assert_eq!(within(30_000).await, pending("claim_artifacts"));
+    assert_eq!(within(12_000).await, pending("claim_artifacts"));
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
     assert_eq!(within(30_000).await, pending("write_ahead_log"));
@@ -657,6 +712,12 @@ async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
     ClaimMaterializer::register(&store, NOW).unwrap();
     fill(&daemon, 0..420).await;
     materialize(&store);
+    // The call waits for no consumer where none is registered.
+    let leave = store.commit(intent("leave"), |envelope| {
+        envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+        Ok(String::new())
+    });
+    leave.unwrap();
     let evidence = live(root, "evidence");
     let cancel = CancellationToken::new();
     let holder = std::thread::spawn({
@@ -1140,7 +1201,8 @@ pub async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<
 /// LC2 and LC3 through a gateway: the rows of another workspace, and the lines that answer a fixed list of its Finds
 /// and Reads, are equal byte for byte behind the delete, a first write to a new workspace, the first binding of a
 /// workspace that none reached, and the whole data root moved. The deleted key answers as a retired and an unwritten
-/// one do.
+/// one do. A note that alice keeps for herself is read behind the move by her version 2 binding at the key and the
+/// revision it had, and by no binding of bob's and none of hers at version 1.
 #[tokio::test]
 async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebinding_and_a_move() {
     let state = tempfile::tempdir().expect("a state root");
@@ -1179,6 +1241,22 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
         vec![note("archived-note", words)],
     )
     .await;
+    let mut hers = note("alice-note", "the words that alice keeps");
+    hers["spec"]["principal_only"] = json!(true);
+    let hers = commit(&archived, "alice", vec![hers]);
+    let written = send_as(&daemon, &archived, Some("alice"), hers).await;
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    let read_by = |root: &Path, principal: &str, version: u32| {
+        let mut gateway = GatewayProcess::start(root, &[]);
+        let mut request = bind("b-1", "workspace-archived");
+        request["bind"]["versions"] = json!([version]);
+        request["bind"]["principal"] = json!(principal);
+        let handle = handle_of(&gateway.exchange(&request), "b-1");
+        gateway.exchange(&read("r-1", &handle, "alice-note", 1))
+    };
+    let alices = read_by(&root, "alice", 2);
+    let summary = &alices["content"]["summary"];
+    assert_eq!(summary, "the words that alice keeps", "{alices}");
 
     // Every row that stands now, but for those of the store's own position, of its writer's epoch, which a start moves,
     // and of the workspace that is deleted.
@@ -1205,7 +1283,7 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     let before = look(&root);
     let control = &parsed(&before.0)[0]["results"][0]["key"];
     assert_eq!(control, "theirs-note", "{before:?}");
-    assert_eq!((&before.1, before.1["decisions"].len()), (&stood, 4));
+    assert_eq!((&before.1, before.1["decisions"].len()), (&stood, 5));
     let served = answers(&root, "workspace-a", &["corrected"], &[("ours-note", 2)]);
     assert_eq!(parsed(&served)[1]["outcome"], "content", "{served:?}");
 
@@ -1262,11 +1340,16 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
         &[("archived-note", 1)],
     );
     assert_eq!(again, rebound);
+    assert_eq!(read_by(&moved, "alice", 2), alices);
+    for (principal, version) in [("bob", 2), ("alice", 1)] {
+        let answer = read_by(&moved, principal, version);
+        assert!(missing(&answer), "{principal} at {version}: {answer}");
+    }
     daemon.shutdown();
 }
 
-const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
-const PENDING: &str = "eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
 
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
@@ -1363,7 +1446,8 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
         checkout.to_str().unwrap(),
     ];
     let held = delete_in(&root, &args);
-    assert_eq!(held, (1, pending("write_ahead_log"), PENDING.to_owned()));
+    let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
+    assert_eq!(held, (1, pending("write_ahead_log"), line));
     drop(reader);
     assert_eq!(delete_in(&root, &args), (0, done(), DONE.to_owned()));
     assert_gone(&root, &texts);
@@ -1528,11 +1612,18 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             "--workspace requires 1 to 256 bytes",
         ),
     ] {
-        let (status, stdout, stderr) = ended(delete_command(root.path(), &args));
-        assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
-        let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
-        assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
-        assert!(!stderr.contains("zebrine"), "{stderr}");
+        for act in ["delete-memory", "archive", "restore"] {
+            let (status, stdout, stderr) = ended(workspace_command(root.path(), act, &args));
+            assert_eq!(
+                (status, stdout.as_str()),
+                (2, ""),
+                "{act} {args:?}: {stderr}"
+            );
+            let reason = reason.replace("delete-memory", act);
+            let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
+            assert!(stderr.starts_with(&said), "{act} {args:?}: {stderr}");
+            assert!(!stderr.contains("zebrine"), "{stderr}");
+        }
     }
 }
 
@@ -1648,6 +1739,11 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let (status, stdout, stderr) = ended(delete_command(&root, &worded));
     let line = "eidnara-host workspace: delete rejected (conflict: reason_withheld); nothing was written\n";
     assert_eq!((status, stdout.as_str(), stderr.as_str()), (1, "", line));
+    *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
+    let (status, stdout, stderr) = ended(delete_command(&root, &args));
+    let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
+    let printed = (status, printed(&stdout), stderr);
+    assert_eq!(printed, (1, pending("claim_artifacts"), line));
     *host.answer.lock().unwrap() = answer(done());
     // The longest id and operator that the parser takes.
     let (id, operator) = ("w".repeat(256), "o".repeat(512));
@@ -1663,8 +1759,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 15, "one request a run");
-    let mut request = requests.remove(14);
+    assert_eq!(requests.len(), 16, "one request a run");
+    let mut request = requests.remove(15);
     let bound = request.as_object_mut().unwrap();
     assert!(bound.remove("session_id").is_some());
     let project = unmapped_root("zebrine-workspace");
@@ -1686,6 +1782,52 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             "deadline_ms": 25_000,
         })
     );
+
+    // An archive and a restore go through the same sender and end each in the act's own word.
+    for act in ["archive", "restore"] {
+        let unknown = |words: &str| {
+            format!(
+                "{act} outcome unknown ({words}); the {act} may have been written, so run the same command again"
+            )
+        };
+        let mut carries = state("invalid", "not_found");
+        carries.as_mut().unwrap()["archive"] = json!({"state": "open"});
+        let other = if act == "archive" {
+            json!({"state": "open"})
+        } else {
+            json!({"state": "archived", "operator_id": "other", "at_ms": 7})
+        };
+        let mut overtaken = answer(Value::Null);
+        overtaken.as_mut().unwrap()["archive"] = other;
+        for (given, line) in [
+            (
+                Err("invalid_params"),
+                format!(
+                    "{act} rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
+                ),
+            ),
+            (
+                state("invalid", "invalid_input"),
+                format!("{act} rejected (invalid: invalid_input); nothing was written"),
+            ),
+            (
+                state("unavailable", "store_busy"),
+                unknown("unavailable: store_busy"),
+            ),
+            (carries, unknown("invalid: not_found")),
+            (
+                overtaken,
+                format!(
+                    "{act} applied, and another order has changed the state since; read it with `workspace show`"
+                ),
+            ),
+        ] {
+            *host.answer.lock().unwrap() = given;
+            let line = format!("eidnara-host workspace: {line}\n");
+            let ended = ended(workspace_command(&root, act, &args));
+            assert_eq!(ended, (1, String::new(), line));
+        }
+    }
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

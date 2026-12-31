@@ -9,15 +9,25 @@ import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
-import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import {
+    captureStatusText,
+    memoryOffBeside,
+    memoryStatusText,
+} from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
+import { personLine } from "@eidnara/opencode/shared/named-person";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
 } from "@eidnara/opencode/shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "@eidnara/opencode/shared/window-geometry";
 import {
+    formatWindowDerivationLine,
+    noWindowLine,
+    windowUnderFloor,
+} from "@eidnara/opencode/shared/window-geometry";
+import {
+    inactiveToolsLine,
     memoryCountText,
     readStatusMemory,
     type StatusDialogDeps,
@@ -40,7 +50,7 @@ import {
 
 export type StatusProjectSettings = Omit<
     StatusDialogDeps,
-    "kernelClient" | "unservedAddresses" | "isNamedDaemon"
+    "kernelClient" | "unservedAddresses" | "isNamedDaemon" | "foldsNothing" | "person"
 >;
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
@@ -58,11 +68,16 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
         text: string,
         level: CtxStatusLevel,
         details?: unknown,
+        /** What the session and the log keep in place of a text that names the session's file. */
+        stored = text,
+        /** What the log keeps in place of `stored`, which names the person. */
+        logged = stored,
     ): void => {
         const content = { title: "/eidnara-status", text, level };
         // The clients of RPC draw no entry of a plugin, and each shows a notification.
-        if (ctx.mode === "rpc") answerCommand({ pi, drawsEntries: false }, ctx, content, text);
-        else sendCtxStatusMessage(pi, content, details);
+        if (ctx.mode === "tui" || ctx.mode === "rpc")
+            answerCommand({ pi, drawsEntries: true }, ctx, { ...content, stored }, logged, details);
+        else sendCtxStatusMessage(pi, { ...content, text: stored }, details, logged);
     };
     pi.registerCommand("eidnara-status", {
         description: "Show Eidnara status for the current Pi session",
@@ -81,6 +96,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
+                foldsNothing: deps.foldsNothing,
+                person: (root) => deps.moduleClient.personOf?.(sessionId, root),
                 ...settings,
                 // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
                 projectSettings: () => {
@@ -162,7 +179,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     lines.push("", formatRustStatusText(value, unserved, deps.isNamedDaemon));
                     // A daemon limit that differs from `usableSoft` would put two denominators on one status, so the derivation renders only when the daemon limit is absent or agrees.
                     const daemonLimit = statusContextLimitTokens(value);
-                    if (
+                    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+                    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
+                    else if (
                         windowGeometry &&
                         (daemonLimit ?? windowGeometry.usableSoft) === windowGeometry.usableSoft
                     ) {
@@ -184,6 +204,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                const name = `\n${personLine(dialogDeps.person?.(root))}`;
+                lines.push(name);
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(root, root);
@@ -199,21 +221,32 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     }
                     lines.push(...notes);
                 }
+                const projectOff = dialogDeps.storedProjectCaptureOff;
                 const memory = [
-                    dialogDeps.storedMemoryOff,
+                    memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,
-                        dialogDeps.storedProjectCaptureOff,
+                        projectOff,
+                        undefined,
+                        Boolean(deps.compactionOff) || deps.foldsNothing?.(),
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
+                const isOff = Boolean(deps.compactionOff);
+                const file = ctx.sessionManager.getSessionFile?.();
+                const inactive = inactiveToolsLine(pi, isOff, file);
+                if (inactive !== undefined) lines.push("", inactive);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
-                answer(ctx, lines.join("\n"), "info", { sessionId, daemonStatus });
+                const text = lines.join("\n");
+                const stored = text.replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
+                // The log keeps neither the file nor the name, whose line was joined behind a line break.
+                const logged = stored.replace(`\n${name}`, "");
+                answer(ctx, text, "info", { sessionId, daemonStatus }, stored, logged);
             } catch (error) {
                 answer(ctx, `## Eidnara Status: Failed\n\n${describeError(error).brief}`, "error");
             }

@@ -1,7 +1,7 @@
 //! `host.projects`: the projects that the stores of the data root hold, for the user's own command line. A session's
 //! list shows the project of that session alone.
 //!
-//! `docs/host-wire-protocol.md` states the answer in Section 7.20.
+//! `docs/host-wire-protocol.md` states the answer in Section 7.24.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

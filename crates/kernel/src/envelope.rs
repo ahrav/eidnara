@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
-use super::admission::{AdmissionKey, StoredAdmission};
+use super::admission::{AdmissionKey, DecisionContent, StoredAdmission};
 use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
@@ -228,6 +228,16 @@ pub struct SupersessionRow {
     pub invalidated_commit_seq: Option<i64>,
     pub superseded_by: Option<String>,
     pub scope_id: Option<String>,
+}
+
+/// One commit as the log holds it: its key and its actor as they were stored, and when the store recorded it, in
+/// milliseconds since the Unix epoch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedCommit {
+    pub commit_seq: i64,
+    pub operation_key: String,
+    pub actor: String,
+    pub recorded_at: i64,
 }
 
 /// Why a mutation token no longer names the object the caller read.
@@ -762,6 +772,63 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
+    /// Every decision of the domain `domain_id` under a scope with the exact `project` term, live or not, in ascending
+    /// order of the commit that created it and then of its object id: the rows of every principal are read, as
+    /// [`Self::count_project_decisions`] counts them, whose walk and check of the scopes this is. No text is read; see
+    /// [`Self::decision_content`].
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] as there, and for a row that one table holds as live and the other as retired.
+    pub fn project_revisions(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+    ) -> Result<Vec<ProjectRevision>, KernelError> {
+        self.check_project_scopes(project)?;
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq,
+                        d.decision_id,d.scope_id,d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?3
+                 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2
+                 ORDER BY o.created_commit_seq,o.object_id"
+            )
+        });
+        let marker = operator_marker()?;
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let rows = statement.query_map(params![project.digest(), domain_id, marker], |row| {
+            let revision = ProjectRevision {
+                object: object_row_from(row)?,
+                decision_id: row.get(11)?,
+                scope_id: row.get(12)?,
+                erased: row.get(13)?,
+            };
+            Ok(row.get::<_, bool>(10)?.then_some(revision))
+        });
+        rows.map_err(map_sqlite)?
+            .map(|row| {
+                row.map_err(map_sqlite)?
+                    .ok_or(KernelError::CorruptCanonicalRow)
+            })
+            .collect()
+    }
+
+    /// The kind and the stored payload of the decision `object_id`, live or not; [`KernelError::Io`] for an id of none.
+    pub fn decision_content(&self, object_id: &str) -> Result<DecisionContent, KernelError> {
+        let content = self.tx.query_row_cached(
+            "SELECT decision_kind,decision_payload FROM decisions WHERE object_id=?1",
+            [object_id],
+            |row| {
+                Ok(DecisionContent {
+                    decision_kind: row.get(0)?,
+                    stored_payload: row.get(1)?,
+                })
+            },
+        );
+        content.map_err(map_sqlite)
+    }
+
     /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
     fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
         let scopes: Vec<String> = self
@@ -833,6 +900,31 @@ impl Envelope<'_> {
                 |row| row.get(0),
             )
             .map_err(map_sqlite)
+    }
+
+    /// The commits of `producer` whose operation key begins with `prefix`, oldest first. Inside a commit's operation the
+    /// log holds that commit too.
+    pub fn commits_of(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Vec<LoggedCommit>, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT commit_seq,operation_key,actor,recorded_at FROM commit_log
+                 WHERE producer=?1 AND substr(operation_key,1,length(?2))=?2 ORDER BY commit_seq",
+            )
+            .map_err(map_sqlite)?;
+        let commits = statement.query_map([producer, prefix], |row| {
+            Ok(LoggedCommit {
+                commit_seq: row.get(0)?,
+                operation_key: row.get(1)?,
+                actor: row.get(2)?,
+                recorded_at: row.get(3)?,
+            })
+        });
+        commits.and_then(Iterator::collect).map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
@@ -2589,6 +2681,16 @@ pub struct ProjectDecisionCount {
     pub live: i64,
     /// Those of `live` that are kept for one principal, whichever it is.
     pub kept_for_one_principal: i64,
+}
+
+/// A row of [`Envelope::project_revisions`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRevision {
+    pub object: ObjectRow,
+    pub decision_id: String,
+    pub scope_id: String,
+    /// Whether an operator's rewrite stands in the place of its text: `false` for a live row whose own text is the same.
+    pub erased: bool,
 }
 
 /// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.

@@ -1,4 +1,4 @@
-//! The answer to `host.projects` (`docs/host-wire-protocol.md` Section 7.20).
+//! The answer to `host.projects` (`docs/host-wire-protocol.md` Section 7.24).
 
 use std::collections::BTreeMap;
 

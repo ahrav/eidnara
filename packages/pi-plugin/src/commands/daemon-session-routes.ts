@@ -24,6 +24,8 @@ export interface DaemonSessionDeps {
     unservedAddresses?: () => UnservedAddresses | undefined;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: boolean;
+    /** Whether no summary can come for this process's sessions, by the daemon's answer to their latest route. */
+    foldsNothing?: () => boolean;
 }
 
 export type DaemonSessionMethod = Parameters<RustModeModuleClient["call"]>[0]["method"];

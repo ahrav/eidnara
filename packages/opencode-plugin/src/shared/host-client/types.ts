@@ -86,7 +86,7 @@ export interface HostStatusSnapshot {
     sharedMemory?: Record<string, unknown>;
 }
 
-/** One project of `host.projects` (wire doc 7.20). A client of the daemon chose `path` and the names in `waiting`. */
+/** One project of `host.projects` (wire doc 7.24). A client of the daemon chose `path` and the names in `waiting`. */
 export interface StoredProject {
     digest: string;
     /** Absent where the stores hold no session root of the digest; `directory` stands beside it alone. */

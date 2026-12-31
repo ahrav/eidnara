@@ -18,14 +18,14 @@ variant one snake-case name and lists every variant once in `ALL`.
 
 | Name | Variant | What it accounts for | Daemon counter or adapter step |
 | --- | --- | --- | --- |
-| `adapter_refused` | `AdapterRefused` | the adapter refused the unit's whole native record | `adapter_refused`, added once per refused record by `CaptureJob::units` (`source_capture.rs:1166-1196`, the add at `:1191-1194`) |
-| `unit_too_large` | `UnitTooLarge` | the unit exceeds the per-unit byte cap | `units_unit_too_large`, from `UnitDisposition::UnitTooLarge` (`harness_sources.rs:1557-1560`, `source_capture.rs:1245`) |
-| `deferred` | `Deferred` | the unit was still deferred after the last replayed pass | `units_deferred` (`source_capture.rs:1246`) |
+| `adapter_refused` | `AdapterRefused` | the adapter refused the unit's whole native record | `adapter_refused`, added once per refused record by `CaptureJob::units` (`crates/daemon/src/source_capture.rs#units`) |
+| `unit_too_large` | `UnitTooLarge` | the unit exceeds the per-unit byte cap | `units_unit_too_large`, from `UnitDisposition::UnitTooLarge` (`harness_sources.rs:1557-1560`, `crates/daemon/src/source_capture.rs#classify`) |
+| `deferred` | `Deferred` | the unit was still deferred after the last replayed pass | `units_deferred` (`crates/daemon/src/source_capture.rs#classify`) |
 | `secret_bearing` | `SecretBearing` | the Kernel refused the unit as secret-bearing | `units_refused_terminal`, from `exact_text_refusal` in the pre-screen (`harness_sources.rs:1609-1612`) |
 | `re_admission_blocked` | `ReAdmissionBlocked` | the Kernel refused the unit's artifact as re-admission blocked | `units_refused_terminal`, from the pre-screen's re-admission check (`harness_sources.rs:1613-1619`, answered at `:1635-1648`); a purge committed between the screening read and the commit reaches batch ingest, which reports `kernel_error` for that pass (below) |
-| `refused_retryable` | `RefusedRetryable` | the unit was refused with a retryable cause on the last pass | `units_refused_retryable` (`source_capture.rs:1253`) |
-| `identity_conflict` | `IdentityConflict` | the unit's identity held a different digest | `units_identity_conflict` (`source_capture.rs:1247-1249`, and `:870-873` for the unit a batch conflict names) |
-| `superseded` | `Superseded` | a later revision of the same identity replaced the unit | `units_superseded` (`source_capture.rs:1254`) |
+| `refused_retryable` | `RefusedRetryable` | the unit was refused with a retryable cause on the last pass | `units_refused_retryable` (`crates/daemon/src/source_capture.rs#classify`) |
+| `identity_conflict` | `IdentityConflict` | the unit's identity held a different digest | `units_identity_conflict` (`crates/daemon/src/source_capture.rs#classify`, and `crates/daemon/src/source_capture.rs#publish_locked` for the unit a batch conflict names) |
+| `superseded` | `Superseded` | a later revision of the same identity replaced the unit | `units_superseded` (`crates/daemon/src/source_capture.rs#classify`) |
 | `window_refused` | `WindowRefused` | the window was refused before any unit was read | `refused_queue_full`, `refused_resident_short`, `refused_window_too_large`, `refused_shutting_down` |
 | `pass_failed` | `PassFailed` | the pass ended before publication | `kernel_error`, `deadline`, `kernel_unavailable`, `worker_panicked`, `discarded`, `session_invalidated` |
 
@@ -37,8 +37,8 @@ other permanent refusal, a descriptor refusal included, to an unnamed outcome
 that the reconciliation reports as unclassified (`corpus_replay.rs:282-283`;
 `crates/daemon/tests/source_corpus_replay.rs:585`
 `a_refused_outcome_record_is_unclassified_loss` constructs one). This matches
-`classify` (`source_capture.rs:1247-1249`), which counts only
-`IdentityReused` as `units_identity_conflict`. A deferred unit, or one whose
+`classify` (`crates/daemon/src/source_capture.rs#classify`), which counts
+only `IdentityReused` as `units_identity_conflict`. A deferred unit, or one whose
 last refusal is retryable, stays open for the next pass and becomes `deferred`
 or `refused_retryable` only after the last pass.
 
@@ -61,42 +61,54 @@ content that is never a unit, so it is neither admitted nor lost.
 ## Document reader dispositions at HEAD
 
 The user-tier `project_docs.files` list names the documents
-(`crates/daemon/src/config.rs:1762` in the current tree, its `apply_key` arm,
-corrected by symbol from line 1393), admitted by `admit_document_paths`
-(`crates/daemon/src/project_docs.rs:59`) and defaulting to
-`DEFAULT_PROJECT_DOC_FILES` (`project_docs.rs:20`). Admission requires each
+(its arm in `crates/daemon/src/config.rs#apply_key`), admitted by
+`crates/daemon/src/project_docs.rs#admit_document_paths` and defaulting to
+`crates/daemon/src/project_docs.rs#DEFAULT_PROJECT_DOC_FILES`. Admission requires each
 entry to be a well-formed Kernel identity value
 (`crates/kernel/src/source_identity.rs:283`: 1 to 512 bytes, no control
 character), so every admitted path can key its document lineage.
-`read_project_docs_canonical` (`project_docs.rs:307`) is the production
-reader: it reads each listed path through `read_beneath` (`project_docs.rs:209`)
-against one root descriptor per pass from `open_root` (`:189`), and
-`read_document` (`:180`) is the test-only wrapper over the same pair.
+`crates/daemon/src/project_docs.rs#read_project_docs_canonical` is the production
+reader: it reads each listed path through
+`crates/daemon/src/project_docs.rs#read_beneath` against one root descriptor per pass
+from `crates/daemon/src/project_docs.rs#open_root`, and
+`crates/daemon/src/project_docs.rs#read_document` is the test-only wrapper over the same pair.
 `read_beneath` opens the
 parent and then the final component with `openat2` under `RESOLVE`
 (`crates/daemon/src/confined_path.rs:7`: beneath the root, no symlinks, no magic
 links, no mount crossing) and checks the type, size, and UTF-8 on the opened
 descriptor. On `ENOSYS`, `EPERM`, `EINVAL`, or `EOPNOTSUPP` (`openat2_refused`,
 `crates/daemon/src/confined_path.rs:88`), the configured-document reader uses
-no-follow `openat` for top-level paths (`project_docs.rs:233-235`). That reader
+no-follow `openat` for top-level paths (`read_beneath`). That reader
 does not use the named-file mount proof. A nested path is `Unreadable`.
-`plan_document` (`source_capture.rs:1078`) maps each read to one capture step.
+`plan_document` (`crates/daemon/src/source_capture.rs#plan_document`) maps each
+read to one capture step. Each arm of a read is in
+`crates/daemon/src/project_docs.rs#read_beneath`.
 
 | Read | Arm | Capture step |
 | --- | --- | --- |
-| `Text` within the unit cap | `project_docs.rs:258-262` | publish head plus one, or `documents_unchanged` when the live digest matches |
+| `Text` within the unit cap | the bytes decode as UTF-8 | publish head plus one, `documents_unchanged` when the live digest matches, or `documents_refused` when exact retention refuses the changed text |
 | `Text` past the unit cap | `plan_document` | skip, `documents_oversize` |
-| `Missing` | `project_docs.rs:240`: `ENOENT` on the final component in a parent that resolved beneath the root | retire the live capture-domain row, else `documents_missing` |
-| `Unreadable` | `project_docs.rs:226` (the parent is absent, a symlink, across a mount, or unopenable, a nested path on a host that refuses `openat2` included), `:242` (any other final-component failure) | skip, `documents_unreadable` |
-| `NotRegular` | `project_docs.rs:241` (`ELOOP`: a final-component symlink), `:248` (the descriptor is not a regular file) | skip, `documents_not_regular` |
-| `Oversize` | `project_docs.rs:250-252`, `:260` | skip, `documents_oversize` |
-| `NotUtf8` | `project_docs.rs:258-262` | skip, `documents_not_utf8` |
+| `Missing` | `ENOENT` on the final component in a parent that resolved beneath the root | retire the live capture-domain row, else `documents_missing` |
+| `Unreadable` | the parent is absent, a symlink, across a mount, or unopenable, a nested path on a host that refuses `openat2` included; or any other failure of the final component | skip, `documents_unreadable` |
+| `NotRegular` | `ELOOP`: a final-component symlink; or the descriptor is not a regular file | skip, `documents_not_regular` |
+| `Oversize` | the file is past `MAX_PROJECT_DOC_BYTES`, by its size or by the bytes read | skip, `documents_oversize` |
+| `NotUtf8` | the bytes do not decode as UTF-8 | skip, `documents_not_utf8` |
 
-A path that leaves the list is neither read nor retired.
+A path that leaves the list is not read. The next capture job of a pass that
+composed the project's block from a list without that path, an empty list
+included, retires the live capture-domain row there
+(`crates/daemon/src/source_capture.rs#retire_unlisted`), but not where the default
+list stands in for one the loader refused. Each such job reads every live
+`RepositoryDocuments` descriptor of the store once for it. Each retirement
+takes along the evidence that no other live row cites, and a publication ends
+that of the revision it replaces in its own commit. The documents batch of a
+pass that composed ahead of the last one applied to the project applies nothing
+and counts its reads as `documents_refused`.
 
 Every arm except `Text` and `Missing` skips and retires nothing. The identity
 is `[("project_id", P), ("repository_id", R), ("relative_path", name)]`
-(`source_capture.rs:1098-1102`), with `R` the derived repository identity
+(`crates/daemon/src/source_capture.rs#plan_document`), with `R` the
+derived repository identity
 (`crates/daemon/src/repository_identity.rs:62`) or `P` as its fallback. A
 `.git` entry at the project root is opened directly, so a broken entry there
 fails the derivation even inside an enclosing repository
@@ -104,11 +116,12 @@ fails the derivation even inside an enclosing repository
 derivation the environment cuts short refuses every read as
 `documents_refused`. A path whose read settles its current lineage first
 retires every live capture-domain row under another `repository_id`
-(`source_capture.rs:1485`, retired at `:941`). The path's database
+(`crates/daemon/src/source_capture.rs#stale_documents`, retired by
+`crates/daemon/src/source_capture.rs#capture_documents`). The path's database
 incarnation, project, and name are then recorded in `swept_paths`
-(`source_capture.rs:241`, recorded at `:950`), and later passes of the daemon
-incarnation skip the path's inventory, which scans every live
-`RepositoryDocuments` descriptor of the store
+there, and later passes of the daemon incarnation skip the path's inventory of
+stale identities, which scans every live `RepositoryDocuments` descriptor of
+the store
 (`crates/daemon/src/source_capture_tests.rs#the_stale_identity_inventory_runs_once_per_path_and_incarnation`).
 
 A build that keys documents as `(P, P, path)` publishes beside a `(P, git:R,
@@ -130,7 +143,7 @@ and re-admission states together in another (`:1635-1645`). When that read
 blocks a unit, screening resumes at the first blocked unit with its admission
 slot released (`:1649-1670`).
 
-| Check | Location | Disposition | Counter (`classify`, `source_capture.rs:1236-1256`) |
+| Check | Location | Disposition | Counter (`classify`, `crates/daemon/src/source_capture.rs#classify`) |
 | --- | --- | --- | --- |
 | text past `MAX_SOURCE_UNIT_BYTES` | `harness_sources.rs:1557-1560` | `UnitTooLarge` | `units_unit_too_large`, terminal |
 | batch already full | `:1561-1564` | `Deferred` | `units_deferred`, pending |
@@ -150,8 +163,8 @@ a reclaiming reservation passes the check; batch ingest then refuses the whole
 batch with `KernelError::Conflict` naming no unit
 (`crates/kernel/src/cas/ingest.rs:822-827`; the batch contract at `:693`), the
 pass counts `kernel_error` (`crates/daemon/src/source_capture.rs#kernel_end`), every keyed unit
-stays pending (`source_capture.rs:864-889`), so the reclaiming unit's siblings
+stays pending (`crates/daemon/src/source_capture.rs#publish_locked`), so the reclaiming unit's siblings
 wait with it, and the units publish once reclamation finishes. A purge committed after the screening read and before
 the commit takes the same path for one pass; the next pass's screening read
 refuses the purged unit and its siblings publish. The test seam between the two
-is `SourceCapture::between_screen_and_commit` (`source_capture.rs:247-249`).
+is `SourceCapture::between_screen_and_commit` (`crates/daemon/src/source_capture.rs:295-297`).

@@ -5,13 +5,15 @@
 //! route can never observe a `Ready` phase with an empty slot, and `health()`
 //! can read the phase from one atomic; an answer reads the store's memory too.
 
+pub(crate) mod archive;
 pub mod chain;
 pub(crate) mod chain_memo;
 pub mod commit;
 pub mod dispute;
 pub mod egress;
 pub mod eligibility;
-mod erase;
+pub(crate) mod erase;
+mod export;
 pub mod health;
 pub mod ingest;
 mod payload_terms;
@@ -333,12 +335,14 @@ impl KernelOpenCoordinator {
     /// behind an I/O failure or a lock as the cache store does, and publishes the result. An I/O
     /// failure behind which [`directories_of_another_mode`] finds one is terminal. Terminal open
     /// failures classify through the same mapping routes use, so the health
-    /// surface and a route caller name the same reason.
-    pub(crate) async fn open(
+    /// surface and a route caller name the same reason. `before_ready` takes each project's
+    /// stored archive ahead of the moment at which a route finds the store ready.
+    pub(crate) async fn open_with(
         &self,
         root: PathBuf,
         policy: StoreOpenPolicy,
         cancel: CancellationToken,
+        before_ready: impl FnOnce(archive::Archives),
     ) {
         // The paused test clock moves this `Instant`; `std::time::Instant` would
         // hold the window open forever under `start_paused`.
@@ -360,11 +364,12 @@ impl KernelOpenCoordinator {
                 of_another_mode = directories_of_another_mode(&root).await;
             }
             match opened {
-                Ok(store) => {
+                Ok((store, archives)) => {
                     if cancel.is_cancelled() {
                         self.mark_unavailable(UnavailableKind::Store);
                         return;
                     }
+                    before_ready(archives);
                     self.install(health::observed(store));
                     if attempt > 0 {
                         reportln!(
@@ -424,6 +429,18 @@ impl KernelOpenCoordinator {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+impl KernelOpenCoordinator {
+    pub(crate) async fn open(
+        &self,
+        root: PathBuf,
+        policy: StoreOpenPolicy,
+        cancel: CancellationToken,
+    ) {
+        self.open_with(root, policy, cancel, |_| {}).await;
     }
 }
 
@@ -590,8 +607,13 @@ fn open_failure_line(
 /// A worker panic is reported as a failed open rather than re-raised: the
 /// open task owns the phase transition, and a panic would end it while the
 /// phase still reads `Starting`.
-async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
-    match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
+async fn open_once(root: PathBuf) -> Result<(KernelStore, archive::Archives), KernelError> {
+    let open = move || {
+        let store = KernelStore::open(&root)?;
+        let archives = archive::load(&store, "")?;
+        Ok((store, archives))
+    };
+    match tokio::task::spawn_blocking(open).await {
         Ok(result) => result,
         Err(error) => {
             reportln!(
@@ -643,6 +665,7 @@ pub(crate) struct RouteScope {
     /// The route's slot for the lists of scopes its requests read by.
     pub(crate) scope_lists: Arc<ScopeListSlot>,
     pub(crate) harness: String,
+    pub(crate) archived: bool,
     pub(crate) context_capabilities: crate::context_capabilities::LatchedCapabilities,
 }
 
@@ -685,16 +708,20 @@ impl HandlerCore {
     ) -> Result<RouteScope, PreparedOutcome> {
         let store = self.kernel.kernel_store().map_err(state_only)?;
         // A route closed since its binding was read has no slot, and the request lists for itself alone.
-        let scope_lists = (self.bindings.lock().expect("bindings mutex").by_route)
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let archived = bindings.is_archived(binding.kernel_project.digest());
+        let scope_lists = (bindings.by_route)
             .get(&channel)
             .map(|route| Arc::clone(&route.scope_lists))
             .unwrap_or_default();
+        drop(bindings);
         Ok(RouteScope {
             store,
             scope_lists,
             project: binding.reader(),
             project_root: binding.project_root,
             harness: binding.harness,
+            archived,
             context_capabilities: binding.context_capabilities,
         })
     }
@@ -729,7 +756,8 @@ impl HandlerCore {
         let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
         let scope = memory_on
             .then(|| self.scope_of(channel, binding))
-            .transpose()?;
+            .transpose()?
+            .filter(|scope| !scope.archived);
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
     }
@@ -830,7 +858,8 @@ pub(crate) async fn write_unit(
 
 const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
 
-/// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
+/// Asks `try_lock` until it answers or `stopped` holds. A mutex keeps its poison policy, and a stop leaves no waiter or
+/// guard behind.
 pub(crate) fn wait_write_gate<T>(
     stopped: &dyn Fn() -> bool,
     mut try_lock: impl FnMut() -> Option<T>,
@@ -852,7 +881,7 @@ pub(crate) fn stopped_write() -> PreparedOutcome {
     }
 }
 
-/// `kernel.read`, `kernel.chain` and `kernel.project.show` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
+/// `kernel.read`, `kernel.chain`, `kernel.project.show` and `kernel.project.export` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
 /// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
 /// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
 /// requires a deadline.
@@ -862,7 +891,7 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// cancel signal and kept for the request's length. The host joins the unit at cancel, route close and shutdown; a cancel, or the drop
 /// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
 /// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
-/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup and a project's count), so each of those statements ends
+/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup, a project's count and its export), so each of those statements ends
 /// with the request. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
 /// the unit starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that wait's
 /// next check once the bridge raises the interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining

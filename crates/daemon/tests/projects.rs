@@ -1,4 +1,4 @@
-//! The read behind `eidnara projects` (`host.projects`, `docs/host-wire-protocol.md`, Section 7.20): what the daemon says
+//! The read behind `eidnara projects` (`host.projects`, `docs/host-wire-protocol.md`, Section 7.24): what the daemon says
 //! of each project that the stores of its data root hold, and that it writes nothing.
 //!
 //! The expected objects are written by hand from what each test put in. Every path, text and name is made up.
