@@ -1,0 +1,28 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/cassette-replay.test.ts:
+(skip) agent-loop cassette > (unnamed)
+(skip) agent-loop cassette > records a tool loop, replays it faithfully, and stops at the first miss
+(skip) agent-loop cassette > a changed tool result is a ToolResultDrift miss
+(skip) agent-loop cassette > refuses to persist a planted credential and writes no cassette
+(skip) agent-loop cassette > (unnamed)
+272 | /** Under `EIDNARA_E2E_REQUIRE_PI=1`, unmet prerequisites fail the run instead of skipping it. */
+273 | describe.skipIf(rustPrereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(
+274 |     "agent-loop cassette prerequisites",
+275 |     () => {
+276 |         it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+277 |             expect(rustPrereqs.skipReason ?? "present").toBe("present");
+                                                              ^
+error: expect(received).toBe(expected)
+
+Expected: "present"
+Received: "shared-memory channel unavailable on this runtime: addon_unavailable"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/cassette-replay.test.ts:277:57)
+(fail) agent-loop cassette prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1 [0.24ms]
+
+ 0 pass
+ 5 skip
+ 1 fail
+ 1 expect() calls
+Ran 6 tests across 1 file. [394.00ms]

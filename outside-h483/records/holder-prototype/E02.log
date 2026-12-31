@@ -1,0 +1,28 @@
+bun test v1.3.14 (0d9b296a)
+
+scripts/fault-cases.test.ts:
+190 |     return [...ofRows, ...ofCases];
+191 | }
+192 | 
+193 | test("the registry of the fault cases names what stands in the tree", () => {
+194 |     const findings = read("crates/daemon/tests/portable_isolation/findings.tsv");
+195 |     expect(faults(read("crates/eval-core/fault-cases.tsv"), findings)).toEqual([]);
+                                                                             ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   "replay packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss: the file holds no such title",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/data/tsw/checkout/scripts/fault-cases.test.ts:195:72)
+(fail) the registry of the fault cases names what stands in the tree [130.72ms]
+
+ 0 pass
+ 44 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [574.00ms]

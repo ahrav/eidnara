@@ -5,7 +5,7 @@
 set -u
 cd /data/tsw/checkout || exit 2
 export PATH=/opt/node/line-24/bin:$PATH
-OUT="$HOME/research/outside/holder"
+OUT="${HOLDER_OUT:-$HOME/research/outside/holder}"
 mkdir -p "$OUT"
 : > "$OUT/summary.tsv"
 REG=crates/eval-core/fault-cases.tsv

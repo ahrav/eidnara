@@ -1,0 +1,28 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rust-smoke.test.ts:
+(skip) rust-mode lane smoke > (unnamed)
+(skip) rust-mode lane smoke > boots Rust mode and transforms a real session through HostModuleTransport
+(skip) rust-mode lane smoke > (unnamed)
+[rust-e2e] SKIPPED: shared-memory channel unavailable on this runtime: addon_unavailable
+(pass) rust-mode lane skip visibility > prints a skip reason when prerequisites are unmet [0.18ms]
+58 | /** Under `EIDNARA_E2E_REQUIRE_PI=1`, unmet prerequisites fail the run instead of skipping it. */
+59 | describe.skipIf(prereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(
+60 |     "rust-mode lane smoke prerequisites",
+61 |     () => {
+62 |         it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+63 |             expect(prereqs.skipReason ?? "present").toBe("present");
+                                                         ^
+error: expect(received).toBe(expected)
+
+Expected: "present"
+Received: "shared-memory channel unavailable on this runtime: addon_unavailable"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rust-smoke.test.ts:63:53)
+(fail) rust-mode lane smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1 [0.12ms]
+
+ 1 pass
+ 3 skip
+ 1 fail
+ 2 expect() calls
+Ran 5 tests across 1 file. [381.00ms]

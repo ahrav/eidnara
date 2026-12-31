@@ -1,0 +1,13 @@
+diff --git a/packages/e2e-tests/tests/cassette-replay.test.ts b/packages/e2e-tests/tests/cassette-replay.test.ts
+index c95d482ae4..2e4c00c1fb 100644
+--- a/packages/e2e-tests/tests/cassette-replay.test.ts
++++ b/packages/e2e-tests/tests/cassette-replay.test.ts
+@@ -126,7 +126,7 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
+         if (dir) rmSync(dir, { recursive: true, force: true });
+     });
+ 
+-    it("records a tool loop, replays it faithfully, and stops at the first miss", async () => {
++    it.skip("records a tool loop, replays it faithfully, and stops at the first miss", async () => {
+         // Record.
+         const recorder = await startOracle();
+         expect(await recorder.open("record", NAMESPACE, cassettePath)).toEqual({ cases: 0 });

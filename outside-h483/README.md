@@ -12,6 +12,15 @@ Nothing here is a ticket's change, and the branch opens no pull request.
   lists each row with the command that its evidence gives. `bun scripts/fault-case-run.ts <row number or case word>...`
   runs rows and ends at 1 where a row's test was skipped, ignored or filtered away, where its probe did not report, or
   where the real build's report does not pass its case file.
+- `../scripts/fault-cases.test.ts`: the holder, made stricter as a second prototype. It fails a title that is switched
+  off where it stands, a Rust test under a `#[cfg(...)]` that the jobs' runner is not known to meet, and a file in a
+  directory of `tests/` whose target declares no module of it. `records/holder-prototype/summary.tsv` holds the same
+  fifteen edits under it: thirteen named, against ten.
+- `../packages/e2e-tests/tests/cassette-replay.test.ts`, `opencode-own-compaction.test.ts` and `rust-smoke.test.ts`: a
+  third prototype, the block that fails a missing prerequisite under `EIDNARA_E2E_REQUIRE_PI=1`, with one sentence
+  in `../packages/e2e-tests/README.md`. `records/require-prototype/` holds six files of the registry without the
+  addon, with the switch (`-require-1`, each at status 1) and without it (`-require-0`, each at status 0), and the
+  three changed files with the addon under the switch (`-present-require-1`, each at status 0).
 - `requests/`: the requests to the campaign's lead as they stood at the seat's end: the bet, the findings, the result
   table and the result note.
 - `records/rows/`: the output of each row run by the command that its own words give, and `results.tsv` with one line

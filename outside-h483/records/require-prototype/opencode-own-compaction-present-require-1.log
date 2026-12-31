@@ -1,0 +1,23 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/opencode-own-compaction.test.ts:
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, keeps what the user typed ahead of OpenCode's own compaction in the requests behind it [12843.82ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara's compaction off, keeps OpenCode's own summary in the requests behind its compaction [9342.71ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara's compaction off, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length [9495.41ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary [8745.96ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, keeps the fold and the statement where OpenCode's tail starts at the rendered boundary [11092.53ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara disabled, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on [8358.65ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary in the requests behind its compaction [9234.93ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with no summarizer named at the daemon or the plugin, keeps OpenCode's own summary in the requests behind its compaction [9238.91ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length [9511.93ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on [8755.87ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with the fold kept through two compactions of OpenCode's own, holds the fold and neither summary in the requests behind the second [11582.57ms]
+(pass) opencode's own compaction inside a session Eidnara serves > under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in eight turns, and leaves a compaction that the user asks for to OpenCode [19612.86ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, writes the first fold behind OpenCode's own compaction over its summary [12957.35ms]
+(skip) opencode's own compaction prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 13 pass
+ 1 skip
+ 0 fail
+ 99 expect() calls
+Ran 14 tests across 1 file. [141.11s]

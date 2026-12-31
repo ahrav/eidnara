@@ -257,6 +257,8 @@ reported (`transferPreventionMechanism`), not gated, because Bun 1.3.x has no
 working `worker_threads.markAsUntransferable` and Node refuses to transfer
 external buffers on its own. A runtime that fails a gated mechanism skips the
 suite and prints `shared-memory channel unavailable on this runtime: <reason>`.
+Under `EIDNARA_E2E_REQUIRE_PI=1`, `cassette-replay`, `opencode-own-compaction` and `rust-smoke` fail with that
+reason instead of skipping, as the files below do.
 
 `pi-smoke` is wrapped in `describe.skipIf(!prereqs.ok)`, which needs the Rust-mode
 fixture prerequisites and the Pi prerequisites. `detectPiPrereqs()`

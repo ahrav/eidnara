@@ -1,0 +1,12 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rust-smoke.test.ts:
+(pass) rust-mode lane smoke > boots Rust mode and transforms a real session through HostModuleTransport [3772.00ms]
+(skip) rust-mode lane skip visibility > prints a skip reason when prerequisites are unmet
+(skip) rust-mode lane smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 1 pass
+ 2 skip
+ 0 fail
+ 3 expect() calls
+Ran 3 tests across 1 file. [7.70s]

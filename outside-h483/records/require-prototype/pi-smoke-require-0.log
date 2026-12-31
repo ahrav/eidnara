@@ -1,0 +1,15 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/pi-smoke.test.ts:
+(skip) pi smoke > (unnamed)
+(skip) pi smoke > loads the built extension, completes one mock turn, and leaves no storage file
+(skip) pi smoke > (unnamed)
+(skip) pi smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+[pi-e2e] SKIPPED: shared-memory channel unavailable on this runtime: addon_unavailable
+(pass) pi smoke skip visibility > prints a skip reason when prerequisites are unmet [0.18ms]
+
+ 1 pass
+ 4 skip
+ 0 fail
+ 1 expect() calls
+Ran 5 tests across 1 file. [363.00ms]

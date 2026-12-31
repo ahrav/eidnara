@@ -1,0 +1,27 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/daemon-restart-pi.test.ts:
+(skip) a Pi session whose daemon ends and comes back > queues each typed statement once, the one typed while no daemon ran among them
+(skip) a Pi session whose daemon ends and comes back > queues the statements in the order the user typed them
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon ran throughout
+(skip) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second
+334 |     }, 600_000);
+335 | });
+336 | 
+337 | describe.skipIf(prereqs.ok || !PI_REQUIRED)("Pi daemon-restart prerequisites", () => {
+338 |     it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+339 |         expect(prereqs.skipReason ?? "present").toBe("present");
+                                                      ^
+error: expect(received).toBe(expected)
+
+Expected: "present"
+Received: "shared-memory channel unavailable on this runtime: addon_unavailable"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/daemon-restart-pi.test.ts:339:49)
+(fail) Pi daemon-restart prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1 [0.23ms]
+
+ 0 pass
+ 4 skip
+ 1 fail
+ 1 expect() calls
+Ran 5 tests across 1 file. [350.00ms]
