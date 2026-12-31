@@ -1,0 +1,33 @@
+Daemon stop: stopped (stopped)
+Data root: /data/tsw/tmp/h480.vCUihk/globex/data
+@@ files under the second organization's root, its daemon stopped: 41
+seeded as acme: {"object_id":"mem_6c2de0ad268276f1f087c7ed2ee5b411","revision":1}
+exit 0 : eidnara-host status 
+exit 0 : eidnara-host probe 
+exit 0 : eidnara-host search status 
+exit 1 : eidnara-host search rebuild 
+exit 0 : eidnara-host workspace show --workspace ws-1 
+exit 0 : eidnara-host workspace show --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor 
+exit 0 : eidnara-host workspace archive --workspace ws-1 --operator op-1 
+exit 0 : eidnara-host workspace export --workspace ws-1 --operator op-1 --to /data/tsw/tmp/h480.vCUihk/acme/export-own-
+exit 0 : eidnara-host workspace restore --workspace ws-1 --operator op-1 
+exit 1 : eidnara-host workspace erase-record --workspace ws-1 --key mem_6c2de0ad268276f1f087c7ed2ee5b411 --operator op-
+exit 1 : eidnara-host workspace erase-record --workspace ws-1 --key mem_6c2de0ad268276f1f087c7ed2ee5b411 --operator op-
+exit 0 : eidnara-host workspace delete-memory --workspace ws-1 --operator op-1 
+exit 0 : eidnara-host workspace delete-memory --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor --oper
+exit 0 : timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"
+exit 0 : eidnara daemon status 
+exit 0 : eidnara daemon doctor 
+exit 0 : eidnara projects 
+exit 0 : eidnara review status 
+exit 0 : eidnara daemon restart 
+exit 0 : eidnara daemon stop 
+exit 0 : eidnara daemon start 
+exit 0 : eidnara-host stop 
+exit 0 : eidnara-host start 
+exit 0 : eidnara-host restart 
+@@ files under the second organization's root behind the first one's commands: 41
+@@ files whose sum differs, were added or are gone: 0
+@@ sha256 of the two lists: cbc6f0b32be43404 cbc6f0b32be43404
+Daemon start: running (started)
+Data root: /data/tsw/tmp/h480.vCUihk/globex/data
