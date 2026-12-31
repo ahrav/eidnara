@@ -10058,7 +10058,7 @@ impl MemoryStore {
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
     /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row but the marks where the
     /// store holds lineage of the session and `asked` has it proven, the host's word that some is on the project of the route that
-    /// asks; where `queues` name a person, what another person queued in that project stays. Else go the rows of `queues`,
+    /// asks; where `queues` name a person, what another person queued in that project stays, but for the record of a refusal. Else go the rows of `queues`,
     /// which are that route's, and those of the same project that name nobody. In
     /// their place stands a mark of the deletion at `now_ms` for each project it is for, those of `ended_for` among them,
     /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one

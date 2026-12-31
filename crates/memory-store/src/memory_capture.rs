@@ -964,7 +964,8 @@ pub(crate) struct DeletedCaptures {
 /// The one rule of which rows of the queue a deletion of `session_id` takes, sent on a route whose queues are `own`. Where
 /// the host's lineage rule has proven the session on the route's project, `is_proven`, and the store still holds its
 /// lineage, it is every row of the session but the marks of deletions and, where the route names a person, what another
-/// person queued in the route's own project. Another deletion can have taken the lineage since the host asked. Else
+/// person queued in the route's own project. The record of a refusal in that person's queue goes: a route of another name
+/// handed its message in, and it holds a digest of the text. Another deletion can have taken the lineage since the host asked. Else
 /// nothing shows that the route's session is the one of another project's rows, and it is the rows of `own`, with those
 /// of the same project that name nobody, which the route's person can have queued ahead of their name.
 /// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
@@ -978,9 +979,10 @@ pub(crate) fn captures_of_deletion(
     let is_own = |(queue, ..): &(String, String, bool)| {
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
-    let mut rows: Vec<_> = tx
-        .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
-        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+    // Each row, and whether it is the record of a refusal ([`MemoryStore::record_refused`]).
+    let mut rows: Vec<((String, String, bool), bool)> = tx
+        .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL,last_error IS ?2 AND text='' AND abandoned_at_ms IS NOT NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
+        .query_map([session_id, CAPTURE_REFUSED], |row| Ok(((row.get(0)?, row.get(1)?, row.get(2)?), row.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
@@ -989,7 +991,10 @@ pub(crate) fn captures_of_deletion(
         let mut own = own.iter().map(|key| (key, queue_project(key)));
         own.any(|(key, project)| key != project && project == queue_project(queue))
     };
-    rows.retain(|row| is_own(row) || (!projects.is_empty() && !is_anothers(row)));
+    rows.retain(|(row, is_refusal)| {
+        is_own(row) || (!projects.is_empty() && (*is_refusal || !is_anothers(row)))
+    });
+    let rows: Vec<_> = rows.into_iter().map(|(row, _)| row).collect();
     let own_rows = rows.iter().filter(|row| is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
@@ -8984,7 +8989,8 @@ mod tests {
     /// Behind a pass on the project a delete of alice's route counts her own row, and one that names nobody, which can be
     /// hers of before she took a name. Bob's row of her project stays with its text, and so it is not counted. One of his in
     /// another project goes and is not told. Fails for a deletion that takes what bob typed beside her, and for one that
-    /// leaves each row of his.
+    /// leaves each row of his. The record of her refused message goes from his queue too and is not counted; one that
+    /// leaves it there keeps a digest of her words.
     #[test]
     fn a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons() {
         let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
@@ -9003,6 +9009,24 @@ mod tests {
             let expected = if is_taken { (0, 1) } else { (1, 0) };
             assert_eq!(ended, expected, "{held}");
         }
+
+        let (_dir, store) = session_of(&["/acme"], &[(&bob, true)]);
+        let hers = CaptureSource {
+            project: &alice,
+            ..source("Run the linter before each commit.")
+        };
+        let refused = store.enqueue_memory_capture(hers, 2).unwrap();
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        assert_eq!(queues_of(&store), [bob.as_str(), &bob]);
+        let deleted = deletes(&store, std::slice::from_ref(&alice), true, 5).unwrap();
+        assert_eq!(deleted.rows, 1, "the lineage's row alone");
+        assert_eq!(
+            queues_of(&store),
+            [ACME, &alice, &bob],
+            "her marks and his row"
+        );
+        let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
+        assert_eq!((overview.waiting, overview.ended_since_open), (1, 0));
     }
 
     #[test]

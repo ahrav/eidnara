@@ -631,7 +631,8 @@ route's root, that write ends only the messages of the route's own project and
 person and those of that project that name nobody, and the others that the
 deletion takes go with the Memory Store rows. Where the route names a person, a
 message that another person queued in the route's own project is none of those
-that the deletion takes: it waits on with its text. It then retires the session's Kernel sources in pages, each source with its
+that the deletion takes: it waits on with its text. The record of a refused
+message in that person's queue goes. It then retires the session's Kernel sources in pages, each source with its
 evidence where no other live row cites it, then the uncited evidence of sources
 that ended earlier, then marks the use-outcome records, then deletes the Memory
 Store rows. A Kernel that is not Ready and an inventory read that fails, each

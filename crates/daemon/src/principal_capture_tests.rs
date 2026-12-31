@@ -2214,8 +2214,10 @@ async fn leave_a_frozen_plan(comes_back: bool) {
 /// Two people opened one session id in one project, and bob's first words were handed in ahead of any pass. Alice's pass is
 /// the one that is accepted. Ahead of it her message is refused for his row; behind it her status says that capture is on,
 /// and her message gets a job. His own next message is refused for hers. Her delete takes her rows and leaves his words
-/// waiting under his name: his route is handed them as capture work. A second delete of hers takes nothing more. Fails for
-/// a queue in which any row of another name refuses her, and for a delete that takes his row in either of its two writes.
+/// waiting under his name: his route is handed them as capture work. The record of her refusal goes from his queue. A
+/// second delete of hers takes nothing more. Fails for
+/// a queue in which any row of another name refuses her, for a delete that takes his row in either of its two writes, and
+/// for one that leaves the record.
 #[tokio::test]
 async fn a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers() {
     let rig = Rig::new().await;
@@ -2226,6 +2228,8 @@ async fn a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers() {
     let mismatch = json!({"state": "project_mismatch", "accepted": []});
     assert_eq!(rig.offer(bob, "his", RULE).await["state"], "accepted");
     assert_eq!(rig.offer(ALICE, "early", PNPM).await, mismatch);
+    // Her refused message leaves its record in his queue, with no text and a digest of hers.
+    assert_eq!(rig.stored::<String>(bob, "early", "text"), "");
     assert_eq!(capture_said(&rig.handler, ALICE).await, refused);
 
     let served = serve(&rig.handler, ALICE.0, ALICE.1).await;
@@ -2252,6 +2256,8 @@ async fn a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers() {
         assert_eq!(answer["deleted_rows"] == 0, is_again, "{answer}");
         assert_eq!(rig.status(ALICE)["pending"], 0);
         assert_eq!(rig.stored::<String>(bob, "his", "text"), RULE, "{is_again}");
+        // His row and her two marks: the record of her refusal is gone.
+        assert_eq!(capture_rows(&rig), 3, "{is_again}");
     }
     assert_eq!(rig.status(bob)["pending"], 1);
     let (_, prompt) = issue(&rig.handler, bob.0, bob.1).await;
