@@ -9,7 +9,7 @@ import {
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import type { NamedPerson } from "../../shared/named-person";
-import { ALICE, aliceScopeId } from "../../testing/named-person";
+import { ALICE, aliceScopeId, personScopeId } from "../../testing/named-person";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
 import {
     EIDNARA_MEMORY_ACTOR,
@@ -2474,8 +2474,9 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         for (const object_id of ["mem_a", "mem_b"]) {
             kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
         }
+        // Each is kept for the person whom the route names, as the daemon keeps one, and for alice where it names none.
         const keepForAlice = (objectId: string) =>
-            kernel.scopeIds.set(objectId, aliceScopeId(PROJECT));
+            kernel.scopeIds.set(objectId, personScopeId(PROJECT, (person ?? ALICE).name));
         own.forEach(keepForAlice);
         const answer = async (
             action: EidnaraMemoryAction,

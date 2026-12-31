@@ -560,12 +560,14 @@ describe("renderMemoryList", () => {
         expect(await listedMemory(h.client, id(2))).toBe(
             `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,
         );
-        // A session under no name is told of none, also where its rows are of these forms.
+        // A session under no name is told of none, also where its rows are of these forms, and is handed no row that is
+        // kept for a person, though a daemon served it one.
         h.transport.person = undefined;
         for (const page of ["list", "list 2"])
             expect(await h.list(page)).not.toMatch(/yours|the project's|reads as/);
-        expect(await listedMemory(h.client, id(2))).toBe(
-            `- ${id(2)}\n  block: User stated: Indent with tabs.`,
+        expect(await listedMemory(h.client, id(2))).toBeUndefined();
+        expect(await listedMemory(h.client, id(1))).toBe(
+            `- ${id(1)}\n  block: User stated: Pin the toolchain to version seven.`,
         );
         // One that is marked stale keeps the word on whose it is.
         h.transport.person = ALICE;

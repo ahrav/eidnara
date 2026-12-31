@@ -13,6 +13,7 @@ import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
 import { stableStringify } from "../stable-json";
+import { servedTo } from "./person-scope";
 import {
     cancelled,
     conflict,
@@ -706,6 +707,12 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, ifOff: this.options.userList },
             parseReadResponse,
         );
+        if (isAvailable(result)) {
+            // The last hop holds each row to the person it asked for: a row kept for another person, which a fault
+            // below let through, goes no further than here.
+            const person = this.person();
+            result.rows = result.rows.filter((row) => servedTo(row, person));
+        }
         if (this.enabled && isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.remember(
                 this.projectRoot,

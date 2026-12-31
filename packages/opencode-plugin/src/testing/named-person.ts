@@ -1,3 +1,4 @@
+import { personTerm } from "../shared/kernel-client/person-scope";
 import { fakeProjectScopeId } from "../shared/kernel-client-testing/fake-kernel";
 import type { NamedPerson } from "../shared/named-person";
 
@@ -19,6 +20,10 @@ export const memoryReadsAs = (shown?: string): string =>
 
 /** The time holds a narrow blank ahead of its "PM". */
 export const evenBlanks = (text: string): string => text.replaceAll("\u202f", " ");
+
+/** The scope id of a row that the person `name` alone reads, as the daemon keeps one. */
+export const personScopeId = (projectRoot: string, name: string): string =>
+    `${fakeProjectScopeId(projectRoot)}:${personTerm(name)}`;
 
 /** The scope id of a row that alice alone reads. The `entity` value is that of the worked example in Section 7.2 of `docs/host-wire-protocol.md`. */
 export const aliceScopeId = (projectRoot: string): string =>
