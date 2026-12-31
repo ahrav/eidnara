@@ -1,3 +1,4 @@
+H379|B|sources|stated|answer_bytes|limit|limit_bytes|arm|told|calls|cut_calls|sources_asked|most_sources|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|waited_ms|last
 H379|B|8|8|1603|none|0|tip:output_limit|-|1|0|8|8|14271|1603|1603|8|8|0|0|0|0|ready
 H379|B|8|8|1603|none|0|tip:provider_unavailable|-|1|0|8|8|14271|1603|1603|8|8|0|0|0|0|ready
 H379|B|8|8|1603|none|0|tip:text|-|1|0|8|8|14271|1603|1603|8|8|0|0|0|0|ready

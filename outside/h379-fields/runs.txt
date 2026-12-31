@@ -12,3 +12,5 @@ tree-lib-tests-*.txt         `cargo test --locked -p daemon --lib`, once with KE
                              true in the working tree (23:16 UTC, on 1d8f3b12eb) and once as committed (23:19 UTC, on
                              06b91a7da0's Rust sources). The fifteen names of the first list passed when run by
                              themselves with the switch on (`--test-threads=4`, 23:27 UTC).
+plugin tests                 `bun test src/outside-h379-cut-answer.test.ts` in packages/pi-plugin: 8 pass, 0 fail, 22
+                             expectations (00:11 UTC on 31 December, commit 4d8a6cfe96 and later).

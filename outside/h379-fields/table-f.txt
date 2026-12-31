@@ -1,3 +1,4 @@
+H379|F|reply_bytes|rules_a_message|sources_of_first_call|answer_bytes|limit_bytes|arm|calls|cut_calls|sources_asked|input_bytes|uncut_calls|uncut_input_bytes|stored_rules|stated|failures|last
 H379|F|200|1|16|1926|963|tip:provider_unavailable|17|1|32|203944|1|14074|8|8|0|ready
 H379|F|200|1|16|1926|963|tip:output_limit|17|1|32|203944|1|14074|8|8|16|ready
 H379|F|200|1|16|1926|963|keep|3|2|26|40131|1|14074|8|8|0|ready

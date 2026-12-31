@@ -15,7 +15,7 @@ again.
 - `crates/daemon/src/memory_capture/native.rs`: the two switches (`KEEPS_WHOLE_DECISIONS_OF_A_CUT`,
   `SIZES_BEHIND_A_CUT`, both off), the member `cut` of `memory.capture.submit`, and the count of a call whose cut is
   named beside its text.
-- `crates/daemon/src/outside_h379_cut_answer_tests.rs`: the tables A to E (ignored, run by hand) and four tests.
+- `crates/daemon/src/outside_h379_cut_answer_tests.rs`: the tables A to F (ignored, run by hand) and five tests.
 - `packages/opencode-plugin/src/shared/memory-capture.ts` and `packages/pi-plugin/src/memory-capture-native.ts`: the
   host's side, under `EIDNARA_CAPTURE_KEEP_CUT=1`.
 - `packages/pi-plugin/src/outside-h379-cut-answer.test.ts`: the host's side at the tip and under the switch.
@@ -28,8 +28,8 @@ cargo test --locked -p daemon --lib h379_
 PATH=/opt/node/line-24/bin:$PATH bun test src/outside-h379-cut-answer.test.ts    # in packages/pi-plugin
 ```
 
-A row of a table is a line that begins `H379|`. The files `table-a.txt` to `table-e.txt` hold the rows of the run
-on the commit that `runs.txt` names, on an x86_64 host of 96 cores, with no model: the scripted answer holds one
+A row of a table is a line that begins `H379|`. The files `table-a.txt` to `table-f.txt` hold the rows of the runs
+on the commits that `runs.txt` names, on an x86_64 host of 96 cores, with no model: the scripted answer holds one
 decision for each source of the work, in the work's order. `usage-probe.txt` holds what Pi's executor reports of a
 call's tokens at each cut. `tree-lib-tests-prototype-on.failed.txt` and `tree-lib-tests-prototype-off.failed.txt`
 hold the tests of the daemon's library that failed in one whole run each, with the first prototype on by default
@@ -55,3 +55,11 @@ The arms: `tip:<word>`, the host names the cut by that word and hands back no te
 text as far as it came; `keep`, the same with the first prototype on; `keep+size`, with both; `tip:text+<word>`, it
 hands back the text and names the cut beside it, the daemon not keeping; `keep+<word>`, the same with the daemon
 keeping.
+
+Table F: the bytes of a reply, the rules of a typed message, the sources of the first call, the bytes of its answer,
+the limit at which every answer is cut (half of that), the arm, the calls, the calls that were cut, the sources those
+calls held, their input bytes, the calls and the input bytes of the uncut run, the rules stored and stated, the
+failures recorded, and the last answer to the host.
+
+The header of a table whose first line is its header (B, D, F) is printed on the line of the test's name; the
+records hold it as their first line.

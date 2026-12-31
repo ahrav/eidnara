@@ -1,3 +1,4 @@
+H379|D|harness|seeded|sources|answer_bytes|limit|limit_bytes|arm|told|calls|cut_calls|sources_asked|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|waited_ms|last
 H379|D|pi|0|16|3208|none|0|tip:output_limit|-|1|0|16|17463|3208|3208|16|16|0|0|0|0|ready
 H379|D|pi|0|16|3208|none|0|tip:provider_unavailable|-|1|0|16|17463|3208|3208|16|16|0|0|0|0|ready
 H379|D|pi|0|16|3208|none|0|tip:text|-|1|0|16|17463|3208|3208|16|16|0|0|0|0|ready
