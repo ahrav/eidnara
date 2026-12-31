@@ -176,8 +176,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
         arms: [
             {
                 name: "history editing off (compaction.enabled)",
-                run: "x-foff-64_",
-                second: "x-foff-64b",
+                run: "v-foff-64_",
+                second: "v-foff-64b",
                 closes: ({ road, source }) =>
                     road === "summary" || (road === "hint" && source === "fold"),
             },
@@ -191,6 +191,12 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
     "opencode-tip-64": {
         control: "z-eidn-64_",
         arms: [
+            {
+                name: "history editing off (compaction.enabled)",
+                run: "v-foff-64t",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
+            },
             {
                 name: "the search hint off (memory.auto_search)",
                 run: "z-hoff-64_",
