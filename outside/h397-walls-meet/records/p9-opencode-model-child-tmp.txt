@@ -35,3 +35,16 @@ cargo +1.98 test -p host-runtime --test model_execution_subprocess --locked:
   with the adapter of 9d78a21f2e and the extended case:  98 run, 1 failed; failed: opencode_argv_env_stdin_contract
     assertion `left == right` failed   left: None   right: Some("<state root>/runs/model_execution-opencode-...")
 The Pi closure's children in tests/bedrock-only-pi.test.ts named no path under /tmp (p8-daemon-model-children.txt).
+
+Two data roots, one after the other, at 9d78a21f2e, 04:33 and 04:34 UTC: the same test run twice, each run with a data root and a
+fixture daemon of its own, both under the trace.
+ First data root (opencode-e2e-myb2j7nf679e):
+  newfstatat(11</tmp>, ".bun-1001-89812e6e6a68aaeb.so", 0x7ffd7f7b15c0, AT_SYMLINK_NOFOLLOW) = -1 ENOENT (No such file or directory)
+  renameat(11</tmp>, ".91771213738a7ad3-0.so", 11</tmp>, ".bun-1001-89812e6e6a68aaeb.so") = 0            (2 renames into /tmp in the run)
+  stat behind the run: 2026-12-31 04:33:29.175455419 +0000 12846400 /tmp/.bun-1001-89812e6e6a68aaeb.so
+ Second data root (opencode-e2e-myb2jtqz8epf), another daemon:
+  newfstatat(11</tmp>, ".bun-1001-89812e6e6a68aaeb.so", {st_mode=S_IFREG|0600, st_size=12846400, ...}, AT_SYMLINK_NOFOLLOW) = 0
+  openat(AT_FDCWD<<its data home>/eidnara/model_execution/cwd>, "/tmp/.bun-1001-89812e6e6a68aaeb.so", O_RDONLY|O_CLOEXEC) = 11
+  renames into /tmp in the run: 0
+  stat behind the run: 2026-12-31 04:33:29.175455419 +0000 12846400 /tmp/.bun-1001-89812e6e6a68aaeb.so   (the first root's file, unchanged)
+The second data root's model children loaded the library that the first data root's child had written.
