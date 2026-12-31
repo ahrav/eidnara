@@ -1,0 +1,5 @@
+build=final N=256 mode=par all_started_ms=29024 running=256 stopped=256
+start_ms: min=11155 median=28339 max=28800
+finds=768 not_as_required=0 reads=256 reads_of_another=0
+daemons: pss_sum_mb=19026 mean_mb=74.3 anon=43.9 file=30.5 thp=0.0
+daemons=256 threads=2306
