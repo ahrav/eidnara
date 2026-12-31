@@ -28,6 +28,19 @@ export type ResearcherAnswer =
     | { readonly kind: "found"; readonly text: string }
     | { readonly kind: "nothing" | "failed" };
 
+/**
+ * Seat h446's prototype, after seat h403's reading of the same record. Whether a message of the child's holds the error
+ * that OpenCode records for its own cancel of a session's run.
+ */
+function endedByOpenCodeCancel(messages: unknown): boolean {
+    if (!Array.isArray(messages)) return false;
+    return messages.some((message) => {
+        const info = (message as { info?: { role?: unknown; error?: { name?: unknown } } } | null)
+            ?.info;
+        return info?.role === "assistant" && info.error?.name === "MessageAbortedError";
+    });
+}
+
 export async function runContextResearcher(deps: {
     client: PluginContext["client"];
     sessionId?: string;
@@ -46,6 +59,11 @@ export async function runContextResearcher(deps: {
         else log(`[eidnara] ${message}`, error);
     };
     if (deps.signal?.aborted) return { kind: "failed" };
+    // Seat h446's prototype: a cancel of OpenCode's own that ended the child's run ends the list of models as the
+    // command's own signal does. `deps.signal` keeps its own word, which its owner asks.
+    const ended = new AbortController();
+    const endList = () => ended.abort();
+    deps.signal?.addEventListener("abort", endList, { once: true });
     try {
         const createResponse = await createChildSession({
             client: deps.client,
@@ -86,7 +104,7 @@ export async function runContextResearcher(deps: {
             },
             {
                 timeoutMs: deps.config.timeout_ms,
-                signal: deps.signal,
+                signal: ended.signal,
                 fallbackModels,
                 callContext: "context-researcher",
                 fetchOutput: childSessionMessagesFetcher(
@@ -97,6 +115,7 @@ export async function runContextResearcher(deps: {
                     deps.signal,
                 ),
                 validateOutput: (messages) => {
+                    if (endedByOpenCodeCancel(messages)) endList();
                     const taskResult = extractLatestAssistantText(messages);
                     if (!taskResult) {
                         throw new Error("ContextResearcher returned no assistant output.");
@@ -120,6 +139,7 @@ export async function runContextResearcher(deps: {
         failure = error;
         return { kind: "failed" };
     } finally {
+        deps.signal?.removeEventListener("abort", endList);
         if (agentSessionId && !shouldKeepSubagents()) {
             await deleteChildSession(deps.client, agentSessionId).catch((error: unknown) => {
                 logFailure("failed to delete context_researcher child session:", error);

@@ -144,6 +144,21 @@ F)
     waitown history_summarizer_fold answered 1 "${FOLDWAIT:-30}"
     sleep 5
     ;;
+AC)
+    # The person's cancel while `/eidnara-aug`'s researcher stands at the list's first model: is the next model asked?
+    turn "Standing rule 1: Keep every temporary file out of the repository."
+    waitmeter capture_extraction answered 1 60 > /dev/null
+    a0=$(recs)
+    prompt "/eidnara-aug Which prefix do temporary files take here?"
+    waitmeter context_researcher arrived 1 30 >> "$out/timeline.txt"
+    note "the researcher's request to the list's first model stands at the supplier"
+    sleep 3
+    a1=$(recs)
+    send '{"id":"abort-1","type":"abort"}' > /dev/null
+    note "RPC abort sent; its answer: $(waitrec "type=response&command=abort&after=$a1" 30000 | jq -c '[.at, .rec]')"
+    sleep "${AFTER:-45}"
+    note "records of the command: $(jq -c "select(.n>$a0 and .dir==\"out\" and (.rec.type==\"response\" or .rec.type==\"extension_ui_request\" or .rec.type==\"agent_start\" or .rec.type==\"agent_settled\")) | [(.at|.[11:23]), .rec.type, (.rec.command // .rec.method // \"\"), ((.rec.message // .rec.statusText // .rec.error // \"\") | tostring | .[0:200])]" "$out/rpc.jsonl" | tr '\n' ' ')"
+    ;;
 A)
     turn "Standing rule 1: Keep every temporary file out of the repository."
     waitmeter capture_extraction answered 1 60 > /dev/null

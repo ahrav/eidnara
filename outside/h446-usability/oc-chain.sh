@@ -131,6 +131,25 @@ F)
     waitown history_summarizer_fold answered 1 "${FOLDWAIT:-30}"
     sleep 5
     ;;
+AC)
+    # The harness's cancel while `/eidnara-aug`'s researcher stands at the list's first model: is the next model asked?
+    # ABORT=person sends it to the person's session, ABORT=own to the researcher's own (a child of the person's).
+    turn "Standing rule 1: Keep every temporary file out of the repository."
+    waitmeter capture_extraction answered 1 60 > /dev/null
+    (curl -s --max-time 200 -o "$out/aug-answer.txt" -w '%{http_code} %{time_total}s' -X POST -H 'content-type: application/json' -d '{"command":"eidnara-aug","arguments":"Which prefix do temporary files take here?"}' "$O/session/$SID/command?directory=$W" > "$out/aug-code.txt" 2>&1 &)
+    waitmeter context_researcher arrived 1 30 >> "$out/timeline.txt"
+    note "the researcher's request to the list's first model stands at the supplier"
+    sleep 3
+    CAP=$(curl -s --max-time 10 "$O/session/$SID/children?directory=$W" | jq -r '.[0].id // empty')
+    case "${ABORT:-person}" in
+    person) note "POST /session/<the person's>/abort: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST "$O/session/$SID/abort?directory=$W")" ;;
+    own) note "POST /session/<the researcher's, $CAP>/abort: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST "$O/session/$CAP/abort?directory=$W")" ;;
+    esac
+    sleep "${AFTER:-45}"
+    note "the /eidnara-aug command's answer: HTTP $(cat "$out/aug-code.txt" 2> /dev/null); body: $(cut -c1-400 "$out/aug-answer.txt" 2> /dev/null)"
+    curl -s --max-time 20 "$O/session/$SID/message?directory=$W" | jq -c '[.[] | select(.info.role=="user") | ([.parts[] | select(.type=="text" and (.synthetic != true)) | .text] | join(" ") | .[0:70])]' > "$out/messages-later.json" 2> /dev/null
+    note "the session's user messages in order: $(cat "$out/messages-later.json")"
+    ;;
 A)
     turn "Standing rule 1: Keep every temporary file out of the repository."
     waitmeter capture_extraction answered 1 60 > /dev/null
