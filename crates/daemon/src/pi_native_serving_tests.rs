@@ -2820,7 +2820,14 @@ impl OwnSession {
     async fn under(config: DaemonConfig) -> Self {
         let mut memory = NativeMemory::new(config).await;
         memory.rows.clear();
+        // Where a test is on the time of a look, it sets one.
+        canonical_memory::untime_looks_for_test(&memory.bound.kernel_project);
         Self(memory)
+    }
+
+    /// Gives each later look for the session's own statements `time`, or no end.
+    fn time_looks(&self, time: Option<Duration>) {
+        canonical_memory::set_look_time_for_test(&self.0.bound.kernel_project, time);
     }
 
     /// What the daemon's log was told of blocks since the last call.
@@ -3110,7 +3117,10 @@ async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates
         "ses",
         4_000.0,
         &common,
-        &[OwnSession::id(1)],
+        &canonical_memory::Stood {
+            ids: vec![OwnSession::id(1)],
+            lines: Vec::new(),
+        },
         None,
     );
     let block = memory_render::render_delivered_memory_block(block.unwrap().rows());
@@ -3298,6 +3308,13 @@ async fn a_statement_that_a_step_back_sends_again_leaves_the_block() {
     let back = s.turn(6, false).await;
     assert_eq!(back["boundary"]["mid"], "00000004", "{back}");
     assert_eq!(shown(&back), [IN_BLOCK, IN_MESSAGE]);
+    // The rule did not change, its id is not kept, and nothing is composed anew for it.
+    assert!(!back.to_string().contains("CHANGED_SINCE_STATED"), "{back}");
+    let inventory: Value = serde_json::from_str(&s.0.inventory_payload()).unwrap();
+    assert_eq!(inventory["own"], json!([OwnSession::id(1)]));
+    let again = s.pass().await;
+    assert_ne!(again["action"], "HARD", "{again}");
+    assert_eq!(again["native_messages"], back["native_messages"]);
 }
 
 /// A rule that the user corrects in the same session is there in its new words alone: as a message while that is sent, and
@@ -3528,7 +3545,7 @@ async fn an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alo
     assert!((101..=240).all(|turn| OwnSession::shown(&folded, turn) == NOWHERE));
 }
 
-/// Holds every pooled reader of `kernel` until the answer is called, and for ten seconds at most.
+/// Holds every pooled reader of `kernel` until the answer is called, and for two minutes at most.
 fn hold_readers(kernel: &Arc<kernel::KernelStore>) -> impl FnOnce() + 'static + use<> {
     let (release, released) = std::sync::mpsc::channel::<()>();
     let (entered, held) = std::sync::mpsc::channel();
@@ -3536,7 +3553,7 @@ fn hold_readers(kernel: &Arc<kernel::KernelStore>) -> impl FnOnce() + 'static + 
     let holder = std::thread::spawn(move || {
         kernel.with_readers_held_for_test(|| {
             entered.send(()).unwrap();
-            let _ = released.recv_timeout(std::time::Duration::from_secs(10));
+            let _ = released.recv_timeout(std::time::Duration::from_secs(120));
         });
     });
     held.recv().unwrap();
@@ -3564,7 +3581,10 @@ fn look_for_a_fold(
         "ses",
         4_000.0,
         common,
-        &stood,
+        &canonical_memory::Stood {
+            ids: stood,
+            lines: Vec::new(),
+        },
         Some(&|_, message| sent != message),
     )?;
     let has = |turn: &usize| {
@@ -3585,7 +3605,13 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
     let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
     for (stood, found) in [(&[1, 2][..], Ok(vec![1])), (&[], Err(late))] {
         let give_back = hold_readers(&s.0.kernel);
-        canonical_memory::cut_read_for_test("walked", give_back);
+        // The walk alone has an end. No reader is free for it, so that time is spent on every host.
+        s.time_looks(Some(Duration::from_millis(250)));
+        let project = s.0.bound.kernel_project.clone();
+        canonical_memory::cut_read_for_test("walked", move || {
+            give_back();
+            canonical_memory::untime_looks_for_test(&project);
+        });
         assert_eq!(look_for_a_fold(&s, &common, stood), found);
     }
 }
@@ -3646,7 +3672,7 @@ async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alon
     let project = s.0.bound.kernel_project.clone();
     canonical_memory::untime_looks_for_test(&project);
     let [beside, behind, undone, unread] = [3, 4, 9, 10];
-    let ask = |common: &_, stood: &[String], joins: Option<&canonical_memory::MayJoin<'_>>| {
+    let ask = |common: &_, stood: &_, joins: Option<&canonical_memory::MayJoin<'_>>| {
         let project = &s.0.bound.kernel_project;
         let kernel = &s.0.handler.kernel;
         let own = canonical_memory::with_own_statements(
@@ -3720,29 +3746,39 @@ async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alon
     assert_eq!(kept.matches(&OwnSession::rule(beside)).count(), 1, "{kept}");
 }
 
-/// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
+/// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule. The
+/// rule is contested where that one is meant alone, since it would end the look in the place of the others.
 #[tokio::test(flavor = "current_thread")]
 async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
-    let s = OwnSession::new().await;
-    s.state(9, json!({ "session": "another", "message": "m1" }));
-    let mut said = OwnSession::said_in(1);
-    said["contested_by"] = json!({ "memory": OwnSession::id(9), "stated_seq": 1 });
-    s.state(1, said);
-    let common = s.common();
-    assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
-    let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
-    for point in ["walked", "own rows"] {
+    let minute = Duration::from_secs(60);
+    for (point, is_contested) in [("walked", false), ("own rows", true)] {
+        let s = OwnSession::new().await;
+        s.state(9, json!({ "session": "another", "message": "m1" }));
+        let mut said = OwnSession::said_in(1);
+        if is_contested {
+            said["contested_by"] = json!({ "memory": OwnSession::id(9), "stated_seq": 1 });
+        }
+        s.state(1, said);
+        let common = s.common();
+        assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
         let (kernel, (held, is_held)) = (Arc::clone(&s.0.kernel), std::sync::mpsc::channel());
+        s.time_looks(Some(minute));
+        let project = s.0.bound.kernel_project.clone();
         canonical_memory::cut_read_for_test(point, move || {
-            held.send(hold_readers(&kernel)).unwrap();
+            held.send((hold_readers(&kernel), std::time::Instant::now()))
+                .unwrap();
+            // The reads ahead have a minute, and the one behind the cut has no time left on any host.
+            canonical_memory::set_look_time_for_test(&project, Some(Duration::ZERO));
         });
-        let start = std::time::Instant::now();
         let found = look_for_a_fold(&s, &common, &[]);
-        assert_eq!(found, Err(late.clone()), "{point}");
-        // Each read ends by itself, ahead of the readers' own release.
-        let took = start.elapsed();
-        assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
-        is_held.recv().unwrap()();
+        let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
+        assert_eq!(found, Err(late), "{point}");
+        let (give_back, cut) = is_held.try_recv().expect("the look reaches its cut");
+        assert!(
+            cut.elapsed() < minute,
+            "{point}: the read behind the cut hangs"
+        );
+        give_back();
     }
 }
 
@@ -4249,3 +4285,6 @@ async fn the_log_says_that_a_read_stopped_at_its_bound() {
         assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
     }
 }
+
+#[path = "own_rule_changes_tests.rs"]
+mod own_rule_changes;

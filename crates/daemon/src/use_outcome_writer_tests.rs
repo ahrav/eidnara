@@ -1161,6 +1161,7 @@ async fn an_emergency_pass_whose_rerun_has_no_block_records_none() {
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
     let kernel = handler.kernel.kernel_store().unwrap();
+    canonical_memory::untime_looks_for_test(&kernel_routes::ProjectBinding::new(&project));
     seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
     state_own_rule(
         &kernel,

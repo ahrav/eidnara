@@ -268,8 +268,15 @@ impl Seat {
     /// One pass over `rows` at `percent` of the model's window. It names no earlier output, so
     /// every `keep` of the answer addresses `rows`.
     async fn pass(&mut self, rows: &[Value], percent: u64) -> Value {
+        let body = self.next_pass(rows, percent);
+        let response = request_json(&self.client, self.route, body).await;
+        assert_eq!(response["status"], "ok", "{}", brief(&response));
+        response
+    }
+
+    fn next_pass(&mut self, rows: &[Value], percent: u64) -> Value {
         self.passes += 1;
-        let body = json!({
+        json!({
             "kind": "transform",
             "boundary": null,
             "base_revision": format!("fold-faults-{}", self.passes),
@@ -281,10 +288,7 @@ impl Seat {
                 "current_total_input_tokens": LIMIT * percent / 100,
                 "context_limit_tokens": LIMIT,
             },
-        });
-        let response = request_json(&self.client, self.route, body).await;
-        assert_eq!(response["status"], "ok", "{}", brief(&response));
-        response
+        })
     }
 
     async fn status(&self) -> Value {
@@ -851,6 +855,99 @@ async fn a_model_child_that_never_answers() {
     );
     seat.close().await;
     fixture.shutdown();
+}
+
+/// A delete of the session ends the run of its fold at the model runner: the runner has cancelled the run, no run is live,
+/// and the model child is gone. That the delete waits for it is held where the clock stands, in the handler's tests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delete_ends_the_run_of_a_held_fold() {
+    let (test, started) = ("deleted", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    root.mode("hold");
+    held_pass(test, started, &root, &mut seat, &session_rows(40), 70).await;
+    child_called(&root, 1).await;
+    let call = root.calls().pop().expect("a call");
+    let pid = call.rsplit(' ').next().expect("pid");
+    assert!(alive(pid), "the model child works: {call}");
+
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    let deleted = request_json(&seat.client, seat.route, delete).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    // The delete answers behind its bound also where a loaded host has not ended the run by then.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (cancelled, live, child_alive) = loop {
+        let counters = fixture.counters(1);
+        let count = |name: &str| counters[name].as_u64().expect("a counter");
+        let live = count("started") - count("completed") - count("failed") - count("cancelled");
+        let state = (count("cancelled"), live, alive(pid));
+        if state == (1, 0, false) || Instant::now() > deadline {
+            break state;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    record(
+        test,
+        started,
+        &format!("deleted={deleted} cancelled={cancelled} live={live} child_alive={child_alive}"),
+    );
+    assert_eq!((cancelled, live, child_alive), (1, 0, false));
+    seat.close().await;
+    fixture.shutdown();
+}
+
+/// The cancel key, as the daemon meets it: the harness withdraws the request that waits for a summary. The wait ends, and
+/// the summary's own run goes on to its answer, which the daemon stores. The request waits three seconds at most, so on a
+/// loaded host it can be answered ahead of its withdrawal, which shows nothing, and the case is made again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_withdrawn_wait_for_a_fold_ends_no_run() {
+    for _ in 0..3 {
+        if a_wait_was_withdrawn_and_ended_no_run().await {
+            return;
+        }
+    }
+    panic!("each of three requests was answered ahead of its withdrawal");
+}
+
+async fn a_wait_was_withdrawn_and_ended_no_run() -> bool {
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    root.mode("hold");
+    let body = serde_json::to_vec(&seat.next_pass(&session_rows(40), 96)).expect("a pass");
+    let withdrawn = host_runtime::CancellationToken::new();
+    let options = RequestOptions {
+        cancellation: Some(withdrawn.clone()),
+        ..RequestOptions::default()
+    };
+    let cancel_key = async {
+        // The runner has the run, so the request waits for it. That comes ahead of the child's own start.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while fixture.counters(1)["started"] != 1 {
+            assert!(Instant::now() < deadline, "no run began");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        withdrawn.cancel();
+    };
+    let (waited, ()) = tokio::join!(seat.client.request(seat.route, body, options), cancel_key);
+    let Err(ended) = waited else {
+        return false;
+    };
+    assert_eq!(ended.code(), "cancelled");
+    assert_eq!(seat.run_alive().await, true);
+
+    std::fs::write(root.child().join("release"), "").expect("release");
+    assert!(seat.run_ended(Duration::from_secs(20)).await);
+    let counters = fixture.counters(1);
+    let ends = ["completed", "cancelled", "failed"].map(|end| counters[end].as_u64());
+    assert_eq!(ends, [Some(1), Some(0), Some(0)], "{counters}");
+    let status = seat.status().await;
+    let published = &status["history_summarizer"]["counters"]["published"];
+    assert_eq!(published, 1, "{}", summarizer(&status));
+    seat.close().await;
+    fixture.shutdown();
+    true
 }
 
 /// The daemon is ended (SIGKILL) while the model child of a run works, and started again on the
@@ -2078,104 +2175,6 @@ async fn a_document_of_an_odd_size_or_text() {
     }
 }
 
-/// How often the pass behind a cut begins a run. A session of 40 turns is folded (its summaries
-/// stand for the messages 1-133), the user goes back to turn 30, and `more` turns of another
-/// branch stand behind the cut when the first pass comes, at `percent` of the model's window. The
-/// record holds a line for each cell: whether that pass began a run, and how many turns' prompts
-/// the fourth pass behind the cut has lost.
-///
-/// At `d3d265ab7` on one host the pass began a run in 19 of the 56 cells: never with 1 or 4
-/// turns more, at 85 and 96 percent with 8, 10 and 11 turns more, from 70 percent on with 12, and
-/// from 64 percent on with 14 and 20. Each session whose pass began a run had lost four turns.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "a measurement of 56 sessions: it asserts nothing"]
-async fn measure_when_the_pass_behind_a_cut_begins_a_run() {
-    let started = Instant::now();
-    for more in [1_u64, 4, 8, 10, 11, 12, 14, 20] {
-        for percent in [50_u64, 60, 64, 66, 70, 85, 96] {
-            let mut walk = begun_walk(&format!("grid-{more}-{percent}"), 40).await;
-            walk.fold_to_the_end(70).await;
-            walk.cut_to_branch(30, 1, more);
-            let first = walk.pass_and_run(percent).await;
-            let fired = first["history_summarizer"]["fired"] == true;
-            let no_fire = first["history_summarizer"]["no_fire"].clone();
-            for _ in 0..3 {
-                walk.pass_and_run(percent).await;
-            }
-            let lost = walk
-                .violations
-                .iter()
-                .rev()
-                .find(|line| line.contains("VIOLATION lost"))
-                .cloned();
-            record(
-                "grid",
-                started,
-                &format!(
-                    "more={more} percent={percent} messages_behind_133={} fired={fired} no_fire={no_fire} lost={lost:?}",
-                    120 + 4 * more as i64 - 133
-                ),
-            );
-            walk.end().await;
-        }
-    }
-}
-
-/// The same question for the flow of an edit and a return: a first branch of 60 turns is folded,
-/// the user edits the prompt of turn 20 and works on for `edited` turns, each with its pass, and
-/// returns. The record holds a line for each length of the edited branch: how many messages of
-/// the first branch stand behind the newest summary's number at the return, whether the pass
-/// behind the return began a run, and how many turns' prompts the fourth pass behind it has lost.
-///
-/// At `d3d265ab7` on one host the pass began a run for 6 of the 8 lengths (2, 10, 20, 26, 30
-/// and 34 turns), and the session lost 5, 15, 18, 24 and 27 turns for the lengths 10 to 34.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "a measurement of 8 sessions: it asserts nothing"]
-async fn measure_when_the_pass_behind_a_return_begins_a_run() {
-    let started = Instant::now();
-    for edited in [2, 10, 20, 26, 30, 34, 38, 44] {
-        let mut walk = begun_walk(&format!("return-{edited}"), 60).await;
-        walk.fold_to_the_end(70).await;
-        let first_branch = walk.turns.clone();
-        walk.cut_to_branch(20, 1, 0);
-        walk.work_on(edited, 70).await;
-        walk.fold_to_the_end(70).await;
-        let newest = stored_end(&walk).await;
-        let before = walk.violations.len();
-        walk.switch(first_branch, 2);
-        let first = walk.pass_and_run(70).await;
-        let fired = first["history_summarizer"]["fired"] == true;
-        for _ in 0..3 {
-            walk.pass_and_run(70).await;
-        }
-        let lost = walk.violations[before..]
-            .iter()
-            .rev()
-            .find(|line| line.contains("VIOLATION lost"))
-            .map(|line| line.matches(',').count() + 1);
-        record(
-            "return",
-            started,
-            &format!(
-                "edited_turns={edited} newest_summary_ends_at={newest} messages_behind_it={} fired={fired} no_fire={} turns_lost={lost:?}",
-                240 - newest as i64,
-                first["history_summarizer"]["no_fire"]
-            ),
-        );
-        walk.end().await;
-    }
-}
-
-/// The number that the newest summary the daemon names ends on, by `transform.boundary` and the
-/// place of its message in the session.
-async fn stored_end(walk: &Walk) -> usize {
-    let rows = walk.rows();
-    match walk.discover(&rows).await {
-        Some((anchor, index)) if !anchor.is_null() => index + 1,
-        _ => 0,
-    }
-}
-
 /// The same with the session's first summary: one pass begins the run for the messages 1-69, its
 /// summary is stored and served by no pass, and the user goes back to turn 10, inside it, and on
 /// for 30 turns of another branch. The plugin knows of no boundary and sends `null`.
@@ -2216,49 +2215,6 @@ async fn a_cut_inside_the_first_summary_loses_no_prompt() {
         broken.is_empty(),
         "behind a cut inside the first summary the session's requests leave prompts out or hold summaries of messages that are gone: {broken:#?}"
     );
-}
-
-/// The same question where the branch behind the cut is long: a session of 40 turns is folded, cut
-/// at turn 30, and `more` turns of another branch stand behind the cut, at `percent` of the
-/// window. From 800 blocks on (five a turn here) a window is at the daemon's cap, where a run
-/// begins whatever the pressure (section 7.10.4).
-///
-/// At `d3d265ab7` on one host the pass began no run with 120 turns more (a window of some
-/// 665 blocks) at 10 or 50 percent, one at 50 percent alone with 150 turns more (815 blocks), and
-/// one at 10 and at 50 percent with 160 and 200 turns more. Each session whose pass began a run
-/// had lost four turns.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "a measurement of 8 sessions: it asserts nothing"]
-async fn measure_when_the_pass_behind_a_cut_to_a_long_branch_begins_a_run() {
-    let started = Instant::now();
-    for more in [120_u64, 150, 160, 200] {
-        for percent in [10_u64, 50] {
-            let mut walk = begun_walk(&format!("long-{more}-{percent}"), 40).await;
-            walk.fold_to_the_end(70).await;
-            walk.cut_to_branch(30, 1, more);
-            let first = walk.pass_and_run(percent).await;
-            let fired = first["history_summarizer"]["fired"] == true;
-            let no_fire = first["history_summarizer"]["no_fire"].clone();
-            for _ in 0..3 {
-                walk.pass_and_run(percent).await;
-            }
-            let lost = walk
-                .violations
-                .iter()
-                .rev()
-                .find(|line| line.contains("VIOLATION lost"))
-                .cloned();
-            record(
-                "long",
-                started,
-                &format!(
-                    "more={more} percent={percent} window_blocks={} fired={fired} no_fire={no_fire} lost={lost:?}",
-                    (30 - 17 + more) * 5
-                ),
-            );
-            walk.end().await;
-        }
-    }
 }
 
 /// Where a window that starts at `from` ends as a plugin ends it: at the row that reaches 800
