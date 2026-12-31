@@ -4,7 +4,8 @@
 //! A case names its workspaces, memories, gateways and directories by case-local names and never holds a key,
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused. What a `write` of
-//! `host_references` answers turns on the hand-ins ahead of it, so there the loader weighs no `order` and no key's history.
+//! `host_references` answers turns on the hand-ins ahead of it, so there the loader weighs no `order`, and of a key's history
+//! only whether an earlier `refer` of the case handed in what a `changed_reference` names.
 //!
 //! A case holds at most four gateways bound at once: the pinned build, which the suite runs on, serves five
 //! connections, and four gateways and one seeding run use all five. The default branch's build serves sixteen. Each
