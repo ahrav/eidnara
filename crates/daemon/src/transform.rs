@@ -6765,19 +6765,25 @@ fn apply_once(
 
     // From here to the end of the answer the units hold what is served, and the hygiene walk measures that. It is what
     // the commit will store, except that a pass that defers can leave the stored notes out, and that a route whose memory
-    // is off can be served an m0 and an m1 of its own. A subagent is served no m1.
+    // is off, or a seed that no pass has folded, can be served units of its own. A subagent is served no m1.
     let mut composed = swap_in_stored_payloads(&mut core);
     if plan == PassPlan::Defer && !req.is_subagent {
         let project = ctx.note_project_path;
         leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
     }
-    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
-    // notes that are not left out above. `put_back_payloads` restores the stored pair.
+    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of a stored
+    // m1, the notes that are not left out above. `put_back_payloads` restores what is stored. A state sync that seeded
+    // the session stored no m0, so ahead of the first fold it has a unit for the length of the answer alone. It holds
+    // no memory, also where memory is on: no stored composition would tell which rows it served.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
-    let serves_own_m0 = (memory_disable_due(&loaded.meta, ctx) || project_moved) && !m0_settled;
+    let is_unfolded_seed = !m0_settled
+        && meta.bootstrap_seed_fold_pending
+        && core.frozen_units.iter().all(|unit| unit.key != "m0");
+    let serves_own_m0 =
+        !m0_settled && (memory_disable_due(&loaded.meta, ctx) || project_moved || is_unfolded_seed);
     if serves_own_m0 {
         let compose_started_at = Instant::now();
-        // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
+        // The answer serves each message behind `served_from` live, so m0 holds the stored system messages up to it.
         let first_live = req.projection.live_messages().next();
         let served_from = match revert_output_coverage(meta.coverage_ordinal, req) {
             Some(coverage) if !lineage_anchor_failure => coverage.saturating_add(1),
@@ -6786,12 +6792,23 @@ fn apply_once(
         let covered = stored_covered_systems.iter();
         let covered = covered.filter(|entry| entry.ordinal < served_from);
         let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
+        if is_unfolded_seed {
+            core.frozen_units.push(synth_region("m0", String::new()));
+        }
+        let through = match coverage.resolved.resolution {
+            // What the fold of the revert will keep, which is nothing where no segment stands.
+            crate::window_coverage::Resolution::Revert { keep_through_seq } if is_unfolded_seed => {
+                keep_through_seq.unwrap_or(-1)
+            }
+            // A later segment stands in no unit yet: its messages are served live, or a revert left them.
+            _ => loaded.meta.rendered_history_segment_seq(),
+        };
         let inputs = crate::m0_compose::M0ComposeInputs {
             covered_system_messages: &covered,
+            inject_memory: m0_inputs.inject_memory && !is_unfolded_seed,
             document_reads: None,
             legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
-            // A later segment stands in no unit yet: its messages are served live, or a revert left them.
-            through_history_segment_seq: Some(loaded.meta.rendered_history_segment_seq()),
+            through_history_segment_seq: Some(through),
             ..m0_inputs
         };
         let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
@@ -7008,6 +7025,9 @@ fn apply_once(
         timings: build_timings,
     } = built_output;
     put_back_payloads(&mut core, composed);
+    if is_unfolded_seed {
+        core.frozen_units.retain(|unit| unit.key != "m0");
+    }
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
     timings.build_output = elapsed_ms(build_output_started_at);
@@ -7240,7 +7260,7 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: if serves_own_m0 {
+            project_memory: if serves_own_m0 && !is_unfolded_seed {
                 ctx.project_memory_composition()
             } else {
                 meta.project_memory.clone()
@@ -15030,6 +15050,9 @@ mod memory_epoch;
 pub(crate) mod deferred_notes;
 
 #[cfg(test)]
+mod unfolded_seed;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use storage::{Isolation, StorageBackend, StorageDescriptor};
@@ -18828,7 +18851,7 @@ pub(crate) mod tests {
     pub(crate) fn m1_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 1)
     }
-    fn tail_ids(r: &TransformResponse) -> Vec<&str> {
+    pub(crate) fn tail_ids(r: &TransformResponse) -> Vec<&str> {
         r.messages()
             .iter()
             .filter(|m| !m.meta.synthetic)
