@@ -1533,3 +1533,18 @@ $S2/work/notes  directory: here  memories stored: 1  waiting: none
 {"state":"stopped","reason":"stopped"}
 processes named eidnara-host: 0
 node, bun or pi processes that name the scratch root: 0
+=== PI14a a second checkout inside the tree of $S2/mono: Pi creates a memory for the project (Pi in $S2/mono/projB, principal alice) [16:48:00]
+{"tool":"eidnara_memory","input":{"action":"create","content":"The projB windlass is oiled on the first of the month.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":35,\"knownAsOf\":35,\"objectId\":\"mem_4b994cdab3a0af6f71ac7f282ce151ff\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4b994cdab3a0af6f71ac7f282ce151ff\"]}"}
+=== PI14b the inner checkout taken into the outer repository: its own .git removed (rm -rf $S2/mono/projB/.git) [16:48:01]
+=== PI14c Pi in the same folder (Pi in $S2/mono/projB, principal alice) [16:48:01]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_4b994cdab3a0af6f71ac7f282ce151ff"]},"result":"{\"action\":\"get\",\"knownAsOf\":36,\"memories\":[],\"missingObjectIds\":[\"mem_4b994cdab3a0af6f71ac7f282ce151ff\"]}"}
+{"tool":"/eidnara-status","input":{},"result":"## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 4,000 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n- Context: 4k / 191.8k usable (2.1%) — window 200k − 8.2k output reserve [shared_truncating]\n\nName: alice (from $S2/tmp/pi-e2e-1798735681676-3adzv6/config/eidnara/eidnara.jsonc, read at Dec 31, 2026, 4:48 PM)\n\n### Memory Project\n- $S2/mono\n- Memories: 0"}
+=== PI14d eidnara projects [16:48:02]
+$S2/mono  directory: here  memories stored: 0  waiting: none
+$S2/mono/projA  directory: here  memories stored: 1  waiting: none
+$S2/mono/projB  directory: here  memories stored: 1  waiting: none
+$S2/proj/pia  directory: here  memories stored: 3  waiting: none
+$S2/proj/pia-renamed  directory: gone  memories stored: 0  waiting: none
+$S2/work  directory: here  memories stored: 1  waiting: none
+$S2/work/notes  directory: here  memories stored: 1  waiting: none
+=== END3 the daemon of the second scratch root is stopped; processes named eidnara-host: 0 [16:48:53]

@@ -43,7 +43,8 @@ Seat h454 (use, usability; O2.1). Build and setting as in part 1 (`OUTSIDE-use-t
 | PI10 | the README's way back behind a revision that Pi made | `resumed_task` with the pair saved before | `told: changed`, the earlier text | against; `OUTSIDE-use-store-unnamed` |
 | PI11 | `git init` in the folder above a plain folder in which Pi had created a memory | Pi and a host in that folder; `eidnara projects` | neither reaches it; the listing says `directory: here  memories stored: 1` | against; `OUTSIDE-use-projects-here-yet-unreached` |
 | PI12 | a checkout inside another repository's tree renamed; the listing's advice followed (an empty directory at the old path) | Pi and a host in that directory | neither reaches the memory; with an empty `.git` in it both do | against; same finding |
+| PI14 | an inner checkout taken into the outer repository (its own `.git` removed) | Pi in the same folder; `/eidnara-status`; `eidnara projects` | Pi: the id in `missingObjectIds`; the status names the outer root with `Memories: 0`; the listing says `directory: here  memories stored: 1` | against; same finding |
 
-Counts for this part: 15 rows for, 11 against (each follows from a rule that the documents state: a project is the path of its folder, and its root is the nearest folder with a `.git`; two of them are filed for what a surface says about it), 7 as written with no verdict.
+Counts for this part: 15 rows for, 12 against (each follows from a rule that the documents state: a project is the path of its folder, and its root is the nearest folder with a `.git`; two of them are filed for what a surface says about it), 7 as written with no verdict.
 
 What a pass leaves unestablished: the same as part 1. Pi wrote with its explicit tool under a scripted model and no typed rule was captured, since the daemon of these runs has no model work; OpenCode was not run; the rows P1 to E1 were not repeated with Pi as the writer, only the resolver's root for them (row D).
