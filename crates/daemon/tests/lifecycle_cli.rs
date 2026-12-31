@@ -7131,6 +7131,66 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
     assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
 }
 
+/// The order that the lifecycle's text gives a person who left a link at `eidnara/context`: stop the daemon, take the
+/// link away and move the directory back. The daemon behind that opens the store that was moved, and no second one
+/// stands beside it. A daemon that still tried the store as the link went would make a new one there, and the
+/// directory would come to lie in it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test]
+async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens() {
+    use std::os::unix::fs::MetadataExt as _;
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let start = || {
+        let payload = payload.to_str().expect("payload path");
+        let out = run(&data, &["start", "--payload-dir", payload]);
+        assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "start", true, "running", "started");
+    };
+    let stop = |_: &str| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    };
+    let context = data.join("eidnara/context");
+    let store = context.join("store.db");
+    let file = |path: &Path| std::fs::metadata(path).map(|found| (found.dev(), found.ino()));
+    start();
+    wait_for_storage(&data, root.path()).await;
+    end_and_wait(&data, stop);
+    let own = file(&store).expect("the first daemon's store");
+
+    let disk = root.path().join("disk");
+    std::fs::rename(&context, &disk).expect("the directory goes to the disk");
+    std::os::unix::fs::symlink(&disk, &context).expect("the link");
+    start();
+    wait_for_log_line(&data, "daemon: store open attempt failed: ");
+    // The link goes at the stop's answer, as a person takes it away, and the process may still be ending then.
+    end_and_wait(&data, |pid| {
+        stop(pid);
+        std::fs::remove_file(&context).expect("the link goes");
+    });
+    assert!(!context.exists(), "a second store stands in the place");
+    std::fs::rename(&disk, &context).expect("the directory comes back");
+
+    start();
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(file(&store).expect("the store"), own);
+    let pid = recorded_daemon(&data).expect("the daemon's record");
+    let open = std::fs::read_dir(format!("/proc/{pid}/fd")).expect("its open files");
+    assert!(
+        open.flatten()
+            .any(|entry| file(&entry.path()).is_ok_and(|found| found == own)),
+        "the daemon does not hold the store that was moved back"
+    );
+}
+
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
 /// write with ENOSPC as a file on a full disk does. The exit code is `-1` where a signal ended the process.
 #[cfg(target_os = "linux")]
