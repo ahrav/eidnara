@@ -6,6 +6,8 @@
 //! apply mode and the action rule say. The producer state scripts both chat
 //! models' answers and a harness task scripts the classifier's.
 
+use std::sync::atomic::AtomicI64;
+
 use host_runtime::model_execution::supervisor::Supervisor;
 use memory_store::memory_reviewer_ledger::{
     MEMORY_REVIEWER_MAX_ATTEMPTS, MemoryReviewerAttemptTerminal,
@@ -21,7 +23,7 @@ use crate::memory_reviewer::coordinator::InvestigationPermits;
 use crate::memory_reviewer::host_execution::CHILD_SESSION_PREFIX;
 use crate::memory_reviewer::lifecycle::{ActivationState, MemoryReviewerStatus};
 use crate::memory_reviewer::model_request::Providers;
-use crate::memory_reviewer::review_cycle::Walk;
+use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, Walk, apply_proposal};
 use crate::memory_reviewer::settlement::list_review_outcomes;
 use crate::memory_reviewer::worker::{
     MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
@@ -1502,7 +1504,19 @@ async fn a_later_statement_at(
     offered: &str,
     rule: &str,
 ) -> Rig {
-    let rig = Rig::open(ReviewApply::Apply).await;
+    a_later_statement_under(ReviewApply::Apply, at_ms, stored, record, offered, rule).await
+}
+
+/// [`a_later_statement_at`] in a project whose reviews `apply` treats.
+async fn a_later_statement_under(
+    apply: ReviewApply,
+    at_ms: u64,
+    stored: &str,
+    record: Option<&str>,
+    offered: &str,
+    rule: &str,
+) -> Rig {
+    let rig = Rig::open(apply).await;
     rig.state_rules(&[THURSDAY]).await;
     let before = rig.candidate_rows();
     let message = opencode_user("s2", "cmd-1", at_ms, stored, record);
@@ -1906,7 +1920,7 @@ async fn a_typed_line_whose_cited_block_is_replaced_takes_nothing_from_an_equal_
 /// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
-    use crate::memory_reviewer::review_cycle::{ApplyScope, later_memory_citing};
+    use crate::memory_reviewer::review_cycle::later_memory_citing;
     let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
     let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
     let citing = stated("Cut release branches from main every Friday.");
@@ -4694,9 +4708,6 @@ async fn contest_moves_a_contradicted_statement_from_the_block_to_labeled_search
 /// An actionable retirement must not dispute a memory marked after its proposal and target were read. The drop also frees the proposal's hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() {
-    use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
-    use std::sync::atomic::{AtomicI64, Ordering};
-
     for (mark, kept, restated) in [
         (None, "disputed", "active"),
         (Some("quarantine"), "quarantined", "rejected"),
@@ -4855,6 +4866,126 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
             assert_eq!(admission().0.disposition, kernel::Disposition::Stale);
         }
     }
+}
+
+/// Reviews [`THURSDAY`] on the claim of the later [`TYPED_LINE`] under `propose`, with the model's answer `step`, and applies the proposal by hand in `mode`. `fall` befalls the later statement between the worker's question whether it stands and the write. Returns the outcome, and whether the store's tip is still the one `fall` left.
+async fn applied_as_the_later_statement_falls(
+    mode: ReviewApply,
+    step: &str,
+    fall: &str,
+) -> (Rig, Applied, bool) {
+    let (body, line) = (COMMAND_BODY, COMMAND_LINE);
+    let propose = ReviewApply::Propose;
+    let rig = a_later_statement_under(propose, SAID_AT_MS, body, Some(line), line, "first").await;
+    rig.flagged(&[step]);
+    assert_eq!(rig.drain().await, 1, "{fall}");
+    assert_eq!(rig.active_review_holds(), 1, "{fall}");
+    let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let claim = claim_of(&rig, &stated(TYPED_LINE)).await.detail;
+    let (selected, job, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
+    let cited = [selected.proposal.contradictions[0].evidence_id.clone()];
+    assert_eq!(cited[0], claim.evidence_id, "the review cites the claim");
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let befall = async || match fall {
+        "stale" => dispose(&rig, &later, "mark_stale").await,
+        "edited" => {
+            let edited = opencode_user("s2", "cmd-1", SAID_AT_MS + 9_000, "Edited.", Some(line));
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+                .await;
+            rig.settle_capture().await;
+        }
+        // The claim's descriptor keeps its row and the text it cites is gone.
+        "deleted" => {
+            let request = kernel::ArtifactDeletionRequest {
+                intent: kernel_route_fixtures::intent("delete the claim's text"),
+                identity: kernel::ArtifactDeletionIdentity::Digest(claim.artifact_digest.clone()),
+                kind: kernel::ArtifactDeletionKind::Delete,
+                operator_id: None,
+                target_locator: None,
+                reason: None,
+                deleted_at: crate::now_ms(),
+            };
+            kernel.delete_artifact(request).unwrap();
+        }
+        _ => assert_eq!(fall, "none"),
+    };
+    let fallen_tip = AtomicI64::new(-1);
+    let before_write = || {
+        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(befall()));
+        fallen_tip.store(kernel.tip().unwrap(), Ordering::SeqCst);
+    };
+    let root = rig.project.to_string_lossy().to_string();
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let scope = ApplyScope {
+        ledger_project: &root,
+        project_root: &rig.project,
+        project_digest: project.digest(),
+        kernel_incarnation: &kernel_incarnation,
+        memstore_incarnation: &memstore_incarnation,
+        walk: Walk::PRODUCTION,
+        before_dispute_for_test: Some(&before_write),
+    };
+    let now = crate::now_ms();
+    let applied = apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&cited), now);
+    let fallen_tip = fallen_tip.load(Ordering::SeqCst);
+    assert_ne!(fallen_tip, -1, "the hook ran: {fall}");
+    let wrote_nothing = kernel.tip().unwrap() == fallen_tip;
+    (rig, applied, wrote_nothing)
+}
+
+/// A later statement that falls between the worker's question and the write disputes nothing: the user marks it stale, edits the command it came from, or its claim's text is deleted. The commit asks again, writes nothing and ends the review hold, and the next session's block holds the earlier statement. Rejects a write that acts on the answer of the question ahead of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_that_falls_between_the_check_and_the_write_disputes_nothing() {
+    let mut read = Vec::new();
+    for fall in ["stale", "edited", "deleted"] {
+        let mode = ReviewApply::Contest;
+        let (rig, applied, wrote_nothing) =
+            applied_as_the_later_statement_falls(mode, RETIRE_CITING_LATER, fall).await;
+        let delivered = rig.block().await.contains(&stated(THURSDAY));
+        let holds = rig.active_review_holds();
+        read.push((fall, applied, wrote_nothing, holds, delivered));
+    }
+    let dropped = |fall| (fall, Applied::Dropped, true, 0, true);
+    assert_eq!(read, ["stale", "edited", "deleted"].map(dropped));
+}
+
+/// Nor does it contest anything: a `revise` of the user's statement leaves it as it is, in both modes that write, and its line in the next session's block names no contest. Rejects a commit that asks again for a dispute alone, by the edit; capture's own check refuses a contesting memory marked stale.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_that_falls_between_the_check_and_the_write_contests_nothing() {
+    for mode in [ReviewApply::Contest, ReviewApply::Apply] {
+        let mut read = Vec::new();
+        for fall in ["stale", "edited"] {
+            let (rig, applied, _) =
+                applied_as_the_later_statement_falls(mode, REVISE_CITING_LATER, fall).await;
+            let block = rig.block().await;
+            let line = block.lines().find(|line| line.contains(THURSDAY));
+            let uncontested = line.is_some_and(|line| !line.contains("; contested "));
+            read.push((fall, applied, rig.active_review_holds(), uncontested));
+        }
+        let standing = |fall| (fall, Applied::Standing, 0, true);
+        assert_eq!(read, ["stale", "edited"].map(standing), "{mode:?}");
+    }
+}
+
+/// A later statement that stands at the write disputes the earlier one, or contests it, as before. Rejects a commit that refuses every cited claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_that_stands_at_the_write_disputes_and_contests() {
+    let mode = ReviewApply::Contest;
+    let (rig, applied, _) =
+        applied_as_the_later_statement_falls(mode, RETIRE_CITING_LATER, "none").await;
+    let disposition = "disputed".to_owned();
+    assert_eq!(applied, Applied::Disputed { disposition });
+    assert_eq!(rig.active_review_holds(), 1, "a dispute waits for a reader");
+    assert!(!rig.block().await.contains(&stated(THURSDAY)));
+
+    let (rig, applied, _) =
+        applied_as_the_later_statement_falls(mode, REVISE_CITING_LATER, "none").await;
+    let by = memory_id(&rig, &stated(TYPED_LINE)).await;
+    assert_eq!(applied, Applied::Contested { by });
+    let block = rig.block().await;
+    let line = block.lines().find(|line| line.contains(THURSDAY));
+    let contested = line.is_some_and(|line| line.contains("; contested "));
+    assert!(contested, "{block}");
 }
 
 /// The proposal that the one review of `rig` selected, with the causal identity of its job and the incarnations of the

@@ -457,8 +457,9 @@ impl Coordinator {
                         };
                     // A linked claim that stands no more as the user's later word is gone as well.
                     if let Some(evidence_id) = expectation.evidence_id().filter(|_| passes_gone)
-                        && !super::review_cycle::claim_stands(&self.store, evidence_id)
+                        && super::review_cycle::claim_stands(&self.store, evidence_id)
                             .map_err(|_| InvestigationError::Kernel(RefusalCode::Store))?
+                            .is_none()
                     {
                         continue;
                     }

@@ -1511,7 +1511,7 @@ pub enum Applied {
     Disputed { disposition: String },
     /// A `revise` of a user statement: the statement stays delivered and its line now names the later memory `by` as contesting it.
     Contested { by: String },
-    /// A `revise` the mode writes nothing for, so the memory stays as it is: of a user statement the store holds no later memory for or whose row a contest cannot rewrite, and in `contest` of a memory the assistant reported.
+    /// A `revise` the mode writes nothing for, so the memory stays as it is: of a user statement the store holds no later memory for, whose row a contest cannot rewrite, or whose cited later statement stood no more when the contest would be written, and in `contest` of a memory the assistant reported.
     Standing,
     /// `apply`: the Kernel settled the proposal.
     Accepted(Box<kernel::Settlement>),
@@ -1554,7 +1554,7 @@ pub struct ApplyScope<'a> {
     pub memstore_incarnation: &'a str,
     /// The bounds of one walk of the claim descriptors, as the selection's: [`SelectionMemory::walk`].
     pub walk: Walk,
-    /// Installs a user mark after the validated proposal and target reads.
+    /// Runs once a change proposal and its target are read and its citations asked, ahead of every write that acts on them.
     #[cfg(test)]
     pub(crate) before_dispute_for_test: Option<&'a (dyn Fn() + Sync)>,
 }
@@ -1583,41 +1583,75 @@ fn approved_statement(
     object_id: &str,
     budget: &EvalBudget,
 ) -> Result<bool, CycleError> {
-    let (_, (admission, served)) = kernel
-        .preview_within_budget(budget, |preview| {
-            let served = preview.served_rows_for(&[object_id], None)?;
-            Ok((preview.subject_admission(object_id)?, served))
-        })
-        .map_err(CycleError::Kernel)?;
+    let read = kernel.preview_within_budget(budget, |preview| approved_in(preview, object_id));
+    Ok(read.map_err(CycleError::Kernel)?.1)
+}
+
+/// [`approved_statement`] as the transaction of `envelope` holds the memory.
+fn approved_in(envelope: &kernel::Envelope<'_>, object_id: &str) -> Result<bool, KernelError> {
+    let served = envelope.served_rows_for(&[object_id], None)?;
+    let admission = envelope.subject_admission(object_id)?;
     let served = served.get(object_id);
     Ok(served.is_some_and(crate::memory_capture::is_approved)
         && admission.is_some_and(|(_, approval)| approval.is_some()))
 }
 
-/// Whether the later reference `evidence_id` still stands as evidence, asked again after the selection that linked it. Evidence no claim cites is a native source, which the store answers for. A statement's claim, which the selection linked as the user's later word, is asked what the selection asked, since the statement and its command can change after it; a claim that stands no more is evidence that is gone.
-pub(super) fn claim_stands(kernel: &KernelStore, evidence_id: &str) -> Result<bool, CycleError> {
+/// The rows [`claim_stands`] read of a later reference that stood, for the commit that acts on it to ask again ([`ground_stands`]). Empty for evidence no claim cites.
+#[derive(Default)]
+pub(super) struct Ground {
+    /// The memory whose claim the reference is.
+    statement: Option<String>,
+    /// The claim's descriptor, and the descriptor of the message the statement cites where it names one.
+    rows: Vec<String>,
+}
+
+/// Whether each descriptor of `ground` is live, with the evidence it cites, and its statement is served as approved, as the transaction of `envelope` holds them. [`claim_stands`] opens readers of its own, which a commit cannot.
+fn ground_stands(ground: &Ground, envelope: &kernel::Envelope<'_>) -> Result<bool, KernelError> {
+    for descriptor in &ground.rows {
+        let row = envelope.object_state(descriptor)?;
+        let live = row.filter(|row| row.object.invalidated_commit_seq.is_none());
+        if live.is_none_or(|row| row.artifact_digest.is_none()) {
+            return Ok(false);
+        }
+    }
+    let statement = ground.statement.as_deref();
+    statement.map_or(Ok(true), |statement| approved_in(envelope, statement))
+}
+
+/// What the later reference `evidence_id` stands on where it still stands as evidence, asked again after the selection that linked it, and `None` where it does not. Evidence no claim cites is a native source, which the store answers for. A statement's claim, which the selection linked as the user's later word, is asked what the selection asked, since the statement and its command can change after it; a claim that stands no more is evidence that is gone.
+pub(super) fn claim_stands(
+    kernel: &KernelStore,
+    evidence_id: &str,
+) -> Result<Option<Ground>, CycleError> {
     let budget = EvalBudget::new(Some(Instant::now() + CYCLE_BUDGET), Arc::default());
     let read = CycleError::Kernel;
     let tip = kernel.tip_within_budget(&budget).map_err(read)?;
     let claims = OccurrenceClass::CanonicalClaims;
     let claim = kernel.source_descriptor_citing_evidence(claims, evidence_id, tip, &budget);
     let claim = match claim.map_err(read)? {
-        CitingDescriptor::Uncited => return Ok(true),
-        CitingDescriptor::Retired => return Ok(false),
+        CitingDescriptor::Uncited => return Ok(Some(Ground::default())),
+        CitingDescriptor::Retired => return Ok(None),
         CitingDescriptor::Live(claim) => claim,
     };
     let Some(object_id) = decision_of(&claim) else {
-        return Ok(false);
+        return Ok(None);
     };
     let max = super::selection::MAX_LINKED_EVIDENCE;
     let cited = kernel.linked_decision_evidence_within_budget(object_id, tip, max, &budget);
     let cited = cited.map_err(read)?;
     let statement = decision_row(kernel, object_id).map_err(read)?;
     let (Some(statement), Some(first)) = (statement, cited.iter().find(|row| row.live)) else {
-        return Ok(false);
+        return Ok(None);
     };
-    let own = own_message(kernel, &statement, &first.evidence_id, tip, &budget)?;
-    Ok(!matches!(own, CitedMessage::Gone) && approved_statement(kernel, object_id, &budget)?)
+    let mut rows = vec![claim.object_id.clone()];
+    match own_message(kernel, &statement, &first.evidence_id, tip, &budget)? {
+        CitedMessage::Gone => return Ok(None),
+        CitedMessage::Named { object_id, .. } => rows.push(object_id),
+        CitedMessage::Unnamed => {}
+    }
+    let approved = approved_statement(kernel, object_id, &budget)?;
+    let statement = Some(object_id.to_owned());
+    Ok(approved.then_some(Ground { statement, rows }))
 }
 
 /// The live decision row of the memory `object_id`; `None` when the store holds none.
@@ -1737,7 +1771,7 @@ pub(crate) fn later_memory_citing(
 ///
 /// A `revise` of the user's own statement inside the rule is treated alike in `contest` and `apply`. The model proposes `revise` when a later statement replaces part of what the statement says, as when one sentence gives two rules and the user later changes one. The reviewer writes no successor text for a user statement, and removing the statement would take the part that still stands out of delivery with it. So the statement stays delivered and is marked contested by the memory capture stored for the later message: its line names that memory and both dates, and a session reads the old sentence beside the newer rule. When capture stored no memory for the cited message, the statement stays as it is.
 ///
-/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. If the writer finds the target rejected, contradicted, or quarantined, it drops the proposal instead. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
+/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. If the writer finds the target rejected, contradicted, or quarantined, or finds that the cited later statement stands no more, it drops the proposal instead. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
 pub fn apply_proposal(
     kernel: &KernelStore,
     ledger: &MemoryStore,
@@ -1834,12 +1868,12 @@ pub fn apply_proposal(
     let mut cited = Vec::new();
     for contradiction in actionable(proposal.uncertainty, &proposal.contradictions, later) {
         match claim_stands(kernel, &contradiction.evidence_id) {
-            Ok(true) => cited.push(contradiction),
-            Ok(false) => {}
+            Ok(Some(ground)) => cited.push((contradiction, ground)),
+            Ok(None) => {}
             Err(error) => return Applied::Refused(error.to_string()),
         }
     }
-    let Some(first) = cited.first() else {
+    let Some((first, ground)) = cited.first() else {
         // The proposal is outside the action rule, so no reader is asked to settle it: its hold ends and the memory stays.
         return release(Applied::Dropped);
     };
@@ -1850,6 +1884,10 @@ pub fn apply_proposal(
         Err(error) => return Applied::Refused(error.to_string()),
     };
     let writer = Writer::of_statement(&memory.payload.summary);
+    #[cfg(test)]
+    if let Some(before_dispute) = scope.before_dispute_for_test {
+        before_dispute();
+    }
     if proposal.action == ProposalAction::Revise && writer == Writer::User {
         return match contest_with_later_statement(
             kernel,
@@ -1868,16 +1906,13 @@ pub fn apply_proposal(
         if proposal.action == ProposalAction::Revise && writer == Writer::Assistant {
             return release(Applied::Standing);
         }
-        #[cfg(test)]
-        if let Some(before_dispute) = scope.before_dispute_for_test {
-            before_dispute();
-        }
         return match dispute(
             kernel,
             scope,
             causal_identity,
             &target.object_id,
             &first.evidence_id,
+            ground,
         ) {
             Applied::Dropped => release(Applied::Dropped),
             applied => applied,
@@ -1895,24 +1930,26 @@ pub fn apply_proposal(
     accept()
 }
 
-/// Marks the user statement `statement` contested by the memory capture stored for a later message among `cited`, the later references the proposal names as contradictions, under an operation key the job names, so a second call for the job replays the first commit. [`Applied::Standing`] when no live memory recorded after the statement cites those messages or the statement's row takes no contest.
+/// Marks the user statement `statement` contested by the memory capture stored for a later message among those `grounds` names, the later references the proposal names as contradictions, each with what it stood on, under an operation key the job names, so a second call for the job replays the first commit. [`Applied::Standing`] when no live memory recorded after the statement cites those messages, when the statement's row takes no contest, or when that memory is the statement of a cited claim and stands no more inside the commit.
 fn contest_with_later_statement(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
     causal_identity: &str,
     statement: &DecisionRow,
-    cited: &[&kernel::EvidenceReference],
+    grounds: &[(&kernel::EvidenceReference, Ground)],
     now: i64,
 ) -> Applied {
-    let cited: Vec<&str> = cited
+    let cited: Vec<&str> = grounds
         .iter()
-        .map(|contradiction| contradiction.evidence_id.as_str())
+        .map(|(contradiction, _)| contradiction.evidence_id.as_str())
         .collect();
     let later = match later_memory_citing(kernel, scope, statement, &cited) {
         Ok(Some(later)) => later,
         Ok(None) => return Applied::Standing,
         Err(error) => return Applied::Refused(error.to_string()),
     };
+    let mut grounds = grounds.iter().map(|(_, ground)| ground);
+    let ground = grounds.find(|ground| ground.statement.as_ref() == Some(&later));
     let request = format!("{}\u{1f}{later}", statement.object_id);
     let intent = CommitIntent {
         producer: "eidnara-daemon/memory-reviewer-later-statement".to_string(),
@@ -1924,6 +1961,9 @@ fn contest_with_later_statement(
     let project = crate::kernel_routes::ProjectBinding::new(scope.project_root);
     // The commit's result is the id of the row that now carries the contest, or empty when the statement kept its row.
     let committed = kernel.commit(intent, |envelope| {
+        if !ground.map_or(Ok(true), |ground| ground_stands(ground, envelope))? {
+            return Ok(String::new());
+        }
         crate::memory_capture::contest_reviewed_statement(
             envelope, &project, statement, &later, now,
         )
@@ -1936,13 +1976,14 @@ fn contest_with_later_statement(
     }
 }
 
-/// Records `mark_disputed` on `object_id`, citing `evidence_id`, under an operation key the job names, so a second call for the job replays the first commit.
+/// Records `mark_disputed` on `object_id`, citing `evidence_id`, under an operation key the job names, so a second call for the job replays the first commit. [`Applied::Dropped`] when `ground`, what `evidence_id` stood on, stands no more inside the commit, or when the memory carries a more restrictive mark there.
 fn dispute(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
     causal_identity: &str,
     object_id: &str,
     evidence_id: &str,
+    ground: &Ground,
 ) -> Applied {
     let request = format!("{object_id}\u{1f}{evidence_id}");
     let intent = CommitIntent {
@@ -1963,6 +2004,10 @@ fn dispute(
     let mut keeps_mark = false;
     let committed = kernel.commit(intent, |envelope| {
         archive::refuse_write(envelope, scope.project_digest, KernelError::Busy)?;
+        if !ground_stands(ground, envelope)? {
+            keeps_mark = true;
+            return Err(KernelError::AdmissionPolicy);
+        }
         let (prior, _) = envelope
             .subject_admission(object_id)?
             .ok_or(KernelError::AdmissionPolicy)?;
