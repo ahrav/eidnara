@@ -393,12 +393,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const projectRootForLiveSession: SessionDirectoryResolver = async (
         sessionId,
         fallbackDirectory,
+        isRead = false,
     ): Promise<string> => {
         await meetSession(sessionId);
-        const isHeld = heldSessions.has(sessionId);
-        if (deletedSessions.has(sessionId)) throw new RustToolSessionDeletedError(isHeld);
+        // A deleted session stops here, and a held one too unless its caller only reads. No such caller asks the daemon for
+        // what is the session's own there, its notes and its summaries.
+        const isStopped = () =>
+            deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
+        if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
         const projectRoot = await sessionDirectoryFor(sessionId, fallbackDirectory);
-        if (deletedSessions.has(sessionId)) {
+        if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
         }

@@ -44,7 +44,8 @@ import {
     SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
-import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
+import { KernelClient } from "../../shared/kernel-client";
+import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -83,8 +84,10 @@ import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
+import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
 import { createEidnaraNoteTools } from "../../tools/eidnara-note/tools";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
+import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
 import { ConnectionTurnoverHarness } from "./__tests__/connection-turnover-harness";
 import { BLOCK_STAYS } from "./command-handler";
 import * as permissionAvailability from "./eidnara-reduce-availability";
@@ -13881,6 +13884,68 @@ describe("rust-mode guidance fetch", () => {
                     `memory.capture ${BACK}`,
                 ]);
                 expect([noted(), saysSo()]).toEqual([0, 1]);
+            });
+
+            const MEMORY = `mem_${"a".repeat(32)}`;
+            /** The two tools of the memories as the process registers them, over a kernel that holds one memory. */
+            function memoryTools({ hook, home }: ReturnType<typeof laterProcess>) {
+                const transport = new FakeKernelTransport();
+                const seeded = { object_id: MEMORY, decision_kind: "ARCHITECTURE" };
+                transport.kernel.seedDecision({ ...seeded, summary: "Parquet is the format." });
+                const deps = {
+                    kernelClient: (scope: { sessionId: string; projectRoot: string }) =>
+                        new KernelClient({ transport, enabled: true, ...scope }),
+                    resolveProjectPath: () => "git:repo",
+                    resolveSessionDirectory: hook.resolveSessionDirectory,
+                };
+                const { summaries } = hook.rustToolBackends ?? {};
+                const { eidnara_search } = createEidnaraSearchTools({ ...deps, summaries });
+                const { eidnara_memory } = createEidnaraMemoryTools(deps);
+                const context = (sessionID: string) =>
+                    ({ sessionID, directory: join(home, "repo"), callID: "call" }) as never;
+                return {
+                    /** How many calls reached the kernel. */
+                    asked: () => transport.calls.length,
+                    searches: (sessionID: string) =>
+                        eidnara_search?.execute({ query: "parquet" }, context(sessionID)),
+                    remembers: (sessionID: string, args: object) =>
+                        eidnara_memory?.execute(args as never, context(sessionID)),
+                };
+            }
+
+            // Rejects a search that fails for a held session as for a deleted one, and one that asks the daemon for what it
+            // holds of the session.
+            it("answers a held session's search from the project's memories, and asks for nothing of the session", async () => {
+                const session = laterProcess();
+                const { searches } = memoryTools(session);
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const answer = await searches(BACK);
+                expect(answer).toContain(`id=${MEMORY}`);
+                expect(answer).not.toContain("deleted");
+                expect(session.sent()).toEqual([`session.delete ${BACK}`]);
+            });
+
+            // Rejects a tool that fails for a held session as for a deleted one, a write that reaches the kernel, and a
+            // refusal that outlasts the hold.
+            it("answers a held session's read of a memory, and refuses its write until the deletion is confirmed", async () => {
+                const session = laterProcess();
+                const { remembers, asked } = memoryTools(session);
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const read = await remembers(BACK, { action: "get", objectIds: [MEMORY] });
+                expect(read).toContain("Parquet is the format.");
+                const reads = asked();
+                const write = { action: "create", category: "ARCHITECTURE", content: "Arrow." };
+                expect(await remembers(BACK, write)).toBe(
+                    "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; nothing was written.",
+                );
+                expect(asked()).toBe(reads);
+                session.failing.clear();
+                await session.prompts(BACK);
+                expect(JSON.parse(String(await remembers(BACK, write)))).toMatchObject({
+                    outcome: "applied",
+                });
             });
 
             // Rejects a notice that counts as told where nobody could see it, or where another session's terminal took it.
