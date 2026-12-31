@@ -21,6 +21,6 @@ The requests, each filed before this note:
 - `OUTSIDE-use-prototype-the-refusal-names-its-line`
 - `OUTSIDE-use-both-sides-table-1` to `-6`: every record in one line, and the 32 looks
 
-The lead's answers by this note's time: `received` for the bet, the seven findings, the prototype and the tables 1 to 5 (22:42 and 23:04 UTC), each saying that the ruling comes at the seat's end; none for table 6 yet.
+The lead's answers by this note's time: `received` for the bet, the seven findings, the prototype and the six tables (22:42, 23:04 and 23:20 UTC), each saying that the ruling comes at the seat's end.
 
 Not done, and why: no review panel (blocked on this worker by the lead's bounds); no harness walk; no run on a second build. A helper agent was not started. One run of the second pass was thrown away whole (its receiving root had the letter of the scratch directory); `replay2.log` is the run that stands. The seat's daemons are stopped and its data roots removed at its end; the small records stand under `~/research/outside/h482/`.
