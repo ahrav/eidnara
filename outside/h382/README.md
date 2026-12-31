@@ -93,3 +93,5 @@ to run one.
 `runs/nextest-probe-later-step.log`: a row of three steps (the call of a listed tool, its answer, a step behind it), listed and unlisted.
 
 `runs/nextest-probe-question.log`: OpenCode's `question` tool with a typed answer, `question` listed (8 markers, none kept) and not listed (its output in five places).
+
+`runs/nextest-h382-11-without-cure.log`: `the_other_steps_of_an_answers_row_are_published_as_sources` on the cut by rows (0 sources for the calling step's text). `runs/nextest-h382-10.log`: the seat's six tests with the cut by the marks of the blocks. `runs/verify2-nextest.log`: the whole in-process run with that cut, 4870 passed.

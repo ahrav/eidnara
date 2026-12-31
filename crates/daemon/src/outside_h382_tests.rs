@@ -536,3 +536,62 @@ async fn no_leaf_of_a_listed_tools_part_or_of_its_answer_stands_below_the_data_h
         }
     }
 }
+
+/// A transient answer is the step that answers, and not every step of the message that holds it. A row of OpenCode
+/// with three steps, the call of a listed tool, its answer, and a step behind the answer: the texts of the first and
+/// of the third step are kept as any text is, and source capture publishes each as a source, as it does with no tool
+/// listed. Nothing of the answer and nothing of the listed result is kept anywhere.
+///
+/// Rejects: a cut of the row that source capture is given which takes every text of a row that holds an answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_other_steps_of_an_answers_row_are_published_as_sources() {
+    let step = |kind: &str| json!({ "type": kind });
+    let shell = json!({ "type": "tool", "callID": "c2", "tool": "shell", "state": {
+        "status": "completed", "title": "", "metadata": {}, "output": "@@control.answer.call.output",
+        "input": { "command": "@@steps.answer.call.input" }, "time": { "start": AT_MS + 12, "end": AT_MS + 13 },
+    } });
+    let mut rows = vec![
+        asks(),
+        opencode_row(
+            "a1",
+            "assistant",
+            AT_MS + 1,
+            json!([
+                step("step-start"),
+                { "type": "text", "text": "I look. @@control.calling.step.text" },
+                { "type": "tool", "callID": "c1", "tool": VAULT, "state": {
+                    "status": "completed", "title": "", "metadata": {}, "output": "@@steps.result.output",
+                    "input": { "command": "make coins" }, "time": { "start": AT_MS + 2, "end": AT_MS + 3 },
+                } },
+                step("step-finish"),
+                step("step-start"),
+                { "type": "reasoning", "text": "@@steps.answer.reasoning" },
+                { "type": "text", "text": "@@steps.answer.text" },
+                shell,
+                step("step-finish"),
+                step("step-start"),
+                { "type": "text", "text": "@@control.later.step.text" },
+                step("step-finish"),
+            ]),
+        ),
+    ];
+    let markers = planted(&mut rows);
+    let (found, _) = played_in("opencode", &rows, move |_| markers.clone()).await;
+    let (kept, withheld): (Vec<_>, Vec<_>) =
+        found.iter().partition(|place| place.contains(": control."));
+    assert_eq!(withheld, Vec::<&String>::new());
+    for control in [
+        "control.calling.step.text",
+        "control.later.step.text",
+        "control.answer.call.output",
+    ] {
+        let is_a_source = |place: &&&String| {
+            place.starts_with("kernel/artifacts/objects/") && place.ends_with(control)
+        };
+        assert_eq!(
+            kept.iter().filter(is_a_source).count(),
+            1,
+            "{control}: {kept:#?}"
+        );
+    }
+}

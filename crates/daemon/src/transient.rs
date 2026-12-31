@@ -390,11 +390,30 @@ impl TransientAnswers {
         if self.is_empty() {
             return (window, answers);
         }
+        // The parts of OpenCode's rows by the blocks that came of them: an answer is a step, and a row can hold more.
+        let is_opencodes = window
+            .first()
+            .is_some_and(|row| row.get("message").is_none());
+        let parts = is_opencodes.then(|| codec::opencode::decode_opencode_sidecar(&window, tools));
         for row in &mut window {
-            if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
+            let Some(id) = row_id(row, tools).map(Cow::into_owned) else {
                 continue;
-            }
+            };
+            let Some(withheld) = self.blocks.get(&id) else {
+                continue;
+            };
             answers += 1;
+            // Where the decoder names the part of each withheld block, the other parts of the row stay as they are.
+            let of_the_answer = parts
+                .as_ref()
+                .and_then(|parts| parts.message_by_mid(&id))
+                .and_then(|row| {
+                    let blocks = row.blocks.iter();
+                    let blocks = blocks.filter(|block| withheld.contains(&block.block_index));
+                    let parts: Option<BTreeSet<usize>> =
+                        blocks.map(|block| block.native_index).collect();
+                    parts.filter(|parts| !parts.is_empty())
+                });
             let row = Arc::make_mut(row);
             // Pi's to-do tool keeps the list here too.
             if let Some(details) = row.pointer_mut("/message/details") {
@@ -409,7 +428,13 @@ impl TransientAnswers {
                 let Some(said) = row.pointer_mut(said).and_then(Value::as_array_mut) else {
                     continue;
                 };
+                let mut at = 0;
                 said.retain_mut(|part| {
+                    let index = at;
+                    at += 1;
+                    if (of_the_answer.as_ref()).is_some_and(|parts| !parts.contains(&index)) {
+                        return true;
+                    }
                     let text = |name| part.get(name).and_then(Value::as_str);
                     let is_kept = text("type") == Some("tool")
                         && !text("tool").is_some_and(is_injected_todo_tool);

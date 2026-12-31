@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 27s
+        FAIL [   0.935s] (1/1) daemon tests::outside_h382_tests::the_other_steps_of_an_answers_row_are_published_as_sources
+    thread 'tests::outside_h382_tests::the_other_steps_of_an_answers_row_are_published_as_sources' (559780) panicked at crates/daemon/src/./outside_h382_tests.rs:591:9:
+    assertion `left == right` failed: control.calling.step.text: [
+      left: 0
+     right: 1
+     Summary [   0.951s] 1 test run: 0 passed, 1 failed, 4888 skipped
+        FAIL [   0.935s] (1/1) daemon tests::outside_h382_tests::the_other_steps_of_an_answers_row_are_published_as_sources
+error: test run failed
+exit=100

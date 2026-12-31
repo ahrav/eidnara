@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 35s
+        PASS [   0.191s] (1/6) daemon tests::outside_h382_tests::two_unnamed_rows_of_the_model_have_two_names
+        PASS [   0.298s] (2/6) daemon tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer
+        PASS [   0.951s] (3/6) daemon tests::outside_h382_tests::the_other_steps_of_an_answers_row_are_published_as_sources
+        PASS [   2.377s] (4/6) daemon tests::outside_h382_tests::the_id_of_an_unnamed_call_of_an_answer_stands_nowhere_below_the_data_home
+        PASS [   3.410s] (5/6) daemon tests::outside_h382_tests::no_leaf_of_a_listed_tools_part_or_of_its_answer_stands_below_the_data_home
+        PASS [   3.630s] (6/6) daemon tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home
+     Summary [   3.646s] 6 tests run: 6 passed, 4883 skipped
+exit=0
