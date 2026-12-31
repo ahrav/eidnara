@@ -105,9 +105,9 @@ const workMetricsCarryBySession = new BoundedSessionMap<WorkMetricsCarry>(
 );
 const RUST_STATUS_CACHE_TTL_MS = 2_000;
 /**
- * Where the status and the memories take longer than this, the detail asks for no capture queue, and it waits no longer
- * than this for what it reads of them again behind the queue. The terminal waits five seconds for all of it: OpenCode's
- * record of the session can take two of them, and the queue half of one.
+ * Where the status and the memories take longer than this, the detail asks for no capture queue, and what it reads of them
+ * again behind the queue has what is left of this. The terminal waits five seconds for all of it: OpenCode's record of the
+ * session can take two of them, and the queue half of one.
  */
 const QUEUE_DEADLINE_MS = 2_000;
 /** Live entries per poll cache. Each open sidebar pane polls one `(session, directory)` pair, so the cap covers concurrent panes while bounding growth across sessions and projects. */
@@ -956,10 +956,11 @@ export function registerRpcHandlers(
             const first = await load();
             const asks = looks && performance.now() < latest;
             const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;
-            // An event of the session during the queue's question has emptied the caches, and each of them drops an answer two
-            // seconds after it came. What is gone is read again, inside the two seconds that the first read had. The first
-            // answer stands for each part that this read does not bring whole: for both where it is late or rejects, and for
-            // the memories where their read, which rejects nothing, answers with a state and no rows.
+            // An event of the session empties the caches, and each of them holds an answer for 2,000 ms from when it came. So
+            // behind a long question for the queue the second read can go to the daemon with no event of the session. It has
+            // what is left of the first read's two seconds. The first answer stands for each part that this read does not
+            // bring whole: for both where it is late or rejects, and for the memories where their read, which rejects
+            // nothing, answers with a state and no rows.
             const again = () => withTimeout(load(), latest - performance.now(), "a late status");
             const [moduleStatus, second] = asks ? await again().catch(() => first) : first;
             const isWhole = second.state.kind === "available" || leavesCanonicalRows(second.state);
