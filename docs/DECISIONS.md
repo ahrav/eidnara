@@ -718,10 +718,13 @@ repository.
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
   earlier version stands in for the file, with the switches as that object had them, but not for the file at a
   checkout's root above the route's root. From that file a route below takes the no of `memory.enabled` and of
-  `memory.auto_capture` alone. A load that found no file stands in for nothing. It holds for every way to give none:
-  text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link,
-  which the daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks
-  nothing of what a project's link leads to, which can be a disk that does not answer, and an `eidnara.json` beside it
+  `memory.auto_capture` alone. Where the daemon finds a no to `memory.enabled` in the bytes it scans of a refused file,
+  memory is off all the same; the scan, which section 7.9 of `docs/host-wire-protocol.md` gives, takes a `memory` at any
+  depth. A load that found no file stands in for nothing. The choice holds for every way to give no object: text that
+  does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link, which the
+  daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks nothing
+  of what a project's link
+  leads to, which can be a disk that does not answer, and an `eidnara.json` beside it
   that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on,
   but for the user's file under a configuration home whose path holds U+FFFD or whose path goes up with `..` from a
   directory that is not there: the daemon and the plugins read none there, which counts as a file that gives no object
@@ -785,7 +788,10 @@ repository.
   said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
   a link in the place of the file or of its directory. While that repository is not there, the link says that there are
   settings, and nobody can say which.
-- Known limits: a file broken over another key means no memory either, until it is repaired. `review.accept` asks
+- Known limits: a file broken over another key means no memory either, until it is repaired. The scan can miss a
+  `false`, for example one that stands behind the first 1 MiB, behind a lost quotation mark, or behind a brace lost
+  inside `memory`, and it passes by the product's own `enabled`; an object that stands in then decides. `review.accept`
+  asks
   nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
   harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
   on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
@@ -819,7 +825,8 @@ repository.
   a command that runs in a subagent, counts from when OpenCode hands the command over, once its own preparation and the
   hooks of earlier plugins are over, and any other command from its message, which OpenCode makes behind that. A line
   that was typed just ahead of capture coming on can so be read.
-- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_where_no_earlier_object_stands_in_or_its_bytes_say_so`,
+  `a_refused_file_turns_memory_off_where_its_bytes_say_so`,
   `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back`,
   `a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it`,
   `the_nearest_entry_of_git_ends_the_reach_of_a_no_above_it` and

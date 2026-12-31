@@ -2413,8 +2413,9 @@ and one that holds a key at its top, in its `memory` or in its `history_summariz
 name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
 `disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
 from such a key
-alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
-nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
+alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, also where the daemon found a
+no to `memory.enabled` in the bytes of a file that gives no object. A client tells the user of it once, and once more
+where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
 for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not
 been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the settled time (below), which a later change
@@ -2471,10 +2472,21 @@ follow, is or lies below a link without a target, or holds at any depth an objec
 `$serde_json::private::RawValue`, which this daemon refuses), or whose path or link's target cannot be looked up, turns
 `memory.enabled`, `memory.auto_promote` and `memory.auto_capture` off for every route that binds before it reads, with a
 warning, unless this daemon holds the object that an earlier load admitted from that same file; an object admitted from
-the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
-where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
-settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
-three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. Where the bytes that the daemon
+read of a file that does not parse, holds the key named above, is no UTF-8 or is over 1 MiB say other than `true` for
+`memory.enabled`, that switch is off for those routes whatever stands in, with a warning that names the tier. The daemon
+scans at most the first 1 MiB of them, with comments taken out but for a block comment that is not closed there. A key
+here is a string in quotation marks with a `:` behind it, white space aside, and its name is compared as given below,
+with no escape decoded. Three keys count, each at any depth: a `memory` whose value does not begin with `{`; an
+`enabled` whose value is not the literal `true`, directly inside the object of a `memory`; and a `memory.enabled`
+written as one key whose value is not the literal `true`. Outside strings, braces and brackets count alike: a closing
+one of either kind ends the innermost that is open, and one with none open ends nothing. A value that is cut short or
+missing is not `true`. One key that counts suffices, also beside others that say `true`. A key inside a string and
+another object's `enabled`, the product's own at the top level among them, do not count. The tier's file is
+`eidnara.jsonc` where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for
+another of its settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds
+for one of the three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no
+boolean under
 each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
