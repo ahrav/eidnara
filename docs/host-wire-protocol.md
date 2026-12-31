@@ -859,9 +859,10 @@ the daemon's last look at the user's own file found no yes, which a file without
 JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
 `memory.auto_promote` or `memory.auto_capture` off when the route was bound, or the
 route's project is archived (Section 7.20). It is
-`"refused"` where the store keeps a capture identity of the session under another
-project, under a principal the route does not name, or under none where the route
-names one (Section 7.9). While such an identity is kept, `memory.capture` queues
+`"refused"` where the store keeps a capture identity of the session that keeps its
+messages out here (Section 7.9): under another project by the rule on lineage there,
+under a principal the route does not name, or under none where the route names one.
+While such an identity is kept, `memory.capture` queues
 nothing of the session here, and where capture is on for it, the answer is
 `project_mismatch`, unless each message of the request is passed over (Section 7.9).
 The member says `"refused"` in every status that the session gets while such an
