@@ -48,6 +48,8 @@ export async function stopWithin(
     work: Promise<unknown>,
     stop: { abort: () => Promise<unknown>; drainMs: number },
 ): Promise<void> {
+    // `work` can fail while the abort is waited for, and the wait below comes too late to hear that.
+    work.catch(() => undefined);
     await within(
         stop.abort().catch(() => undefined),
         stop.drainMs,

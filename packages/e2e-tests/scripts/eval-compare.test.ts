@@ -393,11 +393,14 @@ describe("eval:compare", () => {
         file.command.env.PATH = `${join(root, "bin")}:{path}`;
         writeFileSync(given.files.harness, JSON.stringify(file));
         given.git("commit", "--quiet", "-am", "An own PATH");
-        // The keyed arm meets a late event in each turn, which is no lack of the run.
+        // The keyed arm meets a late event behind two cut attempts in each turn, which is no lack of the run, and its
+        // harness leaves a file of the marks' name in its own directory.
         const { prompt } = CommandArm.prototype;
         const met = async function (this: CommandArm, text: string, ms: number) {
             const lived = await prompt.call(this, text, ms);
-            return this.spec.memory === "keyed" ? { ...lived, lateEvents: 1 } : lived;
+            if (this.spec.memory !== "keyed") return lived;
+            writeFileSync(join(this.ctx.root, "marks.json"), "An invented file.");
+            return { ...lived, lateEvents: 1, cutAttempts: 2 };
         };
         spies.push(spyOn(CommandArm.prototype, "prompt").mockImplementation(met));
         const launches = await withoutNamespaces(root, async () => {
@@ -442,16 +445,27 @@ describe("eval:compare", () => {
         expect(Object.keys(env).filter((name) => /^(AB|SUDO)_/.test(name))).toEqual([]);
         expect(manifest.kind).toBe("development");
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
+        const work: ArmReport[] = JSON.parse(readFileSync(join(out, "work.json"), "utf8"));
         for (const age of ["fresh", "aged"])
             for (const means of ["none", "keyed"]) {
                 const record = join(out, `records/outside-${age}-${means}.jsonl`);
                 const [head] = readJsonl<RecordHead>(record);
                 expect(head?.run?.sandbox).toBe("on");
                 expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
-                const marks = join(armDir(`${age}-${means}`), "marks.json");
-                const met = means === "keyed" ? [{ task: "task-1", lateEvents: 1 }] : [];
+                // A mark for each turn of history and for the task, in the file and in the arm's report.
+                const counts = { cutAttempts: 2, lateEvents: 1 };
+                const names = [{ turn: "0:0" }, { turn: "1:0" }, { task: "task-1" }];
+                const met = means === "keyed" ? names.map((name) => ({ ...name, ...counts })) : [];
+                const marks = join(out, `results/outside-${age}-${means}/marks.json`);
                 expect(JSON.parse(readFileSync(marks, "utf8"))).toEqual(met);
+                expect(work.find((arm) => arm.age === age && arm.means === means)?.marks).toEqual(
+                    met,
+                );
             }
+        // The harness's own file stands as it left it.
+        expect(readFileSync(join(armDir("aged-keyed"), "marks.json"), "utf8")).toBe(
+            "An invented file.",
+        );
     });
 
     const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({

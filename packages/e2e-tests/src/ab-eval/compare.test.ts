@@ -76,12 +76,14 @@ describe("recordText", () => {
         });
     });
 
-    it("marks a task by what its turn met, with no text of it, and a plain turn by nothing", () => {
-        const marks = [{}, { cutAttempts: 1 }, { lateEvents: 2 }].flatMap((met, i) =>
-            marksOf(`task-${i}`, { answer: "An invented answer.", ms: 1, ...met }),
-        );
+    it("marks a task and a turn of history by what its turn met, with no text of it, and a plain turn by nothing", () => {
+        const met = [{}, { cutAttempts: 1 }, { lateEvents: 2 }, { refusedSends: 1, lateEvents: 3 }];
+        const marks = met.flatMap((met, i) => {
+            const lived = { answer: "An invented answer.", ms: 1, ...met };
+            return marksOf(i < 3 ? { task: `task-${i}` } : { turn: "0:3" }, lived);
+        });
         expect(JSON.stringify(marks)).toBe(
-            '[{"task":"task-1","cutAttempts":1},{"task":"task-2","lateEvents":2}]',
+            '[{"task":"task-1","cutAttempts":1},{"task":"task-2","lateEvents":2},{"turn":"0:3","lateEvents":3,"refusedSends":1}]',
         );
     });
 

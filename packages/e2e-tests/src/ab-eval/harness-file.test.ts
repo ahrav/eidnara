@@ -269,4 +269,15 @@ describe("a run's inputs", () => {
         expect(longestWaitMs(longest)).toBeLessThanOrEqual(timer);
         expect(longestWaitMs(longest + 1)).toBeGreaterThan(timer);
     });
+
+    it("take a pause up to the longest sleep, and refuse a longer one by its name", () => {
+        for (const name of ["pace_ms", "session_gap_ms"] as const) {
+            const given = (ms: number) => {
+                const inputs = inventedInputs(120_000);
+                return JSON.stringify({ ...inputs, time: { ...inputs.time, [name]: ms } });
+            };
+            expect(parseInputs(given(2_147_483_647)).time[name]).toBe(2_147_483_647);
+            expect(() => parseInputs(given(2_147_483_648))).toThrow(`time.${name} is over`);
+        }
+    });
 });

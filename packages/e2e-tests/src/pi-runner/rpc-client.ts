@@ -35,6 +35,8 @@ export interface PiRpcWaitOptions {
     timeoutMs?: number;
     label?: string;
     signal?: AbortSignal;
+    /** Hears a command's response while its line is dispatched, ahead of every record that stands behind it. */
+    onResponse?: (response: PiRpcResponse) => void;
 }
 
 interface PendingRequest {
@@ -117,7 +119,10 @@ export class PiRpcProtocol {
             this.pendingRequests.set(id, {
                 method,
                 timer,
-                resolve: (response) => resolve(response as PiRpcResponse<T>),
+                resolve: (response) => {
+                    opts.onResponse?.(response);
+                    resolve(response as PiRpcResponse<T>);
+                },
                 reject,
             });
             try {
@@ -193,8 +198,14 @@ export class PiRpcProtocol {
             });
             return;
         }
-        if (typeof (parsed as PiRpcEvent).type !== "string") {
-            this.dispatchEvent({ type: "rpc_parse_error", line, error: "RPC record has no type" });
+        // The tag of this client's own report is no type of Pi's: a record of Pi's that bore it would pass for one.
+        const { type } = parsed as PiRpcEvent;
+        if (typeof type !== "string" || type === "rpc_parse_error") {
+            this.dispatchEvent({
+                type: "rpc_parse_error",
+                line,
+                error: "RPC record has no type of Pi's",
+            });
             return;
         }
         const message = parsed as PiRpcEvent | PiRpcResponse;

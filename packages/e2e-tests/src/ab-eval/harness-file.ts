@@ -88,11 +88,17 @@ const deadline: Check<number> = (value, at) => {
     return refuse(at, `is over ${DEADLINE_LIMIT_MS} ms, the longest that an arm's timers hold`);
 };
 
+/** A pause between two turns or two sessions, which is one sleep: a longer one than a timer holds ends early. */
+const pause: Check<number> = (value, at) => {
+    if (count(value, at) < 2 ** 31) return value as number;
+    return refuse(at, `is over ${2 ** 31 - 1} ms, the longest pause that the driver sleeps`);
+};
+
 /** The four fixed inputs that a run is given. The fifth, `evidence`, is the driver's own digest. */
 const INPUTS: Check<GivenInputs> = form({
     time: form({
-        pace_ms: count,
-        session_gap_ms: count,
+        pace_ms: pause,
+        session_gap_ms: pause,
         history_deadline_ms: deadline,
         task_deadline_ms: deadline,
     }),

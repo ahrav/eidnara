@@ -602,7 +602,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number; marks: TaskMark[] }> {
+): Promise<{ row: RecordRow; stored?: number; marks: TurnMark[] }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -648,17 +648,23 @@ async function taskRow(
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
-    return { row, stored, marks: marksOf(task.id, result) };
+    return { row, stored, marks: marksOf({ task: task.id }, result) };
 }
 
 type Lived = Awaited<ReturnType<Arm["prompt"]>>;
+type Counts = Pick<Lived, "cutAttempts" | "lateEvents" | "refusedSends">;
+type Named = { task: string } | { turn: string };
 
-/** What a task's turn met and its row has no member for. `PromptResult` says what each count is of. */
-export type TaskMark = { task: string } & Pick<Lived, "cutAttempts" | "lateEvents">;
+/**
+ * What a turn met and its row has no member for. A task's mark names the `task`, and a history turn's names the `turn`
+ * by its session and its place in it, as the turn's key does. `PromptResult` says what each count is of.
+ */
+export type TurnMark = Named & Counts;
 
-/** The mark of the task `task`, or none. */
-export function marksOf(task: string, { cutAttempts, lateEvents }: Lived): TaskMark[] {
-    return cutAttempts || lateEvents ? [{ task, cutAttempts, lateEvents }] : [];
+/** The mark of the turn that `of` names, or none. */
+export function marksOf(of: Named, { cutAttempts, lateEvents, refusedSends }: Counts): TurnMark[] {
+    const met = { cutAttempts, lateEvents, refusedSends };
+    return cutAttempts || lateEvents || refusedSends ? [{ ...of, ...met }] : [];
 }
 
 /** What one turn of history sent to the gateway that answered it from its script. */
@@ -697,8 +703,11 @@ export interface ArmReport {
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     workTurns: WorkTurn[];
-    /** One for each task that has one, as `marks.json` in the arm's directory holds them. None is a lack of the run. */
-    marks: TaskMark[];
+    /**
+     * One for each task and each turn of history that has one, as `marks.json` in the arm's directory under `results/`
+     * holds them. None is a lack of the run.
+     */
+    marks: TurnMark[];
 }
 
 const total = (figures: (number | null)[]) =>
@@ -723,19 +732,21 @@ export function productBehind(
     };
 }
 
-/** Lives one turn of history as it is written, and says what it sent. */
+/** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
     { arm, calls }: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
+    marks: TurnMark[],
 ): Promise<WorkTurn> {
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
+    marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
     if (arm.main.scriptMismatches > 0) throw new Error(`history turn ${id} left its script`);
@@ -772,7 +783,7 @@ async function livedSessions(
     const rows: RecordRow[] = [];
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
-    const marks: TaskMark[] = [];
+    const marks: TurnMark[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
@@ -790,7 +801,7 @@ async function livedSessions(
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
             } else {
-                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms));
+                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
             }
             await Bun.sleep(time.pace_ms);
         }
@@ -859,7 +870,7 @@ export function keepOf(of: Pick<Comparison, "harnesses" | "means">): string[] {
     return sharedKeep(specsOf(of), of.harnesses.flatMap(toolDirs));
 }
 
-/** Lives one means in one cell, writes its record once the arm has stopped, and says what it did. */
+/** Lives one means in one cell, writes its record and its marks once the arm has stopped, and says what it did. */
 async function runArm(
     comparison: Comparison,
     cell: Cell,
@@ -930,8 +941,9 @@ async function runArm(
         tasks: rows.length,
     };
     writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
-    // The arm could write in its directory, and `wx` follows no link that it left there.
-    writeFileSync(join(root, "marks.json"), `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
+    // No arm can write in this directory of its results while the sandbox is on, so none leaves a file of this name.
+    const marks = join(context.resultsDir, "marks.json");
+    writeFileSync(marks, `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
     return {
         harness: harness.name,
         age,
@@ -1048,7 +1060,8 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
 
 /**
  * Lives the workflow once for each harness, age and means, one arm after another. It leaves `records/`, which holds the
- * manifest and a record an arm, and `work.json` beside it, which holds the reports of the arms that have ended. It
+ * manifest and a record an arm, `results/<arm>/marks.json` with the arm's marks, and `work.json` beside them, which
+ * holds the reports of the arms that have ended, their marks among them. A mark is no lack of the run. It
  * returns the reports. It throws ahead of the first arm where the model does not answer, and at the first arm that does
  * not live its sessions.
  */
