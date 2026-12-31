@@ -639,6 +639,10 @@ Guarantee: A project may override only `memory.auto_search.enabled`,
 or `terse_text_compression.min_chars`, and turn `memory.enabled`,
 `memory.auto_promote`, `memory.auto_capture`, `memory_reviewer.enabled` or
 `terse_text_compression.enabled` off; all other consumed keys are user-tier only.
+Where the project's root, its `.eidnara` directory or its file is not the user's alone, because another
+account owns it or can write it, the file may only turn `memory.enabled`, `memory.auto_promote`,
+`memory.auto_capture`, `memory.auto_search.enabled` or `memory_reviewer.enabled` off, decides nothing
+else, and withdraws no admission.
 Turning the review off also takes back the two consents that the review alone
 had turned on.
 Check: `always` - compare user-only and user-plus-project resolutions against
@@ -728,6 +732,12 @@ for `terse_text_compression`. For `memory_reviewer.enabled`,
 `the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
 (`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
 asserts the rows above; the plugins merge no project value of it.
+For a file that is not the user's alone, `a_file_not_the_users_alone_keeps_only_its_no`,
+`an_owner_that_cannot_be_read_keeps_only_the_files_no` and
+`a_refused_file_of_such_a_root_takes_no_fold_authority` assert the rule by the modes of the three entries, in the
+daemon's module `users_own` (`crates/daemon/src/config.rs#users_own`) and in `config/users-own.test.ts` of both
+plugins, and `a_root_opened_to_others_is_seen_by_the_next_load` asserts in the daemon that a held tier does not
+outlast a change of the root's mode.
 For `memory.enabled`,
 `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` asserts the
 daemon's value and each warning that names `/memory/enabled`.

@@ -1,4 +1,8 @@
+import { constants, existsSync, lstatSync, statSync } from "node:fs";
+import { dirname } from "node:path";
+
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
+import { othersCanRename } from "../shared/safe-ancestor";
 import { KEYS_WITHOUT_EFFECT } from "./keys-without-effect";
 import type { LoadOutcome } from "./load-outcome";
 import {
@@ -828,6 +832,73 @@ export function memorySwitchIn(
         if (value === undefined) return undefined;
     }
     return typeof value === "boolean" ? value : "misread";
+}
+
+/** `tier` with nothing but its noes to the switches of memory, each as a literal `false`. */
+export function noesAlone(tier: MemoryOptOutTier): MemoryOptOutTier {
+    const isOff = (key: MemorySwitch) =>
+        [false, "misread"].includes(memorySwitchIn(tier.raw, key) ?? true);
+    const memory: Record<string, unknown> = {};
+    for (const key of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) if (isOff(key)) memory[key] = false;
+    if (isOff("auto_search.enabled")) memory.auto_search = { enabled: false };
+    return { ...tier, raw: Object.keys(memory).length > 0 ? { memory } : {} };
+}
+
+/**
+ * Whether what stands at a path is the user's and no other account can write it. What root owns is not the user's. The
+ * sticky bit excuses nothing, since it lets others put a file beside one's own. The mode of a link says nothing.
+ * `is_users_alone` in `crates/daemon/src/config.rs` is the same rule, and `users-own-vectors.json` holds the cases of both.
+ */
+export function isUsersAlone(
+    entry: { mode: number; uid: number; gid: number },
+    user: { uid: number | undefined; gid: number | undefined },
+): boolean {
+    const mode = (entry.mode & constants.S_IFMT) === constants.S_IFLNK ? 0 : entry.mode & 0o777;
+    return entry.uid === user.uid && !othersCanRename({ mode, gid: entry.gid }, user, false);
+}
+
+/**
+ * Whether `root`, its `.eidnara` directory and the project's `file` there are each the user's alone. A failed look says
+ * no, but for one at a `file` whose read failed as well: it gave nothing that another could have written.
+ */
+function isProjectUsersAlone(root: string, file: string, isUnreadable: boolean): boolean {
+    const user = { uid: process.geteuid?.(), gid: process.getegid?.() };
+    // A link that leads nowhere is judged as the entry that it is.
+    const statusOf = (path: string) => (existsSync(path) ? statSync : lstatSync)(path);
+    const isOwn = (path: string, isOwnUnseen = false): boolean => {
+        try {
+            return isUsersAlone(statusOf(path), user);
+        } catch {
+            return isOwnUnseen;
+        }
+    };
+    return isOwn(root) && isOwn(dirname(file)) && isOwn(file, isUnreadable);
+}
+
+/**
+ * What a loader goes on with of the project's file at `root`, which it read as `loaded` with that `outcome`. Of a file
+ * that another account can write, or put in its place, the noes to memory alone count: the rest is neither merged nor
+ * judged, and it withdraws no fold authority. `onlyNoes` is then the one warning on it, in place of the load's own; a
+ * file that gives no object keeps those, which say why memory is off.
+ */
+export function whatCountsOfProject<
+    T extends Parameters<typeof memoryOptOutTier>[1] & {
+        warnings: string[];
+        authorityRejections: string[];
+        onlyNoes?: string;
+    },
+>(root: string, loaded: T, outcome: LoadOutcome): T {
+    const file = loaded.unreadPath ?? loaded.path;
+    if (isProjectUsersAlone(root, file, outcome === "project-file-io-error")) return loaded;
+    const { raw, unread } = noesAlone(memoryOptOutTier("project", loaded, outcome));
+    const told = `${shownFilePath(file)} can only turn a memory switch or the review off: ${shownFilePath(root)}, its .eidnara directory or the file is not yours alone.`;
+    return {
+        ...loaded,
+        config: raw,
+        warnings: unread ? loaded.warnings : [],
+        authorityRejections: [],
+        onlyNoes: unread ? undefined : told,
+    };
 }
 
 /**

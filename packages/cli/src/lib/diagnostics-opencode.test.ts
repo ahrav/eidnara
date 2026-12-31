@@ -2,11 +2,11 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
+    chmodSync,
     mkdirSync,
     mkdtempSync,
     realpathSync,
     rmSync,
-    statSync,
     symlinkSync,
     utimesSync,
     writeFileSync,
@@ -419,17 +419,10 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         const { foldAuthority } = (await collectDiagnostics(join(cwd, "sub"))).conflicts;
         expect(foldAuthority.kind).toBe("unresolved");
 
-        // Under another user's root the plugin keeps the session's own directory, and so does the report.
-        const user = spyOn(process, "getuid").mockReturnValue(statSync(cwd).uid + 1);
-        try {
-            const ofTheSession = await collectDiagnostics(join(cwd, "sub"));
-            expect(ofTheSession.projectConfig).toMatchObject({
-                path: join(cwd, "sub", ".eidnara", "eidnara.jsonc"),
-                exists: true,
-            });
-        } finally {
-            user.mockRestore();
-        }
+        // Where others can write the root the report names its file all the same.
+        chmodSync(cwd, 0o777);
+        const ofTheSession = await collectDiagnostics(join(cwd, "sub"));
+        expect(ofTheSession.projectConfig).toMatchObject({ path: atRoot, exists: true });
     });
 
     it("renders an unknown project key with Markdown punctuation as literal text", async () => {

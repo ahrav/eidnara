@@ -32,6 +32,7 @@ import {
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
+    whatCountsOfProject,
 } from "@eidnara/opencode/config/project-security";
 import {
     dropFailedEntries,
@@ -130,6 +131,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The one warning on a project's file of which the noes to memory alone count. */
+    onlyNoes?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -535,7 +538,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const projectPath = findTierFile(eidnaraProjectConfigBasePath(cwd));
     if (projectPath) {
         const loaded = loadConfigFile(projectPath, "project");
-        if (loaded) loadedFiles.push(loaded);
+        if (loaded) loadedFiles.push(whatCountsOfProject(cwd, loaded, loaded.loadOutcome));
     }
 
     // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path
@@ -655,6 +658,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             (warning) => `[merged config] ${warning}`,
         ),
     );
+    const onlyNoes = loadedFiles.find((loaded) => loaded.onlyNoes)?.onlyNoes;
+    if (onlyNoes) warnings.unshift(`[project config] ${onlyNoes}`);
     const unread = userLoaded?.unreadTransientTools;
     const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);

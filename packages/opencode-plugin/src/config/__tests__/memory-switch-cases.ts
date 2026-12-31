@@ -223,13 +223,14 @@ function pluginShouldRead(name: string): Reading | "refused" | undefined {
 function place(dir: string, files: Record<string, FileSpec>): void {
     for (const [name, spec] of Object.entries(files)) {
         mkdirSync(dir, { recursive: true });
+        chmodSync(dir, 0o755);
         const path = join(dir, name);
         if ("link" in spec) symlinkSync(spec.link, path);
         else if ("dir" in spec) mkdirSync(path);
-        else if ("hex" in spec) writeFileSync(path, Buffer.from(spec.hex, "hex"));
         else {
-            writeFileSync(path, spec.text);
-            if (spec.mode !== undefined) chmodSync(path, Number.parseInt(spec.mode, 8));
+            writeFileSync(path, "hex" in spec ? Buffer.from(spec.hex, "hex") : spec.text);
+            // A loader takes the noes alone of a file that others can write, so no umask decides what a state reads as.
+            chmodSync(path, Number.parseInt(("mode" in spec && spec.mode) || "644", 8));
         }
     }
 }
@@ -291,6 +292,7 @@ export function misread(load: (project: string) => Loaded) {
         try {
             const project = join(root, "project");
             mkdirSync(project);
+            chmodSync(project, 0o755);
             mkdirSync(join(root, "config"));
             place(join(root, "config", "eidnara"), state.user);
             place(join(project, ".eidnara"), state.project);

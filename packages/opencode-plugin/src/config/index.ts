@@ -1,5 +1,3 @@
-import { statSync } from "node:fs";
-
 import {
     physicalIdentityPath,
     resolveProjectRootDirectory,
@@ -34,9 +32,11 @@ import {
     loadedOffSources,
     type MemoryOptOutTier,
     memoryOptOutTier,
+    noesAlone,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
+    whatCountsOfProject,
 } from "./project-security";
 import { dropFailedEntries, ENTRY_DROPPED, pruneConfigLeaves } from "./prune-config-leaf";
 import {
@@ -124,6 +124,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The one warning on a project's file of which the noes to memory alone count. */
+    onlyNoes?: string;
 }
 
 function failedLoad(
@@ -554,26 +556,20 @@ function combinedOutcome(args: {
     return "ok";
 }
 
-export function loadPluginConfigDetailed(directory: string): LoadResultDetailed {
-    const loaded = inspectPluginConfig(directory);
+export function loadPluginConfigDetailed(directory: string, ownFile?: string): LoadResultDetailed {
+    const loaded = inspectPluginConfig(directory, ownFile);
     setOutputReserveConfig(loaded.config.output_reserve);
     setWindowOverlayPath(loaded.config.models?.window_overlay_path);
     return loaded;
 }
 
 /**
- * Whose file a session in `directory` takes for the project's: the checkout's root where the user who runs the session
- * owns it, else `directory` itself. The root is the nearest directory above with any `.git` entry, which another user
- * can make where both can write.
+ * Whose file a session in `directory` takes for the project's: that of the checkout's root, the nearest directory above
+ * with any `.git` entry. Another user can make one where both can write, so {@link whatCountsOfProject} says how far the
+ * file there counts.
  */
 export function sessionConfigRoot(directory: string): string {
-    const root = resolveProjectRootDirectory(directory);
-    const user = process.getuid?.();
-    try {
-        return user === undefined || statSync(root).uid === user ? root : directory;
-    } catch {
-        return directory;
-    }
+    return resolveProjectRootDirectory(directory);
 }
 
 /**
@@ -591,13 +587,14 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
 /**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
- * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does.
+ * `directory` itself, so a file there that is not the root's still counts for them. The plugin takes its noes to memory
+ * and nothing else of it. The first warning names it, and where it is refused the plugin withdraws its fold authority, as
+ * the daemon does.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
-    const loaded = loadPluginConfigDetailed(root);
     const left = sessionOwnFile(directory, root);
+    const loaded = loadPluginConfigDetailed(root, left);
     if (left !== undefined) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
@@ -637,13 +634,20 @@ function loadUserTier(): LoadedConfigFileDetailed | null {
     return path === undefined ? null : loadConfigFileDetailed(path, "user");
 }
 
-export function inspectPluginConfig(directory: string): LoadResultDetailed {
-    const projectPath = findTierFile(eidnaraProjectConfigBasePath(directory));
+/** What counts of the project's file of `directory`, `null` where there is none. */
+function loadProjectTier(directory: string): LoadedConfigFileDetailed | null {
+    const path = findTierFile(eidnaraProjectConfigBasePath(directory));
+    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "project");
+    return loaded && whatCountsOfProject(directory, loaded, loaded.outcome);
+}
 
+/** `ownFile` is a session's own file beside the project's of `directory`. The noes to memory alone count of it. */
+export function inspectPluginConfig(directory: string, ownFile?: string): LoadResultDetailed {
     const userLoaded = loadUserTier();
-    const projectLoaded =
-        projectPath === undefined ? null : loadConfigFileDetailed(projectPath, "project");
-    const optOutTiers = [userLoaded, projectLoaded].flatMap(optOutTierOf);
+    const projectLoaded = loadProjectTier(directory);
+    const own = ownFile === undefined ? null : loadConfigFileDetailed(ownFile, "project");
+    const ownNoes = optOutTierOf(own).map(noesAlone);
+    const optOutTiers = [...[userLoaded, projectLoaded].flatMap(optOutTierOf), ...ownNoes];
 
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
@@ -692,6 +696,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         }
     }
 
+    for (const { raw } of ownNoes) mergedRaw = deepMergeRawConfig(mergedRaw, raw);
+
     const mergedRecoveries: ConfigRecovery[] = [];
     // When both tiers load and merged config recovery fails, `parsePluginConfig` falls back to `trustedBaseConfig`.
     const config = parsePluginConfig(mergedRaw, {
@@ -727,6 +733,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
+    if (projectLoaded?.onlyNoes) allWarnings.unshift(`[project config] ${projectLoaded.onlyNoes}`);
 
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
@@ -834,9 +841,7 @@ export function unknownUserKeyRefusal(): string | undefined {
 
 /** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */
 export function loadProjectTierAdmission(directory: string): ConfigAdmission {
-    const path = findTierFile(eidnaraProjectConfigBasePath(directory));
-    if (path === undefined) return { status: "admitted" };
-    const loaded = loadConfigFileDetailed(path, "project");
+    const loaded = loadProjectTier(directory);
     try {
         if (loaded) {
             dropRemovedConfigKeys(loaded.config);
@@ -848,7 +853,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
             reason:
                 error instanceof RefusedConfigError
                     ? error.message
-                    : `${shownFilePath(path)}: ${error instanceof Error ? error.message : String(error)}`,
+                    : `${shownFilePath(loaded?.path ?? directory)}: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
     return admissionOf(loaded);

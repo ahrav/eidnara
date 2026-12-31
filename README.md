@@ -1930,7 +1930,10 @@ A setting that the file does not name follows the default of each release,
 unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction.
 So a project can turn `terse_text_compression`, which shortens older messages and loses words of them, off and not on,
 and raise the length from which on it shortens one (`min_chars`) and not lower it; it is off unless your own file turns
-it on. A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
+it on. A project's file sets them only where you own the project's root, its `.eidnara` directory and the file and no
+other account can write them; anywhere else it can only turn `memory.enabled`, `memory.auto_promote`,
+`memory.auto_capture` and `memory.auto_search.enabled`, and the review (`memory_reviewer.enabled`), off. A file that
+`eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
 delete the keys you did not choose. Some keys are accepted and have no effect: the schema says so of each, and
 `eidnara doctor` names those that you have set. The keys a user is most likely to change:
 
@@ -2039,8 +2042,8 @@ server when it opened the session's directory, Pi at each new session; the guida
 user file each time a
 session's route opens. Where the two read different files, or until both have read an edit, the tool and the guidance can
 differ. With memory off in a project's file alone `eidnara_memory` is offered and refuses. In both, `eidnara_search` has
-the summaries alone; in OpenCode the tool goes, of a project's files, by the one at the checkout's root alone, wherever the
-session starts; the guidance goes by that one and by the one of the directory where the session starts. Eidnara's other
+the summaries alone; in OpenCode the tool goes, of a project's files, by the one at the checkout's root and by a no in the
+one of the directory where the session starts; the guidance goes by both as well. Eidnara's other
 tools, its context management and what the session stored stay as they are. One command deletes the memories of one
 project and leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what

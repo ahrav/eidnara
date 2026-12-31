@@ -82,6 +82,19 @@ For a project's `enabled` at the top level that is not `true` the daemon keeps
 the project's memory off, and the loaders drop the key with a warning and read
 memory as if the key were not there.
 
+Before any of this each reader judges the project's root, its `.eidnara` directory and the file
+(`crates/daemon/src/config.rs#read_project`,
+`packages/opencode-plugin/src/config/project-security.ts#whatCountsOfProject`): each has to be
+the user's, and by its mode writable for no other account, where the user's private group is no other
+and the sticky bit is no excuse. Where one is not, or the look at it fails, the reader goes on with a tier that
+holds the file's noes alone, each as a literal `false`: the four switches of memory in each reader, and in the daemon
+that of the review. Such a tier brings no rejection, so the admission is the user's tier's, and one warning
+names the file. A file that can neither be looked at nor read below a root and a `.eidnara` that are the user's alone is
+refused as before. The daemon looks again at each load, since a held tier goes by the stamp of the file, which a change of
+the root's mode does not move. The tier of the checkout's root above a route's root
+(`crates/daemon/src/config.rs#checkout_root_above`) gets no look: it turns memory, capture or the review off and sets nothing
+else from any root. An access list is not read, and an account in the user's private group passes.
+
 The loaders keep a literal `false` through schema recovery with
 `keepMemorySwitchOptOuts`
 (`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse

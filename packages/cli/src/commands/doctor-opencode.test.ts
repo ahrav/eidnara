@@ -10,7 +10,6 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
-    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -1671,18 +1670,16 @@ describe("doctor OpenCode read-only checks", () => {
             await runDoctor({ cwd: sub, force: true });
             expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
 
-            // Under another user's root the plugin keeps the session's own directory, and so does the listing.
-            const user = spyOn(process, "getuid").mockReturnValue(statSync(checkout).uid + 1);
-            try {
-                successes.length = 0;
-                await runDoctor({ cwd: sub });
-                const listed = successes.filter((line) =>
-                    line.startsWith("Eidnara project config:"),
-                );
-                expect(listed).toEqual([`Eidnara project config: ${left}`]);
-            } finally {
-                user.mockRestore();
-            }
+            // Where others can write the root the listing names its file all the same, and one that does not parse fails.
+            chmodSync(checkout, 0o777);
+            writeFileSync(atRoot, "{");
+            successes.length = 0;
+            errors.length = 0;
+            await runDoctor({ cwd: sub });
+            expect(successes.filter((line) => line.startsWith("Eidnara project config:"))).toEqual([
+                `Eidnara project config: ${atRoot}`,
+            ]);
+            expect(errors.join("\n")).toContain("Eidnara project eidnara.jsonc parse failed");
         } finally {
             infoSpy.mockRestore();
             warnSpy.mockRestore();
@@ -2448,6 +2445,48 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
 });
 
 describe("doctor OpenCode below a checkout's root", () => {
+    // The user's list of tools and the session's own file have a line each ahead of it. Rejects a warning behind the first
+    // four, which the doctor counts and does not print.
+    it("prints_and_counts_the_line_on_a_root_that_others_can_write", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+            retention: { transient_tools: 1 },
+        });
+        const repo = join(makeTempDir("eidnara-doctor-open-root-"), "repo");
+        const sub = join(repo, "sub");
+        for (const dir of [repo, sub]) {
+            mkdirSync(join(dir, ".eidnara"), { recursive: true });
+            writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), '{"temporal_awareness":false}');
+        }
+        mkdirSync(join(repo, ".git"));
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(unjudged(message));
+        });
+        const summary = spyOn(log, "message").mockImplementation(() => {});
+        const line = `[project config] ${join(repo, ".eidnara", "eidnara.jsonc")} can only turn a memory switch or the review off: ${repo}, its .eidnara directory or the file is not yours alone.`;
+        const read = async (mode: number) => {
+            chmodSync(repo, mode);
+            warnings.length = 0;
+            await toldBy(sub);
+            const counted = /\/ WARN (\d+) \//.exec(String(summary.mock.lastCall?.[0]))?.[1];
+            return {
+                printed: warnings.filter((warning) => warning === line).length,
+                counted: Number(counted),
+            };
+        };
+        try {
+            const own = await read(0o755);
+            expect(own.printed).toBe(0);
+            expect(await read(0o777)).toEqual({ printed: 1, counted: own.counted + 1 });
+        } finally {
+            warnSpy.mockRestore();
+            summary.mockRestore();
+        }
+    });
+
     // Rejects a line for the user's file and the root's alone.
     it("the_doctor_says_the_switches_of_a_sessions_own_file", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();

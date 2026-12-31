@@ -19,6 +19,13 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
         ],
     },
     {
+        why: "A session's own file below the checkout's root. OpenCode's loader takes its noes to memory beside the root's file, and what follows for a session is told of there; Pi's reads the root's file alone, as its sessions do.",
+        opencode: [
+            "tier readers name the refused file and key path > a session goes by the file at the checkout's root and names first a file that the session's own directory holds beside it",
+            "tier readers name the refused file and key path > a session takes the root's file only where the user who runs it owns the root",
+        ],
+    },
+    {
         why: "The label of what the parse of both files together says: `[merged config]` in Pi, also where one file loads; in OpenCode `[config]`, or that file's label where one loads. Pi says besides that an invalid field is `in the user config`.",
         pi: [
             "loadPiConfig > prunes an invalid history_summarizer leaf and keeps the summarizer chain",
