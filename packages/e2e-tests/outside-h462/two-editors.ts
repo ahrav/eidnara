@@ -118,11 +118,39 @@ async function arm(name: string): Promise<void> {
             ].join("\n"),
         );
     }
+    if (name === "dcp-shim") {
+        // A plugin between Eidnara's and DCP that gives a message the two fields DCP asks for where it lacks them.
+        writeFileSync(
+            join(env.configDir, "shim-plugin.js"),
+            [
+                "export const Shim = async () => ({",
+                '    "experimental.chat.messages.transform": async (_input, output) => {',
+                "        let n = 0;",
+                "        for (const m of output.messages) {",
+                '            if (typeof m.info.id !== "string") m.info.id = "msg_h462_injected_" + n++;',
+                '            if (!m.info.time || typeof m.info.time.created !== "number") m.info.time = { created: 0 };',
+                "        }",
+                "    },",
+                "});",
+                "",
+            ].join("\n"),
+        );
+    }
     const h = await RustTestHarness.create({
         env,
         modelContextLimit: 30_000,
         openCodeConfigExtra:
-            name === "probe-info"
+            name === "dcp-renamed" || name === "dcp-shim"
+                ? {
+                      compaction: {},
+                      // A copy of DCP 3.2.2 under another package name, which no check of names can know.
+                      plugin: [
+                          `file://${pluginEntryPath()}`,
+                          ...(name === "dcp-shim" ? [`file://${join(env.configDir, "shim-plugin.js")}`] : []),
+                          `file://${process.env.H462_DCP_RENAMED}`,
+                      ],
+                  }
+                : name === "probe-info"
                 ? {
                       compaction: {},
                       plugin: [
