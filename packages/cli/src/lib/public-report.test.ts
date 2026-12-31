@@ -484,6 +484,8 @@ describe("the public report", () => {
             "- a file of 1 KB",
             "- lines read from its end: 2",
             "- 0 lines of free text, as each line of an earlier version is, are not in this report",
+            // The log's two lines are of no session, so none is of the one that the report is on.
+            "- no line of the session of this report stands among those that were read",
             "",
             ENDING,
         ]);

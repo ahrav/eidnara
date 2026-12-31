@@ -5,6 +5,7 @@ import {
     readFact,
 } from "@eidnara/opencode/shared/log-facts";
 
+import { EXCLUDE_SESSION_RECORDS } from "./log-records";
 import {
     type Fact,
     line,
@@ -25,7 +26,14 @@ export interface LogContent {
     readonly facts: readonly LoggedFact[];
     /** How many lines of the report's sessions hold no fact, as every line of an earlier version. */
     readonly others: number;
+    /** Whether the log holds lines ahead of those that were read. */
+    readonly hasLinesAhead: boolean;
+    /** Whether a line of the report's one session was read; `null` where the report is on all sessions. */
+    readonly holdsItsSession: boolean | null;
 }
+
+/** The tags of a line of the log: a session each, or the word for the whole process. */
+const TAG = /\[eidnara\]\[([^\]]+)\]/g;
 
 /**
  * The kinds that tell of the process and of no session. A fact of any other kind without a session is of one that its
@@ -40,15 +48,24 @@ const OF_THE_PROCESS: ReadonlySet<LogFactKind> = new Set([
 
 /**
  * `ofReport` holds those of `lines` that the report is on, and `isOfReport` says it of the session that a fact is tagged
- * with; `null` where the report is on all sessions.
+ * with; `null` where the report is on all sessions. `hasLinesAhead` says that the log is longer than what `lines` holds.
  */
 export function logContent(
     lines: readonly string[],
     ofReport: readonly string[],
     isOfReport: ((session: string) => boolean) | null,
+    hasLinesAhead = false,
 ): LogContent {
     return {
         read: lines.length,
+        hasLinesAhead,
+        // A report that leaves every session out has none of its own.
+        holdsItsSession:
+            isOfReport === null || isOfReport(EXCLUDE_SESSION_RECORDS)
+                ? null
+                : ofReport.some((text) =>
+                      [...text.matchAll(TAG)].some(([, tag]) => isOfReport(tag ?? "")),
+                  ),
         facts: lines
             .flatMap((text) => readFact(text) ?? [])
             .filter(
@@ -152,7 +169,13 @@ export function logSection(
         lines: [
             line`- a file of ${log.sizeKb} KB`,
             line`- lines read from its end: ${content.read}`,
+            ...(content.hasLinesAhead
+                ? [line`- older lines stand ahead of these in the log and were not read`]
+                : []),
             line`- ${content.others} lines of free text, as each line of an earlier version is, are not in this report`,
+            ...(content.holdsItsSession === false
+                ? [line`- no line of the session of this report stands among those that were read`]
+                : []),
             ...factLines(content.facts),
         ],
     };

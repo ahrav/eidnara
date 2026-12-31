@@ -15,7 +15,7 @@ import { plain } from "@eidnara/opencode/testing/plain";
 import { NO_SETTINGS } from "./configuration-tier";
 import { type DiagnosticReport, renderDiagnosticsMarkdown } from "./diagnostics-opencode";
 import { EXCLUDE_SESSION_RECORDS } from "./log-records";
-import { readLogTailLines, TRUNCATED_RECORD_MARKER } from "./log-tail";
+import { hasLinesAhead, readLogTailLines, TRUNCATED_RECORD_MARKER } from "./log-tail";
 import { bundleIssueReport, sanitizeLogContent } from "./logs-opencode";
 
 const tempDirs: string[] = [];
@@ -146,10 +146,18 @@ describe("readLogTailLines", () => {
         // Eleven bytes are the log itself, and four more are the last line of the older one.
         expect(readLogTailLines(path, 15)).toEqual(["two", "three", "four", ""]);
         expect(readLogTailLines(path, 11)).toEqual(["three", "four", ""]);
+        // The two hold nineteen bytes: a read of fewer leaves lines ahead of it, and a report has to say so.
+        expect([1024, 19, 18, 11].map((bytes) => hasLinesAhead(path, bytes))).toEqual([
+            false,
+            false,
+            true,
+            true,
+        ]);
         // One that is no file is left alone.
         rmSync(`${path}.1`);
         mkdirSync(`${path}.1`);
         expect(readLogTailLines(path, 1024)).toEqual(["three", "four", ""]);
+        expect([11, 10].map((bytes) => hasLinesAhead(path, bytes))).toEqual([false, true]);
     });
 
     it("reads only the final bytes of a large file and drops the partial first line", () => {

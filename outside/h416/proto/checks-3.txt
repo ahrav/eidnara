@@ -1,0 +1,15 @@
+Outside seat h416: the checks run with the third prototype (the report says what it did not read), which changes packages/cli alone; on x86_64, Bun 1.3.14, Node.js 24.24.0.
+
+== bun run typecheck in packages/cli: exit 0 (tsc --noEmit)
+== bun run lint in packages/cli: Checked 105 files, 1 warning, which stands at the tip as well (src/lib/prompts.ts:356, noExplicitAny)
+
+== bun run test in packages/cli, first run: 1 fail, 'the public report > tells the facts of Pi, and for one session nothing that can be of another':
+   its log of two lines holds none of the session 's', so the report now holds the new line, and the expected list of that test got it.
+
+== bun run test in packages/cli with that expectation (the end of its log)
+
+ 1051 pass
+ 3 skip
+ 0 fail
+ 6420 expect() calls
+Ran 1054 tests across 47 files. [93.19s]

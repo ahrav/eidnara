@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { getOlderLogPath } from "@eidnara/opencode/shared/data-path";
 
 export const DEFAULT_LOG_TAIL_BYTES = 4 * 1024 * 1024;
@@ -19,6 +19,22 @@ export function readLogTailLines(path: string, maxBytes = DEFAULT_LOG_TAIL_BYTES
     } catch {
         return lines;
     }
+}
+
+/**
+ * Whether the log, with the one that was set aside for it, is longer than `maxBytes`: lines stand ahead of those that
+ * `readLogTailLines` gives then, and a report that tells of these has to say so.
+ */
+export function hasLinesAhead(path: string, maxBytes = DEFAULT_LOG_TAIL_BYTES): boolean {
+    const sizeOf = (file: string): number => {
+        try {
+            const entry = lstatSync(file);
+            return entry.isFile() ? entry.size : 0;
+        } catch {
+            return 0;
+        }
+    };
+    return sizeOf(path) + sizeOf(getOlderLogPath(path)) > maxBytes;
 }
 
 /**

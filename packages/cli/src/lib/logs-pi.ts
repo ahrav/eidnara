@@ -5,7 +5,7 @@ import { sanitizePublicText } from "@eidnara/opencode/shared/public-text";
 import type { PiDiagnosticReport } from "./diagnostics-pi";
 import { hideProjectDirectories } from "./issue-projects";
 import { filterLogRecords } from "./log-records";
-import { readLogTailLines } from "./log-tail";
+import { hasLinesAhead, readLogTailLines } from "./log-tail";
 import {
     type BundledIssueReport,
     configurationSections,
@@ -123,6 +123,7 @@ export async function bundleIssueReport(
             lines,
             filterLogLinesBySession(lines, sessionFilter),
             sessionFilter === null ? null : (session) => session === sessionFilter,
+            hasLinesAhead(report.logFile.path),
         );
     return writePublicReport(
         { title: `[pi] ${typed(title, description)}`, description: typed(description, title) },

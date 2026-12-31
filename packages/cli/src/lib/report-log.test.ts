@@ -29,6 +29,27 @@ const told = (session: string | null): string[] => {
 };
 
 describe("logSection", () => {
+    it("says that it read no further where the log is longer, and that it found no line of its one session", () => {
+        // A report that says neither reads as one of a session that wrote nothing.
+        const absent = (tag: string) => tag === "three";
+        const short = [...logSection(LOG, logContent(LINES, [], absent, true)).lines];
+        expect(short.slice(0, 5)).toEqual([
+            "- a file of 3 KB",
+            "- lines read from its end: 8",
+            "- older lines stand ahead of these in the log and were not read",
+            "- 0 lines of free text, as each line of an earlier version is, are not in this report",
+            "- no line of the session of this report stands among those that were read",
+        ]);
+        // Neither line where the whole log was read and the session has a line in it, nor in a report on all sessions.
+        for (const lines of [told("two"), told(null)]) {
+            expect(lines).not.toContain(short[2]);
+            expect(lines).not.toContain(short[4]);
+        }
+        // A report that leaves every session out has no session of its own to miss.
+        const none = (tag: string) => tag === EXCLUDE_SESSION_RECORDS;
+        expect([...logSection(LOG, logContent(LINES, [], none)).lines]).not.toContain(short[4]);
+    });
+
     it("tells the facts by kind, and the newest in their order with a number for each session", () => {
         expect(told(null)).toEqual([
             "- a file of 3 KB",

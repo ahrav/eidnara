@@ -4,7 +4,7 @@ import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { CONFLICT_NAMES, type DiagnosticReport } from "./diagnostics-opencode";
 import { hideProjectDirectories } from "./issue-projects";
 import { filterLogRecords } from "./log-records";
-import { readLogTailLines } from "./log-tail";
+import { hasLinesAhead, readLogTailLines } from "./log-tail";
 import {
     type BundledIssueReport,
     configurationSections,
@@ -90,6 +90,7 @@ function readLog(report: DiagnosticReport, sessionFilter: string | null): LogCon
             lines,
             ofReport,
             sessionFilter === null ? null : (session) => session === sessionFilter,
+            hasLinesAhead(report.logFile.path),
         );
     } catch {
         return null;
