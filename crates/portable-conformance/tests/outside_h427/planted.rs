@@ -9,9 +9,9 @@ use portable_conformance::{
     StoreState, Stored,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer,
-    FindRequest, LeasedWork, Operation, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
-    WriteAnswer, WriteRequest,
+    BindAnswer, BindBody, BindRequest, CaptureAnswer, CaptureBody, CaptureOutcome, EndAnswer,
+    EndRequest, FindAnswer, FindRequest, LeasedWork, Operation, ReachAnswer, ReachRequest,
+    ReadAnswer, ReadRequest, WriteAnswer, WriteRequest,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +29,12 @@ pub enum Fault {
     /// The build makes a handle from the Bind's principal, so two bindings of one principal hold one handle, inside a
     /// case and across cases.
     HandleByPrincipal,
+    /// The build numbers its work ids from one in each store, so two stores lease under one id.
+    WorkIdsByStore,
+    /// The build leases every piece under one work id, inside a case and across cases.
+    OneWorkId,
+    /// The build names the retention class of `memory` under version 2 only where the Bind names one source.
+    ClassWhereOneSource,
 }
 
 impl Fault {
@@ -39,6 +45,9 @@ impl Fault {
             Self::BindsTheLowerVersion => "binds the lower of two versions",
             Self::ListsWriteUnderVersion2Alone => "lists write under version 2 alone",
             Self::HandleByPrincipal => "a handle made from the principal",
+            Self::WorkIdsByStore => "work ids numbered in each store",
+            Self::OneWorkId => "one work id for every lease",
+            Self::ClassWhereOneSource => "names a class where the Bind names one source",
         }
     }
 }
@@ -48,6 +57,9 @@ pub struct Planted {
     fault: Fault,
     /// The accepted Binds of the store in hand.
     bound: u64,
+    /// The leases of the store in hand, and the inner provider's work id for each that this provider gave out there.
+    leased: u64,
+    work: HashMap<String, String>,
     /// The inner provider's handle for each handle that this provider gave out in the store in hand.
     handles: HashMap<(String, String), String>,
 }
@@ -58,6 +70,8 @@ impl Planted {
             inner,
             fault,
             bound: 0,
+            leased: 0,
+            work: HashMap::new(),
             handles: HashMap::new(),
         }
     }
@@ -76,6 +90,8 @@ impl Provider for Planted {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.bound = 0;
+        self.leased = 0;
+        self.work.clear();
         self.handles.clear();
         self.inner.open(scan_bound)
     }
@@ -122,7 +138,14 @@ impl Provider for Planted {
                     let inner = std::mem::replace(handle, given.clone());
                     self.handles.insert((gateway.to_owned(), given), inner);
                 }
-                Fault::BindsTheLowerVersion => {}
+                Fault::BindsTheLowerVersion | Fault::WorkIdsByStore | Fault::OneWorkId => {}
+                Fault::ClassWhereOneSource => {
+                    for capability in capabilities.iter_mut().filter(|of| of.source == "memory") {
+                        if *version == 2 && request.request.sources.len() != 1 {
+                            capability.retention = None;
+                        }
+                    }
+                }
                 Fault::ListsWriteUnderVersion2Alone => {
                     for capability in capabilities.iter_mut().filter(|of| of.source == "memory") {
                         (capability.operations)
@@ -181,11 +204,39 @@ impl Provider for Planted {
     ) -> Result<CaptureAnswer, ProviderError> {
         let mut request = request.clone();
         request.handle = self.inner_handle(gateway, &request.handle);
-        self.inner.capture(gateway, &request)
+        // A `result` names its lease by the id this provider gave out.
+        if let Some(named) = request
+            .form
+            .get_mut("result")
+            .and_then(|of| of.get_mut("work_id"))
+            && let Some(inner) = named.as_str().and_then(|given| self.work.get(given))
+        {
+            *named = inner.clone().into();
+        }
+        let mut answer = self.inner.capture(gateway, &request)?;
+        if let CaptureBody::Answered(CaptureOutcome::Work(work)) = &mut answer.body {
+            let given = match self.fault {
+                Fault::WorkIdsByStore => {
+                    self.leased += 1;
+                    Some(format!("store-work-{:06}", self.leased))
+                }
+                Fault::OneWorkId => Some("one-work-id".to_owned()),
+                _ => None,
+            };
+            if let Some(given) = given {
+                let inner = std::mem::replace(&mut work.work_id, given.clone());
+                self.work.insert(given, inner);
+            }
+        }
+        Ok(answer)
     }
 
     fn infer(&mut self, work: &LeasedWork, quoted: &[Quotation]) -> Result<String, ProviderError> {
-        self.inner.infer(work, quoted)
+        let mut work = work.clone();
+        if let Some(inner) = self.work.get(&work.work_id) {
+            work.work_id.clone_from(inner);
+        }
+        self.inner.infer(&work, quoted)
     }
 
     fn find(

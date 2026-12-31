@@ -237,6 +237,9 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
         Fault::BindsTheLowerVersion,
         Fault::ListsWriteUnderVersion2Alone,
         Fault::HandleByPrincipal,
+        Fault::WorkIdsByStore,
+        Fault::OneWorkId,
+        Fault::ClassWhereOneSource,
     ] {
         for (dir, cases) in &dirs {
             let ran = |cases: &[Filed]| -> Ran {
@@ -502,6 +505,9 @@ fn run_asking_gives_a_file_one_verdict_in_every_company_under_each_planted_fault
         Fault::BindsTheLowerVersion,
         Fault::ListsWriteUnderVersion2Alone,
         Fault::HandleByPrincipal,
+        Fault::WorkIdsByStore,
+        Fault::OneWorkId,
+        Fault::ClassWhereOneSource,
     ] {
         let faulty = || {
             let inner = ScriptedProvider::optional_operations().with_write();
