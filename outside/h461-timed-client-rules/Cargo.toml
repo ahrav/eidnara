@@ -1,0 +1,16 @@
+# A prototype of outside seat h461 (explore, fields). It stands outside the repository's workspace and is no part of a
+# build of the product: `cargo` commands for it run from this directory.
+[workspace]
+resolver = "3"
+members = ["tester", "suite-run", "planted/filter"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+repository = "https://github.com/ahrav/eidnara"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1.0.79", features = ["raw_value"] }

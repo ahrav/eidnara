@@ -1,0 +1,15 @@
+[package]
+name = "h461-planted-filter"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The example client_filter over a copy of the contract crate's client in which one fault of time or of a failing provider can be switched on."
+
+[[bin]]
+name = "planted-filter"
+path = "src/main.rs"
+
+[dependencies]
+portable-contract = { path = "../contract" }
+serde = { workspace = true }
+serde_json = { workspace = true }

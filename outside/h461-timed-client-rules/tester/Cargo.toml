@@ -1,0 +1,13 @@
+[package]
+name = "h461-timed-tester"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "A lower tester for the portable contract's client rules on time and on a failing provider: a scripted gateway and a judge."
+
+[[bin]]
+name = "timed-tester"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }

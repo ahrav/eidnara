@@ -1,0 +1,144 @@
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -10,7 +10,7 @@
+ 
+ use crate::answer::decode_noted;
+ use crate::held::{Held, HeldContent};
+-use crate::json::{Reader, text};
++use crate::json::{Reader, planted, text};
+ use crate::{
+     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
+     FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, MAX_LINE_BYTES,
+@@ -552,6 +552,23 @@
+                 self.writing = true;
+                 // The client's clock starts when it hands the line to its writer, ahead of the write.
+                 until = handed_at.checked_add(wait);
++                // h461: a client whose clock starts once its write of the line has ended.
++                if planted("clock_behind_write") {
++                    loop {
++                        match self.events.recv() {
++                            Ok(Event::Written) => {
++                                self.writing = false;
++                                break;
++                            }
++                            Ok(Event::End) | Err(_) => {
++                                self.end_gateway();
++                                return Outcome::Ended;
++                            }
++                            Ok(Event::Line(_) | Event::Wake) => {}
++                        }
++                    }
++                    until = (self.now)().checked_add(wait);
++                }
+             }
+             let event = match until.map(|until| until.checked_duration_since((self.now)())) {
+                 None => self
+@@ -588,11 +605,24 @@
+             if held.is_none()
+                 && let Some(answer) = answer
+             {
+-                if offer.is_some_and(|offer| unoffered(&answer, request_id, offer)) {
++                // h461: a client that learns of the end of the output before it takes up a line written ahead of
++                // it, and then drops that line.
++                if planted("drops_lines_behind_end") {
++                    thread::sleep(Duration::from_millis(20));
++                    if self.closed.load(Ordering::SeqCst) {
++                        self.end_gateway();
++                        return Outcome::Ended;
++                    }
++                }
++                // h461: a client that takes a binding of a version it did not offer.
++                if !planted("takes_unoffered_version")
++                    && offer.is_some_and(|offer| unoffered(&answer, request_id, offer))
++                {
+                     return Outcome::Unoffered;
+                 }
++                // h461: a client that pairs an answer with its request without the request id.
+                 if let Some((answer, unsearched)) = decode_noted::<T>(&answer)
+-                    && answer.request_id() == Some(request_id)
++                    && (answer.request_id() == Some(request_id) || planted("any_id"))
+                     && answer.fits(request, unsearched)
+                 {
+                     return Outcome::Answer(answer);
+@@ -636,7 +666,20 @@
+     }
+ 
+     fn with_grace(&self, deadline_ms: u32) -> Duration {
+-        Duration::from_millis(u64::from(deadline_ms)) + self.grace
++        let deadline = Duration::from_millis(u64::from(deadline_ms));
++        if planted("no_own_unavailable") {
++            // h461: a client that waits for its answer without bound.
++            return Duration::MAX;
++        }
++        if planted("no_grace") {
++            // h461: a client that answers `unavailable` at the deadline, with no grace.
++            return deadline;
++        }
++        if planted("late_unavailable") {
++            // h461: a client whose own `unavailable` comes 2 s behind the deadline and the grace.
++            return deadline + self.grace + Duration::from_secs(2);
++        }
++        deadline + self.grace
+     }
+ }
+ 
+@@ -661,6 +704,11 @@
+ 
+ /// Sets `request_id` to the next request id of this process.
+ fn next_request(request_id: &mut String) {
++    if planted("fixed_request_id") {
++        // h461: a client that sends every request under one id.
++        *request_id = "q".to_owned();
++        return;
++    }
+     let number = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+     *request_id = format!("c{number}");
+ }
+@@ -751,7 +799,12 @@
+ /// line is sent. The rest of a longer line is discarded unkept, and the discard stops when the client has ended.
+ /// Each new line's read starts only while the latch shows no end.
+ fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
+-    let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
++    // h461: a client that keeps a line of any length.
++    let bound = if planted("no_line_bound") {
++        u64::MAX
++    } else {
++        u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX)
++    };
+     loop {
+         if events.1.load(Ordering::SeqCst) {
+             return;
+@@ -773,6 +826,10 @@
+                 if last {
+                     events.1.store(true, Ordering::SeqCst);
+                 }
++                // h461: a client that takes a line only with its line feed.
++                if last && planted("needs_line_feed") {
++                    return;
++                }
+                 if events.0.send(Event::Line(line)).is_err() || last {
+                     return;
+                 }
+--- a/src/json.rs
++++ b/src/json.rs
+@@ -14,7 +14,9 @@
+ /// within the line is found by the [`Reader`], which takes none as white space and none inside a string.
+ pub(crate) fn text(line: &[u8]) -> Option<&str> {
+     let line = line.strip_suffix(b"\n").unwrap_or(line);
+-    if line.len() >= MAX_LINE_BYTES || line.get(blank(line, 0)) != Some(&b'{') {
++    // h461: a client that keeps a line of any length decodes it too.
++    let over = line.len() >= MAX_LINE_BYTES && !planted("no_line_bound");
++    if over || line.get(blank(line, 0)) != Some(&b'{') {
+         return None;
+     }
+     std::str::from_utf8(line).ok()
+@@ -447,3 +449,9 @@
+         self.text.get(from..self.at)
+     }
+ }
++
++// h461: whether the environment names the planted fault `name` in `H461_FAULT`. The fault is read once.
++pub(crate) fn planted(name: &str) -> bool {
++    static FAULT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    FAULT.get_or_init(|| std::env::var("H461_FAULT").unwrap_or_default()) == name
++}

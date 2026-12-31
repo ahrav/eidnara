@@ -1,0 +1,44 @@
+--- a/main.rs
++++ b/main.rs
+@@ -79,7 +79,7 @@
+             BindReply::Answer(BindAnswer {
+                 body: BindBody::Bound { version, .. },
+                 ..
+-            }) if version != CONTRACT_VERSION => false,
++            }) if version != CONTRACT_VERSION && !planted("takes_unoffered_version") => false,
+             BindReply::Answer(mut answer) => {
+                 note("client");
+                 answer.request_id = Some(id);
+@@ -104,6 +104,10 @@
+                     answer
+                 }
+                 Reply::Unavailable => {
++                    // h461: a program that ends at its gateway's end with no answer to the request it holds.
++                    if planted("dies_behind_end") && client.take_end() {
++                        return false;
++                    }
+                     note("unavailable");
+                     let unavailable = |source| SourceReport {
+                         source,
+@@ -128,6 +132,9 @@
+                     answer
+                 }
+                 Reply::Unavailable => {
++                    if planted("dies_behind_end") && client.take_end() {
++                        return false;
++                    }
+                     note("unavailable");
+                     ReadAnswer {
+                         request_id: Some(id),
+@@ -154,6 +161,11 @@
+     written(&refusal)
+ }
+ 
++/// h461: whether the environment names the planted fault `name` in `H461_FAULT`.
++fn planted(name: &str) -> bool {
++    std::env::var("H461_FAULT").is_ok_and(|fault| fault == name)
++}
++
+ fn main() -> ExitCode {
+     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+     let [program, gateway_args @ ..] = args.as_slice() else {
