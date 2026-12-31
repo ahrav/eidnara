@@ -93,6 +93,50 @@ async fn a_sentence_handed_in_late_replaces_no_rule_that_was_typed_after_it() {
     }
 }
 
+/// The sentence of ten still waits in OpenCode when the user states the rule in Pi, at five past ten, and is read
+/// behind it. The rule stands alone in the next session's block, the sentence is kept for search as typed before it,
+/// and the end of the sentence's drain tells its session of no rule, neither as replaced nor as left standing. The
+/// same holds where neither message has a time and the order of arrival decides. With the two times the other way
+/// round the sentence replaces the rule, and the same answer names the rule as replaced.
+///
+/// It rejects a daemon that tells a session of a rule that stands as the later statement. The last order shows that
+/// the answer read here is the one that tells.
+#[tokio::test]
+async fn a_sentence_that_waited_beside_a_later_rule_is_kept_for_search_and_its_session_is_told_nothing()
+ {
+    if ran_in_a_child(
+        "typed_time::a_sentence_that_waited_beside_a_later_rule_is_kept_for_search_and_its_session_is_told_nothing",
+    ) {
+        return;
+    }
+    for (sentence, rule, is_replaced) in [
+        (Some(0), Some(5 * MINUTE_MS), false),
+        (None, None, false),
+        (Some(5 * MINUTE_MS), Some(0), true),
+    ] {
+        let morning = Morning::start().await;
+        let daemon = &morning.daemon;
+        let (route, session) = morning.opencode;
+        morning
+            .offer(morning.opencode, ("typed-2", FIRST), sentence)
+            .await;
+        morning.store_the_rule(PI_SESSION, rule).await;
+        let (stored, _) = record_of(daemon, CORRECTION).await;
+        extract_on(daemon, morning.opencode, replaces_the_rule).await;
+        let next = json!({"method": "memory.capture.next", "session_id": session, "model": MODEL});
+        let ended = daemon.call_on(route, next).await;
+        assert_eq!(ended["state"], "ready", "{ended}");
+        let told = ["replaced", "not_replaced"].map(|member| ended.get(member));
+        if is_replaced {
+            assert_eq!(told, [Some(&json!([stored])), None], "{ended}");
+        } else {
+            assert_eq!(told, [None, None], "{sentence:?}: {ended}");
+            assert_the_correction_stands(daemon).await;
+        }
+        morning.end(0).await;
+    }
+}
+
 /// What became of the queue's row of the rule's message ahead of the reading of the sentence.
 #[derive(Clone, Copy)]
 enum RuleRow {
