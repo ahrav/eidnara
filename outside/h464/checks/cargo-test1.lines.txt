@@ -1,0 +1,5 @@
+   Compiling static_assertions v1.1.0
+running 1 test
+test tests::transient_tests::a_file_that_the_person_gave_is_withheld_as_a_result_of_read_is ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5205 filtered out; finished in 1.61s
+exit 0

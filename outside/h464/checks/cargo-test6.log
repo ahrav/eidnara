@@ -1,0 +1,14 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.80s
+     Running tests/typed_wire_decode_allocations.rs (target/debug/deps/typed_wire_decode_allocations-3fd76060e94a259b)
+
+running 5 tests
+test a_restored_envelope_tree_fails_the_gate ... ok
+test message_decode_stays_within_the_allocation_budget ... ok
+test whole_request_decode_fits_its_resident_charge ... ok
+test decode_and_projection_fit_the_declared_pool ... ok
+test source_has_no_envelope_tree_or_replay_entry ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+
+exit 0

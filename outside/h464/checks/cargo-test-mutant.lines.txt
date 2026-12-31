@@ -1,0 +1,8 @@
+running 1 test
+test tests::transient_tests::a_file_that_the_person_gave_is_withheld_as_a_result_of_read_is ... FAILED
+thread 'tests::transient_tests::a_file_that_the_person_gave_is_withheld_as_a_result_of_read_is' (98370) panicked at crates/daemon/src/./transient_tests.rs:2390:13:
+assertion `left == right` failed: pi ["read"] ["<file name=\"/w/notes.md\">\ngranite whistle borrows a slow umbrella\n</file>\ncount the coins", "Thirty coins.", "go on", "I go on.", "ask 1 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word 
+  left: true
+ right: false
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5205 filtered out; finished in 0.50s
+exit 101

@@ -1,0 +1,5 @@
+running 2 tests
+test tests::transient_answer_tests::a_file_that_the_person_gave_leaves_the_text_that_is_read_for_memory ... ok
+test tests::transient_tests::a_file_that_the_person_gave_is_withheld_as_a_result_of_read_is ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5205 filtered out; finished in 1.59s
+exit 0

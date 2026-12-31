@@ -67,3 +67,4 @@ two texts of `docs/host-wire-protocol.md` (the seat's own slip between two build
 - `run/events.tar.xz` (the harnesses' own events of each case), `run/stores.tar.xz` (each case's `store.db`, closed),
   `run/peer-requests.tar.xz` (every request that the scripted model received).
 - `requests/`: the bet, the findings, the table and the result note as they stood at the seat's end.
+- `checks/`: the logs of the checks that the prototype's two commits were held to on this host, with a note of its own.
