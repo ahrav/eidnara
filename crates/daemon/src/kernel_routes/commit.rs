@@ -605,6 +605,10 @@ struct CommitResult {
     /// What stands behind an operation on a host's reference.
     #[serde(skip_serializing_if = "Option::is_none")]
     reference: Option<reference::Answer>,
+    /// Seat h472's prototype: what stands behind each operation of a commit that holds several operations on
+    /// references and nothing else, in the request's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    references: Vec<reference::Answer>,
 }
 
 /// What one disposition operation did. `outcome` is the kernel's command
@@ -1453,11 +1457,19 @@ fn apply(
                 let (project, classes) = (&plan.project, plan.classes);
                 let answer =
                     reference::refer(envelope, project, classes, refer, refused, overwrote)?;
-                result.reference = Some(answer);
+                if plan.operations.len() == 1 {
+                    result.reference = Some(answer);
+                } else {
+                    result.references.push(answer);
+                }
             }
             Operation::RetireReference(retire) => {
                 let answer = reference::retire(envelope, &plan.project, retire, overwrote)?;
-                result.reference = Some(answer);
+                if plan.operations.len() == 1 {
+                    result.reference = Some(answer);
+                } else {
+                    result.references.push(answer);
+                }
             }
             Operation::Disposition { .. } => {
                 let args = operation.disposition().expect("a disposition operation");
@@ -1699,8 +1711,16 @@ impl HandlerCore {
                         && !kernel::is_clean_identity(operator_id)
             })
         };
-        // Without a principal a reference would have no reader of its own.
-        let is_placed = lone && scope.project.principal().is_some();
+        // Without a principal a reference would have no reader of its own. Seat h472's prototype: several operations on
+        // references may stand in one commit where nothing else stands beside them.
+        let of_references = |operation: &Operation| {
+            matches!(
+                operation,
+                Operation::ReferReference(_) | Operation::RetireReference(_)
+            )
+        };
+        let batch = !parsed.preview && parsed.operations.iter().all(of_references);
+        let is_placed = (lone || batch) && scope.project.principal().is_some();
         let is_reference_refused = |operation: &Operation| match operation {
             Operation::ReferReference(refer) => !(is_placed && refer.is_taken()),
             Operation::RetireReference(retire) => !(is_placed && retire.is_taken()),
@@ -1825,10 +1845,13 @@ impl HandlerCore {
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
         };
-        let is_reference = matches!(
-            *plan.operations,
-            [Operation::ReferReference(_) | Operation::RetireReference(_)]
-        );
+        let is_reference = !plan.operations.is_empty()
+            && plan.operations.iter().all(|operation| {
+                matches!(
+                    operation,
+                    Operation::ReferReference(_) | Operation::RetireReference(_)
+                )
+            });
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
@@ -1852,7 +1875,7 @@ fn commit_response(
     let result: CommitResult =
         serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
     // The receipt is another operation's, under the same key and digest: the reference's was not applied.
-    if is_reference && result.reference.is_none() {
+    if is_reference && result.reference.is_none() && result.references.is_empty() {
         return state_only(KernelOutcome::invalid(InvalidReason::OperationKeyReused));
     }
     let tokens: Vec<Value> = result
@@ -1871,6 +1894,9 @@ fn commit_response(
     }
     if let Some(reference) = result.reference {
         body["reference"] = json!(reference);
+    }
+    if !result.references.is_empty() {
+        body["references"] = json!(result.references);
     }
     if let Some((member, value)) = settled {
         body[member] = value;
