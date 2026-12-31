@@ -15,8 +15,8 @@ version history read it.
   test, of `crates/eval-core/src/compare.rs` and `compare_report.rs` with their test, and of
   `crates/daemon/examples/eval_runner/compare.rs`; `docs/evaluator.md` and `packages/e2e-tests/README.md` say what
   it does.
-- `registration-check-cost.ts` and `hash-one-file.ts`: timings of the registration's check alone and of the command's
-  digest of one file, two microbenchmarks.
+- `registration-check-cost.ts`, `hash-one-file.ts` and `hash-in-blocks.ts`: timings of the registration's check alone,
+  of the command's digest of one file, and of that digest read whole against read in blocks: three microbenchmarks.
 - `records/`: the lines of the runs that the requests cite, the small files of the last run at the default
   branch's tip and on the prototype, and under `timing/` the interleaved rounds that the timing rests on.
 - `requests/`: the seat's requests as filed.
