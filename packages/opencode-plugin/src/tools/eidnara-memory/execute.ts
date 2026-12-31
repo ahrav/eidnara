@@ -1162,7 +1162,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             toPositive: `revise cannot convert a ${ANTI_MEMORY_CATEGORY} memory into a positive memory; the negation would be lost. Archive it and create the memory instead`,
         });
         // A version of equal words would retire the id that the caller holds, and a stale or disputed mark would come off with it. The comparison is of what the call states with the text that the read serves, so a stated text that the kernel masks reads as another one and is written again. A rejected approach stated without an expiry takes a new one from this day, which is a change on a later day.
-        if (replayMatchesSuccessor(args, predecessors[0] as ReadRow, false)) {
+        // The one act that turns a memory kept for the session's person into the project's: the call says `forProject: true` of a memory that is hers alone. A move of equal words is a change all the same, of who reads them.
+        const moves =
+            client.person() !== undefined &&
+            args.forProject === true &&
+            isOwnRow(predecessors[0] as ReadRow);
+        if (!moves && replayMatchesSuccessor(args, predecessors[0] as ReadRow, false)) {
             const note = `${target} already reads as this call asks; nothing was written.`;
             return JSON.stringify({ action, outcome: "unchanged", objectId: target, note });
         }
@@ -1174,12 +1179,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }),
             sensitivity: strictestSensitivity(predecessors),
         };
-        // The one act that turns a memory kept for the session's person into the project's: the call says `forProject: true` of a memory that is hers alone. The new memory begins a record of its own at revision 1.
-        if (
-            client.person() !== undefined &&
-            args.forProject === true &&
-            isOwnRow(predecessors[0] as ReadRow)
-        ) {
+        // The new memory begins a record of its own at revision 1.
+        if (moves) {
             const moved: DecisionSpecInput = { ...spec, source_revision: 1 };
             return renderCommit(
                 action,

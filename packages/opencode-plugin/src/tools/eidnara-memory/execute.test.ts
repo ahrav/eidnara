@@ -2584,12 +2584,15 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Seat h424's prototype. Rejects a move in two commits, between which the person holds the words twice, one that keeps the memory for the person, one that sends a successor, which the kernel refuses under another scope, and an answer that does not name the act.
-    test("a revise that says forProject of a memory kept for that person moves it to the project in one commit", async () => {
+    // Seat h424's prototype. Rejects a move in two commits, between which the person holds the words twice, one that keeps the memory for the person, one that sends a successor, which the kernel refuses under another scope, an answer that does not name the act, and a call of equal words answered as one that changes nothing.
+    test.each([
+        "A2.",
+        "mem_a",
+    ])("a revise to %p that says forProject of a memory kept for that person moves it to the project in one commit", async (content) => {
         const { kernel, transport, answer } = route({ own: ["mem_a"] });
         const said = await answer("revise", {
             objectId: "mem_a",
-            content: "A2.",
+            content,
             forProject: true,
         });
         expect(said).toMatchObject({ action: "revise", outcome: "applied" });
@@ -2603,7 +2606,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         const [written, retired] = commits[0] ?? [];
         expect(written).toMatchObject({
             op: "insert_decision",
-            spec: { object_id: said.objectId, source_revision: 1, payload: { summary: "A2." } },
+            spec: { object_id: said.objectId, source_revision: 1, payload: { summary: content } },
         });
         expect("principal_only" in (written?.spec as object)).toBe(false);
         expect(retired).toEqual({ op: "retire_decision", object_id: "mem_a" });
