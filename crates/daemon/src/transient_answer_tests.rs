@@ -74,6 +74,12 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
         "ran" => opencode_row(id, "assistant", AT_MS, parts("call bash")),
         "nothing" => opencode_row(id, "assistant", AT_MS, json!([])),
         "replied" => opencode_row(id, "assistant", AT_MS, parts("step, say")),
+        "broke_behind_a_call" => opencode_row(
+            id,
+            "assistant",
+            AT_MS,
+            parts("step, say, call lathe, end, step, half"),
+        ),
         "broke" => opencode_row(id, "assistant", AT_MS, parts("step, say, end, step, half")),
         "refused" | "aborted" | "killed" | "null" => {
             opencode_row(id, "assistant", AT_MS, parts("step, half"))
@@ -82,7 +88,9 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
     };
     let info = row["info"].as_object_mut().unwrap();
     match kind {
-        "refused" | "broke" => _ = info.insert("error".into(), json!({ "name": "APIError" })),
+        "refused" | "broke" | "broke_behind_a_call" => {
+            _ = info.insert("error".into(), json!({ "name": "APIError" }))
+        }
         "ran" | "replied" => {
             let number: usize = id[1..].parse().unwrap();
             info.insert("parentID".into(), json!(format!("m{}", number - 1)));
@@ -573,6 +581,85 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired, and the window shows the result of the first of two answers alone",
+            ["pi", "m3"],
+            "call lathe | result lathe | say | ask | say",
+            &stored(&[
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+                ["m7", "text", "transient, unread"],
+            ]),
+            None,
+            "m7#0",
+            false,
+        ),
+        (
+            "the list was repaired, and the answer to come is to a result behind the one that the window shows",
+            ["pi", "m3"],
+            "call lathe | result lathe | say | ask",
+            &stored(&[
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            Some("m6"),
+            "",
+            true,
+        ),
+        (
+            "the list was repaired behind a fold, and a message of no part stands ahead of a command of the person's",
+            ["opencode", "m0"],
+            "nothing | line | ran | step, say",
+            &stored(&[
+                ["m5", "tool_call", "a digest"],
+                ["m5", "tool_result", "transient, unread"],
+                ["m6", "opaque", "transient, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            None,
+            "m6#0 m6#1",
+            false,
+        ),
+        (
+            "the list was repaired behind a fold, and a step that says nothing stands ahead of a command of the person's",
+            ["opencode", "m0"],
+            "step, end | line | ran | step, say",
+            &stored(&[
+                ["m5", "tool_call", "a digest"],
+                ["m5", "tool_result", "transient, unread"],
+                ["m6", "opaque", "transient, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            None,
+            "m6#0 m6#1",
+            false,
+        ),
+        (
+            "the list was repaired, and a call came behind the answer since",
+            ["pi", "m3"],
+            "call lathe | result lathe | say, call lathe",
+            &stored(&[
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            None,
+            "",
+            false,
+        ),
+        (
+            "the list was repaired, and a step broke off behind the answer to a listed result, which has its own end",
+            ["opencode", "m3"],
+            "step, call vault | broke_behind_a_call | step, say",
+            &stored(&[
+                ["m4", "opaque", "transient"],
+                ["m4", "text", "transient"],
+                ["m4", "tool_call", "transient"],
+                ["m4", "tool_result", "transient, unread"],
+            ]),
+            None,
+            "m4#0 m4#1 m4#2 m4#4",
+            false,
+        ),
+        (
             "the list was repaired, and names the tool whose answer made a to-do list",
             ["pi", "m0"],
             "call vault | result vault | call todowrite | result todowrite | say",
@@ -654,6 +741,183 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let last = LastWindow::default();
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
         assert_eq!(answers.is_an_answer("m3"), is_an_answer, "{kind_tag}");
+    }
+}
+
+/// What a pass under `tools` stores of the window `shown`, whose messages are named from `m3` on, over what `stored` holds.
+fn stored_behind(
+    harness: &str,
+    first: usize,
+    shown: &str,
+    tools: &transient::TransientTools,
+    stored: &BTreeMap<String, Vec<BlockIdentity>>,
+) -> BTreeMap<String, Vec<BlockIdentity>> {
+    let shown: Vec<&str> = shown.split(" | ").collect();
+    let (messages, native) = window(harness, first, &shown);
+    let begins = id_digest("m3");
+    let last = LastWindow {
+        first: Some(&begins),
+        ..LastWindow::default()
+    };
+    let answers = TransientAnswers::of(&messages, &native, tools, stored, last);
+    let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+    let projection = projection.with_covered_head().project(tools);
+    let rows = projection.unwrap().identity_by_mid;
+    stored.clone().into_iter().chain(rows).collect()
+}
+
+/// The words and the marks of an answer whose result leaves the window while the list cannot be read, or ahead of the pass
+/// behind the repair. Each pass run again stores the same, and a later pass that takes the result up takes both up, unless the
+/// repaired list names the tool. An earlier word with the mark is no reason of its own, so a rule by which it is makes the
+/// answer stay out for good behind the second pass. So does a list that takes the mark away from an answer whose result it
+/// has not seen.
+#[test]
+fn an_answer_keeps_its_mark_until_a_pass_shows_its_result() {
+    let (every, none) = (transient::TransientTools::every(), listed(&[]));
+    let marks = |rows: &BTreeMap<String, Vec<BlockIdentity>>, mid: &str| -> Vec<(bool, bool)> {
+        let blocks = rows[mid].iter();
+        let marks = blocks.map(|block| {
+            (
+                block.byte_fingerprint == TRANSIENT_DIGEST,
+                block.unread_list,
+            )
+        });
+        marks.collect()
+    };
+    for (harness, whole, first, later) in [
+        (
+            "pi",
+            "ask | call lathe | result lathe | say | ask",
+            6,
+            "say | ask",
+        ),
+        (
+            "pi",
+            "ask | call lathe | result lathe | say | ask",
+            5,
+            "result lathe | say | ask",
+        ),
+        (
+            "pi",
+            "ask | call lathe | result lathe | nothing | ask",
+            6,
+            "nothing | ask",
+        ),
+        (
+            "opencode",
+            "ask | step, call lathe | ask | step, say | ask",
+            6,
+            "step, say | ask",
+        ),
+    ] {
+        let case = format!("{harness}: {later}");
+        let begun = stored_behind(harness, 3, whole, &every, &BTreeMap::new());
+        assert!(
+            marks(&begun, "m6")
+                .iter()
+                .all(|marks| *marks == (true, true)),
+            "{case}"
+        );
+        // The harness's compaction takes the front, under the same list and then ahead of the repair's first pass.
+        let again = stored_behind(harness, first, later, &every, &begun);
+        assert_eq!(again, begun, "{case}");
+        assert_eq!(
+            stored_behind(harness, first, later, &every, &again),
+            begun,
+            "{case}"
+        );
+        let part = stored_behind(harness, first, later, &none, &begun);
+        assert!(
+            marks(&part, "m6")
+                .iter()
+                .all(|marks| *marks == (true, true)),
+            "{case}: {part:?}"
+        );
+        assert_eq!(
+            stored_behind(harness, first, later, &none, &part),
+            part,
+            "{case}"
+        );
+        if first == 6 {
+            let back = stored_behind(harness, 3, whole, &none, &part);
+            assert!(
+                back.values().flatten().all(|block| *block
+                    != BlockIdentity {
+                        byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                        ..block.clone()
+                    }),
+                "{case}: {back:?}"
+            );
+        }
+        let named = stored_behind(harness, 3, whole, &listed(&["lathe"]), &part);
+        assert!(
+            marks(&named, "m6")
+                .iter()
+                .all(|marks| *marks == (true, false)),
+            "{case}"
+        );
+    }
+    // A step that grows while the list cannot be read has the mark at each of its blocks.
+    let (begun, grown) = (
+        "ask | step, call lathe | ask | step, say",
+        "ask | step, call lathe | ask | step, say, call anvil",
+    );
+    let begun = stored_behind("opencode", 3, begun, &every, &BTreeMap::new());
+    let grown = stored_behind("opencode", 3, grown, &every, &begun);
+    assert!(
+        marks(&grown, "m6")
+            .iter()
+            .all(|marks| *marks == (true, true)),
+        "{grown:?}"
+    );
+}
+
+/// The ids by which a walk finds the native rows are those of the whole list, by which the codec named the messages. A read
+/// of the file to which OpenCode saved a new result stays out for good, also where the result's row has no id. A walk that
+/// names the rows by the readable part of the list does not find the result's row, and marks the read.
+#[test]
+fn a_row_without_an_id_is_found_by_the_name_that_the_list_gave_it() {
+    let every = transient::TransientTools::every();
+    let mut made = row("opencode", "m1", "step, call lathe");
+    let state = &mut made["parts"][1]["state"];
+    state["metadata"] = json!({ "truncated": true, "outputPath": "/made/saved/tool_1" });
+    let mut read = row("opencode", "m3", "step, call read");
+    read["parts"][1]["state"]["input"] = json!({ "filePath": "/made/saved/tool_1" });
+    for has_an_id in [true, false] {
+        if !has_an_id {
+            made["info"].as_object_mut().unwrap().remove("id");
+        }
+        let rows = [
+            row("opencode", "m0", "ask"),
+            made.clone(),
+            row("opencode", "m2", "step, say"),
+            read.clone(),
+        ];
+        let rows = rows.map(Arc::new);
+        let messages = codec::opencode::derive_opencode_window(&rows, &every).unwrap();
+        let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+        let answers = TransientAnswers::of(
+            &messages,
+            &rows,
+            &every,
+            &BTreeMap::new(),
+            LastWindow::default(),
+        );
+        let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+        let stored = projection.project(&every).unwrap().identity_by_mid;
+        let of_the_read = &stored["m3"][2];
+        assert_eq!(
+            (&*of_the_read.byte_fingerprint, of_the_read.unread_list),
+            (TRANSIENT_DIGEST, false),
+            "{has_an_id}"
+        );
+        // Behind the repair the read stays out, also where its result has left the window.
+        let none = listed(&[]);
+        let later = codec::opencode::derive_opencode_window(&rows[3..], &none).unwrap();
+        let later: Vec<_> = later.into_iter().map(Arc::new).collect();
+        let last = LastWindow::default();
+        let answers = TransientAnswers::of(&later, &rows[3..], &none, &stored, last);
+        assert_eq!(withheld(&answers, &later), ["m3#2"], "{has_an_id}");
     }
 }
 
@@ -1507,6 +1771,84 @@ async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alon
     assert!(is_refused(&handler, 9, window(&shown)).await);
 }
 
+/// A digest that stands beside the mark of an unreadable list is of the message all the same, so a second root that shows it
+/// joins, and one that shows other words under its id does not. A comparison of whole identities refuses both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_second_root_joins_by_a_digest_that_has_the_mark_of_an_unreadable_list() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "pi", &[]).await;
+    let turn = [
+        ("u1", "ask"),
+        ("a1", "call lathe"),
+        ("r1", "result lathe"),
+        ("u2", "ask"),
+    ];
+    let turn = shown_as("pi", &turn);
+    pass(&handler, turn.clone()).await;
+    let mut unread = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    unread.config = keeping(transient::TransientTools::every());
+    handler.bind_route(test_route(7), unread);
+    pass(&handler, turn.clone()).await;
+    let stored = store.all_block_identities_for_test(SESSION);
+    let result = &stored["r1"][0];
+    assert!(result.unread_list && result.byte_fingerprint != TRANSIENT_DIGEST);
+    let of_the_result = |request: &Value| {
+        let rows = request["native_messages"].as_array().unwrap()[1..3].iter();
+        let rows: Vec<_> = rows.cloned().map(Arc::new).collect();
+        derived("pi", &rows)
+    };
+    // The call beside it is in no row here, so the result alone decides.
+    store.upsert_block_identities_for_test(SESSION, BTreeMap::from([("a1".to_owned(), vec![])]));
+    let shows = |messages: Vec<Arc<IngressMessage>>| {
+        crate::transform::window_shows_session(&store, SESSION, messages.into_iter().collect())
+    };
+    assert!(shows(of_the_result(&turn)).unwrap());
+    let mut other = turn;
+    other["native_messages"][2]["message"]["content"][0]["text"] = json!("other words");
+    assert!(!shows(of_the_result(&other)).unwrap());
+}
+
+/// On a root that holds no lineage of the session `memory.capture` answers the same whether or not the session has withheld
+/// something, and whether or not its state decodes: an offer waits for a pass there. A daemon that reads the mark by the
+/// session's id alone queues the one, holds the other, and fails the third.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offer_on_another_root_tells_nothing_of_the_session() {
+    for (tools, broken) in [(&[][..], false), (&[VAULT], false), (&[VAULT], true)] {
+        let (handler, store, dir, _project) = bound(Arc::default(), "pi", tools).await;
+        let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
+        pass(&handler, shown_as("pi", &turn)).await;
+        if broken {
+            let foreign = "UPDATE cache_state SET meta=json_remove(meta,'$.initialized'), row_version=row_version+1";
+            let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
+            assert_eq!(changed.unwrap(), 1);
+        }
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        bind(&handler, 8, &elsewhere, "pi", &[]);
+        assert_eq!(
+            offer_on(&handler, 8, json!([assistant("m5", "say")])).await,
+            0
+        );
+        assert_eq!(held(&handler, 8), ["m5"], "{tools:?}, {broken}");
+        assert_eq!(queued(&dir), [""; 0], "{tools:?}, {broken}");
+    }
+    // Once a pass on that root shows the message, what waited there is queued, also where no list names a tool.
+    let (handler, _store, dir, _project) = bound(Arc::default(), "pi", &[]).await;
+    let turn = [("u1", "ask")];
+    pass(&handler, shown_as("pi", &turn)).await;
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    bind(&handler, 8, &elsewhere, "pi", &[]);
+    let later = [&turn[..], &[("a2", "say")]].concat();
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("a2", "other words")])).await,
+        0
+    );
+    source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &later)).await;
+    settled(&handler).await;
+    assert_eq!(held(&handler, 8), [""; 0]);
+    assert!(queued(&dir).contains(&"a2".to_owned()));
+}
+
 /// One message of OpenCode's can hold a durable step and the answer, so its row holds digests and the word. It is no content
 /// either, and the ids alone let a second root join, also with other words in the durable step.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1582,6 +1924,16 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
         let found = found_below(dir.path(), &needles);
         assert_eq!(found, BTreeSet::new(), "moved: {is_moved}, seen: {seen}");
         assert_eq!(queued(&dir), [""; 0]);
+        // Once a pass under the new key has taken the state over, an emptied list lets go of nothing.
+        if is_moved {
+            let mut moved = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+            moved.config = keeping(listed(&[]));
+            handler.bind_route(test_route(7), moved);
+            let mut again = request("pi", &kept, 0, 1_000);
+            again["session_id"] = json!("moved");
+            pass(&handler, again).await;
+            assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{seen}");
+        }
     }
 }
 
@@ -2719,6 +3071,17 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let refused = handler.dispatch_value(test_route(11), write).await;
     assert_eq!(error_code(refused), "session_unresolved");
     assert!(!handler.transient_result_waits(test_route(11)).await);
+    // A wait that is told counts where nobody can say whose session it is.
+    let named = async |from: &str, to: &str| {
+        let rename = format!("ALTER TABLE {from} RENAME TO {to}");
+        let file = store_file(&dir.path().join("data"));
+        let store = rusqlite::Connection::open(file).unwrap();
+        store.execute(&rename, []).unwrap();
+    };
+    named("transform_session_roots", "aside").await;
+    let waits = handler.transient_result_waits(test_route(11)).await;
+    named("aside", "transform_session_roots").await;
+    assert!(waits);
     handler.unbind_route(test_route(11));
     // Where later messages followed the window, the step under way answers one of those.
     let mut capped = window(&shown[..3]);
@@ -3081,9 +3444,11 @@ async fn a_report_that_comes_behind_an_emptied_list_is_withheld_for_its_subagent
         [(text.to_string(), text.as_bytes().to_vec()), digest]
     });
     let needles: Vec<_> = needles.collect();
-    for is_native in [false, true] {
-        let (handler, _store, dir) = with_a_child(is_native).await;
-        child_pass(&handler, WAITING).await;
+    // One whose subagent took a further step is kept there, as with a listed tool.
+    for (is_native, child) in [(false, WAITING), (true, WAITING), (false, GONE_ON)] {
+        let is_withheld = child == WAITING;
+        let (handler, store, dir) = with_a_child(is_native).await;
+        child_pass(&handler, child).await;
         let own = [
             ("p0", "ask"),
             ("p1", "step, call vault"),
@@ -3105,9 +3470,26 @@ async fn a_report_that_comes_behind_an_emptied_list_is_withheld_for_its_subagent
                 served.to_string().contains(RESULT),
                 "native: {is_native}: {served}"
             );
+            let waits = store.load(SESSION).unwrap().meta.transient_behind.is_some();
+            assert_eq!(waits, is_withheld && shown == 5, "native: {is_native}");
         }
+        let words = |mid: &str| {
+            let rows = store.all_block_identities_for_test(SESSION);
+            let row = rows.get(mid).cloned().unwrap_or_default();
+            row.last()
+                .is_some_and(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        };
+        assert_eq!(
+            [words("m1"), words("m2")],
+            [is_withheld; 2],
+            "native: {is_native}"
+        );
         let found = found_below(dir.path(), &needles);
-        assert_eq!(found, BTreeSet::new(), "native: {is_native}");
+        assert_eq!(
+            found.is_empty(),
+            is_withheld,
+            "native: {is_native}: {found:#?}"
+        );
     }
 }
 

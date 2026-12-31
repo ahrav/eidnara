@@ -1885,7 +1885,8 @@ All ran green again in #906's and #859 PR A's runs.
 Guarantee: Accepted identity changes are CAS-coupled upsert deltas; during
 ordinary folding-window updates omitted mids survive until reset, deletion,
 or native adoption, which clears legacy identity rows in the adopting
-transaction; descent preserves observations. CAS and replay checks precede
+transaction, but for those that tell of what was withheld (#2423,
+`crates/daemon/src/transient_tests.rs#the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption`); descent preserves observations. CAS and replay checks precede
 identity mutation, and a later scan, serialization, or write failure rolls
 back the transaction, preserving the previous durable state.
 Check: `always-or-unreached` - at `commit_transform` the delta is applied

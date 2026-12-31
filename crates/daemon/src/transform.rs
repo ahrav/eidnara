@@ -3671,7 +3671,9 @@ pub(crate) fn window_shows_session(
     drop(messages);
     shown.retain(|_, blocks| !blocks.is_empty());
     let mids: Vec<&str> = shown.keys().map(String::as_str).collect();
-    let stored = store.load_block_identities(session_id, &mids)?;
+    let mut stored = store.load_block_identities(session_id, &mids)?;
+    // The mark beside a digest says nothing of the content.
+    (stored.values_mut().flatten()).for_each(|block| block.unread_list = false);
     if stored
         .iter()
         .any(|(mid, blocks)| shown.get(mid) == Some(blocks))
@@ -4454,7 +4456,7 @@ fn apply_additive_only(
     // Native adoption clears the identity rows a legacy compaction-off row
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
-    let identities = new_answer_identities(store, req, &meta, &projection, clear_identities)?;
+    let identities = new_answer_identities(store, req, &meta, &projection)?;
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -5746,7 +5748,7 @@ fn apply_once(
     // go of the tool of a result that no other pass has shown.
     if let Some(mid) = provisional_tail_mid
         && let Some(vector) = projection.identity_by_mid.get(mid)
-        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        && vector.iter().any(tells_of_a_withheld_one)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -7365,8 +7367,8 @@ fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
 }
 
-/// `stored` with this pass's entry for each block that the user's list took up or let go since, or that it names since it can
-/// be read again, or `None` where there is none.
+/// `stored` with this pass's entry for each block that the user's list took up or let go since, or whose mark of an unreadable
+/// list came or went, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
@@ -7689,10 +7691,15 @@ fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
     })
 }
 
+/// Whether `block` is of what a pass has withheld: it holds the word, or the digest that stood when the list could not be read.
+fn tells_of_a_withheld_one(block: &BlockIdentity) -> bool {
+    block.byte_fingerprint == TRANSIENT_DIGEST || block.unread_list
+}
+
 /// Where `vector` or the `other` one that the log names beside it holds a transient block, no digest goes into the prefix.
 fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity]) -> String {
     let mut vector = vector.to_vec();
-    if (vector.iter().chain(other)).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+    if (vector.iter().chain(other)).any(tells_of_a_withheld_one) {
         for block in &mut vector {
             TRANSIENT_DIGEST.clone_into(&mut block.byte_fingerprint);
         }
@@ -7764,26 +7771,24 @@ fn new_answer_identities(
     req: &TransformRequest,
     meta: &ModuleMeta,
     projection: &FlatProjection,
-    clears: bool,
 ) -> Result<BlockIdentityDelta, MemoryStoreError> {
     let mut rows = BlockIdentityDelta::default();
-    let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     if !meta.has_withheld {
         return Ok(rows);
     }
     let own = &projection.identity_by_mid;
     let mids: Vec<&str> = own.keys().map(String::as_str).collect();
-    let stored = match clears {
-        true => BTreeMap::new(),
-        false => store.load_block_identities(&req.session_id, &mids)?,
-    };
+    let stored = store.load_block_identities(&req.session_id, &mids)?;
     for (mid, vector) in own {
         let stored = stored.get(mid);
-        if vector.iter().any(is_withheld) {
+        if vector.iter().any(tells_of_a_withheld_one) {
             if stored != Some(vector) {
                 rows.upserts.insert(mid.clone(), vector.clone());
             }
-        } else if stored.is_some_and(|stored| stored.iter().any(|block| block.unread_list)) {
+        } else if stored.is_some_and(|stored| {
+            !stored.iter().any(crate::transient::is_held)
+                && stored.iter().any(|block| block.unread_list)
+        }) {
             rows.deletes.insert(mid.clone());
         }
     }
@@ -7855,7 +7860,7 @@ fn apply_ingress_identities(
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
     for (mid, vector) in &projection.identity_by_mid {
-        if (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+        if vector.iter().any(tells_of_a_withheld_one) {
             identities.delta.shown.insert(mid.clone());
         }
         if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
@@ -25809,6 +25814,16 @@ pub(crate) mod tests {
         unread[2].unread_list = true;
         assert_eq!(relisted(&unread, named).as_ref(), Some(named));
         assert_eq!(relisted(named, named), None);
+        // The log names the change by no digest that stands beside the mark.
+        let prefixes = ["one", "two"].map(|digest| {
+            let mut kept = named.clone();
+            kept[2].byte_fingerprint = digest.to_owned();
+            let mut marked = kept.clone();
+            marked[2].unread_list = true;
+            [(&kept, &marked), (&marked, &kept)]
+                .map(|(one, other)| block_identity_hash_prefix(one, other))
+        });
+        assert_eq!(prefixes[0], prefixes[1]);
     }
 
     /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of

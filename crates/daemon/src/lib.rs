@@ -3928,7 +3928,7 @@ fn is_passed_through(response: &transform::TransformResponse) -> bool {
     response.action == memory_store::PassAction::Passthrough.as_str()
 }
 
-/// What capture takes of a pass on a route with a transient tool, once it has committed.
+/// What capture takes of a pass on a route with a transient tool, or of a session that has withheld something, once it has committed.
 struct AfterCommit {
     checkpoint: Option<memory_capture::CaptureCheckpoint>,
     shown: memory_capture::Shown,
@@ -8085,6 +8085,10 @@ impl HandlerCore {
         let session_id = task.session_id.clone();
         let result = Self::execute_history_summarizer_firing_task(factory, task).await;
         match &result {
+            // The state can hold words of the conversation.
+            Ok(history_summarizer::HistorySummarizerDriveOutcome::Busy(_)) => {
+                reportln!("daemon: history_summarizer firing for {session_id} found another one")
+            }
             Ok(outcome) => {
                 reportln!(
                     "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
@@ -8397,7 +8401,8 @@ impl HandlerCore {
 
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
     /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
-    /// cannot be read counts as such a step on a route that lists one.
+    /// cannot be read counts as such a step on a route that lists one. On a route that lists none it tells of no step, and
+    /// neither does a session of another root.
     pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
         let Ok(binding) = self.facade_binding(channel) else {
             return false;
@@ -8406,7 +8411,9 @@ impl HandlerCore {
         if binding.config.transient_tools.is_empty() {
             let waits = (store.as_ref()).map(|store| store.load_transient_wait(&session));
             let is_told = matches!(waits, Some(Ok(true)));
-            if !is_told || self.ask_lineage(&session, &binding).await.is_err() {
+            if !is_told
+                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
+            {
                 return false;
             }
         }
@@ -11152,17 +11159,12 @@ impl HandlerCore {
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
-        // A state that does not decode is refused by the transform, with its own code. An answer ahead of that, or work beside it, still takes text of the window, so the walk goes by the rows alone then.
-        static NO_STATE: std::sync::LazyLock<ModuleMeta> =
-            std::sync::LazyLock::new(ModuleMeta::default);
-        if withholds {
-            let meta = match pass_load.as_ref() {
-                Err(MemoryStoreError::Serde(_)) if parsed.transient_tools.is_empty() => {
-                    Ok(&*NO_STATE)
-                }
-                load => load.map_err(ToString::to_string),
-            };
-            let answers = meta.and_then(|meta| {
+        // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
+        let is_unknown = parsed.transient_tools.is_empty()
+            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
+        if withholds && !is_unknown {
+            let answers = pass_load.as_ref().map_err(ToString::to_string);
+            let answers = answers.and_then(|meta| {
                 TransientAnswers::in_window(&store, &parsed, meta)
                     .map_err(|error| error.to_string())
             });
@@ -11194,13 +11196,14 @@ impl HandlerCore {
             entry.meter.reserve(),
         );
         // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
-        let after_commit = if !withholds {
+        // What an offer left here while the root held no lineage of the session waits for one too.
+        let hold = self.route_hold(channel).unwrap_or_default();
+        let after_commit = if !withholds && memory_capture::lock_hold(&hold).held_ids().is_empty() {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }
             None
         } else {
-            let hold = self.route_hold(channel).unwrap_or_default();
             let earlier = memory_capture::lock_hold(&hold).shown();
             Some(AfterCommit {
                 checkpoint,
@@ -11209,12 +11212,13 @@ impl HandlerCore {
         };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
-        if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
+        if !is_unknown && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
         // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
         let consents = binding.principal.is_none()
+            && !is_unknown
             && source_capture::consents(
                 &binding.config,
                 parsed.is_subagent,
@@ -54404,6 +54408,7 @@ mod tests {
         );
         summarizer.current_firing_mut().refused_answer = Some("words of hers".to_string());
         let block = memory_store::BlockIdentity {
+            byte_fingerprint: "a kept digest".to_string(),
             unread_list: true,
             ..Default::default()
         };
@@ -54434,9 +54439,11 @@ mod tests {
             );
             assert!(!answer.to_string().contains("words of hers"), "{answer}");
             assert!(!answer.to_string().contains("unread_list"), "{answer}");
+            assert!(!answer.to_string().contains("a kept digest"), "{answer}");
         }
         let stored = store.load("ses").unwrap().meta.history_summarizer;
-        assert!(stored.selected_range_identities[0].block_identities[0].unread_list);
+        let kept = &stored.selected_range_identities[0].block_identities[0];
+        assert!(kept.unread_list && kept.byte_fingerprint == "a kept digest");
         assert_eq!(
             stored.recent_firings[0].refused_answer.as_deref(),
             Some("words of hers")

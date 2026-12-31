@@ -692,6 +692,12 @@ fn canonical_block_receipt(
     Ok((bytes, content_hash))
 }
 
+/// The digest that the stored identity of `block` holds where it is kept, or nothing where the block has no canonical form.
+pub(crate) fn block_digest(block: &WireBlock) -> String {
+    let receipt = canonical_block_receipt(&mut Default::default(), block);
+    receipt.map_or_else(|_| String::new(), |(_, hash)| fingerprint_digest(&hash))
+}
+
 fn tool_arc_id(mid: &str, call_id: &str) -> String {
     format!("{mid}#call:{call_id}")
 }

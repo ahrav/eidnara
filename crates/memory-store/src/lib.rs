@@ -1404,7 +1404,9 @@ impl HistorySummarizerDurableState {
         }
         for selected in &mut shown.selected_range_identities {
             let blocks = selected.block_identities.iter_mut();
-            blocks.for_each(|block| block.unread_list = false);
+            for block in blocks.filter(|block| block.unread_list) {
+                (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+            }
         }
         shown
     }
@@ -1908,7 +1910,7 @@ pub enum HistorySummarizerPublishError {
         incoming_start_message: i64,
         incoming_end_message: i64,
     },
-    #[error("history_summarizer publish state mismatch: expected seq {} run {} fingerprint {}, found {:?}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, found)]
+    #[error("history_summarizer publish state mismatch in the firing, its selected messages or the segments: expected seq {} run {} fingerprint {}, found {:?} seq {} run {:?} fingerprint {}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, .found.state, .found.firing_seq, .found.producer_run_id, .found.chunk_fingerprint)]
     StateMismatch {
         expected: Box<HistorySummarizerPublishPredicate>,
         found: Box<HistorySummarizerDurableState>,
@@ -2184,8 +2186,8 @@ pub struct BlockIdentity {
     pub kind_tag: String,
     pub byte_fingerprint: String,
     /// Stands beside the word of a block that was withheld for want of a readable list alone, and beside the digest of one that
-    /// an earlier pass had kept. The first pass under a list that can be read takes the mark away, and a result with it is taken
-    /// up again unless the list names its tool or something else withholds it.
+    /// an earlier pass had kept. The first pass under a list that can be read takes the mark away from a result, and takes it up
+    /// again unless the list names its tool or something else withholds it. An answer keeps the mark until a pass takes its result up with it, or withholds it for another reason.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread_list: bool,
 }
@@ -5880,7 +5882,7 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
 
-/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
+/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word, or the mark of a list that could not be read: by them a later pass knows a
 /// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
 /// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
 /// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
@@ -5890,7 +5892,8 @@ fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::R
     tx.execute(
         "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
              SELECT 1 FROM json_each(identities)
-              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+              WHERE json_extract(value, '$.byte_fingerprint') = 'transient'
+                 OR json_extract(value, '$.unread_list'))",
         params![session_id],
     )?;
     tx.execute(
@@ -12137,7 +12140,8 @@ impl MemoryStore {
     /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
     /// CAS makes a retry harmless even when a transform commits between the read and update.
     /// Where the call makes the session's row, the lineage `made_by` is written with it, and a
-    /// root that the secret scan detects refuses the call.
+    /// root that the secret scan detects refuses the call. In a session that has withheld something the call stores nothing and
+    /// answers [`TodoStateSetOutcome::Noop`].
     pub fn set_todo_state_by_route(
         &self,
         session_id: &str,
@@ -13035,7 +13039,9 @@ impl MemoryStore {
                 meta_json,
                 current_time_ms()
             ])?;
-            if clear_identities {
+            if clear_identities && meta.has_withheld {
+                reset_block_identities(tx, session_id)?;
+            } else if clear_identities {
                 delete_block_identities(tx, session_id)?;
             }
             if let Some(identities) = identities {
@@ -30705,58 +30711,93 @@ mod tests {
         }
     }
 
+    /// A state that is not the firing's is named by its phase and its firing alone, since it can hold words of the
+    /// conversation, and the digest of what was withheld.
+    #[test]
+    fn a_publish_mismatch_names_no_word_of_the_state() {
+        let mut found = publishing_meta().history_summarizer;
+        found.firing_seq = 9;
+        found.record_fire(summarizer_timeline::FiringTrigger::default(), 9, None);
+        found.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        found.selected_range_identities[0].block_identities[0].unread_list = true;
+        let digest = found.selected_range_identities[0].block_identities[0]
+            .byte_fingerprint
+            .clone();
+        let told = HistorySummarizerPublishError::StateMismatch {
+            expected: Box::new(publish_predicate()),
+            found: Box::new(found),
+        };
+        let told = told.to_string();
+        assert!(
+            told.contains("expected seq 7") && told.contains("seq 9"),
+            "{told}"
+        );
+        for word in ["words of hers", "unread_list", &digest] {
+            assert!(!told.contains(word), "{told}");
+        }
+    }
+
+    /// So is one whose row gained the mark of an unreadable list alone, beside the digest that the firing read.
     #[test]
     fn publish_rejects_a_selected_message_whose_identity_row_is_gone() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let version = store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let mut removal = BlockIdentityDelta::default();
-        removal.deletes.insert("m10".to_string());
-        let version = store
-            .commit_with_block_identities_for_test(
-                "ses",
-                Some(version),
-                &CoreState::empty(),
-                &publishing_meta(),
-                &removal,
-            )
-            .unwrap();
-        let before = store.load("ses").unwrap();
+        for is_marked in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    None,
+                    &CoreState::empty(),
+                    &publishing_meta(),
+                    &selected_identity_delta(),
+                )
+                .unwrap();
+            let mut removal = BlockIdentityDelta::default();
+            if is_marked {
+                let mut upserts = selected_identity_delta().upserts;
+                upserts.get_mut("m10").unwrap()[0].unread_list = true;
+                removal.upserts = upserts;
+            } else {
+                removal.deletes.insert("m10".to_string());
+            }
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    Some(version),
+                    &CoreState::empty(),
+                    &publishing_meta(),
+                    &removal,
+                )
+                .unwrap();
+            let before = store.load("ses").unwrap();
 
-        let refused = store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-            session_id: "ses",
-            expected_row_version: Some(version),
-            expected_revert_epoch: 0,
-            predicate: &publish_predicate(),
-            project_path: "git:proj",
-            history_segments: &[publish_history_segment()],
-            events: &[],
-            primer_candidates: &[],
-            user_memory_candidates: &[],
-            publication_floor_ordinal: 21,
-            memory_reviewer_nonadmission: None,
-            memory_reviewer_activation: None,
-            published_at_ms: 0,
-        });
+            let refused = store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &publish_predicate(),
+                project_path: "git:proj",
+                history_segments: &[publish_history_segment()],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            });
 
-        assert!(
-            matches!(
-                &refused,
-                Err(HistorySummarizerPublishError::FenceRejected { reason })
-                    if reason.contains("m10")
-            ),
-            "{refused:?}"
-        );
-        assert!(store.load_history_segments("ses").unwrap().is_empty());
-        assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(HistorySummarizerPublishError::FenceRejected { reason })
+                        if reason.contains("m10")
+                ),
+                "{refused:?}"
+            );
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+            assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+        }
     }
 
     #[test]

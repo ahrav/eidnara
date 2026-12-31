@@ -1,5 +1,5 @@
-//! What `memory.capture` offers on a route with transient tools ([`crate::transient`]), until a pass has shown whose
-//! words it holds.
+//! What `memory.capture` offers on a route with transient tools ([`crate::transient`]), in a session that has withheld
+//! something, or on a root that holds no lineage of the session, until a pass has shown whose words it holds.
 //!
 //! The model's first answer to a transient result is kept nowhere, and a plugin offers it as any other message. So an
 //! assistant's fragment enters the queue only once a committed pass has shown its message to be no such answer. A
@@ -170,7 +170,6 @@ impl Hold {
         });
     }
 
-    #[cfg(test)]
     pub(crate) fn held_ids(&self) -> Vec<String> {
         let held = self.fragments.iter();
         held.map(|held| held.message.id.clone()).collect()

@@ -481,7 +481,7 @@ Open questions:
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
   id, which call the summary names it with. Where a pass under a list that names
-  its tool anew takes the message in between the fire and
+  its tool anew, where no pass had withheld it before, takes the message in between the fire and
   the commit, the two sides differ and the commit is rejected. The guarantee holds
   for every other block.
 - Update, 2026-12-29 (#2073): neither does the fence see an edit of a transient
@@ -499,7 +499,8 @@ Open questions:
   (`crates/daemon/src/transient.rs#TransientAnswers`), nor of the result by which
   OpenCode's `task` brings a subagent's answer to a transient result: each has the
   fixed word, and the summarizer is shown it as it is shown a listed tool's result,
-  so an edit can make the same stale. A result that a pass has withheld has the word
+  so an edit can make the same stale. A result that a pass has withheld, and that a
+  later one knows again by its message's id, has the word
   under a changed list too, since #2423 also under an empty one
   (`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names`),
   so the two sides stay equal over such a change and the commit is no longer
@@ -510,7 +511,8 @@ Open questions:
   not name the tool puts the digest in its place, and one that names it takes the
   mark away, so by the comparison of whole identities a run that read the message
   under the unreadable list is rejected at its commit; no test fires a run between
-  two such lists. Under a list that cannot be read a digest that stands stays, with
+  two such lists. Under a list that cannot be read a digest that stands stays, unless an
+  entry that could be read or another rule withholds the block too, with
   the mark beside it in both places, while the summarizer is shown the result as a
   transient one, and such a run publishes (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`).
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,

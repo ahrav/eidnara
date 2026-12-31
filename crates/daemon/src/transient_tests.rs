@@ -2291,6 +2291,23 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
     }
 }
 
+/// The call and the result `id` of a tool that is on no list, in Pi.
+fn unlisted_exchange(id: &str) -> [Value; 2] {
+    let call = json!([{ "type": "toolCall", "id": "c-made", "name": "lathe", "arguments": {} }]);
+    let made = json!([{ "type": "text", "text": "made" }]);
+    [
+        pi_row(
+            "made",
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS, "content": call }),
+        ),
+        pi_row(
+            id,
+            json!({ "role": "toolResult", "toolCallId": "c-made", "toolName": "lathe", "isError": false,
+                "content": made, "timestamp": AT_MS }),
+        ),
+    ]
+}
+
 /// Once `bash` has gone from the list the line is kept again, as a result is, whatever word a pass has stored of it. The
 /// answer behind it stays withheld, whatever the list names.
 #[test]
@@ -2333,10 +2350,35 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         let answers = TransientAnswers::of(&messages, &[], &listed(tools), &known, last);
         assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
     }
+    // The line that the repaired list names stays withheld behind another result that is let go of too.
+    let mut both = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    let ahead = unlisted_exchange("r0");
+    both.rows.splice(2..2, ahead);
+    let mut known = BTreeMap::from(unread.clone());
+    let result = memory_store::BlockIdentity {
+        kind_tag: "tool_result".to_owned(),
+        ..unread[0].1[0].clone()
+    };
+    known.insert("r0".to_owned(), vec![result]);
+    let answers = TransientAnswers::of(
+        &both.messages(),
+        &[],
+        &listed(&["bash"]),
+        &known,
+        Default::default(),
+    );
+    assert_eq!(answers.mids().collect::<Vec<_>>(), ["a2", "b1"]);
     // Ahead of the line stands nothing of the model's here. Where the session begins with it nothing can have left the window,
     // and where it does not, nobody can tell what the answer was to.
     let first = crate::injection::id_digest("b1");
-    for (first, expected) in [(Some(&*first), &[][..]), (None, &["a2"])] {
+    // A beginning of its digest that no build stores tells nothing.
+    for (first, expected) in [
+        (Some(&*first), &[][..]),
+        (Some(&first[..8]), &[]),
+        (Some(&first[..7]), &["a2"]),
+        (Some(""), &["a2"]),
+        (None, &["a2"]),
+    ] {
         let last = crate::transient::LastWindow {
             first,
             ..Default::default()
@@ -2348,7 +2390,7 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
 }
 
 /// Under a list that cannot be read each word has the mark that no readable entry and nothing else withholds its block, and
-/// it is written over no digest that still is the block's. Each case names what the mark is not to go by: the name of the
+/// it is written over no digest that still is the block's unless a readable entry or another rule withholds the block too. Each case names what the mark is not to go by: the name of the
 /// result's tool alone, or the place of a block in a message to which one came since.
 #[test]
 fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
@@ -2460,6 +2502,15 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
             ("r2", 0),
             &*read,
             true,
+        ),
+        (
+            "it was read from the copy of one that was changed since",
+            &copy,
+            every(),
+            known("r1", json!([block("tool_result", "other")])),
+            ("r2", 0),
+            "transient",
+            false,
         ),
         (
             "it was read from the copy of a withheld one",
@@ -3456,18 +3507,150 @@ async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
         assert_eq!(changed.unwrap(), 1);
         assert!(store.load_meta(SESSION).is_err());
         bind_list(&handler, &turn, &project, &[], is_native);
+        // The window behind the harness's compaction holds an answer that no pass has shown, to a result that is gone. The
+        // state alone tells of that, so nothing of the window is taken.
+        let mut compacted = turn.request(0, 1_000);
+        let run = json!([{ "type": "toolCall", "id": "cn", "name": "bash", "arguments": { "command": "make coins" } }]);
+        let run = json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": now_ms(), "content": run });
+        let failed = format!("error: {}\n\nCommand exited with code 2", turn.results[0]);
+        let failed = json!([{ "type": "text", "text": failed }]);
+        let failed = json!({ "role": "toolResult", "toolCallId": "cn", "toolName": "bash", "isError": true,
+            "content": failed, "timestamp": now_ms() });
+        compacted["native_messages"] = json!([pi_row("new1", run), pi_row("new2", failed)]);
+        // In a session that has withheld nothing the failed command is a fact.
+        let (other, _store, other_dir, _project) = handler_for(&turn, &[], is_native).await;
+        source_capture_tests::pass(&other, compacted.clone()).await;
+        settled(&other).await;
+        let command = [(String::new(), turn.results[0].as_bytes().to_vec())];
+        let facts = found_below(other_dir.path(), &command);
+        assert!(
+            facts.iter().any(|place| place.contains("kernel")),
+            "{facts:#?}"
+        );
         for boundary in [Value::Null, json!({ "mid": "r1", "sequence": 99 })] {
-            let mut request = turn.request(1, 1_000);
-            request["boundary"] = boundary;
-            let asked = handler.handle_transform_for_test(test_route(7), request);
-            let _refused = asked.await;
-            settled(&handler).await;
+            for mut request in [turn.request(1, 1_000), compacted.clone()] {
+                request["boundary"] = boundary.clone();
+                let asked = handler.handle_transform_for_test(test_route(7), request);
+                let told = match asked.await {
+                    PreparedOutcome::Error { code, .. } => code,
+                    answer => tool_body(answer).to_string(),
+                };
+                assert_eq!(told, "session_state_unsupported", "{is_native}");
+                settled(&handler).await;
+            }
         }
         assert_eq!(
             found_below(dir.path(), &turn.needles()),
             BTreeSet::new(),
             "{is_native}"
         );
+    }
+}
+
+/// The row by which a withheld result is known again stands behind each change that is not of it: a window whose message has
+/// lost its parts for a pass, also where the row holds a mark beside the permanent word, and the adoption of the harness's
+/// folds by a window that does not show the message. A daemon that deletes the row with the mark, or each row at the
+/// adoption, keeps the listed tool's results once the list is empty.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
+    let mut beside = listed(&[VAULT]);
+    beside.add(&TransientTools::every());
+    for (turn, tools, is_edited) in [
+        (opencode_turn(), beside, true),
+        (opencode_turn(), listed(&[VAULT]), false),
+        (pi_turn(), listed(&[VAULT]), false),
+    ] {
+        let case = format!("{}, edited: {is_edited}", turn.harness);
+        let (handler, store, dir, project) = handler_for(&turn, &[], true).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+        bound.config = keeping(tools);
+        bound.config.model_chain.clear();
+        handler.bind_route(test_route(7), bound);
+        pass_over(&handler, &turn, &turn.rows).await;
+        let mut other = turn.rows.clone();
+        if is_edited {
+            other[1]["parts"].as_array_mut().unwrap().truncate(1);
+        } else {
+            other.truncate(1);
+            let loaded = store.load(SESSION).unwrap();
+            let mut legacy = loaded.meta.clone();
+            assert_eq!(legacy.eidnara_folds.take(), Some(false), "{case}");
+            store
+                .commit(SESSION, loaded.row_version, &loaded.core, &legacy)
+                .unwrap();
+        }
+        bind_list(&handler, &turn, &project, &[], true);
+        pass_over(&handler, &turn, &other).await;
+        assert_eq!(
+            store.load(SESSION).unwrap().meta.eidnara_folds,
+            Some(false),
+            "{case}"
+        );
+        pass_over(&handler, &turn, &turn.rows).await;
+        let ledger = turn.results[1];
+        let texts = turn
+            .results
+            .iter()
+            .chain(&turn.beside)
+            .filter(|text| **text != ledger);
+        let texts = texts.filter(|text| !text.starts_with("velvet"));
+        let texts: Vec<_> = texts
+            .map(|text| (text.to_string(), text.as_bytes().to_vec()))
+            .collect();
+        assert_eq!(found_below(dir.path(), &texts), BTreeSet::new(), "{case}");
+        let source = hex(&sha2::Sha256::digest(texts[0].1.as_slice())[1..16]);
+        let source = [("the source".to_owned(), source.into_bytes())];
+        assert_eq!(found_below(dir.path(), &source), BTreeSet::new(), "{case}");
+    }
+}
+
+/// A digest that stands beside the mark outlives a reset of the folds and a pass that takes its message for the one which
+/// the turn can still be writing, so the repair behind either takes the answer up with its result. A reset, or such a pass,
+/// that keeps the rows with the fixed word alone writes the word over the digest at the next pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_digest_with_the_mark_outlives_a_reset_and_the_turns_newest_message() {
+    let mut turn = pi_turn();
+    turn.rows.truncate(5);
+    for is_reset in [true, false] {
+        let (handler, store, _dir, project) = handler_for(&turn, &[], false).await;
+        pass_over(&handler, &turn, &turn.rows).await;
+        let digests = |mark: bool| {
+            let mut rows = store.all_block_identities_for_test(SESSION);
+            rows.values_mut()
+                .flatten()
+                .for_each(|block| block.unread_list &= mark);
+            rows
+        };
+        let kept = digests(true);
+        let bind = |tools: TransientTools| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(tools);
+            handler.bind_route(test_route(7), bound);
+        };
+        bind(TransientTools::every());
+        for _ in 0..2 {
+            let mut request = turn.request(0, 1_000);
+            request["mid_turn"] = json!(!is_reset);
+            source_capture_tests::pass(&handler, request).await;
+            settled(&handler).await;
+            let rows = digests(true);
+            let marked: Vec<_> = rows.iter().filter(|(_, row)| row[0].unread_list).collect();
+            assert_eq!(marked.len(), 3, "{is_reset}: {rows:?}");
+            assert_eq!(digests(false), kept, "{is_reset}");
+            if is_reset {
+                let version = store.load(SESSION).unwrap().row_version;
+                store.reset_session_for_recomp(SESSION, version).unwrap();
+                let left = digests(false);
+                assert!(
+                    marked.iter().all(|(mid, _)| left[*mid] == kept[*mid]),
+                    "{left:?}"
+                );
+            }
+        }
+        bind(listed(&[]));
+        pass_over(&handler, &turn, &turn.rows).await;
+        assert_eq!(digests(true), kept, "{is_reset}");
+        assert_eq!(store.load(SESSION).unwrap().meta.transient_behind, None);
     }
 }
 
@@ -3512,7 +3695,7 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
 /// What a pass withheld only because the list could not be read comes back behind the repair: the result of a tool that the
 /// repaired list does not name has its digest again, is a source and is shown to the summarizer, and so is the answer to it.
 /// The result of a tool that it names stays out for good, also under a later empty list, and so does one that a list had
-/// named before it could not be read, or beside that. Under a list that cannot be read no word is written over a digest that
+/// named before it could not be read, or beside that. Under a list that cannot be read at all no word is written over a digest that
 /// stands, and a run that begins there still publishes. Each pass run again leaves the same rows. It rejects a word without its
 /// cause, a cause that a new daemon over the same store forgets, one that a list which names the tool leaves standing, and a
 /// row that withholds the answer once more when a compaction has taken its result.

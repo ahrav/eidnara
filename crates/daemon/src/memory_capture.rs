@@ -2858,6 +2858,8 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
+        let is_served = self.process_serves(&queue.session, &binding.reader(), false);
+        let root = binding.kernel_project.root().to_path_buf();
         let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
         // Session deletion sweeps under the same gate and leaves the session's id there, with the projects it was for. So
         // none comes between two messages of a batch, and a batch behind one of the route's project stores nothing.
@@ -2894,7 +2896,10 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            // A session of another root can be meant, and the answer tells nothing of that one: each offer waits for a pass here.
+            let is_anothers = |id| store.knows_transform_session_root_other_than(id, &root);
             let withholds = !tools.is_empty()
+                || !is_served && is_anothers(&queue.session).unwrap_or(true)
                 || match store.load_meta(&queue.session) {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
