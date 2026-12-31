@@ -1320,15 +1320,17 @@ cases that need `capture`, `select`, `summarize` or `edit` not served; they are 
 build of release 1, which binds version 1 alone.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
-that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
-SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
-of the host or the client that ran the suite. In the crates of the default branch three more members say what ran.
-`program` is the SHA-256 of the build's own `eidnara-host`, the same whichever way the build was started; it is `null`
-where a script starts the build and the provider was not told which program that is, and a compiled launcher of your
-own that names none stands there itself. `case_set` holds the count of the case files and one digest, the first word
-that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. `answered_in_place` counts the calls
-that the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
+members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+version of the contract that the release states, `build` is the name that the provider gave its build, for
+`from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
+not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
+or the release of the host or the client that ran the suite. In the crates of the default branch three more members say
+what ran. `program` is the SHA-256 of the build's own `eidnara-host`, the same whichever way the build was started; it
+is `null` where a script starts the build and the provider was not told which program that is, and a compiled launcher
+of your own that names none stands there itself. `case_set` holds the count of the case files and one digest, the first
+word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. A case file that runs alone and
+the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
+the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
 `bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
 release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
 a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note

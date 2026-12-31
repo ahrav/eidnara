@@ -55,12 +55,48 @@ fn a_file_with_an_unknown_statement_field_or_word_or_an_unmeetable_expectation_i
     }
 }
 
-/// A fresh directory under the target's scratch space for one test.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+/// A directory of one test's own under the target's scratch space, which goes with this value.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A new, empty directory. A name that is taken is passed over, and what stands there is left alone: another run on the
+/// same target can have this process's id.
+fn scratch(name: &str) -> Scratch {
+    let free = |place: u32| {
+        let file = format!("{name}-{}-{place}", std::process::id());
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file);
+        match std::fs::create_dir(&dir) {
+            Ok(()) => Some(Scratch(dir)),
+            Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => None,
+            Err(error) => panic!("a scratch directory: {error}"),
+        }
+    };
+    (0..).find_map(free).expect("a free name")
+}
+
+/// Rejects a helper that clears or takes the name it finds taken, and one that removes another's directory.
+#[test]
+fn a_scratch_directory_leaves_what_stands_at_its_name() {
+    let first = scratch("cases-scratch");
+    let kept = first.join("kept");
+    std::fs::write(&kept, "kept").unwrap();
+    let second = scratch("cases-scratch");
+    assert_eq!(std::fs::read_dir(&*second).unwrap().count(), 0);
+    drop(second);
+    assert!(kept.exists());
 }
 
 #[test]
@@ -133,7 +169,7 @@ fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory
     );
     add(1024);
     let error = count(&dir).expect_err("1,025 entries");
-    assert_eq!(error.file, dir);
+    assert_eq!(error.file, *dir);
     assert!(error.reason.contains("1024"), "{error}");
 }
 
@@ -171,12 +207,15 @@ fn metered<T>(work: impl FnOnce() -> T) -> (T, u64, u64) {
     (result, read_then - read, written_then - written)
 }
 
-/// Rejects a loader that reads a file whole and then refuses it for its length, and a loader that writes. The file
+/// Rejects a loader that reads a file whole and then refuses it for its length, a loader that writes, and a run that reads
+/// a file anew in its own thread for the digest of its case set. The file
 /// past the bound is sixteen times the bound, as a hole. The test's own write shows that a write is counted, and
 /// the load of the file at the bound that a read is.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
+    use portable_conformance::{ScriptedProvider, run_dir};
+
     const BOUND: u64 = 1_048_576;
     let dir = scratch("cases-metered");
     let file = dir.join("a.json");
@@ -191,6 +230,13 @@ fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
         "{read} bytes read of a file at the bound"
     );
     assert_eq!(written, 0, "bytes written by a load");
+    let run = || run_dir(&mut ScriptedProvider::new(), &dir, "metered").expect("it loads");
+    let (report, read, _) = metered(run);
+    assert_eq!(report.case_set.map(|set| set.count), Some(1));
+    assert!(
+        (BOUND..2 * BOUND).contains(&read),
+        "{read} bytes read by a run"
+    );
     let longer = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
     longer.set_len(16 * BOUND).unwrap();
     let (loaded, read, written) = metered(|| count(&dir));
@@ -377,8 +423,9 @@ fn the_suite_links_the_contract_crate_serde_getrandom_and_sha2_alone() {
 }
 
 /// A run of a directory names its case files by their count and the digest that the README's line of shell prints there,
-/// under a caller's locale that sorts letters without their case. One changed byte, which leaves the decoded cases alike,
-/// one renamed file and one file more each give another digest, and a run of cases that come from no directory names none.
+/// where the shell's caller has a locale that sorts letters without their case; the loader itself runs under the test's own.
+/// One changed byte, which leaves the decoded cases alike, one renamed file and one file more each give another digest, and a
+/// run of cases that come from no directory names none.
 /// Rejects a digest over the names alone, over the contents alone or over the decoded cases, and one in another order than
 /// that of the names' bytes.
 #[cfg(target_os = "linux")]
@@ -399,17 +446,17 @@ fn a_run_of_a_directory_names_its_case_files_as_the_line_of_shell_does() {
         let line = "(export LC_ALL=C; sha256sum *.json) | sha256sum";
         let printed = std::process::Command::new("sh")
             .args(["-c", line])
-            .current_dir(&dir)
+            .current_dir(&*dir)
             .env("LC_ALL", "en_US.UTF-8")
             .output()
             .expect("the line runs");
         let printed = String::from_utf8(printed.stdout).expect("a digest");
         let digest = printed.split_whitespace().next().expect("a word");
         let report = run_dir(&mut ScriptedProvider::new(), &dir, "case-set").expect("they load");
+        let written = json!(report);
         let set = report.case_set.expect("the directory's files");
-        assert_eq!(set.digest, digest);
-        let written = json!({"count": set.count, "digest": digest});
-        assert_eq!(json!(set), written);
+        let expected = json!({"count": set.count, "digest": digest});
+        assert_eq!(written.get("case_set"), Some(&expected));
         set
     };
     let first = named();
@@ -428,7 +475,42 @@ fn a_run_of_a_directory_names_its_case_files_as_the_line_of_shell_does() {
     assert_eq!(digests.len(), 4, "{digests:?}");
     let cases = load_cases(&dir).expect("they load");
     let report = run(&mut ScriptedProvider::new(), &cases, "case-set");
-    assert_eq!(report.case_set, None);
+    assert_eq!(json!(report).get("case_set"), Some(&Value::Null));
+}
+
+/// Two sets of two files, whose lines read alike where a line feed inside a name stands as one, have two digests, each that
+/// of the lines which the page of `CaseSet::digest` states. Rejects a digest over the names as they stand, and one that
+/// writes the line feed in another way than the page.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_line_feed_in_a_file_s_name_gives_no_other_set_the_same_digest() {
+    use portable_conformance::{ScriptedProvider, run_dir};
+    use sha2::Digest as _;
+
+    let base = scratch("cases-names");
+    let [first, second, third] = ["denied.json", "find-limit.json", "writers.json"]
+        .map(|file| std::fs::read(fixtures_dir().join(file)).expect("a case file"));
+    let sum = |text: &[u8]| format!("{:x}", sha2::Sha256::digest(text));
+    let behind_b = format!("b.json\n{}  c.json", sum(&third));
+    let behind_a = format!("a.json\n{}  b.json", sum(&second));
+    let sets = [
+        [("a.json", &first), (&behind_b, &second)],
+        [(&behind_a, &first), ("c.json", &third)],
+    ];
+    let digests = sets.map(|files| {
+        let dir = base.join(if files[0].0 == "a.json" { "1" } else { "2" });
+        std::fs::create_dir(&dir).expect("a directory");
+        let mut lines = String::new();
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).expect("a case file");
+            lines += &format!("{}  {}\n", sum(text), name.replace('\n', "\0"));
+        }
+        let report = run_dir(&mut ScriptedProvider::new(), &dir, "names").expect("they load");
+        let set = report.case_set.expect("the directory's files");
+        assert_eq!((set.count, &set.digest), (2, &sum(lines.as_bytes())));
+        set.digest
+    });
+    assert_ne!(digests[0], digests[1]);
 }
 
 #[test]

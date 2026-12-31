@@ -70,8 +70,10 @@ pub struct Report {
     /// The build identity the provider supplied.
     pub build: String,
     /// The SHA-256 of the build's own program, `eidnara-host`, in 64 lower-case hexadecimal digits, whichever way the build
-    /// was started, or `None` where the provider does not know which program that is. A compiled launcher that
-    /// `BuildProvider::new` was given and that no `BuildProvider::name_program` followed stands here itself.
+    /// was started, or `None` where the provider does not know which program that is. For a `BuildProvider` that `new` made it
+    /// is the program that `BuildProvider::name_program` named, else the launcher itself where that is an ELF file, also one
+    /// that is not the build, and `None` behind a script. For one made from a build file it is the launcher in that file,
+    /// also where that is a script.
     pub program: Option<String>,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
@@ -97,9 +99,9 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
-    /// How many calls the provider answered itself, in the place of a gateway that had ended with its daemon. A client or a
-    /// program between the suite and the provider can answer such a call ahead of it, so two runs that differ in what stood
-    /// between have no counts to compare.
+    /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
+    /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
+    /// stands in the gateway's place behind the provider. Two runs that differ in what stood there have no counts to compare.
     pub answered_in_place: usize,
 }
 
@@ -181,6 +183,7 @@ fn report(
     host_revision: &str,
     needs: fn(&Case) -> Result<Vec<Needed>, String>,
 ) -> Report {
+    let before = provider.answered_in_place();
     let mut run = Run {
         provider,
         sent: 0,
@@ -249,7 +252,7 @@ fn report(
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
-        answered_in_place: run.provider.answered_in_place(),
+        answered_in_place: run.provider.answered_in_place().saturating_sub(before),
     }
 }
 
