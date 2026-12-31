@@ -30720,7 +30720,7 @@ pub(crate) mod tests {
         assert_ne!(shape("amber maps", &vault), shape("quiet lanterns", &vault));
     }
 
-    /// A place that does not fit the text is a codec's fault. Of such a line nothing is kept, and the pass goes on.
+    /// A place that does not fit the text is a codec's fault. Of such a line no text is kept, and the pass goes on.
     #[test]
     fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
         // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.

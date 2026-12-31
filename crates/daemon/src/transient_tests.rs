@@ -39,6 +39,8 @@ pub(super) struct Turn {
     results: Vec<&'static str>,
     /// What a harness keeps of a result beside its text.
     beside: Vec<&'static str>,
+    /// The ids of the messages in which the model answers a shell line of the person's own.
+    answers: Vec<&'static str>,
     /// A later exchange of the user and the assistant, by its number.
     pub(super) later: fn(u64) -> [Value; 2],
 }
@@ -124,6 +126,7 @@ pub(super) fn pi_turn() -> Turn {
             "granite whistle borrows a slow umbrella",
         ],
         beside: vec!["hollow comet paints the winter ladder"],
+        answers: vec![],
         later: |number| {
             let [asks, answers] = later_ids(number);
             let filler = "word ".repeat(800);
@@ -204,6 +207,7 @@ pub(super) fn opencode_turn() -> Turn {
             "hollow comet paints the winter ladder",
             "dmVsdmV0b3JjaGFyZGNvdW50c25pbmU=",
         ],
+        answers: vec![],
         later: |number| {
             let [asks, answers] = later_ids(number);
             let filler = "word ".repeat(800);
@@ -295,6 +299,7 @@ fn owned_turn() -> Turn {
             "granite whistle borrows a slow umbrella",
         ],
         beside: vec!["tin sparrows mend the evening clock"],
+        answers: vec![],
         later: |number| {
             let filler = "word ".repeat(800);
             let [asks, answers] = later_ids(number);
@@ -342,14 +347,19 @@ impl Turn {
         decoded.into_iter().map(Arc::new).collect()
     }
 
-    /// The SHA-256 of each result block's canonical bytes.
+    /// The SHA-256 of the canonical bytes of each result block, of each shell line and of each block of an answer to one.
     fn digests(&self) -> Vec<Vec<u8>> {
         let messages = self.messages();
-        let blocks = messages.iter().flat_map(|message| message.ck.content());
-        blocks
-            .filter(|block| {
-                matches!(block.kind(), BlockKind::ToolResult { .. }) || block.shell_output.is_some()
+        let blocks = messages.iter().flat_map(|message| {
+            let is_answer = self.answers.iter().any(|mid| *mid == message.mid);
+            let blocks = message.ck.content().iter();
+            blocks.filter(move |block| {
+                is_answer
+                    || matches!(block.kind(), BlockKind::ToolResult { .. })
+                    || block.shell_output.is_some()
             })
+        });
+        blocks
             .map(|block| {
                 let sorted = serde_json::to_value(block).unwrap();
                 sha2::Sha256::digest(serde_json::to_vec(&sorted).unwrap()).to_vec()
@@ -1932,7 +1942,8 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
 const LOG_CHILD: &str = "EIDNARA_TRANSIENT_LOG_CHILD";
 const LOG_END: &str = "the last line of the child that leaves results out";
 
-/// What the child of the log's test sends beside [`pi_turn`]: a shell line of the person's own, and its answer.
+/// What the child of the log's test sends beside [`pi_turn`]: a shell line of the person's own, and its answer. The words
+/// that begin and end each are needles of their own, so that a part of either in a line of the log is found.
 fn logged_shell_turn() -> Turn {
     let mut turn = pi_shell_turn(
         "ls",
@@ -1941,6 +1952,14 @@ fn logged_shell_turn() -> Turn {
     );
     turn.rows.drain(..2);
     turn.rows[2]["id"] = json!("a9");
+    turn.answers = vec!["a9"];
+    let ends = [
+        "brass heron",
+        "quiet harbour",
+        "willow engine",
+        "pale drums",
+    ];
+    turn.beside.extend(ends);
     turn
 }
 
@@ -2054,6 +2073,11 @@ fn pi_shell_turn(command: &str, output: &'static str, answer: &'static str) -> T
     };
     let line = json!({ "role": "bashExecution", "command": command, "output": output, "exitCode": 2,
         "cancelled": false, "truncated": false, "timestamp": AT_MS + 2 });
+    // The size is the output's own, in bytes; a line that gave none has Pi's words in its place.
+    let size = match output.len() {
+        0 => "(no output)",
+        bytes => format!("[output withheld; bytes={bytes}]").leak(),
+    };
     Turn {
         rows: vec![
             asked("u1", 0, "count the coins"),
@@ -2062,9 +2086,10 @@ fn pi_shell_turn(command: &str, output: &'static str, answer: &'static str) -> T
             asked("u2", 3, "go on"),
             said("a2", 4, answer),
         ],
-        shown: ["[output withheld; bytes=39]", "Command exited with code 2"],
+        shown: [size, "Command exited with code 2"],
         results: vec![output],
         beside: vec![answer],
+        answers: vec!["a2"],
         ..pi_turn()
     }
 }
@@ -2074,14 +2099,22 @@ fn pi_shell_turn(command: &str, output: &'static str, answer: &'static str) -> T
 /// answer behind it are found nowhere below the data home behind a pass, a fold and one more pass. The stored line and the
 /// summarizer's hold the command and how it ended, and the model gets the bytes that it gets with no list. A rule that
 /// compares the entries with the word misses the second list and the third; one that takes the line for a result without
-/// a name takes the last one too.
+/// a name takes the last one too. The words that begin and end the output and the answer are needles of their own, and so
+/// is the digest of the answer's block, so that a part of either, or the answer's identity, is found too.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
     let [output, answer] = [
         "granite whistle borrows a slow umbrella",
         "velvet orchard counts nine pale ferries",
     ];
-    let turn = pi_shell_turn("make coins", output, answer);
+    let ends = [
+        "granite whistle",
+        "slow umbrella",
+        "velvet orchard",
+        "pale ferries",
+    ];
+    let mut turn = pi_shell_turn("make coins", output, answer);
+    turn.beside.extend(ends);
     let native = |kept: &Kept| {
         let served: Value = serde_json::from_str(&kept.served).unwrap();
         served["native_messages"].clone()
@@ -2125,13 +2158,17 @@ async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
     for kept in [&plain, &other] {
         assert_eq!(native(kept), native(&plain));
         assert!(kept.prompts.contains(&line(output)), "{}", kept.prompts);
-        for text in [output, answer] {
+        for text in [output, answer].into_iter().chain(ends) {
             let place = format!("data/eidnara/context/store.db:tags.source_bytes: {text:?}");
             assert!(kept.found.contains(&place), "{:#?}", kept.found);
         }
-        let digest =
-            "data/eidnara/context/store.db:block_identities.identities: the hex digest of block 0";
-        assert!(kept.found.contains(digest), "{:#?}", kept.found);
+        // The line's block and the answer's.
+        for block in [0, 1] {
+            let digest = format!(
+                "data/eidnara/context/store.db:block_identities.identities: the hex digest of block {block}"
+            );
+            assert!(kept.found.contains(&digest), "{:#?}", kept.found);
+        }
         assert_eq!(kept.counts["transient_source_capture"], 0);
         assert_eq!(kept.counts["adapter_refused"], 3);
     }
@@ -2145,6 +2182,8 @@ async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_transient_shell_line_is_masked_in_its_row_and_folded_for_the_summarizer() {
     let output = "granite whistle borrows a slow umbrella";
+    // Made at run time, so that no line of this file holds a name and a value together.
+    let secret = ["password", "hunter-two\nmake coins"].join("=");
     for (command, output, row, line) in [
         (
             "true",
@@ -2153,7 +2192,7 @@ async fn a_transient_shell_line_is_masked_in_its_row_and_folded_for_the_summariz
             "Ran `true` (no output) Command exited with code 2",
         ),
         (
-            "password=hunter-two\nmake coins",
+            secret.as_str(),
             output,
             "Ran `password=<REDACTED:password>\nmake coins`\n```\n[output withheld; bytes=39]\n```\n\nCommand exited with code 2",
             " make coins` ``` [output withheld; bytes=39] ``` Command exited with code 2",
@@ -2190,8 +2229,10 @@ async fn a_transient_shell_line_is_masked_in_its_row_and_folded_for_the_summariz
     }
 }
 
-/// No row is a function of what the line said but for its size, so no digest of it stands anywhere: a line and an answer of
-/// the same words in another order leave the same store, also behind a pass that had the first ones. A pass run again
+/// No row holds a byte of what the line said, or a digest that goes by the order of its words: a line and an answer of
+/// the same words in another order leave the same store, also behind a pass that had the first ones. What a row has of
+/// the output is its size in bytes, and the tag's count of tokens is of the whole line, as that of a transient result is.
+/// A pass run again
 /// writes the same tags and identities. The place of the output is where Pi put it, also
 /// where the command holds the same word, and a line that gave none says so. The identities of the line and of the answer
 /// hold the fixed word. With another tool listed the row is Pi's text whole.
