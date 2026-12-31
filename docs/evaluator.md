@@ -4863,7 +4863,8 @@ at `u64::MAX`, which is then a lower bound:
 eval_runner compare-score --run <dir> --labels <file> [--thresholds <file>] --out <file>
 ```
 
-The step reads `manifest.json` and each `*.jsonl` file of the run's directory, the
+The step reads `manifest.json` and each `*.jsonl` file of the directory that `--run`
+names, which is `records/` in the directory that the driver was given, the
 labels of one workflow, and thresholds where a file is given. It opens no store and
 reads no key. It writes one file of scores and prints one JSON line with that path
 (`scores`) and the file's `sha256`. It makes the output's directory where there is
@@ -5003,7 +5004,11 @@ The step refuses labels of a `workflow` that the manifest lacks or lists twice, 
 `abstain` word would grade wrongly, as above. Of the records of every workflow, scored
 or not, it refuses one that the manifest did not ask for, a second one of the same means
 in a cell, and two of one cell that disagree (`cell_agreement`): by the input's name, or
-by the task whose prompt differs or that one of them lacks.
+by the task whose prompt differs or that one of them lacks. The line of such a refusal
+ends with the records' file names: the file of an arm that the manifest does not ask for,
+the files of two records of one arm, or, for a cell, the one record that agrees with no
+other of three or more, else the first two by name that disagree so, and the cell's
+harness, workflow and age.
 
 ### The report of a run
 

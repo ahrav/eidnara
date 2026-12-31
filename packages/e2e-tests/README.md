@@ -619,7 +619,13 @@ Ahead of a run of record, build the release `direct_host_fixture` at the commit 
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
-run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
+run of record has no gate object; the report is written all the same. An arm can also end the run: its harness or its
+daemon ends at a turn of history, a task's request offers other tools than the inputs state, or the arm calls a second
+model. The arms behind it do not start. The command then scores and reports the records that stand, so the report names
+the arms that left one and says which were asked for and left none; the arm's line is the last one, and stands in
+`arm-that-ended-the-run.txt` in the run's directory. A run that its operator stops leaves its records and no report;
+`eval_runner compare-score --run <out>/records --labels <file> --out <out>/scores.json` and then
+`eval_runner compare-report --run <out> --scores <out>/scores.json --out <out>/report` write one from them. It writes no gate object where an input is absent,
 where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
 a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
 
