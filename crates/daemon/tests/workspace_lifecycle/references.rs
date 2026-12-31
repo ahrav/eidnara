@@ -884,7 +884,7 @@ async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
     let live = json!({
         "summary": "lanternquay", "rationale": r#"[3,["cobaltmooring"]]"#, "author": "alice", "applies_to": "alice",
     });
-    assert_eq!(read(&plain).await, [live.clone()]);
+    assert_eq!(read(&plain).await, std::slice::from_ref(&live));
     assert_eq!(read(&matching).await, [live]);
     told(
         &daemon,
