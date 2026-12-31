@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
 import {
@@ -32,6 +33,8 @@ beforeEach(() => {
     mkdirSync(join(root, "checkout", ".git"), { recursive: true });
     process.chdir(join(root, "checkout"));
     __test.clearPiEidnaraActive();
+    // A transport that a test file ahead of this one left was made ahead of any runtime, and starts no daemon.
+    resetKernelClientsForTest();
     // A daemon that holds no memory and no summary.
     const { kernel } = fakeKernelResolver();
     callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) =>
