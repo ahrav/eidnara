@@ -1,0 +1,39 @@
+# Seat h384: the last lines of each run under nextest (the whole logs stand under ~/research/outside/ on the seat's host).
+
+At 977545a06a:
+
+## eight test programs of the daemon, no variable (tests-tip2.log)
+Summary [ 171.370s] 891 tests run: 891 passed (3 slow), 2 skipped
+
+## eight test programs, EIDNARA_H384_FLOOR=cite (tests-cite.log)
+Summary [ 149.991s] 891 tests run: 891 passed (2 slow), 2 skipped
+
+## eight test programs, EIDNARA_H384_FLOOR=all (tests-all.log)
+Summary [ 150.102s] 891 tests run: 890 passed (2 slow), 1 failed, 2 skipped
+FAIL [   0.340s] (605/891) daemon::principal_records targets::a_target_outside_the_routes_scope_answers_as_an_id_never_written
+
+## eight test programs, EIDNARA_H384_FLOOR=born (tests-born.log)
+Summary [ 147.562s] 891 tests run: 891 passed (2 slow), 2 skipped
+
+## the daemon's unit tests, no variable (lib-tip.log)
+Summary [ 110.935s] 4865 tests run: 4865 passed (3 slow), 19 skipped
+
+## the daemon's unit tests, EIDNARA_H384_FLOOR=born (lib-born.log)
+Summary [ 107.509s] 4865 tests run: 4865 passed (2 slow), 19 skipped
+
+## the kernel crate's tests, no variable (kernel-tests.log)
+Summary [  80.890s] 1493 tests run: 1493 passed, 9 skipped
+
+At 78e4c24d64:
+
+## every test of the daemon, EIDNARA_H384_FLOOR=born and EIDNARA_H384_NAMED=1 both on (full2-both.log)
+Summary [1150.486s] 7978 tests run: 7978 passed (13 slow), 116 skipped
+
+## the daemon's unit tests named named_files and principal, without the variable and with EIDNARA_H384_NAMED=1
+named-tests-tip.log: test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 4798 filtered out; finished in 4.10s
+named-tests-own.log: test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 4798 filtered out; finished in 3.95s
+principal-tests-tip.log: test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 4833 filtered out; finished in 5.95s
+principal-tests-own.log: test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 4833 filtered out; finished in 6.08s
+
+The eight test programs: principal_records, evidence_holder, claim_sources, kernel_routes, workspace_lifecycle, portable_isolation, attestation_verifier_attest, portable_gateway.
+cargo clippy --locked -p daemon -p kernel --all-targets --all-features -- -D warnings: clean at 977545a06a.

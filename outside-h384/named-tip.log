@@ -1,0 +1,39 @@
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling power-cut v0.1.0 (/data/tsw/checkout/crates/power-cut)
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling cache-stability v0.2.0 (/data/tsw/checkout/crates/cache-stability)
+   Compiling secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling storage v0.3.2 (/data/tsw/checkout/crates/storage)
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 26s
+     Running unittests src/lib.rs (target/debug/deps/daemon-22de96d45c032adf)
+
+running 1 test
+H384N|alice, a Pi session whose route names her|typed: The release steps are written down in docs/release-notes.md. Follow them.|files recorded: 0 then 1
+H384N|store|the record as a route that names no name reads it|path=docs/release-notes.md rationale={"session":"s-alice","source":"named_file_use","used_ms":1798680617628} scope=project:<project> author=None applies_to=None
+H384N|store|records that a route that names no name reads|1
+H384N|store|the record as a route that names bob reads it|path=docs/release-notes.md rationale={"session":"s-alice","source":"named_file_use","used_ms":1798680617628} scope=project:<project> author=None applies_to=None
+H384N|store|records that a route that names bob reads|1
+H384N|store|the record as a route that names alice reads it|path=docs/release-notes.md rationale={"session":"s-alice","source":"named_file_use","used_ms":1798680617628} scope=project:<project> author=None applies_to=None
+H384N|store|records that a route that names alice reads|1
+H384N|a later session whose route names bob|its memory block|"<project-memory>\n<NAMED_FILES note=\"Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a User stated line's handle is when it was recorded, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.\">\ndocs/release-notes.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T01:30Z on disk)\n</NAMED_FILES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+H384N|a later session whose route names bob|its memory block holds the path|true
+H384N|a later session whose route names nobody|its memory block|"<project-memory>\n<NAMED_FILES note=\"Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a User stated line's handle is when it was recorded, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.\">\ndocs/release-notes.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T01:30Z on disk)\n</NAMED_FILES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+H384N|a later session whose route names nobody|its memory block holds the path|true
+H384N|a later session whose route names alice|its memory block|"<project-memory>\n<NAMED_FILES note=\"Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a User stated line's handle is when it was recorded, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.\">\ndocs/release-notes.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T01:30Z on disk)\n</NAMED_FILES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+H384N|a later session whose route names alice|its memory block holds the path|true
+test tests::named_files_tests::outside_h384_a_file_named_under_one_name_and_the_block_under_another ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4883 filtered out; finished in 0.15s
+

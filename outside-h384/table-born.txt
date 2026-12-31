@@ -1,0 +1,142 @@
+H384|b0|bob|kernel.egress.decide owner=hers-b0-citer local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|b0|bob|kernel.egress.decide owner=hers-b0-citer remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|b0|bob|kernel.commit insert_decision evidence_id=evidence-hers-b0|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|b0|bob|kernel.commit insert_decision anchor_id=anchor-hers-b0|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|b0|none|kernel.egress.decide owner=hers-b0-citer local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|b0|none|kernel.egress.decide owner=hers-b0-citer remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|b0|none|kernel.commit insert_decision evidence_id=evidence-hers-b0|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|b0|none|kernel.commit insert_decision anchor_id=anchor-hers-b0|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|b0|bob|kernel.commit insert_observation depends on hers-b0, cites|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|b0|bob|kernel.read object_ids=[hers-b0,hers-b0-citer]|{"rows":[],"state":{"kind":"available"}}
+H384|b0|none|kernel.commit insert_observation depends on hers-b0, cites|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|b0|none|kernel.read object_ids=[hers-b0,hers-b0-citer]|{"rows":[],"state":{"kind":"available"}}
+H384|b0|alice|kernel.commit insert_decision (principal_only) evidence_id=evidence-hers-b0 anchor_id=anchor-hers-b0|{"known_as_of":66,"merged":[],"receipt":{"commit_seq":66,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":66,"object_id":"own-b0"}]}
+H384|b0|alice|kernel.egress.decide owner=own-b0 local asserted=sensitive|{"decision":"allowed","state":{"kind":"available"}}
+H384|b0|alice|kernel.egress.decide owner=own-b0 remote asserted=sensitive|{"decision":"allowed","state":{"kind":"available"}}
+H384|b0|bob|kernel.egress.decide owner=own-b0 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|b0|bob|kernel.egress.decide owner=own-b0 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|b0|none|kernel.egress.decide owner=own-b0 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|b0|none|kernel.egress.decide owner=own-b0 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|f0|alice|kernel.artifact.ingest.begin, page and finish of evidence-f0|{"state":{"kind":"available"}}
+H384|f0|bob|kernel.commit insert_decision evidence_id=evidence-f0, which no row cites yet|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|f0|bob|kernel.egress.decide owner=f0-bob-cites local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|f0|bob|kernel.egress.decide owner=f0-bob-cites remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|f0|none|kernel.commit insert_decision evidence_id=evidence-f0, which no row cites yet|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|f0|none|kernel.egress.decide owner=f0-none-cites local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|f0|none|kernel.egress.decide owner=f0-none-cites remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|f0|alice|kernel.commit insert_decision (principal_only) evidence_id=evidence-f0|{"known_as_of":68,"merged":[],"receipt":{"commit_seq":68,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":68,"object_id":"own-f0"}]}
+H384|f1|none|kernel.artifact.ingest.begin, page and finish of evidence-f1|{"state":{"kind":"available"}}
+H384|f1|alice|kernel.commit insert_decision (project) evidence_id=evidence-f1, which no row cites yet|{"known_as_of":70,"merged":[],"receipt":{"commit_seq":70,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":70,"object_id":"f1-alice-cites"}]}
+H384|e4|alice|kernel.commit insert_decision (project) evidence_id=evidence-hers-e4|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4|store|row hers-e4|{"anchor_id":null,"applies_to":"alice","author":"alice","class":"Normal","evidence_id":null,"scope":"project:<project>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+H384|e4|store|row hers-e4-citer|{"anchor_id":"anchor-hers-e4","applies_to":null,"author":null,"class":"Normal","evidence_id":"evidence-hers-e4","scope":"project:<project>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+H384|e4|bob|kernel.egress.decide owner=pub-e4 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4|bob|kernel.egress.decide owner=pub-e4 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4|bob|kernel.commit insert_decision evidence_id=evidence-hers-e4|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4|bob|kernel.commit insert_decision anchor_id=anchor-hers-e4|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4|none|kernel.egress.decide owner=pub-e4 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4|none|kernel.egress.decide owner=pub-e4 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4|none|kernel.commit insert_decision evidence_id=evidence-hers-e4|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4|none|kernel.commit insert_decision anchor_id=anchor-hers-e4|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4|bob|kernel.read object_ids=[pub-e4]|{"rows":[],"state":{"kind":"available"}}
+H384|e4|none|kernel.read object_ids=[pub-e4]|{"rows":[],"state":{"kind":"available"}}
+H384|e4s|alice|kernel.commit insert_decision (project) evidence_id=evidence-hers-e4s|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4s|store|row hers-e4s|{"anchor_id":null,"applies_to":"alice","author":"alice","class":"Normal","evidence_id":null,"scope":"project:<project>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+H384|e4s|store|row hers-e4s-citer|{"anchor_id":"anchor-hers-e4s","applies_to":null,"author":null,"class":"Sensitive","evidence_id":"evidence-hers-e4s","scope":"project:<project>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+H384|e4s|bob|kernel.egress.decide owner=pub-e4s local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4s|bob|kernel.egress.decide owner=pub-e4s remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4s|bob|kernel.commit insert_decision evidence_id=evidence-hers-e4s|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4s|bob|kernel.commit insert_decision anchor_id=anchor-hers-e4s|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4s|none|kernel.egress.decide owner=pub-e4s local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4s|none|kernel.egress.decide owner=pub-e4s remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4s|none|kernel.commit insert_decision evidence_id=evidence-hers-e4s|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4s|none|kernel.commit insert_decision anchor_id=anchor-hers-e4s|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4s|bob|kernel.read object_ids=[pub-e4s]|{"rows":[],"state":{"kind":"available"}}
+H384|e4s|none|kernel.read object_ids=[pub-e4s]|{"rows":[],"state":{"kind":"available"}}
+H384|e4b|alice|kernel.commit supersede_decision shared-e4b (project) evidence_id=evidence-hers-e4b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4b|bob|kernel.egress.decide owner=shared-e4b2 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4b|bob|kernel.egress.decide owner=shared-e4b2 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4b|bob|kernel.commit insert_decision evidence_id=evidence-hers-e4b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4b|bob|kernel.commit insert_decision anchor_id=anchor-hers-e4b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4b|none|kernel.egress.decide owner=shared-e4b2 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4b|none|kernel.egress.decide owner=shared-e4b2 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4b|none|kernel.commit insert_decision evidence_id=evidence-hers-e4b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4b|none|kernel.commit insert_decision anchor_id=anchor-hers-e4b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|alice|kernel.commit insert_decision (project) evidence_id=evidence-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|bob|kernel.egress.decide owner=pub-e4x local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4x|bob|kernel.egress.decide owner=pub-e4x remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4x|bob|kernel.commit insert_decision evidence_id=evidence-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|bob|kernel.commit insert_decision anchor_id=anchor-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|none|kernel.egress.decide owner=pub-e4x local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4x|none|kernel.egress.decide owner=pub-e4x remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4x|none|kernel.commit insert_decision evidence_id=evidence-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|none|kernel.commit insert_decision anchor_id=anchor-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|alice|kernel.commit erase_decision pub-e4x|{"erase":null,"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|alice|kernel.commit erase_decision hers-e4x-citer|{"erase":{"joined":[],"state":"done"},"state":{"kind":"available"}}
+H384|e4x|alice|kernel.commit erase_decision hers-e4x|{"erase":{"joined":[],"state":"done"},"state":{"kind":"available"}}
+H384|e4x|bob|behind her erases: kernel.egress.decide owner=e4x-bob-cites local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4x|bob|behind her erases: kernel.egress.decide owner=e4x-bob-cites remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4x|bob|behind her erases: kernel.commit insert_decision evidence_id=evidence-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e4x|none|behind her erases: kernel.egress.decide owner=e4x-none-cites local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e4x|none|behind her erases: kernel.egress.decide owner=e4x-none-cites remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e4x|none|behind her erases: kernel.commit insert_decision evidence_id=evidence-hers-e4x|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e5|alice|kernel.commit insert_decision (project) anchor_id=anchor-hers-e5|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e5|store|row hers-e5|{"anchor_id":null,"applies_to":"alice","author":"alice","class":"Normal","evidence_id":null,"scope":"project:<project>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+H384|e5|store|row hers-e5-citer|{"anchor_id":"anchor-hers-e5","applies_to":null,"author":null,"class":"Normal","evidence_id":"evidence-hers-e5","scope":"project:<project>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+H384|e5|bob|kernel.egress.decide owner=pub-e5 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e5|bob|kernel.egress.decide owner=pub-e5 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e5|bob|kernel.commit insert_decision evidence_id=evidence-hers-e5|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e5|bob|kernel.commit insert_decision anchor_id=anchor-hers-e5|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e5|none|kernel.egress.decide owner=pub-e5 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e5|none|kernel.egress.decide owner=pub-e5 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e5|none|kernel.commit insert_decision evidence_id=evidence-hers-e5|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e5|none|kernel.commit insert_decision anchor_id=anchor-hers-e5|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e6|alice|kernel.commit insert_observation (project) depends on hers-e6, cites|{"known_as_of":73,"merged":[],"receipt":{"commit_seq":73,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":73,"object_id":"oo-e6-cites"}]}
+H384|e6|alice|kernel.commit insert_observation (project) depends on hers-e6, about|{"known_as_of":74,"merged":[],"receipt":{"commit_seq":74,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":74,"object_id":"oo-e6-about"}]}
+H384|e6|alice|kernel.commit insert_observation (project) depends on hers-e6, applicability_target|{"known_as_of":75,"merged":[],"receipt":{"commit_seq":75,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":75,"object_id":"oo-e6-applicability_target"}]}
+H384|e6|alice|kernel.commit insert_observation (project) depends on hers-e6, implements|{"known_as_of":76,"merged":[],"receipt":{"commit_seq":76,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":76,"object_id":"oo-e6-implements"}]}
+H384|e6|bob|kernel.read object_ids=[oo-e6-cites,oo-e6-about,oo-e6-applicability_target,oo-e6-implements,hers-e6]|{"rows":[{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-implements","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-applicability_target","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-about","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-cites","observation":null,"scope":"project:<project>","visibility":"labeled"}],"state":{"kind":"available"}}
+H384|e6|bob|the first row of that page, whole|{"decision":null,"labeled":true,"object":{"created_commit_seq":76,"domain_id":"memory","invalidated_commit_seq":null,"object_id":"oo-e6-implements","object_kind":"observation","sensitivity":"normal","source_id":"lineage","source_kind":"assistant","source_revision":1,"superseded_by":null},"scope_id":"project:<project>","token":{"known_as_of":76,"object_id":"oo-e6-implements"},"visibility":"labeled"}
+H384|e6|bob|whether the page names the row that she alone reads|{"the page holds the id hers-e6":false}
+H384|e6|none|kernel.read object_ids=[oo-e6-cites,oo-e6-about,oo-e6-applicability_target,oo-e6-implements,hers-e6]|{"rows":[{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-implements","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-applicability_target","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-about","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":null,"disposition":null,"kind":"observation","object_id":"oo-e6-cites","observation":null,"scope":"project:<project>","visibility":"labeled"}],"state":{"kind":"available"}}
+H384|e6|none|the first row of that page, whole|{"decision":null,"labeled":true,"object":{"created_commit_seq":76,"domain_id":"memory","invalidated_commit_seq":null,"object_id":"oo-e6-implements","object_kind":"observation","sensitivity":"normal","source_id":"lineage","source_kind":"assistant","source_revision":1,"superseded_by":null},"scope_id":"project:<project>","token":{"known_as_of":76,"object_id":"oo-e6-implements"},"visibility":"labeled"}
+H384|e6|none|whether the page names the row that she alone reads|{"the page holds the id hers-e6":false}
+H384|e7|alice|kernel.commit insert_observation (project) evidence_id=evidence-hers-e7 anchor_id=anchor-hers-e7|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e7|bob|kernel.egress.decide owner=oo-e7 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e7|bob|kernel.egress.decide owner=oo-e7 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e7|bob|kernel.commit insert_decision evidence_id=evidence-hers-e7|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e7|bob|kernel.commit insert_decision anchor_id=anchor-hers-e7|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e7|none|kernel.egress.decide owner=oo-e7 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e7|none|kernel.egress.decide owner=oo-e7 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e7|none|kernel.commit insert_decision evidence_id=evidence-hers-e7|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e7|none|kernel.commit insert_decision anchor_id=anchor-hers-e7|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8|alice|kernel.commit disposition contradict on shared-e8, source_kind=user, evidence_id=evidence-hers-e8|{"dispositions":[{"denied":false,"disposition":"contradicted","event":"contradict","object_id":"shared-e8","outcome":"deny","previous_disposition":"active"}],"known_as_of":77,"merged":[],"receipt":{"commit_seq":77,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":77,"object_id":"shared-e8"}]}
+H384|e8|bob|kernel.egress.decide owner=shared-e8 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e8|bob|kernel.egress.decide owner=shared-e8 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e8|bob|kernel.commit insert_decision evidence_id=evidence-hers-e8|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8|bob|kernel.commit insert_decision anchor_id=anchor-hers-e8|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8|none|kernel.egress.decide owner=shared-e8 local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e8|none|kernel.egress.decide owner=shared-e8 remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e8|none|kernel.commit insert_decision evidence_id=evidence-hers-e8|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8|none|kernel.commit insert_decision anchor_id=anchor-hers-e8|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8|bob|kernel.read object_ids=[shared-e8]|{"rows":[],"state":{"kind":"available"}}
+H384|e8|none|kernel.read object_ids=[shared-e8]|{"rows":[],"state":{"kind":"available"}}
+H384|e8b|alice|kernel.commit disposition mark_disputed on shared-e8b, source_kind=user, evidence_id=evidence-hers-e8b|{"dispositions":[{"denied":false,"disposition":"disputed","event":"mark_disputed","object_id":"shared-e8b","outcome":"deny","previous_disposition":"active"}],"known_as_of":78,"merged":[],"receipt":{"commit_seq":78,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":78,"object_id":"shared-e8b"}]}
+H384|e8b|bob|kernel.egress.decide owner=shared-e8b local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e8b|bob|kernel.egress.decide owner=shared-e8b remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e8b|bob|kernel.commit insert_decision evidence_id=evidence-hers-e8b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8b|bob|kernel.commit insert_decision anchor_id=anchor-hers-e8b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8b|none|kernel.egress.decide owner=shared-e8b local asserted=sensitive|{"decision":{"refused":"wrong_scope"},"state":{"kind":"available"}}
+H384|e8b|none|kernel.egress.decide owner=shared-e8b remote asserted=sensitive|{"decision":{"refused":"unknown_sensitive"},"state":{"kind":"available"}}
+H384|e8b|none|kernel.commit insert_decision evidence_id=evidence-hers-e8b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8b|none|kernel.commit insert_decision anchor_id=anchor-hers-e8b|{"state":{"kind":"invalid","reason":"not_found"}}
+H384|e8b|bob|kernel.read object_ids=[shared-e8b]|{"rows":[{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-e8b","observation":null,"scope":"project:<project>","visibility":"labeled"}],"state":{"kind":"available"}}
+H384|e8b|none|kernel.read object_ids=[shared-e8b]|{"rows":[{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-e8b","observation":null,"scope":"project:<project>","visibility":"labeled"}],"state":{"kind":"available"}}
+H384|e9|alice|kernel.commit disposition mark_stale on shared-e9, source_kind=user, approval_object_id=hers-e9|{"dispositions":[{"denied":false,"disposition":"stale","event":"mark_stale","object_id":"shared-e9","outcome":"deny","previous_disposition":"active"}],"known_as_of":79,"merged":[],"receipt":{"commit_seq":79,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":79,"object_id":"shared-e9"}]}
+H384|i1|alice|kernel.commit supersede_decision shared-i1 by a successor with principal_only|{"state":{"kind":"invalid","reason":"invalid_input"}}
+H384|i2|alice|kernel.commit supersede_decision hers-i2 by a successor of the project|{"state":{"kind":"invalid","reason":"invalid_input"}}
+H384|i3|alice|kernel.commit supersede_decision hers-i3 folded into the live shared-i3|{"state":{"kind":"invalid","reason":"invalid_input"}}
+H384|i4|alice|kernel.commit disposition mark_stale on shared-i4, source_kind=user|{"dispositions":[{"denied":false,"disposition":"stale","event":"mark_stale","object_id":"shared-i4","outcome":"deny","previous_disposition":"active"}],"known_as_of":80,"merged":[],"receipt":{"commit_seq":80,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":80,"object_id":"shared-i4"}]}
+H384|i5|alice|kernel.commit retire_decision shared-i5|{"known_as_of":81,"merged":[],"receipt":{"commit_seq":81,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":81,"object_id":"shared-i5"}]}
+H384|i|bob|kernel.read object_ids=[shared-i1,hers-i2b,shared-i3,shared-i4,shared-i5]|{"rows":[{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-i4","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-i3","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-i1","observation":null,"scope":"project:<project>","visibility":"labeled"}],"state":{"kind":"available"}}
+H384|i|none|kernel.read object_ids=[shared-i1,hers-i2b,shared-i3,shared-i4,shared-i5]|{"rows":[{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-i4","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-i3","observation":null,"scope":"project:<project>","visibility":"labeled"},{"class":"normal","decision":{"decision_kind":"PROJECT_RULES","payload":{"rationale":"as stated","summary":"the project indents with spaces"}},"disposition":null,"kind":"decision","object_id":"shared-i1","observation":null,"scope":"project:<project>","visibility":"labeled"}],"state":{"kind":"available"}}
