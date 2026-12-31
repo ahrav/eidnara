@@ -778,11 +778,11 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     }
 }
 
-/// The kernel's flag that keeps a serving gateway's process on small pages, set ahead of `main`.
+/// The kernel's flag that keeps a serving gateway's process and a daemon's own on small pages, set ahead of `main`.
 ///
 /// mimalloc advises transparent huge pages for its arena, the standard library allocates ahead of `main`, and with the
-/// advice a gateway's few small allocations fault whole huge pages. Under the flag the kernel gives the process none,
-/// whatever the advice; mimalloc sets the same flag itself under `MIMALLOC_ALLOW_THP=0`.
+/// advice a gateway's few small allocations, and an idle daemon's, fault whole huge pages. Under the flag the kernel
+/// gives the process none, whatever the advice; mimalloc sets the same flag itself under `MIMALLOC_ALLOW_THP=0`.
 ///
 /// Each function here runs ahead of `main` and of the standard library's runtime. It allocates nothing, since an
 /// allocation would take the huge pages that the flag is to prevent; it opens, reads and sets the flag through
@@ -804,13 +804,15 @@ mod gateway_pages {
 
     use rustix::fs::{Mode, OFlags};
 
-    /// Sets the flag where the process's arguments are a serving gateway's and the host set no `MIMALLOC_ALLOW_THP`: a
-    /// host's setting stands, `1` as well as `0`. The environment is read as the kernel holds it, which is the one the
-    /// process was started with. mimalloc reads the first 10,000 variables alone: a `0` behind them keeps the flag from
-    /// being set here and is not read there, and that gateway keeps the advice.
+    /// Sets the flag where the process's arguments are a serving gateway's or a daemon's own and the host set no
+    /// `MIMALLOC_ALLOW_THP`: a host's setting stands, `1` as well as `0`. The environment is read as the kernel holds
+    /// it, which is the one the process was started with. mimalloc reads the first 10,000 variables alone: a `0` behind
+    /// them keeps the flag from being set here and is not read there, and that gateway keeps the advice. A daemon is
+    /// started with the launcher's three variables alone, so no setting of a host reaches it.
     ///
     /// The kernel keeps the flag across an `exec` and gives it to each child, so no command that starts a daemon may
-    /// run under it. A serving gateway starts no program.
+    /// run under it. A serving gateway starts no program. A daemon's own process takes the flag itself, here, so a
+    /// program that it starts runs under the flag too.
     ///
     /// Where the kernel's line of the arguments or the environment cannot be read, or the kernel refuses the flag, the
     /// process goes on as its host started it, and a gateway serves on the pages its host gives, with mimalloc's
@@ -820,10 +822,15 @@ mod gateway_pages {
         let open = |path: &CStr| {
             rustix::fs::open(path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).ok()
         };
-        let Some(arguments) = open(c"/proc/self/cmdline") else {
-            return;
-        };
-        if !names_serving_gateway(|chunk| rustix::io::read(&arguments, chunk).ok()) {
+        // One pass of the kernel's line for each reading: a read gives the line once.
+        let gateway = open(c"/proc/self/cmdline").is_some_and(|arguments| {
+            names_serving_gateway(|chunk| rustix::io::read(&arguments, chunk).ok())
+        });
+        let daemon = !gateway
+            && open(c"/proc/self/cmdline").is_some_and(|arguments| {
+                names_daemon(|chunk| rustix::io::read(&arguments, chunk).ok())
+            });
+        if !gateway && !daemon {
             return;
         }
         let Some(environment) = open(c"/proc/self/environ") else {
@@ -863,6 +870,18 @@ mod gateway_pages {
             _ => false,
         };
         each_entry(read, fits).is_some_and(|arguments| arguments > 1)
+    }
+
+    /// Whether `read` gives the arguments of a daemon's own process, as the kernel holds them: `serve` behind the
+    /// program's name and nothing behind it, the one line by which `start` and `restart` run a daemon. An idle daemon's
+    /// allocations are few and spread over its arena, so with the advice each faults a whole huge page.
+    pub(super) fn names_daemon(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
+        let fits = |place: usize, argument: &[u8]| match place {
+            0 => true,
+            1 => argument == b"serve",
+            _ => false,
+        };
+        each_entry(read, fits) == Some(2)
     }
 
     /// Whether `variable` of the environment is no setting of mimalloc's option for huge pages, whose name mimalloc
@@ -4996,6 +5015,41 @@ mod tests {
         assert!(flagged_behind(&[whole, b""]));
         assert!(!flagged_behind(&[whole, b"--scan", b""]), "cut short");
         assert!(!flagged_behind(&[whole]), "a read that failed");
+    }
+
+    /// The flag's reading of a daemon's own line is `serve` alone behind the program's name, as `start` runs it: a line
+    /// with a word behind it, a word that begins or ends as `serve` does, and each other command's line name no daemon,
+    /// a serving gateway's among them, whatever the size of the reads.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_flag_reads_a_daemons_own_line() {
+        let lines: &[(&[&str], bool)] = &[
+            (&["serve"], true),
+            (&["serve", "extra"], false),
+            (&["server"], false),
+            (&["serv"], false),
+            (&["gateway"], false),
+            (&["start"], false),
+            (&["start", "serve"], false),
+            (&[], false),
+        ];
+        for (line, daemon) in lines {
+            let mut kernel_line = vec![b'x'; gateway_pages::READ + 1];
+            kernel_line.push(0);
+            for argument in line.iter() {
+                kernel_line.extend_from_slice(argument.as_bytes());
+                kernel_line.push(0);
+            }
+            for step in [1, 2, 3, usize::MAX] {
+                let mut left = kernel_line.as_slice();
+                let read = |chunk: &mut [u8]| {
+                    let limit = step.min(chunk.len());
+                    left.read(&mut chunk[..limit]).ok()
+                };
+                let named = gateway_pages::names_daemon(read);
+                assert_eq!(named, *daemon, "{line:?} in reads of {step}");
+            }
+        }
     }
 
     #[test]

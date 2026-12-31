@@ -1057,15 +1057,18 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         daemon::process_memory::C_HEAP_ARENAS,
         "the serve entry point sets the arena limit before it starts threads"
     );
-    let launcher_keeps_huge_pages = || {
+    // A daemon's own process sets the flag ahead of `main`, whatever setting its launcher was started with: where the
+    // kernel gives the row, it reads off.
+    let daemon_takes_no_huge_pages = || {
         let published = host_runtime::read_connection_file(&publication).expect("connection file");
+        let flag = huge_page_flag(&published.pid.to_string());
         assert_eq!(
-            huge_page_flag(&published.pid.to_string()),
-            huge_page_flag("self"),
-            "the launcher hands the daemon the huge-page setting it was started with"
+            flag.as_deref().unwrap_or("THP_enabled:\t0"),
+            "THP_enabled:\t0",
+            "a started daemon runs without the kernel's flag"
         );
     };
-    launcher_keeps_huge_pages();
+    daemon_takes_no_huge_pages();
     require_own_huge_page_flag();
     client.close().await.expect("client closes");
     // The daemon's store sits under the contract layout, at the file the direct-host development descriptor opens.
@@ -1158,7 +1161,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (true, true));
     assert_eq!(value["versions"]["wire"], host_runtime::wire_digest());
-    launcher_keeps_huge_pages();
+    daemon_takes_no_huge_pages();
 
     // `search status` reaches the running daemon over a `cli` route and prints one JSON answer: the lifecycle record, or `unavailable` while the daemon has no search lifecycle owner.
     // The successor can answer `search status` with reason `store_starting` while its Kernel store opens.
@@ -1214,7 +1217,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     let value = out.json();
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (false, true));
-    launcher_keeps_huge_pages();
+    daemon_takes_no_huge_pages();
 
     // Final teardown.
     let out = run(&data, &["stop"]);

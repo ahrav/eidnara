@@ -1135,8 +1135,8 @@ fn a_hosts_huge_page_option_stands_in_any_case_of_its_name() {
     );
 }
 
-/// `start` has its caller's huge-page flag, which the daemon it launches inherits: no function ahead of `main` sets
-/// the flag for it. `start` is held at a gate that is the first act of its arm of `real_main`, so each such function
+/// `start` has its caller's huge-page flag: no function ahead of `main` sets the flag for it, and the daemon it launches
+/// sets its own. `start` is held at a gate that is the first act of its arm of `real_main`, so each such function
 /// has run when the flag is read, and it is killed and reaped at the gate, ahead of any work on a daemon. The daemon of
 /// `start` and of `restart` is held by `full_dev_mode_lifecycle_roundtrip`, in debug builds for x86-64 glibc alone.
 #[cfg(target_os = "linux")]
