@@ -1,0 +1,8 @@
+scripted.release	1 base runs with the results 4f11033cfcba7c59
+scripted-both.release	1 base runs with the results 4f11033cfcba7c59
+client.release	1 base runs with the results 4f11033cfcba7c59
+pinned.release	24 base runs with the results dba3ddfcd97e90f5
+tip.release	24 base runs with the results cd0fc5392c261a6b
+tip-client.release	24 base runs with the results cd0fc5392c261a6b
+scripted-write.version-2	1 base runs with the results 858826566c78e8ba
+tip.version-2	24 base runs with the results 4f42ba58c4e76192

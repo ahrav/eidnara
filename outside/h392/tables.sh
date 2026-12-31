@@ -23,6 +23,8 @@ function fam(l) {
   if (l ~ /^alone-/) return "alone";
   if (l ~ /^frame-/) return "frame";
   if (l ~ /^twin-/) return "twin";
+  if (l ~ /^second-binding-/) return "second-binding";
+  if (l ~ /^second-session-/) return "second-session";
   return l;
 }
 {
@@ -36,7 +38,7 @@ function fam(l) {
   }
 }
 END {
-  n = split("control,rename workspace,rename principal,rename hostsession,rename directory,rename gateway,rename alias,rename writeid,rename memory,rename call,frame,twin,swap,stutter-same,stutter-equal,rebind,restart,bind-order,find-order,deadlines,query-case,query-spaces,query-repeat,query-words,text-case,reversed,alone", order, ",");
+  n = split("control,rename workspace,rename principal,rename hostsession,rename directory,rename gateway,rename alias,rename writeid,rename memory,rename call,frame,twin,swap,stutter-same,stutter-equal,rebind,restart,bind-order,find-order,deadlines,query-case,query-spaces,query-repeat,query-words,text-case,second-binding,second-session,reversed,alone", order, ",");
   m = split("scripted.release,scripted-both.release,client.release,pinned.release,tip.release,tip-client.release,scripted-write.version-2,tip.version-2", tags, ",");
   printf "change";
   for (j = 1; j <= m; j++) printf "\t%s", tags[j];

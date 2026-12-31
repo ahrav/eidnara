@@ -1,0 +1,24 @@
+release	ChangedOneHop	1	0	0	
+release	StaleContent	5	0	0	
+release	DropsLastAtLimit	5	0	0	
+release	SwapsTopTwo	5	0	0	
+release	CompleteUnderBound	1	0	0	
+release	DirectoryMaps	4	0	0	
+release	ExpiryForAnyCategory	1	0	0	
+release	ExpiredReadsMissing	1	0	0	
+release	CaseSensitive	1	61	31	query-case x31 text-case x30 
+release	RebindKeepsFirst	2	0	0	
+release	RefusedBindBinds	2	0	0	
+release	ForeignHandleServes	2	0	0	
+version-2	ChangedOneHop	0	0	0	
+version-2	StaleContent	1	0	0	
+version-2	DropsLastAtLimit	0	0	0	
+version-2	SwapsTopTwo	0	0	0	
+version-2	CompleteUnderBound	1	0	0	
+version-2	DirectoryMaps	0	0	0	
+version-2	ExpiryForAnyCategory	0	0	0	
+version-2	ExpiredReadsMissing	0	0	0	
+version-2	CaseSensitive	0	10	5	text-case x5 query-case x5 
+version-2	RebindKeepsFirst	0	0	0	
+version-2	RefusedBindBinds	0	0	0	
+version-2	ForeignHandleServes	0	0	0	

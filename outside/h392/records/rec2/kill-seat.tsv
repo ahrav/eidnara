@@ -1,0 +1,20 @@
+release	UnstableOrder	8	27	13	stutter-equal x13 second-session x7 second-binding x7 
+release	SessionReuse	4	38	6	second-binding x19 rebind x19 
+release	NeighbourTakesAPlace	4	15	7	twin-late x5 twin-early x5 twin-ahead x5 
+release	PrefixScope	1	6	6	rename-workspace-nested x6 
+release	QueryCache	3	8	4	swap x8 
+release	SourcesOrder	3	2	2	find-order x2 
+release	PositionalOperations	0	35	35	bind-order x35 
+release	SpaceTerm	0	45	45	query-spaces x45 
+release	RepeatedTerm	0	7	7	query-repeat x7 
+release	TwinDedup	0	34	33	twin-ahead x33 twin-early x1 
+version-2	UnstableOrder	3	13	9	stutter-equal x8 second-session x2 second-binding x2 stutter-same x1 
+version-2	SessionReuse	10	0	0	
+version-2	NeighbourTakesAPlace	2	3	1	twin-late x1 twin-early x1 twin-ahead x1 
+version-2	PrefixScope	0	10	10	rename-workspace-nested x9 frame-bound x1 
+version-2	QueryCache	3	8	5	swap x8 
+version-2	SourcesOrder	6	15	10	rename-alias-reversed x10 rename-alias-nested x5 
+version-2	PositionalOperations	1	68	68	bind-order x68 
+version-2	SpaceTerm	0	67	67	query-spaces x67 
+version-2	RepeatedTerm	0	1	1	query-repeat x1 
+version-2	TwinDedup	2	49	49	twin-ahead x49 

@@ -12,8 +12,8 @@ weigh, and a variant's result must equal its original's on the same provider; no
 ## What the branch holds beside this directory
 
 - `crates/portable-conformance/tests/outside_h392/`: the generator (`variant.rs`, `names.rs`, `calls.rs`, `order.rs`,
-  `again.rs`, `noop.rs`, `more.rs`, `text.rs`), the rounds of a whole directory and their records (`rounds.rs`,
-  `drive.rs`, `places.rs`), and the lane's one run (`lane.rs`).
+  `again.rs`, `noop.rs`, `second.rs`, `more.rs`, `text.rs`), the rounds of a whole directory and their records
+  (`rounds.rs`, `drive.rs`, `places.rs`), and the lane's one run (`lane.rs`).
 - `crates/portable-conformance/tests/outside_h392_lane.rs`: the prototype of a lane, which runs with the crate's
   tests: the eleven shared-case files and every variant of each on the scripted provider; and the test of the second
   commit.
@@ -62,5 +62,12 @@ Each says its usage in its head. The paths in them are the seat's scratch direct
 
 `records/staged/` holds the lines of the runs ahead of the run of record (02:15 to 02:47 UTC), which gave the same
 counts, and `records/blind/` the runs of the four case files: on each provider, and under the ten defects.
+
+`records/second-binding/` holds the lines of one more change, made behind the run of record (`c6550ac255`): a second
+binding beside the first. `records/rec2/` is a second run of record at that commit, 03:50 to 04:14 UTC, with that
+change in every part and with the repair of the second commit: the rows that both runs hold are equal but the one
+place that turned in `rec1` on the scripted provider, which the repair keeps; the base runs give the digests of
+`rec1`; and the lane on a real build, which now holds the second binding too, ran 220 and 189 variants in 101.0 and
+79.3 s with one place a change, and 384 and 297 in 186.1 and 164.9 s with every place.
 
 `requests/` holds the seat's requests to the lead as filed.

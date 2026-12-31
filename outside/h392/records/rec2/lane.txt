@@ -1,0 +1,4 @@
+h392 lane, release, every-place: 384 variants of 6 files in 186.1 s; stop Ok(())
+h392 lane, version 2, every-place: 297 variants of 5 files in 164.9 s; stop Ok(())
+h392 lane, release, one-place: 220 variants of 6 files in 101.0 s; stop Ok(())
+h392 lane, version 2, one-place: 189 variants of 5 files in 79.3 s; stop Ok(())
