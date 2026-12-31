@@ -14,6 +14,7 @@ import { waitFor } from "../harness-primitives";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
+import { type Carried, carriersOf } from "./carriers";
 import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
@@ -367,7 +368,10 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
-    const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
+    // The hook of the outside seat h419, which no run of the tree sets and which is not meant to land: an arm whose
+    // capture a run turned off queues nothing, and the wait below would stand its whole time for it.
+    const isCapturing = arm.spec.memory === "eidnara" && !process.env.H419_NO_CAPTURE_WAIT;
+    const isQueued = isCapturing && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
     if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     return result;
@@ -602,7 +606,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number }> {
+): Promise<{ row: RecordRow; stored?: number; carried?: Carried[] }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -647,7 +651,9 @@ async function taskRow(
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
-    return { row, stored };
+    // The prototype of the outside seat h419: the task's last request by what carried each part of it.
+    const carried = runsEidnara(spec) && request ? carriersOf(request) : undefined;
+    return { row, stored, carried };
 }
 
 /** What one turn of history sent to the gateway that answered it from its script. */
@@ -757,6 +763,7 @@ async function livedSessions(
     const { arm } = living;
     const { time } = inputs;
     const rows: RecordRow[] = [];
+    const carriers: { task: string; parts: Carried[] }[] = [];
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
     let searchAdmission: unknown = null;
@@ -768,8 +775,15 @@ async function livedSessions(
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                const { row, stored } = await taskRow(living, at, task, inputs, harness.name);
+                const { row, stored, carried } = await taskRow(
+                    living,
+                    at,
+                    task,
+                    inputs,
+                    harness.name,
+                );
                 storedCount = stored;
+                if (carried) carriers.push({ task: task.id, parts: carried });
                 recordLine(row);
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
@@ -785,13 +799,13 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    return { rows, carriers, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
-    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
+    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows" | "carriers">,
 ): LivedRun {
     const { searchAdmission, fusedSearches, workTurns } = told;
     return {
@@ -914,6 +928,12 @@ async function runArm(
         tasks: rows.length,
     };
     writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
+    // The prototype of the outside seat h419: beside the records, since the form of a record holds no such member.
+    if (lived.carriers.length > 0) {
+        mkdirSync(join(dir, "carriers"), { recursive: true });
+        const lines = lived.carriers.map((line) => `${JSON.stringify(line)}\n`).join("");
+        writeFileSync(join(dir, "carriers", `${name}.jsonl`), lines, { flag: "wx" });
+    }
     return {
         harness: harness.name,
         age,
