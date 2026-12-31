@@ -73,6 +73,12 @@ writes:
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
+Where OpenCode is another release than the pinned one, or another build of it, and
+the daemon has no copy from before, setup says so first and asks whether to go on.
+Enter means no, and setup then writes nothing. After a yes that turns OpenCode's
+compaction off, its closing note says who compacts a session, unless
+`host.connection_file` names the daemon.
+
 You can run setup again. Where your user file names a summarizer, keeping it is
 the first answer, and the question on the ContextResearcher has as its default
 what the file says, with the model that stands there. So Enter at each question
@@ -192,9 +198,11 @@ the directory itself. No project is named where a session has none.
   run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
   for a file in your own configuration directory). Under such a home it says why
   no file is read. A reported OpenCode version
-  other than the release the harness closure pins, or another build of it
-  ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
-  fails, unless the daemon has its copy of the pinned release from before.
+  other than the release the harness closure pins
+  ([Supported harnesses](../../README.md#supported-harnesses-and-platform)), or
+  another build of it, where no launcher script or shim stands before it,
+  fails, unless the daemon has its copy of the pinned release from before. With
+  `host.connection_file` set, doctor cannot see that daemon's copy, and fails there.
   OpenCode Desktop, an unreadable version, a release below the plugin
   minimum, an off-pin release or build without that copy, a missing local server plugin
   entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
