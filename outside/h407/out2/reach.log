@@ -67,3 +67,27 @@ stderr: eidnara-host workspace: the delete is applied; it does not reach the sto
 eidnara-host workspace: read; nothing was written; data root: $S/b
 exit: 0   wall: 39 ms   at: 2026-12-31T06:24:35Z
 
+## P6-w-gone
+who: prototype
+$ host workspace archive --workspace w-gone --operator opr-zed > /dev/null 2>&1; host workspace export --workspace w-gone --operator opr-zed --to $X/probe-w-gone.mem; host workspace restore --workspace w-gone --operator opr-zed > /dev/null 2>&1; wc -c < $X/probe-w-gone.mem
+stdout: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":4,"joined":0,"daemon_written":0},"state":"written"}
+136
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/b
+exit: 0   wall: 44 ms   at: 2026-12-31T06:28:42Z
+
+## P6-w-nobody
+who: prototype
+$ host workspace archive --workspace w-nobody --operator opr-zed > /dev/null 2>&1; host workspace export --workspace w-nobody --operator opr-zed --to $X/probe-w-nobody.mem; host workspace restore --workspace w-nobody --operator opr-zed > /dev/null 2>&1; wc -c < $X/probe-w-nobody.mem
+stdout: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+136
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/b
+exit: 0   wall: 41 ms   at: 2026-12-31T06:28:42Z
+
+## P6-w-erase
+who: prototype
+$ host workspace archive --workspace w-erase --operator opr-zed > /dev/null 2>&1; host workspace export --workspace w-erase --operator opr-zed --to $X/probe-w-erase.mem; host workspace restore --workspace w-erase --operator opr-zed > /dev/null 2>&1; wc -c < $X/probe-w-erase.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+1021
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/b
+exit: 0   wall: 41 ms   at: 2026-12-31T06:28:42Z
+

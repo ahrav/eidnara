@@ -50,11 +50,11 @@ A record has an id, the line as typed, standard output, standard error and the e
 - A07 `host workspace erase-record --workspace w-erase --key mem_dabb12cd49c507597a2ea908d2d2f735 --operator opr-gus`: out `{"joined":[],"state":"done"}`, err E-ERASE, exit 0 (3,547 ms).
   - receipt: `done` and the data root; no key, no workspace, no operator, no time.
   - store: 49 `1c6cdd6f` eidnara-host `workspace_erase_record` 05:04:31, with one `change_event` of the kind `operator_remediation` whose payload holds `"audit":{"operator_id":"opr-gus","remediated_at":1798693471341,...}`; 51 and 52 the daemon's `erased record retirement`. `opr-gus` in the files: 1. `zqerase2` (the erased sentence's word) in the files: 0.
-  - next morning (M1-w-erase): OPEN-3. That a fourth memory stood, who erased it and when: not read.
+  - next morning (M1-w-erase): OPEN-3. That a fourth memory stood, who erased it and when: not read by `show`; the export's line counts `"erased":1` behind an archive (table 2, M6, added at 06:27 UTC).
 - A08 `host workspace delete-memory --workspace w-gone --operator opr-hal`: out `{"joined":[],"state":"done"}`, err E-DEL, exit 0 (2,937 ms).
   - receipt: `done` and the data root; no workspace, no operator, no time, no count of what was taken (the same bytes as A07's line and as A09's).
   - store: 53 `4cae7582` eidnara-host `workspace_delete_memory` 05:04:36; 54 `4cae7582` eidnara-daemon/kernel-erase `deleted project's records` actor `daemon` with four `operator_remediation` events, `"operator_id":"opr-hal"`; 56, 57. `opr-hal` in the files: 4. `zqgone` in the files: 0.
-  - next morning (M1-w-gone): OPEN-0, the same 53 bytes as `show --workspace w-nobody`, an id never written (M1-w-nobody).
+  - next morning (M1-w-gone): OPEN-0, the same 53 bytes as `show --workspace w-nobody`, an id never written (M1-w-nobody); the export's line counts `"erased":4` against 0 behind an archive (table 2, M6, added at 06:27 UTC).
 - A09 `host workspace delete-memory --workspace w-again --operator opr-ida`: out `{"joined":[],"state":"done"}`, err E-DEL, exit 0 (2,919 ms).
   - store: 58 `90a95d5e` eidnara-host `workspace_delete_memory` 05:04:42; 59 kernel-erase with four events, `"operator_id":"opr-ida"`; 61, 62. `opr-ida` in the files: 4.
 - A10 three seeding statements for `w-again` (`anew-1` to `anew-3`), each exit 0: commits 63 to 65 `90a95d5e` plugin `portable_seed`.

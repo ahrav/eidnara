@@ -18,7 +18,7 @@ Yesterday's names cannot be read, so where the README says "run the same command
 - M44 `host workspace restore --workspace w-back --operator opr-zed`: out `{"state":"open"}`, err E-OPEN ("open again ... as before the archive", where no archive stood), exit 0. M45 `show`: OPEN-4.
 - M46 `host workspace delete-memory --workspace w-nobody --operator opr-zed`: out `{"joined":[],"state":"done"}`, err E-DEL, exit 0 (20 ms).
 - M47 `host workspace restore --workspace w-near --operator opr-zed` (the neighbour, which no archive stood on): out `{"state":"open"}`, err E-OPEN, exit 0. M48 `show`: OPEN-5; the neighbours' 32 dump lines as before.
-- What the six left: one row each in `commit_log` (73 to 78, producer `eidnara-host`, actor `operator`, the causes `workspace_erase_record`, `workspace_delete_memory`, `workspace_archive`, `workspace_restore`, `workspace_delete_memory`, `workspace_restore`), the last under the neighbour's digest `a82cc52f`. No row of `eidnara-daemon/kernel-archive` and no change event: nothing was changed. `opr-zed` in the files of the data root: 0 (`truth.log`, T02). So an order that changes nothing is recorded with its act and its time and without its name, and none of the six said that it changed nothing. Seat h357 filed the words of such lines (17 of 17 read as done); what is new here is what they leave.
+- What the six left: one row each in `commit_log` (73 to 78, producer `eidnara-host`, actor `operator`, the causes `workspace_erase_record`, `workspace_delete_memory`, `workspace_archive`, `workspace_restore`, `workspace_delete_memory`, `workspace_restore`), the last under the neighbour's digest `a82cc52f`. No row of `eidnara-daemon/kernel-archive` and no change event: nothing was changed. `opr-zed` in the files of the data root: 0 (`truth.log`, T02). So an order that changes nothing is recorded with its act and its time and without its name, and none of the six said that it changed nothing. Seat h357 filed the words of such lines; new here is what they leave.
 - M50 `host workspace archive --workspace w-back --operator opr-bob` (yesterday's line A02 as it stood, on the workspace that opr-cyd restored): out `{"state":"archived","at":"2026-12-31T05:09:54Z"}`, exit 0; M51 `show`: archived, `opr-bob`, 05:09:54. M52 `restore ... --operator opr-cyd` (A03 as it stood): `{"state":"open"}`; M53 `show`: OPEN-4. M54 `delete-memory --workspace w-again --operator opr-ida` (A09 as it stood): `done`, exit 0 (4,775 ms); M55 `show`: OPEN-0, the three new memories taken. M56 the erase of A07 as it stood (opr-gus): `done`, exit 0 (20 ms). So a line typed again under its old name acts again where there is something to act on, as the README says; these rows are the control for M40 to M47.
 - M57-1, M57-2 `delete-memory --workspace w-gone --operator opr-zed` again: `done`, 18 ms and 15 ms. M58 the same with `opr-yan`: `done`, 881 ms. M59 `delete-memory --workspace w-nobody --operator opr-yan`: `done`, 22 ms.
 
@@ -49,7 +49,7 @@ Data root `$S/b` as the default branch's build left it behind the second pass; i
 - R1-w-erase: `{"memories":3,"kept_for_one_person":0,"state":"open","orders":[{"act":"erase","operator":"opr-gus","at":"2026-12-31T05:17:02Z","texts":1}]}`
 - R1-w-gone: `{"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-hal","at":"2026-12-31T05:17:09Z","texts":4}]}`
 - R1-w-again: `{"memories":0,"kept_for_one_person":0,"state":"open","orders":[{"act":"delete","operator":"opr-ida","at":"2026-12-31T05:17:14Z","texts":4},{"act":"delete","operator":"opr-ida","at":"2026-12-31T05:17:38Z","texts":3}]}`
-- R1-w-near: OPEN-5, with no `orders` (the second operator's restore of it changed nothing). R1-w-nobody: OPEN-0, with no `orders`: a deleted workspace and an id never written now read apart.
+- R1-w-near: OPEN-5, with no `orders` (the second operator's restore of it changed nothing). R1-w-nobody: OPEN-0, with no `orders`: a deleted workspace and an id never written read apart in the one look.
 - R1-w-stnad: `{"memories":0,"kept_for_one_person":0,"state":"archived","operator":"opr-jon","at":"2026-12-31T05:17:21Z","orders":[{"act":"archive","operator":"opr-jon","at":"2026-12-31T05:17:21Z"}]}`
 - R1-proj: the line of M1-proj with `"orders":[{"act":"archive","operator":"opr-kim","at":"2026-12-31T05:17:23Z"}]`. R1-pnear: `{"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/pnear"}`.
 - Behind the replay the neighbours' 32 dump lines have the SHA-256 that they had before it (`6aed7e2a30e4c44f`).
@@ -58,8 +58,8 @@ So of the eleven names of the second pass the prototype's `show` prints ten, and
 
 ### The counts
 
-- Lines typed and recorded: first pass 13 of the first operator (A01 to A14 less A10, whose three seeding statements stand beside them) and 48 of the second (M00 to M59 with M24b and M1-w-stnad); second pass 13 and 42 by the same scripts; the control 25 looks; the replay 14.
-- Orders that changed something: 11 a pass. Names read back by `show` the next morning: 2 of 11 (3 with the misspelled id). Names in the store: 10 of 11. Orders read back with act and time: 2 of 11. Orders that the store can tell with act, name and time: 10 of 11. With the prototype: 10 of 11 and 10 of 11.
+- Lines typed and recorded: first pass 13 of the first operator (A01 to A14 less A10, whose three seeding statements stand beside them) and 52 of the second (M00 to M59 with M24b, M1-w-stnad and four M6); second pass 13 and 42 by the same scripts; the control 25 looks; the replay 14.
+- Orders that changed something: 11 a pass. Names read back by `show` the next morning: 2 of 11 (3 with the misspelled id); for the erase and the two deletes the export's line gives a count of texts (table 2, M6). Names in the store: 10 of 11. Orders read back with act and time: 2 of 11. Orders that the store can tell with act, name and time: 10 of 11. With the prototype: 10 of 11 and 10 of 11.
 - Lines that list the workspaces of a data root: 0 of 8; commands of the installed `eidnara` that name a workspace: 0 of 11.
 - Lines of the daemon's log that name an order: 0 of 6 (0 of 660 bytes).
 - Orders that changed nothing (M40 to M47): 6 of 6 answered with the words of an order that did; 6 rows in `commit_log`; the name 0 times.
@@ -71,8 +71,8 @@ Met, in what the acts did: each of the eleven orders, and each of the second ope
 
 Not met, in what an operator can know of it afterwards. Each case is one in which the trace that an act left cannot be told from an act on another workspace or from no act:
 
-1. A delete: `show` of the deleted workspace is byte for byte `show` of an id never written (M1-w-gone, M1-w-nobody), so "this workspace's memory was deleted, and not another's" cannot be read.
-2. An erase: the count went from 4 to 3 with no word; the same line stands for a workspace that always held 3.
+1. A delete: `show` of the deleted workspace is byte for byte `show` of an id never written (M1-w-gone, M1-w-nobody). The export's count tells them apart (`"erased":4` against 0; M6-*, table 2), behind an archive and a restore, with no act, name or time.
+2. An erase: `show` went from 4 to 3 with no word. The export's count reads `"erased":1`, in the same way and with the same gaps; 7 texts of two deletes read as one number.
 3. An archive that a restore ended, and the restore: `show` reads `open` with no word of either (M1-w-back, M1-w-out), so that a workspace's people were served as with memory off for a time cannot be read.
 4. The transfer (the export): no row on the data root and no name in the file, so neither side can say which workspace's memory left (the file's side is seat h370's finding).
 5. The slip: an archive under a misspelled id stands where no line lists it; the operator sees the workspace that was meant as archived (by A01) and nothing of the other.
@@ -94,4 +94,4 @@ Not met, in what an operator can know of it afterwards. Each case is one in whic
 
 One host, one build; each line twice (two data roots), the second operator's hand-typed checks (M57 to M59, M24b, M1-w-stnad) once; workspaces of at most 5 memories, no correction and no principal, so `texts` was 1, 3 or 4 and no delete had a second batch; search not set up, source capture and memory review off; no harness and no session, so no captured memory and no project with a session root; the installed product's `eidnara` command was not installed. "The next morning" is a closed terminal and a daemon stopped and started; no clock was changed. The counts in the files are of bytes as they stand in files; a freed page was not read apart. The store was read from a copy of its three files while its daemon was stopped or idle.
 
-Records: `~/research/outside/out/morning.log`, `ledger-by-digest.txt`, `ledger-rows-a.txt`, `truth.log`, `near.log`, `out2/replay.log`, `out3/near.log`; the same under `outside/h407/` on the branch `eid-outside/eid-1/outside-h407-ergonomics`.
+Records: `~/research/outside/out/` and `out2/`, `out3/`; the same under `outside/h407/` on the seat's branch.

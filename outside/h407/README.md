@@ -23,6 +23,7 @@ roots of the seat's own, memories made with the README's seeding statement.
 - `rig/first.sh`: the first operator's eleven orders and the new memories behind a delete. `rig/morning.sh`: the second
   operator's lines for the seven questions. `rig/morning2.sh`: the second operator's own orders under another name.
   `rig/morning3.sh`: yesterday's lines typed again as they stood.
+- `rig/find.sh`: one gateway, one Bind and one Find of a workspace, as a host reads it.
 - `rig/near.sh`: the neighbours as they stand: `workspace show` of both, and a SHA-256 over the lines of a text dump of
   the Kernel store that hold a neighbour's marked word or object id. `rig/truth.sh`: the count of a word in the files
   of the data root. `rig/ledger.sh`: what the Kernel store holds of the orders, read with `sqlite3` from a copy.
@@ -80,3 +81,11 @@ One host, one build of the default branch and one of the prototype; each line tw
 (one of 600 for the prototype's cost), no correction and no principal; search not set up, source capture and memory
 review off; no harness session. "The next morning" is a closed terminal and a daemon stopped and started; no clock was
 changed.
+
+## A sentence of the prototype's commit that does not hold
+
+The message of the prototype's commit says that an operator "could not ... tell a deleted workspace from an id never
+written". The default branch has one line that tells them apart: `workspace export` counts the erased texts of an
+archived workspace in its line (`"erased":4` for the deleted workspace of this run, 0 for the id never written;
+`out/morning.log`, records M6-*). The seat saw it behind the push, so the message stands as it was pushed and this
+paragraph stands beside it; the requests carry the correction of 06:27 UTC.

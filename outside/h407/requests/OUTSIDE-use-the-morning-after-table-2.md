@@ -47,7 +47,16 @@ The other places that the documents name:
 - M23 `host workspace show --workspace w-back --history`: `eidnara-host: unknown workspace argument` and the usage, 45 lines.
 - M24 `host workspace show --workspace w-back --operator opr-zed`: `eidnara-host: unknown workspace argument: --operator` and the usage, 45 lines (M24b).
 
-Answers. Q2: the state of each id that is asked for, 10 of 10 looks. Q3: an archive that stands (2 of the 11 orders; a third for the misspelled id). Q4: 2 of the 11 names. Q5: 2 of the 11 times. For an archive that a restore ended, a restore, an erase, a delete and an export: 0 lines on any surface.
+Answers. Q2: the state of each id that is asked for, 10 of 10 looks. Q3: an archive that stands (2 of the 11 orders; a third for the misspelled id). Q4: 2 of the 11 names. Q5: 2 of the 11 times. For an archive that a restore ended, a restore and an export: 0 lines on any surface. For an erase and a delete: 0 lines of `show`, of the log and of the status; the one way round is the export's count, typed once at 06:26 UTC behind the first form of this table (M6-*): `archive`, `export --to $X/probe-<id>.mem` and `restore` of each id, under the name `opr-zed`. `w-gone`: `{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":4,"joined":0,"daemon_written":0},"state":"written"}`; `w-nobody`: the same with `"erased":0`; `w-erase`: `"records":3,"revisions":3` and `"erased":1`; `w-again`: `"records":0` and `"erased":7`. So the count of erased texts can be read, with no act, no name and no time, at the price of three lines that take the workspace out of use meanwhile and write a file.
+
+### A host's look through the gateway (`finds.log`)
+
+One `eidnara-host gateway` each, a Bind of version 1 and a Find for `harbor` (a word of every seeded sentence), on the first data root:
+
+- `w-stand` (archived, 4 memories kept), `w-gone` (deleted) and `w-nobody` (never written): the same answer, `{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}`. The Bind answers of the four are equal but for the handle and the id.
+- `w-near`: five results (`mem_e1767fb5...`, `mem_ca2ddea2...`, `mem_66b76e02...`, `mem_fa4810cd...`, `mem_20c83906...`), each `"label":"inferred"`.
+
+So a host reads an archived workspace, a deleted one and one never written alike, as the contract has it for a workspace served as with memory off; the operator's `show` is the one look that tells an archive.
 
 ### The installed product's own command (`cli.log`)
 

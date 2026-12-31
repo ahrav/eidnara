@@ -1,0 +1,4 @@
+w-stand: {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+w-near: {"request_id":"f-1","results":[{"source":"memory","key":"mem_e1767fb50c942c1ed7f3f6ccc121d97d","revision":1,"label":"inferred"},{"source":"memory","key":"mem_ca2ddea225963ba82703d4ea579dbb04","revision":1,"label":"inferred"},{"source":"memory","key":"mem_66b76e02697671358836cd29e01439a5","revision":1,"label":"inferred"},{"source":"memory","key":"mem_fa4810cdaa73ba0357c35d140f43dca6","revision":1,"label":"inferred"},{"source":"memory","key":"mem_20c83906a344071f423211f62dd2f26c","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+w-gone: {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+w-nobody: {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
