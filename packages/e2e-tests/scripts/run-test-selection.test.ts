@@ -3,7 +3,13 @@ import { closeSync, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimPort } from "../src/opencode-runner/port-claims";
-import { parseArgs, runEach, selectedTestFiles, UsageError } from "./run-test-selection";
+import {
+    parseArgs,
+    runEach,
+    selectedTestFiles,
+    startOrder,
+    UsageError,
+} from "./run-test-selection";
 import { validateModeManifest } from "./validate-mode-manifest";
 
 describe("test selection arguments", () => {
@@ -75,6 +81,15 @@ describe("test selection arguments", () => {
         expect(files.every((file) => file.startsWith("tests/") && file.endsWith(".test.ts"))).toBe(
             true,
         );
+    });
+
+    it("starts whole-history first, and every other file once in its order", () => {
+        const fixture = selectedTestFiles("rust", "fixture");
+        const [first, ...others] = startOrder(fixture);
+        expect(first).toBe("tests/whole-history.test.ts");
+        expect(others).toEqual(fixture.filter((file) => file !== first));
+        const payload = selectedTestFiles("rust", "payload");
+        expect(startOrder(payload)).toEqual(payload);
     });
 });
 

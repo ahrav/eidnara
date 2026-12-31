@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Deadline } from "../../shared/host-client";
-import { KernelClient, MAX_READ_OBJECT_IDS, type ReadRow } from "../../shared/kernel-client";
+import {
+    isAvailable,
+    KernelClient,
+    MAX_READ_OBJECT_IDS,
+    type ReadRow,
+} from "../../shared/kernel-client";
 import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
@@ -959,6 +964,93 @@ describe("a contested statement in explicit search", () => {
         });
         const packed = packSearchResults(OBJECT_A, [result], "/repo");
         expect(packed.text.endsWith(`\nContested by ${OBJECT_B}`)).toBe(true);
+    });
+
+    const contestsOf65 = async (
+        settled: () => void,
+        clock = () => 0,
+        connectionIdentity = () => "gen-1",
+    ) => {
+        const kernel = new FakeKernel();
+        const transport = Object.assign(new FakeKernelTransport(kernel), { connectionIdentity });
+        const scope = { sessionId: "ses-contest", projectRoot: "git:contest-project" };
+        const kernelClient = new KernelClient({ transport, enabled: true, clock, ...scope });
+        const seed = (object_id: string, rationale?: string) =>
+            kernel.seedDecision({
+                object_id,
+                projectRoot: "git:contest-project",
+                decision_kind: "CONFIG_VALUES",
+                summary: observation,
+                labeled: false,
+                source_id: "memory_capture",
+                ...(rationale === undefined ? {} : { rationale }),
+            });
+        for (let n = 0; n < 65; n += 1) seed(`mem_seen_${n}`);
+        for (let n = 0; n < 65; n += 1)
+            seed(`mem_said_${n}`, contestedBy({ memory: `mem_seen_${n}`, stated_seq: 1 }));
+        const read = await kernelClient.read({ surface: "explicit_search", gated: false });
+        if (!isAvailable(read)) throw new Error("the rows were not read");
+        const results = read.rows.map((row) => memoryResultFromRow(row, 1, "exact"));
+        const call = transport.call.bind(transport);
+        transport.call = async (request) => {
+            const answer = await call(request);
+            settled();
+            return answer;
+        };
+        transport.calls.length = 0;
+        const { rows } = read;
+        const note = await resolveContests({ client: kernelClient, results, rows, asOf: null });
+        expect(note).toBe(unchecked);
+        const contests = results.flatMap((result) =>
+            result.source === "memory" && result.contestedBy ? [result.contestedBy] : [],
+        );
+        expect(contests).toHaveLength(65);
+        const unread = contests.filter(({ excerpt }) => excerpt === undefined);
+        return { calls: transport.calls, unread };
+    };
+
+    test("without a deadline of the caller's the questions for marks share two seconds of the client's clock", async () => {
+        let now = 0;
+        const settled = () => {
+            now += 1_250;
+        };
+        const { calls, unread } = await contestsOf65(settled, () => now);
+        expect(calls.map(({ timeoutMs }) => timeoutMs)).toEqual([2_000, 750]);
+        const last = (calls[1]?.body as { ids: string[] }).ids;
+        expect(unread).toEqual(last.map((memory) => ({ memory })));
+    });
+
+    test("where another daemon comes between two questions for marks, asks it none and leaves each contest in doubt", async () => {
+        let generation = 1;
+        const settled = () => {
+            generation = 2;
+        };
+        const { calls, unread } = await contestsOf65(settled, undefined, () => `gen-${generation}`);
+        expect(calls).toHaveLength(1);
+        expect(unread).toHaveLength(65);
+    });
+
+    test("makes the excerpt of one contesting memory once for all the statements that it contests", async () => {
+        let made = 0;
+        const row = observed();
+        const payload = { ...(row.decision?.payload as object) };
+        Object.defineProperty(payload, "summary", {
+            enumerable: true,
+            get: () => {
+                made += 1;
+                return observation;
+            },
+        });
+        const rows = [{ ...row, decision: { ...row.decision, payload } } as unknown as ReadRow];
+        const results = [1, 2, 3].map(() =>
+            memoryResultFromRow(contested(contestedBy(record)), 1, "exact"),
+        );
+        const { client: kernelClient } = fromRows([observed()]);
+        await resolveContests({ client: kernelClient, results, rows, asOf: 1 });
+        const contest = { memory: OBJECT_B, excerpt: JSON.stringify(observation) };
+        for (const result of results)
+            expect(result.source === "memory" && result.contestedBy).toEqual(contest);
+        expect(made).toBe(1);
     });
 
     test("an observation a capped read leaves out is named without its text", async () => {

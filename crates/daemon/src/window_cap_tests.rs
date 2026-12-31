@@ -822,6 +822,244 @@ async fn a_fold_that_moved_behind_the_pass_holds_the_archive_back() {
     assert!(!stored().contains(&(1, 3, false)), "{next}");
 }
 
+/// The archive drops the answer of the run that stalled, so that run is cancelled at the producer. Its end writes no
+/// other reason over the archive's. The pass waits for no end of that run: with the cancel unanswered it is answered
+/// while a paused clock stands, and the firing is still there.
+#[tokio::test(flavor = "current_thread")]
+async fn an_archive_cancels_the_run_of_the_firing_it_ends() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, messages) = stalled_firing_at_the_cap(&producer).await;
+    producer.block_cancel.store(true, Ordering::SeqCst);
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
+    let archiving = pass(&handler, &messages).await;
+    assert_eq!(began.elapsed(), Duration::ZERO);
+    let live = &handler.live_history_summarizer_sessions;
+    assert!(live.lock().unwrap().contains_key("ses"));
+    tokio::time::resume();
+    producer.block_cancel.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    assert_eq!(
+        archiving["history_summarizer"]["no_fire"], "archived",
+        "{archiving}"
+    );
+    wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+    assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    let after = store.load("ses").unwrap().meta.history_summarizer;
+    assert_eq!(after.state, HistorySummarizerPhase::Idle);
+    assert_eq!(
+        after.last_abandon.map(|abandon| abandon.reason),
+        Some(memory_store::HistorySummarizerAbandonReason::WindowArchived)
+    );
+    // An abandon by the firing would set these.
+    assert_eq!(after.failure_backoff_at_ms, None);
+    assert_eq!(after.last_failure, None);
+}
+
+/// The first model's run is over when its firing is cancelled ahead of the next model: one that answered gets no cancel,
+/// and one that failed keeps the one that its failure got.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_cancelled_between_two_models_cancels_no_run_that_is_over() {
+    for failed in [false, true] {
+        let producer = Arc::new(ProducerState::default());
+        if failed {
+            let permanent = HistorySummarizerProducerError::RunFailed {
+                run_id: "run-1".to_string(),
+                detail: "the model refused".to_string(),
+                classification: Some(history_summarizer_producer::ErrorClassification {
+                    class: history_summarizer_producer::ErrorClass::Permanent,
+                    retry_after_secs: None,
+                    scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+                }),
+                class_field_present: true,
+            };
+            producer
+                .await_results
+                .lock()
+                .unwrap()
+                .push_back(Err(permanent));
+        } else {
+            let unusable = "no document".to_string();
+            producer.outputs.lock().unwrap().push_back(unusable);
+        }
+        producer.block_close_attempt.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["test/model".to_string(), "test/fallback".to_string()],
+            ..default_test_config()
+        };
+        let (handler, _store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.close_attempts, 1).await;
+        let ended = if failed {
+            vec![first_run(&producer)]
+        } else {
+            vec![]
+        };
+        assert_eq!(*producer.cancels.lock().unwrap(), ended, "failed: {failed}");
+
+        handler.cancel_history_summarizer_work("ses");
+        wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), ended, "failed: {failed}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+}
+
+/// The run fails, and so does the cancel that its firing sends for that, so it may still be at work. A cancel of the firing
+/// that comes while the producer closes tries once more.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_cancelled_behind_a_cancel_that_failed_tries_once_more() {
+    let producer = Arc::new(ProducerState::default());
+    let failed = || HistorySummarizerProducerError::Protocol("no answer".to_string());
+    producer
+        .await_results
+        .lock()
+        .unwrap()
+        .push_back(Err(failed()));
+    producer.cancel_errors.lock().unwrap().push_back(failed());
+    producer.block_close.store(true, Ordering::SeqCst);
+    let (handler, _store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    call_transform(&handler, big_messages()).await;
+    wait_for_count(&producer.closes, 1).await;
+    assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+
+    handler.cancel_history_summarizer_work("ses");
+    wait_for_count(&producer.closes, 2).await;
+    producer.block_close.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+    let run = first_run(&producer);
+    assert_eq!(*producer.cancels.lock().unwrap(), [run.clone(), run]);
+}
+
+/// The run was cancelled once already, behind a write of its name that found no row or behind a second look that failed. A
+/// cancel of the firing that comes while the producer closes sends a second one only where the first failed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_cancelled_behind_the_end_of_its_run_cancels_it_only_where_that_failed() {
+    for (is_unwritten, failed_first) in [(true, false), (true, true), (false, false), (false, true)]
+    {
+        let case = format!("unwritten {is_unwritten}, failed first {failed_first}");
+        let producer = Arc::new(ProducerState::default());
+        producer.block_start.store(is_unwritten, Ordering::SeqCst);
+        producer.block_close.store(true, Ordering::SeqCst);
+        let lost = || HistorySummarizerProducerError::Protocol("no answer".to_string());
+        if !is_unwritten {
+            let looks = [HistorySummarizerProducerError::TimedOut, lost()].map(Err);
+            producer.await_results.lock().unwrap().extend(looks);
+        }
+        if failed_first {
+            producer.cancel_errors.lock().unwrap().push_back(lost());
+        }
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.starts, 1).await;
+        if is_unwritten {
+            store
+                .delete_session("ses", project.to_str().unwrap())
+                .unwrap();
+            producer.block_start.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+        }
+        wait_for_count(&producer.closes, 1).await;
+        let run = first_run(&producer);
+        assert_eq!(
+            *producer.cancels.lock().unwrap(),
+            std::slice::from_ref(&run),
+            "{case}"
+        );
+
+        handler.cancel_history_summarizer_work("ses");
+        if failed_first {
+            wait_for_count(&producer.closes, 2).await;
+        }
+        producer.block_close.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+        let cancels = producer.cancels.lock().unwrap().clone();
+        assert_eq!(cancels, vec![run; 1 + usize::from(failed_first)], "{case}");
+    }
+}
+
+/// A followed run that is over when the cancel comes: the runner has it no more, it answered, or it failed and was
+/// cancelled for that. It gets no further cancel, but for one whose own cancel failed, which can still be at work.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_cancelled_behind_the_end_of_its_run_cancels_it_only_where_that_failed() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum End {
+        Missing,
+        Answered,
+        Cancelled,
+        CancelFailed,
+    }
+    for (end, ahead, behind) in [
+        (End::Missing, 0, 0),
+        (End::Answered, 0, 0),
+        (End::Cancelled, 1, 1),
+        (End::CancelFailed, 1, 2),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_close.store(true, Ordering::SeqCst);
+        let failed = || HistorySummarizerProducerError::Protocol("no answer".to_string());
+        match end {
+            End::Missing => {
+                let missing = RunState::Missing {
+                    detail: Some("gone".to_string()),
+                };
+                producer.status_results.lock().unwrap().push_back(missing);
+            }
+            End::Answered => {}
+            End::Cancelled | End::CancelFailed => {
+                let mut results = producer.await_results.lock().unwrap();
+                results.push_back(Err(failed()));
+            }
+        }
+        if end == End::CancelFailed {
+            producer.cancel_errors.lock().unwrap().push_back(failed());
+        }
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        let no_fire = &response["history_summarizer"]["no_fire"];
+        assert_eq!(no_fire, "reattaching", "{end:?}");
+        wait_for_count(&producer.closes, 1).await;
+        assert_eq!(producer.cancels.lock().unwrap().len(), ahead, "{end:?}");
+
+        handler.cancel_history_summarizer_work("ses");
+        if behind > ahead {
+            wait_for_count(&producer.closes, 2).await;
+        }
+        producer.block_close.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_reattach_to_finish(&handler).await;
+        let cancels = producer.cancels.lock().unwrap().clone();
+        assert_eq!(
+            cancels,
+            vec!["producer-session:run-stale"; behind],
+            "{end:?}"
+        );
+    }
+}
+
+/// A cancelled firing writes no end of its run, also where its row still holds the run.
+#[tokio::test(flavor = "current_thread")]
+async fn a_cancelled_firing_leaves_the_row_that_holds_its_run() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir) = held_firing(&producer).await;
+    let held = store.load("ses").unwrap();
+    assert_eq!(
+        held.meta.history_summarizer.state,
+        HistorySummarizerPhase::AwaitingProducer
+    );
+    handler.cancel_history_summarizer_work("ses");
+    wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+    assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    let after = store.load("ses").unwrap();
+    assert_eq!(after.row_version, held.row_version);
+    assert_eq!(after.meta, held.meta);
+}
+
 /// A fallback chain persists an idle state in backoff before it closes the rejected attempt and
 /// fires its next model. An archive in that gap ends the chain, so the first model's run is the
 /// only one.
@@ -1388,8 +1626,11 @@ mod request_loop {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let mut long = user_row();
+        // Some 21,000 tokens: over the 13,000 up to which the answers keep a message beside its summary in this window, and
+        // within the 32,000 that a run is given.
+        let rule = "Keep the pears dry. ".repeat(3);
         long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
-            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user. {rule}") }))
             .collect();
         let rows = [
             long,
@@ -1403,14 +1644,20 @@ mod request_loop {
                 .filter(|id| rows.iter().any(|row| row["id"] == *id))
                 .collect()
         };
-        let first = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let small_window = async |rows: &[Value], boundary: &Value, more_behind: bool| {
+            let mut sent = request(rows, boundary);
+            sent["usage"]["context_limit_tokens"] = json!(50_000);
+            sent["suffix_follows"] = json!(more_behind);
+            send(&handler, &store, sent).await
+        };
+        let first = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
         assert_eq!(ids_in(&first), ["user-row"]);
-        let folded = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let folded = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(folded["boundary"]["mid"], "user-row", "{folded}");
         assert!(ids_in(&folded).is_empty(), "{folded}");
 
-        let next = pass(&handler, &store, &rows, &folded["boundary"]).await;
+        let next = small_window(&rows, &folded["boundary"], false).await;
         assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
     }
 
@@ -1488,12 +1735,20 @@ mod request_loop {
             sent["usage"]["current_total_input_tokens"] = json!(tokens);
 
             let first = send(&handler, &store, sent.clone()).await;
-            let second = send(&handler, &store, sent).await;
+            let second = send(&handler, &store, sent.clone()).await;
             let prompts = producer.prompts.lock().unwrap().clone();
             let read = prompts.first().map(|prompt| prompt.contains(LAST_RULE));
             assert_eq!(read, reads_last_rule, "{case}: {first}");
             if reads_last_rule.is_some() {
                 assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
+                // The answers keep a message of up to 52,000 tokens beside its summary in this window.
+                sent["boundary"] = second["boundary"].clone();
+                let third = send(&handler, &store, sent).await;
+                for answer in [second, third] {
+                    let served = answer["native_messages"].to_string();
+                    assert_eq!(served.matches(LAST_RULE).count(), 1, "{case}: {served}");
+                    assert_eq!(served.matches("Rule 1:").count(), 1, "{case}");
+                }
                 continue;
             }
             let expected = if overruns == 4 {

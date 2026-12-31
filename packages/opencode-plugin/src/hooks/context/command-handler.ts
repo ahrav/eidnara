@@ -29,6 +29,7 @@ import {
     memoryOffBeside,
     memoryStatusText,
     type sessionMemoryOff,
+    statusOfRoot,
     TYPED_AT,
     unreadCommandLinesText,
 } from "../../shared/memory-capture";
@@ -58,7 +59,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
-import { personLine } from "../../shared/named-person";
+import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -626,6 +627,7 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: offers === false ? undefined : deps.memoryNotice,
+        offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -679,6 +681,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
+    /** What each command says in a session of which nothing goes to the daemon yet. */
+    heldNotice?: (sessionId: string) => string | undefined;
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
@@ -771,6 +775,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             const target = { command: input.command, sessionId };
             let result = "";
             let statusRead = false;
+
+            const held = deps.heldNotice?.(sessionId);
+            if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
 
             if (isRecomp) reply(deps, target, `## Eidnara Recomp: Off\n\n${RECOMP_OFF}`);
 
@@ -953,12 +960,20 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const person = deps.moduleClient.personOf?.(sessionId, projectRoot);
+                // As the memory commands do, which refuse a session whose directory OpenCode did not name.
+                const client = named
+                    ? deps.kernelClient?.({ sessionId, projectRoot: named })
+                    : undefined;
+                lines.push("", sessionNameLines(person, client));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const isRootKnown = named === projectRoot;
+                const counted = statusOfRoot(rustStatus, isRootKnown);
                 const noFold =
                     isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
                 const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
@@ -967,11 +982,10 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
+                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const named = await deps.namedProjectRoot?.(sessionId);
-                const usage = modelUsageLines(rustStatus, named === projectRoot);
+                const usage = modelUsageLines(rustStatus, isRootKnown);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;

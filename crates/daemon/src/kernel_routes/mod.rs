@@ -16,6 +16,7 @@ pub(crate) mod erase;
 mod export;
 pub mod health;
 pub mod ingest;
+pub(crate) mod kept_lists;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
@@ -38,7 +39,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::{UnitOutcome, UnitRunner};
 use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
-pub(crate) use project::ProjectBinding;
+pub(crate) use project::{ProjectBinding, root_digest};
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
 
 /// Directory under the managed data directory holding `kernel.sqlite` and
@@ -131,8 +132,15 @@ impl Phase {
     }
 }
 
+/// The claims of capture work that wait for the store's open at a time. The daemon declares them to the host.
+pub(crate) const OPEN_WAITS: usize = 16;
+
 pub(crate) struct KernelOpenCoordinator {
     phase: AtomicU8,
+    /// Wakes whoever waits in [`Self::open_ended`].
+    opened: tokio::sync::Notify,
+    /// Admits those that wait there: each holds a task of the host's general pool, which other requests need.
+    open_waits: tokio::sync::Semaphore,
     /// Also serializes phase transitions against health publication, so a
     /// sample cannot overwrite the block a concurrent transition published.
     slot: Mutex<Option<Arc<KernelStore>>>,
@@ -144,6 +152,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// hands: it follows the Kernel history of the store a lookup reads, and
     /// the first lookup under another history starts it empty.
     chain_memo: chain_memo::ChainMemo,
+    /// The lists of deliverable rows that passes read last. Nothing clears them when the slot changes hands: a list
+    /// answers for the Kernel history it was read from alone.
+    kept_lists: kept_lists::KeptLists,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -164,10 +175,13 @@ impl KernelOpenCoordinator {
     pub(crate) fn new() -> Self {
         Self {
             phase: AtomicU8::new(Phase::Starting as u8),
+            opened: tokio::sync::Notify::new(),
+            open_waits: tokio::sync::Semaphore::new(OPEN_WAITS),
             slot: Mutex::new(None),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
+            kept_lists: kept_lists::KeptLists::default(),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             #[cfg(test)]
             page_stage_observer: Mutex::new(None),
@@ -234,6 +248,10 @@ impl KernelOpenCoordinator {
         &self.chain_memo
     }
 
+    pub(crate) fn kept_lists(&self) -> &kept_lists::KeptLists {
+        &self.kept_lists
+    }
+
     /// The last published health block; reads one atomic pointer.
     pub(crate) fn health_block(&self) -> Arc<health::PublishedBlock> {
         self.health.load()
@@ -267,6 +285,19 @@ impl KernelOpenCoordinator {
 
     pub(crate) fn state(&self) -> KernelState {
         self.phase().state()
+    }
+
+    /// Waits until the store is no longer starting, whether it opened or not. No later phase leads back there. With
+    /// [`OPEN_WAITS`] others waiting it waits for nothing.
+    pub(crate) async fn open_ended(&self) {
+        let Ok(_waits) = self.open_waits.try_acquire() else {
+            return;
+        };
+        // Made ahead of the look at the phase, so that a change behind the look wakes it.
+        let opened = self.opened.notified();
+        if self.phase() == Phase::Starting {
+            opened.await;
+        }
     }
 
     pub(crate) fn background_sampler_enabled(&self) -> bool {
@@ -316,6 +347,7 @@ impl KernelOpenCoordinator {
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
         *slot = Some(Arc::new(store));
         self.phase.store(Phase::Ready as u8, Ordering::Release);
+        self.opened.notify_waiters();
     }
 
     /// Phase first, then slot: a reader that still sees `Ready` may finish
@@ -330,6 +362,7 @@ impl KernelOpenCoordinator {
         self.eligibility_cache().clear();
         self.uploads().clear();
         self.publish_phase();
+        self.opened.notify_waiters();
     }
 
     /// Opens the kernel store under `root`, waiting through a held lease and trying again

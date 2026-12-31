@@ -694,7 +694,7 @@ pub(crate) fn admit(
     envelope: &mut Envelope<'_>,
     object_id: &str,
     classes: (SourceClass, TaintClass),
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -709,7 +709,7 @@ pub(crate) fn admit_capture(
     envelope: &mut Envelope<'_>,
     object_id: &str,
     approval: Option<&str>,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     let kind = if approval.is_some() {
         EventKind::Approve
     } else {
@@ -728,7 +728,7 @@ pub(crate) fn admit_capture(
 pub(crate) fn accept_statement(
     envelope: &mut Envelope<'_>,
     object_id: &str,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -746,8 +746,8 @@ fn record(
     kind: EventKind,
     approval: Option<&str>,
     reason: &str,
-) -> Result<(), KernelError> {
-    envelope.record_admission(AdmissionRequest {
+) -> Result<Outcome, KernelError> {
+    let decision = envelope.record_admission(AdmissionRequest {
         candidate_id: None,
         subject_object_id: Some(object_id.to_string()),
         source_class: Some(source_class),
@@ -760,7 +760,7 @@ fn record(
             reason: reason.to_string(),
         },
     })?;
-    Ok(())
+    Ok(decision.outcome)
 }
 
 fn refuse_rewriting_user_authority(
@@ -1876,7 +1876,7 @@ fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome 
 pub(crate) fn reject_capture(
     envelope: &mut Envelope<'_>,
     object_id: &str,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
