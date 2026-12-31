@@ -383,3 +383,91 @@ fn a_case_keeps_its_verdict_at_every_place_of_a_run_on_the_scripted_provider() {
     }
     std::fs::write(out.join("scripted-places.tsv"), table).expect("the table of places");
 }
+
+/// The prototype's first half, held without `H427_OUT`: under `run_asking` each of version 2's files has, as a run's
+/// only case on a provider of version 1 alone, the verdict of the directory's run, and the directory's report is the one
+/// `run` writes. Under `run` the six files that send a request of version 2 and hold no Bind of version 2 alone, named
+/// here from a reading of the files, fail alone. Rejects a `run_asking` that never asks, and one that asks in every run.
+#[test]
+fn run_asking_gives_a_file_alone_the_verdict_of_the_directorys_run() {
+    use arrange::cases_of;
+    use portable_conformance::{run, run_asking};
+
+    let host = arrange::HOST_REVISION;
+    let files = filed(&fixtures_version_2_dir());
+    let cases = cases_of(&files);
+    let unbound = [
+        "capture-on-version-1.json",
+        "end-denied.json",
+        "reach-denied.json",
+        "version-1-binding.json",
+        "write-before-bind.json",
+        "write-on-version-1.json",
+    ];
+    for make in [ScriptedProvider::new, ScriptedProvider::memory_only] {
+        let whole = run_asking(&mut make(), &cases, host);
+        assert_eq!(whole, run(&mut make(), &cases, host));
+        let mut moved = Vec::new();
+        for (file, in_directory) in files.iter().zip(&whole.cases) {
+            let one = std::slice::from_ref(&file.case);
+            let alone = run_asking(&mut make(), one, host);
+            assert_eq!(alone.cases[0], *in_directory, "{}", file.file);
+            if run(&mut make(), one, host).cases[0] != *in_directory {
+                moved.push(file.file.as_str());
+            }
+        }
+        assert_eq!(moved, unbound);
+    }
+    // A provider that serves version 2 is asked nothing: a file that fails there for a fault of the provider stays failed.
+    let faulty = || {
+        let inner = ScriptedProvider::optional_operations().with_write();
+        planted::Planted::new(inner, planted::Fault::BindsTheLowerVersion)
+    };
+    let failed = |report: &portable_conformance::Report| arrange::count(report, "fail");
+    assert_eq!(failed(&run_asking(&mut faulty(), &cases, host)), 2);
+    assert_eq!(failed(&run(&mut faulty(), &cases, host)), 2);
+}
+
+/// The prototype's second half: a build whose handles are numbered anew in each store breaks a rule between two cases.
+/// Under `run` the cases that fail are those behind the first, so another order fails other cases; under `run_asking` no
+/// case fails in either order, the run fails, and the report names both cases of each pair under the rule. Rejects a
+/// `between` that fails the later case, one that lets the run pass, and one that names a case beside itself.
+#[test]
+fn run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both() {
+    use arrange::{cases_of, count};
+    use planted::{Fault, Planted};
+    use portable_conformance::{run, run_asking};
+
+    let host = arrange::HOST_REVISION;
+    let forward = cases_of(&filed(&fixtures_dir()));
+    let reversed: Vec<_> = forward.iter().rev().cloned().collect();
+    let faulty = || {
+        let inner = ScriptedProvider::optional_operations().with_write();
+        Planted::new(inner, Fault::HandlesByStore)
+    };
+    let failed = |report: &portable_conformance::Report| {
+        let names = (report.cases.iter())
+            .filter(|case| {
+                serde_json::to_value(&case.result).expect("a verdict")["result"] == "fail"
+            })
+            .map(|case| case.name.clone());
+        names.collect::<std::collections::BTreeSet<String>>()
+    };
+    let today = [&forward, &reversed].map(|order| failed(&run(&mut faulty(), order, host)));
+    assert!(!today[0].is_empty() && today[0] != today[1], "{today:?}");
+    for order in [&forward, &reversed] {
+        let report = run_asking(&mut faulty(), order, host);
+        assert_eq!(count(&report, "fail"), 0, "{report:?}");
+        assert!(!report.passed && !report.across_cases.is_empty());
+        for pair in &report.across_cases {
+            assert_ne!(pair.first, pair.later);
+            assert_eq!(
+                pair.rule,
+                "the binding's handle is one an earlier Bind of the run issued"
+            );
+        }
+    }
+    // One case alone holds no second case, so the run passes: no rule between two cases can show in it.
+    let alone = run_asking(&mut faulty(), &forward[..1], host);
+    assert!(alone.passed && alone.across_cases.is_empty(), "{alone:?}");
+}
