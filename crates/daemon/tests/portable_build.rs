@@ -38,6 +38,8 @@ mod sequences;
 mod shared_cases;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
+#[path = "portable_build/stating.rs"]
+mod stating;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 
@@ -60,6 +62,7 @@ use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
     Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture, Statement, Step,
     StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
+    run_with_marks,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
@@ -304,6 +307,56 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         after.filter(|case| case.result == CaseResult::Pass).count() > 0,
         "a case behind the outage"
     );
+}
+
+/// One run of a real build over nine files through a provider that states a caution and a hide by the product's own
+/// events, by the suite's function for such a provider. Seven pass, the cautions file, the host's own records beside a
+/// hidden memory and shared case 3 behind a hide among them, which a `run` reports as not served. Two are not served:
+/// `hide.json` for its own Find on the cautioned source, and shared case 2's delayed search for Find on the derived one.
+///
+/// So a scripted provider and a real build both run nine of the eleven shared files: the five here and four of version
+/// 2's, which `every_case_of_version_2_that_a_real_build_serves_passes_on_it` runs. The delayed search is the named
+/// exception: this build searches the records themselves, so no derived state of it can lag, and by the contract no
+/// build of release 1 reaches `stale`. The eleventh is version 2's file with a `write`.
+///
+/// Rejects a build that returns a hidden memory to a Find or a Read, or a memory under a caution without its label; a
+/// suite that drops the need of a Find's own source; and a count of the files here that leaves the exception out.
+#[test]
+fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files() {
+    let passing = [
+        "label-cautioned",
+        "host-records-beside-hidden",
+        "shared-case-2-in-a-repository-shared-record",
+        "shared-case-2-outside-a-repository",
+        "shared-case-3-fresh-run-behind-a-hide",
+        "shared-case-3-fresh-run-behind-a-retirement",
+        "shared-case-3-replay-and-fresh-work",
+    ];
+    let not_served = [
+        ("hide", cautioned_find()),
+        ("shared-case-2-delayed-search", derived_find()),
+    ];
+    let mut expected: Vec<(&str, CaseResult)> = passing.map(|file| (file, CaseResult::Pass)).into();
+    expected
+        .extend(not_served.map(|(file, capability)| (file, CaseResult::NotServed { capability })));
+    let files: Vec<&str> = expected.iter().map(|(file, _)| *file).collect();
+    let names = case_names(&files);
+    let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
+    cases.retain(|case| names.contains(&case.name));
+    let build = Build::new();
+    let mut provider = stating::Stating::new(build.provider(), &build.data_root());
+    let report = run_with_marks(&mut provider, &cases, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    assert_eq!(report.cases.len(), expected.len());
+    for ((file, expected), name) in expected.iter().zip(&names) {
+        let mut cases = report.cases.iter();
+        let case = cases.find(|case| case.name == *name).expect(file);
+        assert_eq!(case.result, *expected, "{file}");
+    }
+    assert!(report.passed);
 }
 
 /// The lane of generated sequences on a real build: the sequence of each seed of `0..SEQUENCES` runs on the scripted
