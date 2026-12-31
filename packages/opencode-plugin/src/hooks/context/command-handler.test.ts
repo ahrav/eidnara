@@ -21,6 +21,7 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../../testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import {
@@ -891,6 +892,29 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("tells a session with a name what waits under none, of the folder that OpenCode named alone", async () => {
+            const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+            const waiting_messages = { count: 3, oldest_at_ms: Date.now() - 60_000 };
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(
+                    () => ({ ...STATUS_RESPONSE, waiting_messages, waiting_under_no_name }),
+                    {
+                        resolveProjectRoot: () => "/launch",
+                        namedProjectRoot: async () => named,
+                    },
+                );
+                const text = await answerOf(run("eidnara-status", `ses-under-none-${named}`));
+                expect(text).toContain("3 messages wait to be read for memory");
+                expect(text.includes("2 messages from sessions here with no name set (")).toBe(
+                    isShown,
+                );
+            }
+        });
+
         it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
             const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
             const row = { kind: "summary", calls: 2, ...tokens };
@@ -917,6 +941,43 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
                 "Model calls of",
             );
+        });
+
+        it("says how many messages of all projects rest behind failed tries, and until when", async () => {
+            const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+            const queue = { ...CAPTURE_QUEUE, paused: 1 };
+            const textWith = async (
+                answer: () => unknown,
+                captureQueue?: RustModeModuleClient["captureQueue"],
+            ) => {
+                const { run } = setup(answer, {}, { captureQueue });
+                return answerOf(run("eidnara-status", "ses-status-rest"));
+            };
+            for (const [status, lead] of [
+                [{ ...STATUS_RESPONSE, waiting_messages }, " "],
+                [STATUS_RESPONSE, "\n\n**Memory:** "],
+            ] as const) {
+                const today = await textWith(() => status);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => queue,
+                    ),
+                ).toBe(`${today}${lead}${ONE_RESTS}`);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => undefined,
+                    ),
+                ).toBe(today);
+            }
+            const captureQueue = mock(async () => queue);
+            const refused = await textWith(() => {
+                throw new Error("daemon unavailable");
+            }, captureQueue);
+            expect(refused).toContain("Session status is unavailable: daemon unavailable");
+            expect(refused).not.toContain("after failed tries");
+            expect(captureQueue).not.toHaveBeenCalled();
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {

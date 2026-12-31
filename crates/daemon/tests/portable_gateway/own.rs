@@ -23,7 +23,7 @@ const WORKSPACE: &str = "ws-alpha";
 const ALIAS: &str = "team";
 
 /// Sends `statement` once for `principal` in [`WORKSPACE`], and holds the store's tip where it is not written.
-async fn state(
+pub(super) async fn state(
     daemon: &Daemon,
     principal: &str,
     statement: &SeedStatement<'_>,
@@ -39,7 +39,7 @@ async fn state(
     answer
 }
 
-fn note<'a>(name: &'a str, text: &'a str, writer: &'a str) -> SeedStatement<'a> {
+pub(super) fn note<'a>(name: &'a str, text: &'a str, writer: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),

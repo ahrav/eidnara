@@ -16,6 +16,7 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
 import { getHarness } from "./harness";
@@ -339,18 +340,18 @@ const WAITING_HERE_CAN_BE_DROPPED =
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
-function waitingIn(status: unknown) {
+/** What `member` of a `session.status` counts, and the words for a count of the route's own queue; `undefined` where none waits. */
+function waitingIn(
+    status: unknown,
+    member: "waiting_messages" | "waiting_under_no_name" = "waiting_messages",
+) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
-    } = record(record(status)?.waiting_messages) ?? {};
+    } = record(record(status)?.[member]) ?? {};
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
-    const since = new Date(oldest).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
+    const since = shownMoment(oldest);
     const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
     return { count, since, others, text };
 }
@@ -415,9 +416,11 @@ export function captureNoStands(
 }
 
 /**
- * What a status says of memory, and last what capture gave up on. Where messages wait: how many and since when, by
- * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
- * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
+ * What a status says of memory, then what waits under no name, then by `queue` how many messages of every project rest
+ * behind failed tries, unless capture is off here, and last what capture gave up on. Where messages wait: how many and
+ * since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or,
+ * where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these
+ * is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
  * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
@@ -435,6 +438,7 @@ export function memoryStatusText(
     projectOff?: string,
     offers?: boolean,
     isUnsummarized?: boolean,
+    queue?: CaptureQueue,
 ): string | undefined {
     const capture = record(status)?.capture;
     const isSummarized = !isUnsummarized && isStillSummarized(status);
@@ -445,9 +449,35 @@ export function memoryStatusText(
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
     const texts = [
         waitingStatusText(status, noticeBeside(status, notice), projectOff, isSummarized),
+        waitingUnderNoNameText(status),
+        saysCaptureOff(status) ? undefined : triedMessagesText(queue)?.status,
         loss,
     ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+/**
+ * `status` for {@link memoryStatusText} where the daemon was asked under a folder that OpenCode did not name for the
+ * session: what waits under no name there can be another project's, so nothing is said of it.
+ */
+export function statusOfRoot(status: object | undefined, isRootKnown: boolean): object | undefined {
+    return isRootKnown ? status : { ...status, waiting_under_no_name: undefined };
+}
+
+/** What a session of a named person is told of `waiting_under_no_name`: no session of the name reads these. */
+function waitingUnderNoNameText(status: unknown): string | undefined {
+    const waits = waitingIn(status, "waiting_under_no_name");
+    if (waits === undefined) return undefined;
+    const { count, since } = waits;
+    const [messages, are, wait, oldest, them] =
+        count === 1
+            ? ["message from a session", "is", "waits", "", "it"]
+            : ["messages from sessions", "are", "wait", "the oldest ", "them"];
+    const what = `${count} ${messages} here with no name set ("principal" in your eidnara.jsonc)`;
+    const way = `take the name out, restart and open a session here; what comes of ${them} is kept for the project.`;
+    if (saysCaptureOff(status))
+        return `${what} ${are} still stored for memory, ${oldest}since ${since}.${countsParts(count)} No session reads ${them} while capture is off. To have ${them} read, turn capture on (or have the project's memory restored, if its operator archived it), ${way}`;
+    return `${what} still ${wait} to be read for memory, ${oldest}since ${since}.${countsParts(count)} A session with a name does not read ${them}. To have ${them} read, ${way}`;
 }
 
 /**
@@ -2037,7 +2067,12 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent. */
+ * closed mid-checkpoint, and the remaining batches were never sent.
+ * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
+ * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
+ * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
+ * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
+ * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {
@@ -2053,6 +2088,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
+        let mismatch: Error | undefined;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2111,7 +2147,11 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         ? state
                         : "invalid_response";
                 const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
-                throw Object.assign(refusal, { code });
+                Object.assign(refusal, { code });
+                if (code !== "project_mismatch") throw refusal;
+                mismatch = refusal;
+                // What was refused is not acknowledged.
+                batchKeys = [];
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);
@@ -2145,6 +2185,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             }
         }
         await send();
-        return disabled ? "disabled" : stopped ? "stopped" : "accepted";
+        if (disabled) return "disabled";
+        if (stopped) return "stopped";
+        if (mismatch) throw mismatch;
+        return "accepted";
     };
 }
