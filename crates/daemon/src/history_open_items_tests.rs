@@ -2087,3 +2087,6 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
         "{history:#?}"
     );
 }
+
+#[path = "outside_h486_constraint_set_tests.rs"]
+mod outside_h486;
