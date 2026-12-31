@@ -32513,6 +32513,45 @@ mod tests {
         );
     }
 
+    /// The store holds roots as text, so of a root that is not UTF-8 the lineage rule is neither asked nor told. Fails for a
+    /// daemon that asks it under the root's name with the bytes replaced.
+    #[tokio::test]
+    async fn a_root_that_is_not_utf8_is_captured_beside_lineage_of_another_root() {
+        use std::os::unix::ffi::OsStrExt;
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = dir.path().join(std::ffi::OsStr::from_bytes(b"proj-\xff"));
+        std::fs::create_dir_all(&root).unwrap();
+        let binding = SessionBinding {
+            project_root: root.clone(),
+            kernel_project: kernel_routes::ProjectBinding::new(&root),
+            ..capture_binding(dir.path(), "pi")
+        };
+        handler.bind_route(test_route(7), binding);
+        let row = format!(
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
+            canonical_root(&project).display()
+        );
+        store.execute_tag_sql_for_test(&row).unwrap();
+        let ahead = session_roots_of(&store);
+        let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        let answer = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
+        assert_eq!(answer["state"], "accepted");
+        assert_eq!(answer["jobs"].as_array().unwrap().len(), 1);
+        assert_eq!((ahead.len(), session_roots_of(&store)), (1, ahead));
+    }
+
+    /// The lineage rows of every session, by their text.
+    fn session_roots_of(store: &MemoryStore) -> Vec<String> {
+        let rows = "SELECT project_root FROM transform_session_roots ORDER BY project_root";
+        let read = |conn: &storage::GuardedConn<'_>| -> rusqlite::Result<Vec<String>> {
+            conn.prepare(rows)?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        };
+        store.with_conn_for_test(read).unwrap()
+    }
+
     #[tokio::test]
     async fn an_uppercase_lease_token_is_a_malformed_envelope_not_stale_work() {
         let state = Arc::new(ProducerState::default());
@@ -32748,6 +32787,33 @@ mod tests {
                 .present(&capture_key(root), CLASSIFIER)
         };
         assert_eq!((present(&project), present(&other)), (true, false));
+    }
+
+    /// The first source behind the swap of a bound link gives the session the root that the bind resolved, and the route's
+    /// person on it. Fails for a daemon that resolves the opened path anew for the row.
+    #[tokio::test]
+    async fn a_retargeted_link_gives_a_session_the_lineage_of_the_bound_project() {
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let binding = SessionBinding {
+            principal: Some("alice".to_owned()),
+            ..capture_binding(&link, "pi")
+        };
+        let hers = binding.reader().principal_term().unwrap().to_owned();
+        handler.bind_route(test_route(7), binding);
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+
+        let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        let answer = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
+        assert_eq!(answer["state"], "accepted");
+        let root = canonical_root(&project).display().to_string();
+        let hers = format!("{root}\0{hers}");
+        assert_eq!(session_roots_of(&store), [root, hers]);
     }
 
     #[tokio::test]

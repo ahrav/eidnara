@@ -7337,7 +7337,8 @@ mod tests {
 
     /// The queue asks of a hand-in what the lineage rule asks of a pass on the same route, with no row of the session in the
     /// queue. Fails for a question by the queue's rows alone, for one that takes a mark for a root or holds it against a
-    /// route that names nobody, for a mark that counts on another root, and for a record at every refusal or at none.
+    /// route that names nobody, for a mark that counts on another root, for a record at every refusal or at none, and for one
+    /// under the queues that hold the session or under those of the marks alone.
     #[test]
     fn a_hand_in_is_refused_where_the_lineage_refuses_its_routes_pass() {
         let (acme, globex) = ("/acme", "/globex");
@@ -7386,6 +7387,22 @@ mod tests {
             assert_eq!(texts, i64::from(!is_refused), "{case}");
             assert_eq!(lineage_of(&store), ahead, "{case}: the lineage stands");
         }
+
+        let key = |who: &str| format!("{ACME}:principal:{who}");
+        let (_dir, store) = session_of(&[acme], &[(&key("alice"), true)]);
+        let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                    VALUES ('session','/acme'||char(0)||'principal:bob',0);";
+        store.execute_tag_sql_for_test(mark).unwrap();
+        let answer = hand_in(&store, route_of(acme, carol), "typed");
+        assert_eq!(answer, CaptureEnqueue::ProjectMismatch);
+        let records = "SELECT project FROM memory_capture_jobs WHERE message_id='typed' AND text='' ORDER BY project";
+        let records = |conn: &GuardedConn<'_>| -> rusqlite::Result<Vec<String>> {
+            let mut records = conn.prepare(records)?;
+            records.query_map([], |row| row.get(0))?.collect()
+        };
+        let records = store.with_conn_for_test(records).unwrap();
+        assert_eq!(records, ["alice", "bob"].map(key), "both sets of queues");
+        assert_eq!(queues_of(&store), ["alice", "alice", "bob"].map(key));
     }
 
     /// The first source of a session gives it its route's root and person, in the write of its row, with one receipt of the
@@ -7462,6 +7479,27 @@ mod tests {
             "typed",
         ));
         assert_eq!(lineage_of(&store), []);
+    }
+
+    /// An earlier build leaves a session with stored state and a waiting source and with no lineage. The next new source gives
+    /// it its route's. Fails for lineage that a session with no stored state alone is given, and for one that a replay gives.
+    #[test]
+    fn a_session_of_an_earlier_build_gets_its_lineage_from_the_next_new_source() {
+        let hers = route_of("/acme", ALICE);
+        let (_dir, store) = session_of(&[], &[]);
+        let first = accepted(hand_in(&store, hers, "typed"));
+        let earlier = "DELETE FROM transform_session_roots WHERE session_id='session';
+                       INSERT INTO cache_state(session_id,row_version,core_state,meta) VALUES ('session',1,'{}','{}');";
+        store.execute_tag_sql_for_test(earlier).unwrap();
+        let again = CaptureEnqueue::Accepted {
+            job_id: first,
+            replayed: true,
+        };
+        assert_eq!(hand_in(&store, hers, "typed"), again);
+        assert_eq!(lineage_of(&store), []);
+        accepted(hand_in(&store, hers, "later"));
+        let given = ["/acme", "/acme\0principal:alice"].map(|row| (row.to_owned(), 5));
+        assert_eq!(lineage_of(&store), given);
     }
 
     /// What lands between the look at the roots and the enqueue counts: the question is asked in the enqueue's own
@@ -7784,6 +7822,29 @@ mod tests {
         assert_eq!(offer("Run the linter before each commit."), again);
         let new = offer("Run the tests before each commit.");
         assert_eq!(new, CaptureEnqueue::ProjectMismatch);
+    }
+
+    /// A message offered again names its job, also once the session's lineage is another root's alone. Fails for the lineage
+    /// asked ahead of the look for the job.
+    #[test]
+    fn a_replay_is_answered_beside_lineage_that_refuses_a_new_source() {
+        let (_dir, store) = session_of(&[], &[]);
+        let route = route_of("/acme", None);
+        let first = accepted(hand_in(&store, route, "typed"));
+        let moved =
+            "UPDATE transform_session_roots SET project_root='/globex' WHERE session_id='session';";
+        store.execute_tag_sql_for_test(moved).unwrap();
+        let again = CaptureEnqueue::Accepted {
+            job_id: first,
+            replayed: true,
+        };
+        assert_eq!(hand_in(&store, route, "typed"), again);
+        assert_eq!(
+            hand_in(&store, route, "new"),
+            CaptureEnqueue::ProjectMismatch
+        );
+        assert_eq!(queues_of(&store), [ACME]);
+        assert_eq!(lineage_of(&store), [("/globex".to_owned(), 5)]);
     }
 
     /// A dropped source has no text and still names its message. It refuses another project's source as a waiting one
