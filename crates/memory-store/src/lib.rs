@@ -7485,9 +7485,9 @@ pub enum MemoryStoreError {
     /// The caller re-loads and re-steps.
     #[error("cas conflict: expected {expected:?}, found {found}")]
     CasConflict { expected: Option<u64>, found: u64 },
-    /// A person's first mark on some session was written behind the question that the descent's caller asked: nothing was
-    /// copied, and the caller asks again.
-    #[error("a first mark overtook the lineage descent")]
+    /// A person's first mark on some session, or a root's first row of one, was written behind the question that the
+    /// descent's caller asked: nothing was copied, and the caller asks again.
+    #[error("a first mark or a first row overtook the lineage descent")]
     DescentOvertaken,
     /// An authority transition was requested from the wrong durable state.
     #[error("authority state mismatch: expected {expected}, found {found}")]
@@ -9167,7 +9167,8 @@ impl MemoryStore {
 
     /// How many first marks of a person on a session, and first rows of a root's lineage, this process has written. It moves
     /// in the write transaction of the mark or the row, by one for each of the two, and that transaction holds the store's
-    /// connection until its commit. A descent's copy counts each time it commits, also where its root's row stood. So a
+    /// connection until its commit. A descent moves it by one each time it writes, also where its root's row stood or where it
+    /// ends with no copy, which makes its target's stored state without a root. So a
     /// caller that reads the count ahead of a question to this store and finds it the same behind an act knows that no
     /// session which the question found without lineage or without a mark holds one in what the act read. A transaction
     /// that fails behind its row has moved the count too, which costs a question.
@@ -15302,7 +15303,6 @@ impl MemoryStore {
                      ON CONFLICT(session_id, project_root) DO UPDATE SET observed_at = excluded.observed_at",
                     params![request.target_key, root, request.now_ms],
                 )?;
-                self.first_marks.fetch_add(1, Ordering::SeqCst);
             }
 
             Ok(LineageDescentTxnOutcome::Committed(LineageDescentOutcome {
@@ -15319,6 +15319,7 @@ impl MemoryStore {
             }))
             })()?;
             Ok(if tx.total_changes() > before {
+                self.first_marks.fetch_add(1, Ordering::SeqCst);
                 WriteDisposition::Applied(outcome)
             } else {
                 WriteDisposition::Replay(outcome)
@@ -25673,7 +25674,7 @@ mod tests {
                 .apply_state_sync_by_route(request, by(person))
                 .unwrap();
         };
-        let writes: [(&str, u64, &dyn Fn()); 15] = [
+        let writes: [(&str, u64, &dyn Fn()); 16] = [
             ("nobody's first pass", 1, &|| pass("ses", None)),
             ("her first mark", 1, &|| pass("ses", Some(HERS))),
             ("her next pass", 0, &|| pass("ses", Some(HERS))),
@@ -25685,6 +25686,9 @@ mod tests {
             ("a pass that makes both", 2, &|| pass("both", Some(HERS))),
             ("nobody's list", 1, &|| todo("todo", None)),
             ("her flush", 2, &|| flush("flush", Some(HERS))),
+            ("nobody's sync of a row that stands", 0, &|| {
+                sync("todo", None)
+            }),
             ("nobody's sync", 1, &|| sync("sync", None)),
             ("her sync", 2, &|| sync("her-sync", Some(HERS))),
             ("her list on a row that stands", 0, &|| {
@@ -25716,7 +25720,8 @@ mod tests {
 
     /// A descent compares the count that it carries inside its transaction: a first mark, or the first row of another
     /// session, written behind the call, ahead of that transaction, ends it with no row of its target, and so does one that
-    /// moves the count at the head of it. With the count of then it writes the row, and the replay
+    /// moves the count at the head of it. With the count of then it writes the row, here with no copy, and moves the count,
+    /// and the replay
     /// of what is settled compares nothing. It rejects a compare anywhere ahead of the transaction, and one ahead of the
     /// replay.
     #[test]
@@ -25783,7 +25788,7 @@ mod tests {
         store
             .mark_transform_session_root("prior", "/root-a", HERS, 7)
             .unwrap();
-        assert_eq!(store.first_marks(), asked + 1);
+        assert_eq!(store.first_marks(), asked + 2);
         let replayed = descend(Some(asked), settled).unwrap();
         assert_eq!(replayed.disposition, LineageDescentDisposition::Replay);
         assert_eq!(store.load("fork").unwrap().row_version, settled);
@@ -39697,7 +39702,7 @@ mod lineage_descent_tests {
         descend(&link, Some(version)).unwrap();
         assert!(store.has_history_segments("B").unwrap());
         assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
-        // Each copy counts, also one that finds the root's row, and has counted while its commit holds the connection.
+        // Each descent that writes counts, also one that finds the root's row, and has counted while its commit holds the connection.
         assert_eq!((seen.get(), store.first_marks()), (Some(1), 1));
     }
 

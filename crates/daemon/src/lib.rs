@@ -2109,7 +2109,7 @@ struct FacadeScope {
     /// The route's binding and the store, as they stood ahead of the lineage question: the handler acts on the store that was asked.
     binding: SessionBinding,
     store: Option<Arc<MemoryStore>>,
-    /// The count of first marks ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
+    /// The count of first marks and first rows ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
     /// names, since the question is not asked there, and behind a bind of the route's authority that changed a row, which the
     /// request had settled ahead of it.
     asked: Option<Option<u64>>,
@@ -3957,6 +3957,8 @@ struct PassIntake {
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
     document_reads: Option<Arc<project_docs::DocumentReads>>,
     lineage_root: PathBuf,
+    /// The count of deletes ahead of the pass's last lineage question, for [`PassStart`].
+    deletes: u64,
     /// What `ask_priors` gave for the pass's descent.
     first_marks: Option<u64>,
     pass_load: Result<ModuleMeta, MemoryStoreError>,
@@ -4003,6 +4005,9 @@ struct PassStart {
     pass_load: Result<ModuleMeta, MemoryStoreError>,
     derived: Option<DerivedLease>,
     lineage_root: PathBuf,
+    /// A delete that moved the count since can have taken the session that the question found, so the pass then leaves no
+    /// proof of its root, and no mark by itself where the delete was of this session.
+    deletes: u64,
 }
 
 /// A pass that has transformed at least once. The result is replaced by each rerun; the settle's
@@ -5974,14 +5979,12 @@ impl HandlerCore {
             && !self.can_lose_session(session_id, project)
     }
 
-    /// Whether a row of lineage that this process has not heard of can refuse `session` to the route of `project`: another
-    /// root's, where this process does not hold the session proven on the route's root, or another person's mark, where the
-    /// route names a person of whom this process holds no accepted transform there.
+    /// Whether another person's mark on `session` can refuse the route of `project`: it names a person of whom this process
+    /// holds no accepted transform there.
     fn can_lose_session(&self, session: &str, project: &kernel_routes::ProjectBinding) -> bool {
-        !self.process_proves_session(session, project.root(), true)
-            || project.principal_term().is_some_and(|person| {
-                !(self.process_persons(session, project.root()).iter()).any(|held| held == person)
-            })
+        project.principal_term().is_some_and(|person| {
+            !(self.process_persons(session, project.root()).iter()).any(|held| held == person)
+        })
     }
 
     /// What the store's lineage rows say of a session with cache state that this process does not
@@ -8368,7 +8371,7 @@ impl HandlerCore {
         binding: &SessionBinding,
     ) -> Result<(), PreparedOutcome> {
         if asked.is_some_and(|asked| asked != self.first_marks())
-            && self.can_lose_session(&binding.session, &binding.reader())
+            && !self.process_serves(&binding.session, &binding.reader(), true)
         {
             self.ask_lineage(&binding.session, binding).await?;
         }
@@ -8902,7 +8905,7 @@ impl HandlerCore {
                     .capture_commit_gate
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                // Another deletion of the session can have taken the lineage since the rule was asked, and another project's session of the id begun behind it. The proof is then of a session that is gone. So is one with nothing stored behind it, as of a pass that a deletion overtook, or it ends with its route: each row that stands now was written since.
+                // Another deletion of the session can have taken the lineage since the rule was asked, and another project's session of the id begun behind it. The proof is then of a session that is gone. So is one with nothing stored behind it, as of a pass that had nothing to commit, or it ends with its route: each row that stands now was written since.
                 let stands = is_stored && !capture_gate.deleted_since(&session_id, asked_behind);
                 let asked = memory_store::memory_capture::AskedLineage {
                     is_proven: is_proven && stands,
@@ -11256,6 +11259,7 @@ impl HandlerCore {
             return respond_transform(&parsed, transform::TransformResponse::session_busy(), None);
         };
         let lane = lane.activate().await;
+        let deletes = self.source_capture.epoch();
         let asked = self.ask_lineage_of_pass(&store, &binding, &parsed, &held);
         let first_marks = match asked.await {
             Ok(first_marks) => first_marks,
@@ -11408,6 +11412,7 @@ impl HandlerCore {
             fold_authority,
             document_reads,
             lineage_root,
+            deletes,
             first_marks,
             pass_load,
             snapshot_generation: 0,
@@ -11822,6 +11827,7 @@ impl HandlerCore {
             fold_authority,
             document_reads,
             lineage_root,
+            deletes,
             first_marks,
             pass_load,
             snapshot_generation,
@@ -11908,6 +11914,7 @@ impl HandlerCore {
                 pass_load,
                 derived,
                 lineage_root,
+                deletes,
             },
         ))
     }
@@ -12294,12 +12301,12 @@ impl HandlerCore {
             pass_load,
             derived,
             lineage_root,
+            deletes,
         } = start;
         let floor_ahead_of_transform = pass_load
             .as_ref()
             .ok()
             .and_then(|meta| meta.publication_floor_ordinal);
-        let deletes = self.source_capture.epoch();
         let until = tokio::time::Instant::now() + LINEAGE_WAIT;
         let mut attempts = 0;
         let result = loop {
@@ -19552,7 +19559,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. It is also how often `first_transform` runs a descent whose copy first marks keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. It is also how often `first_transform` runs a descent whose copy first marks or first rows keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
@@ -41443,7 +41450,7 @@ mod tests {
         assert!(store.has_cache_state("ses").unwrap());
     }
 
-    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given nothing of the session and changes no row. `manifest.get` reads no store, and `guidance.get` asks nothing without one. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.
+    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given nothing of the session and changes no row. `manifest.get` reads no store, and `guidance.get` asks nothing without one. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening. `state_sync` asks once more ahead of its look for the store, since a batch can discard a pending seed there, so the store that has opened refuses it.
     #[test]
     fn a_store_that_opens_behind_the_lineage_question_is_not_read_by_the_call() {
         runtime_with_a_small_pool().block_on(async {
@@ -41470,10 +41477,14 @@ mod tests {
                 handler.install_store_for_test(Arc::clone(&store));
                 drop(release);
                 let answer = call.await;
-                assert!(
-                    answer.starts_with("store_unavailable: "),
-                    "{request}: {answer}"
-                );
+                if request["method"] == "state_sync" {
+                    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+                } else {
+                    assert!(
+                        answer.starts_with("store_unavailable: "),
+                        "{request}: {answer}"
+                    );
+                }
                 assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
                 assert_eq!(rows_of_each_table(&store), rows, "{request}");
                 // The next call asks the store that has opened.

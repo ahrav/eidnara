@@ -889,6 +889,9 @@ async fn a_route_that_names_nobody_asks_again_only_where_its_session_is_not_held
         }));
         if is_held {
             assert_served_both_segments(&handler, NOBODYS).await;
+            // The control: a question reads what is out of reach, so a second one would have been seen.
+            let asks = answer_on(&handler, NOBODYS, status_with_segments()).await;
+            assert!(asks.starts_with("store_unavailable: "), "{asks}");
         } else {
             let answer = answer_on(&handler, NOBODYS, status_with_segments()).await;
             assert_eq!(answer, ANOTHER_ROOTS_SESSION);
@@ -967,19 +970,18 @@ async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
     assert_eq!(store.first_marks(), 2, "the hook ran");
 }
 
-/// The route of the project that makes the session `ses` in the tests of two projects, and that of the other one, for `ses`
-/// and for `fork`. None of them names a person.
-const MAKING: u16 = 7;
+/// The routes of the project that finds the session `ses` made by another one, for `ses` and for `fork`. Neither names a
+/// person.
 const OTHER: u16 = 8;
 const OTHERS_FORK: u16 = 21;
 
-/// Two projects under one store, each with a route of the id `ses`, which has no row yet.
+/// Two projects under one store: the root of the one that makes sessions there, and the routes of the other. `ses` has no row
+/// yet.
 fn two_projects_of_one_id() -> (Arc<Handler>, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, dir, made) = handler_with_store(producer, default_test_config());
     let other = dir.path().join("other-project");
     std::fs::create_dir_all(&other).unwrap();
-    bind_ses(&handler, MAKING, &made);
     bind_ses(&handler, OTHER, &other);
     let fork = binding_with_harness(other.to_str().unwrap(), OPENCODE_HARNESS, "fork");
     handler.bind_route(test_route(OTHERS_FORK), fork);
@@ -1003,10 +1005,12 @@ fn row_of_another_session(store: &MemoryStore, root: &Path, at: usize) {
 }
 
 /// The question of the other project's call finds no session, and behind it a call of the first project makes the session's
-/// row. The act is refused, and each row stands as that call left it. The control: where the row is of another session, the
-/// act is served. It rejects the build ahead of #2528, which serves the first project's state and writes onto its row, a
-/// count that moves with a pass or with a person's mark alone, a compare for a route alone that names a person, and a
-/// refusal wherever the count has moved.
+/// row. The act is refused, and each row stands as that call left it, where the store alone holds the first project's root
+/// and, for the methods, where the process holds it too, as behind that project's next question. The control: where the row
+/// is of another session, the act is served. It rejects the build ahead of #2528, which serves the first project's state
+/// and writes onto its row, a count that moves with a pass or with a person's mark alone, a compare for a route alone that
+/// names a person, one that a proof on any root settles, and a refusal wherever the count has moved. The delete was refused
+/// ahead of #2528 as well, by its look under the capture gate.
 #[tokio::test(flavor = "current_thread")]
 async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_question() {
     for (step, act) in [
@@ -1023,6 +1027,10 @@ async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_qu
             let (saw, at) = (Arc::clone(&behind), root.clone());
             leave_at(&handler, step, move || {
                 first_row(&stored, made, &at);
+                if step == BOUND {
+                    let mut held = looked.transform_session_roots.lock().unwrap();
+                    held.insert(made.to_owned(), [canonical_root(&at)].into());
+                }
                 *saw.lock().unwrap() = Some(held(&looked, &stored));
             });
             let answer = answer_on(&handler, OTHER, act.clone()).await;
