@@ -1,0 +1,46 @@
+prototype release with the reader's own set of scopes (the branch's final source): sha256 6b6a0c52b221f10b1f79c7f85a46c0bc02fa43af557ac881d577d7c9efcbd23c size 80746144
+== root kq: 10188 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 10189, consumer at 10189, after 1 s
+  tip   n=30 min=2357 median=2503 p90=2642 max=3021 (microseconds)
+  tip   n=30 min=2370 median=2485 p90=2626 max=2685 (microseconds)
+  tip   n=30 min=2345 median=2477 p90=2585 max=2631 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 10191, consumer at 10191, after 1 s
+  proto first Bind behind the start: n=1 min=18320 median=18320 p90=0 max=18320 (microseconds)
+  proto n=30 min=2623 median=2825 p90=2953 max=3236 (microseconds)
+  proto n=30 min=2610 median=2827 p90=2919 max=3042 (microseconds)
+  proto n=30 min=2618 median=2817 p90=2976 max=3046 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2819,"wait_us":333,"data_root":"/data/tsw/tmp/h458.eGXHmV/kq","store":"2ce1881fef457639cb47bf8a22857946","position":10191,"chain":"0157606d20859512081f485e030a935bf09a46a23cb91f2afc634e49cb
+== root kq: 10192 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 10193, consumer at 10193, after 1 s
+  tip   n=30 min=2392 median=2580 p90=2774 max=3110 (microseconds)
+  tip   n=30 min=2463 median=2577 p90=2695 max=2751 (microseconds)
+  tip   n=30 min=2384 median=2575 p90=2647 max=2758 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 10195, consumer at 10195, after 1 s
+  proto first Bind behind the start: n=1 min=6716 median=6716 p90=0 max=6716 (microseconds)
+  proto n=30 min=2562 median=2767 p90=2966 max=3146 (microseconds)
+  proto n=30 min=2645 median=2789 p90=2906 max=3046 (microseconds)
+  proto n=30 min=2623 median=2774 p90=2866 max=2969 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2645,"wait_us":261,"data_root":"/data/tsw/tmp/h458.eGXHmV/kq","store":"2ce1881fef457639cb47bf8a22857946","position":10195,"chain":"a549bcf3cd07c51d5a45f69fe2923c187fbaa0f064529eb701007729dc
+== root kr5: 100020 commits
+-- round 1, the tip's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100021, consumer at 100021, after 1 s
+  tip   n=30 min=2464 median=2573 p90=2737 max=3034 (microseconds)
+  tip   n=30 min=2380 median=2568 p90=2725 max=2803 (microseconds)
+  tip   n=30 min=2394 median=2595 p90=2729 max=2956 (microseconds)
+-- round 1, the prototype's release build
+{"command":"start","ok":true,"state":"running","reason":"started"}
+  settled: tip 100023, consumer at 100023, after 1 s
+  proto first Bind behind the start: n=1 min=35093 median=35093 p90=0 max=35093 (microseconds)
+  proto n=30 min=2637 median=2831 p90=2960 max=3335 (microseconds)
+  proto n=30 min=2454 median=2766 p90=2910 max=3117 (microseconds)
+  proto n=30 min=2600 median=2791 p90=2904 max=2997 (microseconds)
+  proto bound line: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2801,"wait_us":333,"data_root":"/data/tsw/tmp/h458.eGXHmV/kr5","store":"d5bb066107fb2fb3bf005cc759a8306b","position":100023,"chain":"748cd75708ecbfae13b2bb23782e6e4fc0e245ab345f562468c1a1d7

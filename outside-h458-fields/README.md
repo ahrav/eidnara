@@ -21,7 +21,7 @@ chain into the Kernel, the daemon's `kernel.project.show`, the gateway's line of
 | `libp.sh`, `envp.sh` | the same on the prototype's debug build, with the bound line and the kept position |
 | `envr.sh`, `bindtime.sh`, `measure.sh` | the two release builds on one data root, and the time of thirty bound Binds a set |
 | `measure-kr.out`, `measure-kr3.out`, `measure-kr5.out`, `measure-final.out` | a Bind's time on the tip's and the prototype's release build at about 10, 1,000 and 100,000 commits (the store's position alone) |
-| `measure-own.out` | the same with the workspace's own position beside the store's, also on the root of 10,000 and 10 memories |
+| `measure-own.out`, `measure-reader.out` | the same with the workspace's own position beside the store's, also on the root of 10,000 and 10 memories: the project's whole set of scopes, then the reader's own |
 | `cost.out` | the three runs of `store_position_cost` at 1,000 to 1,000,000 commits |
 | `seedbig.sh`, `scoped-cost.out` | a release root of 10,000 and 10 memories in two workspaces, and the time of one workspace's chain on it |
 

@@ -1205,3 +1205,43 @@ $ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 5
 {"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
 $ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 4cbca8da04dd93c1659856e64369299bd2424b175bdc04f41fe73ba4fbcdd165
 {"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":4,"own_chain":"db7bffc8c1ffc929d1d0ef9841355d159e4677ce2d7f866e81fb878b4722b45c"}
+=== Q3 the bound line of a Bind of version 1 alone, of a mapped Bind, and of a Bind that is refused (the prototype's debug build) [18:24:32]
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":4,"own_chain":"db7bffc8c1ffc929d1d0ef9841355d159e4677ce2d7f866e81fb878b4722b45c"}
+{"request_id":"b-1","refusal":"unsupported_version","versions":[1,2]}
+{"event":"answered","request_id":"b-1","outcome":"unsupported_version","duration_us":N,"wait_us":N}
+{"event":"input_ended"}
+=== Q4 a record kept for one principal: bob's own memory written into ws-h (seeding statement with author and own), and alice's bound line before and behind [18:26:23]
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"author":"bob","own":true,"write":{"put":{"name":"bobs","memory":{"category":"RULE","summary":"bob keeps his charts in the blue locker","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_0ac98060fd1c00a0a0c67b85f8efc867","revision":1}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"88e050df53e22e5678d532adb0eeff44dafe6a02071ea8063d0793458a856f0c","own_count":10,"own_chain":"82858f40fdeb66955b77f85fe43b149a16cee7173e3557a29993302e01b46a19"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"charts","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+$ hostp workspace show --workspace ws-h
+=== Q5 the prototype with the reader's own set of scopes (a record kept for another principal is no part of a reader's position); the store as Q4 left it, with bob's own memory in ws-h [18:33:50]
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 5b67ad3798fb815c0d82eb9ba3afa6ca638cf8d9fb24c92a2ed2ded8dc114add
+{"command":"start","ok":true,"state":"running","reason":"started"}
+-- alice's bound line
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"eade2c45f7d82741fd04f4ada80b8680281d906fbbb71291c4001f32e75ead7d","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+-- bob's bound line
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"eade2c45f7d82741fd04f4ada80b8680281d906fbbb71291c4001f32e75ead7d","own_count":10,"own_chain":"82858f40fdeb66955b77f85fe43b149a16cee7173e3557a29993302e01b46a19"}
+$ hostp workspace show --workspace ws-h
+{"memories":8,"kept_for_one_person":1,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"eade2c45f7d82741fd04f4ada80b8680281d906fbbb71291c4001f32e75ead7d","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ hostp workspace show --workspace ws-h --principal bob
+{"memories":8,"kept_for_one_person":1,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"eade2c45f7d82741fd04f4ada80b8680281d906fbbb71291c4001f32e75ead7d","own_count":10,"own_chain":"82858f40fdeb66955b77f85fe43b149a16cee7173e3557a29993302e01b46a19"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ hostp workspace show --workspace ws-h --principal alice --kept-own fdaac6ec79c5a4ee38f7b0d15ac660da:9:42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e
+{"memories":8,"kept_for_one_person":1,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"eade2c45f7d82741fd04f4ada80b8680281d906fbbb71291c4001f32e75ead7d","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e","kept_own":"continues"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+bob's entity term in the store: principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b
+by hand, SHA-256 of the tag, the length and the name: principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 565b45257430c961f571711d52a91f4cbda248a08ef03211df15ea62b4efadf8
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 565b45257430c961f571711d52a91f4cbda248a08ef03211df15ea62b4efadf8 principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":10,"own_chain":"82858f40fdeb66955b77f85fe43b149a16cee7173e3557a29993302e01b46a19"}
