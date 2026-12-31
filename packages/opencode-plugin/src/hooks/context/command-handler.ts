@@ -6,6 +6,7 @@ import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
+import { beginAugmentationWait } from "../../shared/augmentation-wait";
 import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
@@ -14,6 +15,7 @@ import {
 import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
+    editsAloneText,
     foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
@@ -24,8 +26,11 @@ import {
     captureStatusText,
     editorPromptMark,
     markOpenCodeCommandParts,
+    memoryOffBeside,
     memoryStatusText,
+    type sessionMemoryOff,
     TYPED_AT,
+    unreadCommandLinesText,
 } from "../../shared/memory-capture";
 import {
     listedMemory,
@@ -53,7 +58,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
-import { personLine } from "../../shared/named-person";
+import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -179,8 +184,8 @@ type ReplyDialog = "text" | "status";
 /** A prompt of the user's that a command did not send, or cannot say that it did. */
 interface LostPrompt {
     text: string;
-    /** What OpenCode's toast says of it. It quotes neither the prompt nor the reply. */
-    notice: string;
+    /** What OpenCode's toast says of it. It quotes neither the prompt nor the reply. Left out where the user took the prompt back. */
+    notice: string | undefined;
 }
 
 /**
@@ -196,7 +201,7 @@ interface LostPrompt {
  * the OpenCode server, also one in another project, and so it quotes nothing of the text, and it
  * names no cause, since none is known.
  *
- * Of a `lost` prompt OpenCode's toast tells in every case, once and at once. Another terminal of the
+ * Of a `lost` prompt with a notice OpenCode's toast tells in every case, once and at once. Another terminal of the
  * session can acknowledge the reply, while the one that asked has cleared its input and shows nothing.
  */
 function reply(
@@ -216,7 +221,7 @@ function reply(
     // The status dialog loads what it shows by a read of its own, which can fail, so it has the text too.
     const action = dialog === "status" ? "show-status-dialog" : "show-result-dialog";
     const variant = FAILED_HEADING.test(title) ? "error" : "info";
-    if (lost) deps.showToast?.({ title, message: lost.notice, variant });
+    if (lost?.notice) deps.showToast?.({ title, message: lost.notice, variant });
     if (toast) deps.holdScreen?.(deps.toastDurationMs);
     answerSession({
         command,
@@ -226,7 +231,7 @@ function reply(
         prompt: lost?.text,
         isPassing: target.isPassing,
         onUnshown: (waits) => {
-            if (lost) return;
+            if (lost?.notice) return;
             const next = waits ? " The next terminal that opens its session shows it." : "";
             deps.showToast?.({
                 title,
@@ -424,11 +429,8 @@ async function executeAugmentation(
         );
     }
 
-    announce(
-        deps,
-        sessionId,
-        "/eidnara-aug",
-        "Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
+    const wait = beginAugmentationWait(sessionId, () =>
+        announce(deps, sessionId, "/eidnara-aug", "Preparing augmentation…"),
     );
 
     sessionLog(sessionId, "/eidnara-aug: running context_researcher");
@@ -436,11 +438,20 @@ async function executeAugmentation(
         client: deps.context_researcher.client,
         sessionId,
         projectPath: deps.context_researcher.projectPath,
-        sessionDirectory: await deps.context_researcher.resolveSessionDirectory?.(sessionId),
+        // A lookup that failed must not keep the wait from its end. The researcher then runs in the plugin's directory.
+        sessionDirectory: await Promise.resolve(
+            deps.context_researcher.resolveSessionDirectory?.(sessionId),
+        ).catch(() => undefined),
         userMessage: prompt,
         config: deps.context_researcher.config,
         language: deps.context_researcher.language,
-    });
+        signal: wait.signal,
+    }).finally(() => wait.end());
+    if (wait.signal.aborted) {
+        sessionLog(sessionId, "/eidnara-aug: cancelled, prompt not sent");
+        const text = `## /eidnara-aug: Cancelled\n\nYour prompt was not sent. This is what you typed:\n\n${prompt}`;
+        reply(deps, target, text, "text", { text: prompt, notice: undefined });
+    }
 
     const augmentation =
         context_researcherResult.kind === "found"
@@ -615,6 +626,7 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: offers === false ? undefined : deps.memoryNotice,
+        offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -650,8 +662,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
-    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
-    memoryOffUnread?: string;
+    /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
+    memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -662,10 +674,14 @@ interface CommandHandlerDeps extends ReplyDeps {
     offersCapture?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
+    /** How many of the session's typed lines were passed over since no listing names their command. */
+    unreadCommandLines?: (sessionId: string) => number | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
+    /** What each command says in a session of which nothing goes to the daemon yet. */
+    heldNotice?: (sessionId: string) => string | undefined;
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
@@ -677,8 +693,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isNamedDaemon?: () => boolean;
     /** Whether the daemon can make no summary for this instance's sessions. */
     foldsNothing?: (sessionId: string) => boolean;
-    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
-    offerCommandLine?: (sessionId: string, line: string) => void;
+    /** Takes the words typed behind the name of a command that runs in a subagent, whose message cannot carry them. */
+    offerCommandLine?: (sessionId: string, words: string) => void;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
@@ -743,14 +759,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
-                // the mark as the message's text, or as nothing where the line cannot carry it.
-                const line = markOpenCodeCommandParts(
+                // the mark for the message's text, or as nothing where the line cannot carry it.
+                const words = markOpenCodeCommandParts(
                     input.command,
                     input.arguments,
                     output.parts ?? [],
                     deps.servesEditor?.(),
                 );
-                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
+                if (words !== undefined) deps.offerCommandLine?.(input.sessionID, words);
                 return;
             }
 
@@ -758,6 +774,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             const target = { command: input.command, sessionId };
             let result = "";
             let statusRead = false;
+
+            const held = deps.heldNotice?.(sessionId);
+            if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
 
             if (isRecomp) reply(deps, target, `## Eidnara Recomp: Off\n\n${RECOMP_OFF}`);
 
@@ -863,7 +882,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     sessionLog(sessionId, "rust session.status failed:", error);
                     // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
                     if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                        const staysOff = deps.memoryOffUnread ? STAYS_OFF_STATUS : "";
+                        const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
                         reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
                     statusError = error instanceof Error ? error.message : String(error);
@@ -894,7 +913,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
+                        editsAloneText(deps.foldAuthority, "OpenCode", rustStatus?.summary) ??
+                            `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
@@ -939,20 +959,29 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const person = deps.moduleClient.personOf?.(sessionId, projectRoot);
+                // As the memory commands do, which refuse a session whose directory OpenCode did not name.
+                const client = named
+                    ? deps.kernelClient?.({ sessionId, projectRoot: named })
+                    : undefined;
+                lines.push("", sessionNameLines(person, client));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const noFold =
+                    isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
+                const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
-                    deps.memoryOffUnread,
+                    unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
+                    unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const named = await deps.namedProjectRoot?.(sessionId);
                 const usage = modelUsageLines(rustStatus, named === projectRoot);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");

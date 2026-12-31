@@ -53,6 +53,8 @@ type Fails = Option<CallFailed>;
 /// the path, which refuses an unmapped workspace.
 pub(super) enum AtOpen {
     Fail(Cause),
+    /// The connect finds no free connection, at this attempt and at each one behind it.
+    Busy,
     Pend,
     Reserve(PathBuf),
 }
@@ -70,6 +72,8 @@ pub(super) struct Store {
     tip: i64,
     /// The workspaces whose memory is off, which a route reads as it opens.
     off: BTreeSet<PathBuf>,
+    /// The workspaces that an operator archived, which each answer of a standing route reads.
+    archived: BTreeSet<PathBuf>,
     /// The routes that stand, in the order of their opens.
     pub(super) open: Vec<Opened>,
     /// The connections a gateway took: one for each route that no other stood beside.
@@ -173,9 +177,14 @@ impl Store {
         self.tip = self.tip.max(seq);
     }
 
-    /// The memories the route is served at `as_of`, in serving order: none where its workspace's memory was off at its open.
+    /// Whether the workspace's memory was off at the route's open or is archived now.
+    fn is_off(&self, route: &Opened) -> bool {
+        route.is_off || self.archived.contains(&route.root)
+    }
+
+    /// The memories the route is served at `as_of`, in serving order: none where its workspace's memory is off.
     fn served(&self, route: &Opened, as_of: i64) -> Vec<Stored> {
-        let memories = (self.memories.get(&route.root)).filter(|_| !route.is_off);
+        let memories = (self.memories.get(&route.root)).filter(|_| !self.is_off(route));
         let mut memories = memories.cloned().unwrap_or_default();
         memories.retain(|(seq, id, _)| {
             *seq <= as_of && self.hidden.get(id).is_none_or(|hidden| *hidden > as_of)
@@ -226,6 +235,10 @@ impl Seam for Workspaces {
         assert!(store.open.contains(first), "the binding's own route stands");
         match store.at_open.take() {
             Some((0, AtOpen::Fail(cause))) => return Err(Unreachable::Down(cause)),
+            Some((0, AtOpen::Busy)) => {
+                store.at_open = Some((0, AtOpen::Busy));
+                return Err(Unreachable::Busy);
+            }
             Some((0, AtOpen::Reserve(path))) => std::fs::create_dir(path).unwrap(),
             Some((left, at_open)) => store.at_open = Some((left - 1, at_open)),
             None => {}
@@ -294,7 +307,7 @@ impl Seam for Workspaces {
             Some(other) => other.to_owned(),
             None => scope_of(&route.root),
         };
-        let null_name = store.null_name;
+        let (null_name, is_off) = (store.null_name, store.is_off(route));
         drop(store);
         let rows = served.iter().map(|(seq, id, summary)| {
             let mut row = memory(*seq, id, summary);
@@ -310,7 +323,7 @@ impl Seam for Workspaces {
         });
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
-        answer["known_as_of"] = json!(if route.is_off { 0 } else { as_of });
+        answer["known_as_of"] = json!(if is_off { 0 } else { as_of });
         Ok(self.answered(route, kind, answer))
     }
 
@@ -631,6 +644,91 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
         );
         assert!(double.store().at_open.is_some());
     }
+}
+
+/// AU2: an entry that names a source beginning `host_` denies its `reach` ahead of each refusal that the entry beside it
+/// has alone, or that the two have together, whichever stands first, and no route is asked for. Rejects a check of the name
+/// behind the workspaces.
+#[tokio::test]
+async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it() {
+    let double = Workspaces::default();
+    let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "b", "host_x"])).await;
+    let reserved = bound.scratch.path().join("reserved");
+    let absent = bound.scratch.path().join("absent");
+    for refusal in [
+        "directory_unresolved",
+        "reserved_path_present",
+        "daemon_unreachable",
+        "daemon_busy",
+        "malformed_request",
+    ] {
+        let own = [("a", "ws-own")];
+        let other = [("a", "w-a")];
+        let is_own = refusal == "malformed_request";
+        let mut alone = reach_of(&bound.handle, if is_own { &own } else { &other });
+        if refusal == "directory_unresolved" {
+            alone.sources[0].directory = absent.to_str().map(str::to_owned);
+            alone.sources[0].existing_project = true;
+        }
+        if refusal == "reserved_path_present" {
+            std::fs::create_dir(&reserved).unwrap();
+        }
+        let named = reach_of(&bound.handle, &[("host_x", "w-h")])
+            .sources
+            .remove(0);
+        let (mut ahead, mut behind) = (alone.clone(), alone.clone());
+        ahead.sources.insert(0, named.clone());
+        behind.sources.push(named);
+        for (request, answer) in [
+            (alone, json!({"refusal": refusal})),
+            (ahead, json!({"outcome": "denied"})),
+            (behind, json!({"outcome": "denied"})),
+        ] {
+            let at_open = match refusal {
+                "daemon_busy" => AtOpen::Busy,
+                _ => AtOpen::Fail(Cause::RouteNotOpened),
+            };
+            double.store().at_open = Some((0, at_open));
+            let before = double.store().seam_calls;
+            let given = bound.gateway.reach(&request).await;
+            let given = without_id(serde_json::to_value(given).unwrap(), "h-1");
+            assert_eq!(given, answer, "{refusal}: {request:?}");
+            assert_eq!(double.store().open.len(), 1, "{refusal}");
+            let asks = refusal.starts_with("daemon_") && answer["refusal"] == refusal;
+            assert_eq!(
+                double.store().seam_calls > before,
+                asks,
+                "{refusal}: {request:?}"
+            );
+        }
+        if refusal == "reserved_path_present" {
+            std::fs::remove_dir(&reserved).unwrap();
+        }
+    }
+    double.store().at_open = None;
+    // Two names of one memory: malformed for two aliases, denied where one of the two begins `host_`.
+    let before = double.store().seam_calls;
+    for (entries, answer) in [
+        (
+            [("a", "w-a"), ("b", "w-a")],
+            json!({"refusal": "malformed_request"}),
+        ),
+        (
+            [("a", "w-a"), ("host_x", "w-a")],
+            json!({"outcome": "denied"}),
+        ),
+        (
+            [("host_x", "w-a"), ("a", "w-a")],
+            json!({"outcome": "denied"}),
+        ),
+    ] {
+        assert_eq!(bound.reach(&entries).await, answer, "{entries:?}");
+    }
+    assert_eq!(double.store().seam_calls, before);
+    assert_eq!(
+        bound.reach(&[("a", "w-a")]).await,
+        json!({"outcome": "reached"})
+    );
 }
 
 /// SC1, I2: a source the binding does not reach answers `denied` with no call to the daemon, for a key that stands in
@@ -1055,20 +1153,20 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
     }
 }
 
-/// The first commit a store ever has lands between two scans of one Find. The store had none when the Find began, so
-/// that is the one state it answers from: no record of the commit is a result or takes the candidate's place at limit 1,
-/// whichever source is read behind it, whether the first source's own workspace holds one, and also where the read that
-/// would tell that source from one whose memory is off fails, loses its route or outlasts the deadline: the second
-/// source then has a gap. A Find behind the commit is the control.
+/// The first commit a store ever has lands between two scans of one Find. Nothing tells it from a restore of the first
+/// source's workspace, so no state was searched whole: no record of the commit is a result or takes the candidate's
+/// place at limit 1, whichever source is read behind it, whether the first source's own workspace holds one, and also
+/// where the read that would tell that source from one whose memory is off fails, loses its route or outlasts the
+/// deadline, and each source that has no other end has a gap. A Find behind the commit is the control.
 #[tokio::test]
-async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_without_it() {
+async fn a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_records() {
     for [first, second] in [["a", "b"], ["b", "a"]] {
         let lost = || [word(first, "unavailable"), interrupted(second)];
         let both = |report: fn(&str) -> Value| [first, second].map(report);
         let (failed, ended) = (Some(CallFailed::Answered), Some(CallFailed::RouteEnded));
         let cases = [
-            (true, 0, None, both(complete)),
-            (false, 0, None, both(complete)),
+            (true, 0, None, both(interrupted)),
+            (false, 0, None, both(interrupted)),
             (true, 0, Some(failed), both(interrupted)),
             (true, 0, Some(ended), lost()),
             (true, 0, Some(None), lost()),
@@ -1112,20 +1210,46 @@ async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_withou
     }
 }
 
-/// Behind the store's first commit each source that stood at 0 is looked at by itself. Where one of them shows that the
-/// store had no commit, a source whose own call failed keeps that report and every other one is `complete`. The end of
-/// the connection at such a look answers for every source, the candidates among them.
+/// A restore of the first source's workspace lands between two scans of a gateway's first Find. The second source's record
+/// was there throughout, so its report says that the search was cut short. A Find behind the restore is the control.
+/// Rejects a gateway that takes the restore for the store's first commit and calls every source `complete`.
 #[tokio::test]
-async fn a_look_that_shows_an_empty_store_keeps_the_reports_of_failed_calls() {
+async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
+    let double = Workspaces::default();
+    double.write("w-a", 3, "in-a", "alpha");
+    double.write("w-b", 4, "in-b", "alpha");
+    double.store().archived = [unmapped_root("w-a")].into();
+    let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    bound.candidates = vec![candidate("mine", "alpha")];
+    let restore = |store: &mut Store| store.archived.clear();
+    double.store().behind = Some((0, "page", Box::new(restore)));
+    let answer = bound.find(&["a", "b", HOST], "alpha", 4).await;
+    let reports = vec![interrupted("a"), interrupted("b"), complete(HOST)];
+    assert_eq!(answer, found(&[(HOST, "mine")], reports));
+    let answer = bound.find(&["a", "b"], "alpha", 4).await;
+    let reports = vec![complete("a"), complete("b")];
+    assert_eq!(answer, found(&[("b", "in-b"), ("a", "in-a")], reports));
+}
+
+/// Behind the store's first commit each source that stood at 0 is looked at by itself. Where one of them has the state by
+/// then, a source whose own call failed keeps that report and every other one has a gap. The end of the connection at
+/// such a look answers for every source, the candidates among them.
+#[tokio::test]
+async fn a_look_behind_the_first_commit_keeps_the_reports_of_failed_calls() {
     let (failed, ended) = (CallFailed::Answered, CallFailed::RouteEnded);
-    let kept = |a, b| vec![a, b, complete("c"), complete(HOST)];
+    let kept = |a, b| vec![a, b, interrupted("c"), complete(HOST)];
     let unavailable = ["a", "b", "c", HOST].map(|source| word(source, "unavailable"));
     let (mine, none): (&[_], &[_]) = (&[(HOST, "mine")], &[]);
     let look = |fails| ("w-a", "look", fails);
     let (gap, lost) = (interrupted("a"), word("b", "unavailable"));
     let cases = [
-        (1, look(failed), mine, kept(gap, complete("b"))),
-        (0, ("w-b", "page", ended), mine, kept(complete("a"), lost)),
+        (1, look(failed), mine, kept(gap, interrupted("b"))),
+        (
+            0,
+            ("w-b", "page", ended),
+            mine,
+            kept(interrupted("a"), lost),
+        ),
         (1, look(CallFailed::Unanswered), none, unavailable.to_vec()),
     ];
     for (ahead, (workspace, kind, fails), results, reports) in cases {
@@ -1387,8 +1511,9 @@ async fn a_reach_that_meets_or_causes_the_end_of_the_connection_ends_the_gateway
 }
 
 /// The line loop answers each `reach`, and its log names the answer's word, why a well-formed one is malformed and the
-/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the
-/// least report among the sources it searched, an alias's among them, and as `denied` where it searched none.
+/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the least report
+/// among the sources that it asks for and the binding serves, an alias's among them, and as `denied` where the binding
+/// serves none of those.
 #[tokio::test]
 async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
     let double = Workspaces::default();

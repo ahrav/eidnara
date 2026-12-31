@@ -55,6 +55,7 @@ function makeDeps(): RustModeTransformDeps {
         sessionDirectoryBySession: new Map(),
         isSubagentSession: () => false,
         systemPromptHashFor: () => "",
+        reduceOff: false,
     };
 }
 
@@ -1659,6 +1660,7 @@ describe("a host longer than the window cap by fold authority", () => {
     const deps = (compactionOff: boolean): RustModeTransformDeps => ({
         ...makeDeps(),
         compactionOff,
+        reduceOff: compactionOff,
     });
     const synthetic = (sessionId: string, id: string): MessageLike => ({
         info: { id: `eidnara-${id}`, role: "user", sessionID: sessionId },

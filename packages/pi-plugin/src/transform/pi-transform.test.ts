@@ -295,7 +295,7 @@ function fakeTransport(replies: Record<string, Reply[]>) {
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
 
 function foldReply(
-    boundary: { mid: string; sequence: number },
+    boundary: { mid: string; sequence: number } | null,
     text = "m0",
     ...behind: Json[]
 ): Reply {
@@ -1604,6 +1604,39 @@ describe("a Pi request that would pass the limit of the model", () => {
         }
     });
 
+    // Rejects an adapter by whose rows the two requests do not begin with the same summary of Pi. By its bytes, which are
+    // more than 28,571 tokens with the headroom, the second one stays without the block as well. Pi folds the session itself.
+    it("has the block again behind a compaction by the count of the request that went out without it", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("word ".repeat(16_000)));
+        manager.appendCompaction("pi summary", kept, 100);
+        manager.appendMessage(user("go on"));
+        const rules = "r".repeat(1_750);
+        const reply: Reply = (body) => ({
+            ...(foldReply(null, rules)(body) as Json),
+            history_summarizer: { no_fire: "native_authority" },
+        });
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [reply, reply],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = () => {
+            const pass = passOver(manager, agentMessages(manager), branch);
+            return transform.run({ ...pass, eidnaraFolds: false, contextLimit: 27_904, model });
+        };
+        const first = await run();
+        expect(first.outcome).toMatchObject({ kind: "declined", overLimit: {} });
+        expect(first.messages).toBeUndefined();
+        const usage = { ...assistant("").usage, input: 16_227 };
+        manager.appendMessage({ ...assistant("ok"), usage });
+        manager.appendMessage(user("go on"));
+        const { outcome, messages: sent } = await run();
+        expect(outcome).toMatchObject({ kind: "applied", grew: true });
+        expect(sent).toEqual([{ ...m0.message, content: rules }, ...agentMessages(manager)]);
+    });
+
     it("is not counted against one that went out past its pass, with an array that no pass had", async () => {
         const answered = (input: number) => ({
             ...assistant("an answer"),
@@ -2539,7 +2572,7 @@ describe("Pi eviction at a reserved boundary row", () => {
         `<session-history-since>\n${blocks.join("\n")}\n</session-history-since>`;
     const PROFILE = "<new-user-profile>\nSpeaks Danish.\n</new-user-profile>";
     const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
-    // The daemon does not escape a note.
+    // An m1 of an earlier build can hold a note that is not escaped.
     const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
     /** A note with the end of each of the two blocks on a line of its own. */
     const CLOSING_NOTES =

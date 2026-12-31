@@ -33,11 +33,11 @@ use crate::harness_sources::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{KernelOpenCoordinator, ProjectBinding};
-use crate::project_docs::{DocumentPath, DocumentRead};
+use crate::project_docs::{ComposedReads, DocumentPath, DocumentRead};
 use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
 };
-use crate::transient::TransientTools;
+use crate::transient::{TransientAnswers, TransientTools};
 
 /// The cooperative budget of one publication, from handoff acceptance.
 pub(crate) const CAPTURE_BUDGET: Duration = Duration::from_secs(5);
@@ -276,6 +276,8 @@ pub(crate) struct SourceCapture {
     /// Each project's repository identity, fixed for the incarnation once a derivation settles it, so a repository that changes mid-incarnation moves its documents at the next restart rather than between passes.
     repository_ids: Mutex<HashMap<String, RepositoryIdentity>>,
     swept_paths: Mutex<HashSet<String>>,
+    /// The latest composition of each project whose list a documents batch applied ([`ComposedReads::order`]), recorded ahead of the batch's reads, so that one which fails behind its sweep still holds off an earlier one. A job runs behind its pass's response, so it can run behind the job of a pass that composed later, and its documents batch then applies nothing.
+    applied_compositions: Mutex<HashMap<String, u64>>,
     /// The number of the last `session.delete`, which advances it under the capture commit gate. A job whose session was deleted since it was taken publishes nothing ([`crate::memory_capture::DeletedSessions::deleted_since`]).
     delete_epoch: AtomicU64,
     counters: Counters,
@@ -304,6 +306,9 @@ pub(crate) struct SourceCapture {
     /// F23: when set, `session.delete` returns after the Kernel retirement commits and before the memory-store delete: an application-fault cut between the two commits.
     #[cfg(test)]
     pub(crate) stop_after_retirement: AtomicBool,
+    /// Runs in `session.delete` between its Kernel step, if any, and the memory store's delete, under the capture gate.
+    #[cfg(test)]
+    pub(crate) before_session_sweep: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Default for SourceCapture {
@@ -315,6 +320,7 @@ impl Default for SourceCapture {
             ensured_scopes: Mutex::default(),
             repository_ids: Mutex::default(),
             swept_paths: Mutex::default(),
+            applied_compositions: Mutex::default(),
             delete_epoch: AtomicU64::new(0),
             counters: Counters::default(),
             settlements: Mutex::default(),
@@ -334,6 +340,8 @@ impl Default for SourceCapture {
             before_stale_sweep: Mutex::new(None),
             #[cfg(test)]
             stop_after_retirement: AtomicBool::new(false),
+            #[cfg(test)]
+            before_session_sweep: Mutex::new(None),
         }
     }
 }
@@ -375,6 +383,8 @@ pub(crate) struct Offer {
     pub candidates: bool,
     /// The bound route's transient tools, of whose results the job publishes no unit.
     pub transient_tools: TransientTools,
+    /// The answers in the window, of which the job publishes none either.
+    pub transient_answers: TransientAnswers,
 }
 
 /// What a `Completed` job that published at least one unit hands to the candidate pass once the slot is released: each published unit's exact text with its receipt, the project, and the job's retained charge, which stays charged until the pass drops this.
@@ -396,12 +406,15 @@ pub(crate) struct CaptureHandoff {
     documents: PendingDocuments,
     candidates: bool,
     transient_tools: TransientTools,
+    /// How many messages hold an answer that was cut.
+    answers: usize,
 }
 
-/// The document reads a capture holds until its documents batch takes them. A handoff or job dropped with reads still held dropped them before the batch, so the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
+/// The document reads a capture holds until its documents batch plans them. A handoff, job or batch that ends with reads still held drops them, and the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
 struct PendingDocuments {
     capture: Arc<SourceCapture>,
-    reads: Vec<(DocumentPath, DocumentRead)>,
+    /// `None` where the pass composed no prompt block. A pass that composed one holds a read for each path of its list, none for an empty list, and retires the project's captured documents beyond the list ([`CaptureJob::retire_unlisted`]).
+    composed: Option<ComposedReads>,
     /// The project's repository identity, derived before the commit gate so a slow walk holds no other capture or session deletion.
     identity: Option<Derivation>,
 }
@@ -410,17 +423,18 @@ struct PendingDocuments {
 type Derivation = Result<RepositoryIdentity, DerivationFailure>;
 
 impl PendingDocuments {
-    fn take(mut self) -> (Vec<(DocumentPath, DocumentRead)>, Option<Derivation>) {
-        (std::mem::take(&mut self.reads), self.identity.take())
+    /// Whether the pass read a document.
+    fn has_reads(&self) -> bool {
+        (self.composed.as_ref()).is_some_and(|composed| !composed.reads.is_empty())
     }
 }
 
 impl Drop for PendingDocuments {
     fn drop(&mut self) {
-        if !self.reads.is_empty() {
+        if let Some(composed) = &self.composed {
             self.capture
                 .counters
-                .add(Count::DocumentsRefused, self.reads.len());
+                .add(Count::DocumentsRefused, composed.reads.len());
         }
     }
 }
@@ -501,18 +515,20 @@ impl Drop for ActiveSlot {
 }
 
 impl SourceCapture {
-    /// Charges a consented pass's native window and the documents it read for capture. `None` when the pass leaves neither, and when the window bound or the budget refuses it; a refusal is counted and retains nothing.
+    /// Charges a consented pass's native window and the documents it read for capture. `None` when the pass has no window and composed no prompt block, and when the window bound or the budget refuses it; a refusal is counted and retains nothing.
     pub(crate) fn offer(self: &Arc<Self>, offer: Offer) -> Option<CaptureHandoff> {
         let harness = profile_harness(offer.profile)?;
         // The documents the pass read when it composed its prompt block are the ones captured; a refusal below drops them counted.
         let documents = PendingDocuments {
             capture: Arc::clone(self),
-            reads: crate::project_docs::take_reads(offer.documents.as_deref()).unwrap_or_default(),
+            composed: crate::project_docs::take_reads(offer.documents.as_deref()),
             identity: None,
         };
-        if offer.window.is_empty() && documents.reads.is_empty() {
+        if offer.window.is_empty() && documents.composed.is_none() {
             return None;
         }
+        let (window, answers) =
+            (offer.transient_answers).cut_from(offer.window, &offer.transient_tools);
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
         let without = |record: Arc<Value>| {
             offer
@@ -520,14 +536,15 @@ impl SourceCapture {
                 .without_results(&record)
                 .map_or(record, Arc::new)
         };
-        let window: Vec<_> = offer.window.into_iter().map(without).collect();
+        let window: Vec<_> = window.into_iter().map(without).collect();
         let window_bytes: usize = window
             .iter()
             .map(|value| crate::retained_size::value_retained_bytes(value))
             .sum();
         let document_bytes: usize = documents
-            .reads
+            .composed
             .iter()
+            .flat_map(|composed| &composed.reads)
             .map(|(_, read)| match read {
                 DocumentRead::Text(text) => text.len(),
                 _ => 0,
@@ -561,6 +578,7 @@ impl SourceCapture {
             documents,
             candidates: offer.candidates,
             transient_tools: offer.transient_tools,
+            answers,
         })
     }
 
@@ -591,18 +609,24 @@ impl SourceCapture {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    fn applied_compositions(&self) -> MutexGuard<'_, HashMap<String, u64>> {
+        self.applied_compositions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn swept_paths(&self) -> MutexGuard<'_, HashSet<String>> {
         self.swept_paths
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Counts the `results` of transient tools that `path` left out. The log gets the path's name alone, once for the route that `tools` is of.
-    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, results: usize) {
-        self.counters.add(path, results);
-        if results > 0 && tools.note_told(path.name()) {
+    /// Counts the `skips` of `path`: results of transient tools, and what is withheld with an answer to one. The log gets the path's name alone, once for the route that `tools` is of.
+    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, skips: usize) {
+        self.counters.add(path, skips);
+        if skips > 0 && tools.note_told(path.name()) {
             reportln!(
-                "daemon: left out the result of a transient tool: {}",
+                "daemon: left out a transient tool's result or the answer to one: {}",
                 path.name()
             );
         }
@@ -796,6 +820,7 @@ impl CaptureHandoff {
             documents: self.documents,
             kept_for_pass: self.candidates.then(std::cell::RefCell::default),
             transient_tools: self.transient_tools,
+            answers: self.answers,
         })
     }
 }
@@ -819,6 +844,8 @@ pub(crate) struct CaptureJob {
     /// The text and receipt of each unit this job published, kept only when the route consents to candidates.
     kept_for_pass: Option<std::cell::RefCell<Vec<(String, Published)>>>,
     transient_tools: TransientTools,
+    /// How many messages hold an answer that was cut.
+    answers: usize,
 }
 
 impl CaptureJob {
@@ -936,13 +963,13 @@ impl CaptureJob {
         }
         let mut documents = PendingDocuments {
             capture: Arc::clone(&self.capture),
-            reads: std::mem::take(&mut self.documents.reads),
+            composed: self.documents.composed.take(),
             identity: None,
         };
         let Some((units, mut copies)) = self.units() else {
             return self.end(Count::RefusedResidentShort);
         };
-        if units.is_empty() && documents.reads.is_empty() {
+        if units.is_empty() && documents.composed.is_none() {
             return self.end(Count::Completed);
         }
         let incarnation = match store.database_incarnation_id_within_budget(&self.budget) {
@@ -1016,7 +1043,7 @@ impl CaptureJob {
         }
         let (candidates, keys): (Vec<SourceUnit>, Vec<Option<(String, String)>>) =
             pending.into_iter().chain(unknown).unzip();
-        if candidates.is_empty() && documents.reads.is_empty() {
+        if candidates.is_empty() && documents.composed.is_none() {
             return self.end(Count::Completed);
         }
         #[cfg(test)]
@@ -1024,7 +1051,7 @@ impl CaptureJob {
         if self.cancel.is_cancelled() {
             return self.end(Count::Discarded);
         }
-        if !documents.reads.is_empty() {
+        if documents.has_reads() {
             documents.identity = Some(self.repository_identity());
         }
         // A panic under the gate is caught here and resumed once the guard is released, so this job poisons no gate. A later holder would take a poisoned gate too (`CommitGate`).
@@ -1064,7 +1091,10 @@ impl CaptureJob {
         keys: Vec<Option<(String, String)>>,
         documents: PendingDocuments,
     ) -> Count {
-        if let Err(error) = self.ensure_scope(store, incarnation) {
+        // A pass that only retires needs no scope, and commits nothing where it finds nothing to retire.
+        if (!candidates.is_empty() || documents.has_reads())
+            && let Err(error) = self.ensure_scope(store, incarnation)
+        {
             return kernel_end(error);
         }
         if self.budget.is_exhausted() {
@@ -1141,12 +1171,15 @@ impl CaptureJob {
 
     /// Captures the configured documents the pass read when it composed its prompt block, in their own batch after the window's, under the commit gate, and returns how the batch ended.
     ///
-    /// - Identity: the project, its repository identity ([`crate::repository_identity`]), and the path. A derivation the environment cuts short refuses every read as `documents_refused`, retires and publishes nothing, and memoizes nothing.
+    /// - Identity: the project, its repository identity ([`crate::repository_identity`]), and the path. A derivation the environment cuts short refuses every read as `documents_refused`, retires nothing at a listed path, publishes nothing, and memoizes nothing.
     /// - A path whose read settles its current lineage (text to publish, unchanged text, or a verified missing file) first retires every live row this capture's domain owns for the path under another repository identity.
     /// - Text whose bytes equal the live revision's artifact is unchanged.
-    /// - Other text publishes at the lineage's historical head plus one, which the descriptor commit checks as the expected head; a head that moved refuses as `documents_refused`.
+    /// - Other text publishes at the lineage's historical head plus one, which the descriptor commit checks as the expected head; a head that moved refuses as `documents_refused`, and text that exact retention refuses keeps the row the path has.
     /// - `documents_refused` also counts every read the pass's capture drops before this batch handles it: a refused or dropped handoff, a job that ends before the batch, a deadline, a failed preview, or a failed retirement.
     /// - A verified missing file retires its live revision when this capture's domain owns it; every other read is counted and retires nothing.
+    /// - Ahead of the reads, the project's rows at paths that the pass's list does not hold retire ([`Self::retire_unlisted`]), whatever the reads found and whether or not the identity was derived.
+    /// - Each retirement takes the evidence that its row alone cites, and so does a publication for the revision it replaces, in its own commit.
+    /// - A batch of an earlier composition than the last one applied to the project ends, publishes and settles nothing, and its reads count as `documents_refused`.
     ///
     /// A refused document leaves the window's publication as it was, and a refused window leaves the documents to this batch. A read this job drops, through a refusal, a busy slot, or a deadline, waits for the next pass that composes the block; that compose reads afresh and republishes what differs from the live revision, so the lineage converges on the latest compose read.
     fn capture_documents(
@@ -1154,22 +1187,33 @@ impl CaptureJob {
         store: &KernelStore,
         publisher: &SourcePublisher<'_>,
         incarnation: &str,
-        documents: PendingDocuments,
+        mut documents: PendingDocuments,
     ) -> Count {
-        let (documents, identity) = documents.take();
-        let count = documents.len();
+        // Until the plan takes the reads, a return drops them counted.
+        let Some(composed) = &documents.composed else {
+            return Count::Completed;
+        };
+        let count = composed.reads.len();
+        let project_id = &self.slot.session.project_id;
+        let applied = self.capture.applied_compositions().get(project_id).copied();
+        if applied > Some(composed.order) {
+            return Count::Completed;
+        }
+        if let Err(error) = self.retire_unlisted(store, composed) {
+            return kernel_end(error);
+        }
+        (self.capture.applied_compositions()).insert(project_id.clone(), composed.order);
         if count == 0 {
             return Count::Completed;
         }
         if self.budget.is_exhausted() {
-            self.capture.counters.add(Count::DocumentsRefused, count);
             return Count::Deadline;
         }
         // `publish` derives the identity of every pass that holds document reads.
+        let identity = documents.identity.take();
         let identity = match identity.unwrap_or(Err(DerivationFailure::Unreadable)) {
             Ok(identity) => identity,
             Err(failure) => {
-                self.capture.counters.add(Count::DocumentsRefused, count);
                 log("documents refused", Count::DocumentsRefused, count);
                 return match failure {
                     DerivationFailure::Budget => Count::Deadline,
@@ -1177,8 +1221,9 @@ impl CaptureJob {
                 };
             }
         };
+        let reads = (documents.composed.take()).map_or_else(Vec::new, |composed| composed.reads);
         let repository_id = identity.value(&self.slot.session.project_id);
-        let plan = match self.plan_documents(store, incarnation, repository_id, documents) {
+        let plan = match self.plan_documents(store, incarnation, repository_id, reads) {
             Ok(plan) => plan,
             Err(error) => {
                 self.capture.counters.add(Count::DocumentsRefused, count);
@@ -1269,9 +1314,7 @@ impl CaptureJob {
                 })
                 .collect()
         };
-        let (_, plan) = store.preview(self.preview_deadline(), |preview| {
-            // A repeat that finds its documents published or retired confirms the writes of the attempts before it.
-            preview.record_acknowledged_tip()?;
+        let (_, plan) = store.preview_within_budget(&self.budget, |preview| {
             let (mut settled, mut swept) = (Vec::new(), Vec::new());
             let mut steps = Vec::with_capacity(documents.len());
             for ((path, read), key) in documents.into_iter().zip(unswept) {
@@ -1287,13 +1330,7 @@ impl CaptureJob {
                 run_hook(&self.capture.before_stale_sweep);
             }
             let settled_paths: Vec<&str> = settled.iter().map(DocumentPath::as_str).collect();
-            let stale = stale_documents(
-                preview,
-                &self.budget,
-                project_id,
-                repository_id,
-                &settled_paths,
-            )?;
+            let stale = stale_documents(preview, project_id, repository_id, &settled_paths)?;
             Ok(DocumentPlan {
                 steps,
                 stale,
@@ -1368,6 +1405,10 @@ impl CaptureJob {
         }) {
             return Ok(DocumentStep::Skip(Count::DocumentsUnchanged));
         }
+        // Text that exact retention refuses replaces nothing, so the path keeps the row it has, one of an earlier repository identity too.
+        if kernel::exact_text_refusal(&text).is_some() {
+            return Ok(DocumentStep::Skip(Count::DocumentsRefused));
+        }
         let head = preview.source_lineage_head(&lineage)?.unwrap_or(0);
         Ok(DocumentStep::Publish(SourceUnit {
             class: OccurrenceClass::RepositoryDocuments,
@@ -1381,7 +1422,31 @@ impl CaptureJob {
         }))
     }
 
-    /// Retires the live revision `object_id` of a document whose file a read found missing, within the job's budget; the receipt is keyed by the revision, so a retry replays it.
+    /// Retires every live capture-domain row of the project at a path that the list of the composing pass does not hold, each counted as `documents_retired`; none where a default list stands in for a refused one, since the user's own list then leaves no document out. Every composing pass asks, with no record of an earlier answer: between two routes that hold different lists, the pass that composed last decides.
+    fn retire_unlisted(
+        &self,
+        store: &KernelStore,
+        composed: &ComposedReads,
+    ) -> Result<(), KernelError> {
+        let project_id = self.slot.session.project_id.as_str();
+        let (_, unlisted) = store.preview_within_budget(&self.budget, |preview| {
+            // Every documents batch reads here first: a repeat that finds its documents published or retired confirms the writes of the attempts before it.
+            preview.record_acknowledged_tip()?;
+            if composed.list_refused {
+                return Ok(Vec::new());
+            }
+            document_rows(preview, project_id, |_, path| {
+                !(composed.reads.iter()).any(|(listed, _)| listed.as_str() == path)
+            })
+        })?;
+        for object_id in unlisted {
+            self.retire_document(store, &object_id, "repository document left the list")?;
+            self.capture.counters.add(Count::DocumentsRetired, 1);
+        }
+        Ok(())
+    }
+
+    /// Retires the revision `object_id` of a document where it is live, and in the same commit the evidence it cites where no other live row cites it, within the job's budget; the receipt is keyed by the revision, so a retry replays it.
     fn retire_document(
         &self,
         store: &KernelStore,
@@ -1400,24 +1465,19 @@ impl CaptureJob {
                     cause: cause.to_owned(),
                 },
                 |envelope| {
-                    crate::harness_sources::retire_descriptors(envelope, &[object_id.to_owned()])
+                    let cited = envelope.source_descriptor_evidence(object_id)?;
+                    retire_descriptors(envelope, &[object_id.to_owned()])?;
+                    retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
+                    Ok(String::new())
                 },
             )
             .map(|_| ())
     }
 
-    /// A preview's reader wait: the receipt wait, cut to the job's deadline.
-    fn preview_deadline(&self) -> Instant {
-        let wait = Instant::now() + PREVIEW_WAIT;
-        self.budget
-            .deadline()
-            .map_or(wait, |deadline| deadline.min(wait))
-    }
-
     /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
-        let (mut refused, mut left_out) = (0, 0);
+        let (mut refused, mut left_out) = (0, self.answers);
         let mut copies = CopyCharge {
             capture: &self.capture,
             granted: self.window_bytes,
@@ -1522,7 +1582,7 @@ fn classify(disposition: UnitDisposition, observed_at: i64) -> (Count, Dispositi
 pub(crate) const SESSION_RETIREMENT_PAGE: usize = 128;
 /// Pages one session-retirement inventory snapshot lists. The snapshot is one read transaction, so its pages commit while it reads on, and at most this many listed pages wait for their commit.
 const SESSION_INVENTORY_PAGES: usize = 16;
-/// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
+/// How long a session-retirement preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
 /// The kind of a session-retirement page, which leads its operation key.
 pub(crate) const SESSION_RETIRE: &str = "source-session-retire";
@@ -1796,7 +1856,7 @@ impl DocumentStep {
 
 /// Runs a test hook with its mutex released, so the hook can take the capture's own locks.
 #[cfg(test)]
-fn run_hook(slot: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
+pub(crate) fn run_hook(slot: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
     let hook = slot.lock().expect("capture hook mutex").clone();
     if let Some(hook) = hook {
         hook();
@@ -1820,21 +1880,31 @@ fn document_lineage(identity: &[(&'static str, String)]) -> Result<String, Kerne
     .map_err(|_| KernelError::InvalidInput)
 }
 
-/// Live document rows one stale-identity page reads.
-const STALE_DOCUMENT_PAGE_ROWS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(256).unwrap();
+/// Live document rows one page of [`document_rows`] reads.
+const DOCUMENT_PAGE_ROWS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(256).unwrap();
 
 /// The live capture-domain document rows of `project_id` at a path in `paths` whose `repository_id` differs from `repository_id`: lineages an earlier identity of the same checkout left live.
 fn stale_documents(
     preview: &kernel::Envelope<'_>,
-    budget: &EvalBudget,
     project_id: &str,
     repository_id: &str,
     paths: &[&str],
 ) -> Result<Vec<String>, KernelError> {
-    let mut stale = Vec::new();
     if paths.is_empty() {
-        return Ok(stale);
+        return Ok(Vec::new());
     }
+    document_rows(preview, project_id, |repository, path| {
+        repository != Some(repository_id) && paths.contains(&path)
+    })
+}
+
+/// The live capture-domain document rows of `project_id` that `selects` takes by their `repository_id` and their `relative_path`.
+fn document_rows(
+    preview: &kernel::Envelope<'_>,
+    project_id: &str,
+    selects: impl Fn(Option<&str>, &str) -> bool,
+) -> Result<Vec<String>, KernelError> {
+    let mut selected = Vec::new();
     let mut after: Option<String> = None;
     loop {
         let page = preview.live_source_descriptors_with(
@@ -1842,24 +1912,22 @@ fn stale_documents(
             "project_id",
             &[project_id],
             after.as_deref(),
-            STALE_DOCUMENT_PAGE_ROWS,
+            DOCUMENT_PAGE_ROWS,
         )?;
-        stale.extend(
+        selected.extend(
             page.rows
                 .iter()
                 .filter(|row| {
+                    let field = |name| crate::git_reconcile::identity_field(row, name);
                     row.domain_id == CAPTURE_DOMAIN_ID
-                        && crate::git_reconcile::identity_field(row, "repository_id")
-                            != Some(repository_id)
-                        && crate::git_reconcile::identity_field(row, "relative_path")
-                            .is_some_and(|path| paths.contains(&path))
+                        && field("relative_path")
+                            .is_some_and(|path| selects(field("repository_id"), path))
                 })
                 .map(|row| row.object_id.clone()),
         );
         match page.next {
-            Some(_) if budget.is_exhausted() => return Err(KernelError::Deadline),
             Some(next) => after = Some(next),
-            None => return Ok(stale),
+            None => return Ok(selected),
         }
     }
 }

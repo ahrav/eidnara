@@ -262,6 +262,8 @@ pub struct DaemonConfig {
     pub execute_threshold_percentage: f64,
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
+    /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
+    pub compaction_edits: bool,
     pub memory_enabled: bool,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
@@ -283,6 +285,9 @@ pub struct DaemonConfig {
     /// alone. No file sets this: a bind does ([`Self::shows_a_key_the_daemon_lacks`]). Capture asks
     /// `SessionBinding::capture_keeps_to`, which keeps an observational route to its session whatever this holds.
     pub capture_keeps_to_session: bool,
+    /// What the files say of `memory_enabled` while the route's project is archived and that reads `false`; `None` where
+    /// it is not archived. No file sets this: [`Self::set_archived`] does, on the configuration that a route holds.
+    pub memory_before_archive: Option<bool>,
     /// The keys of the session against the daemon's, which a bind sets and no file.
     pub session_keys: SessionKeys,
     /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
@@ -326,6 +331,8 @@ pub struct DaemonConfig {
     pub inject_docs: bool,
     /// The user-tier `project_docs.files` list: the documents the prompt block reads and source capture retains, in order.
     pub project_doc_files: Vec<crate::project_docs::DocumentPath>,
+    /// Whether the user's file holds a `project_docs.files` that was refused, so that `project_doc_files` is the default in its place and names no wish of the user's.
+    pub project_doc_files_refused: bool,
     /// The overlay option controls temporal gap overlays when the active wire surface supports overlays.
     pub temporal_awareness: bool,
     /// Contains trusted user-tier guidance text resolved during route binding.
@@ -355,12 +362,14 @@ impl Default for DaemonConfig {
             model_chain: Vec::new(),
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
+            compaction_edits: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
             capture_keeps_to_session: false,
+            memory_before_archive: None,
             session_keys: SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
@@ -380,6 +389,7 @@ impl Default for DaemonConfig {
             user_profile_budget_tokens: DEFAULT_USER_PROFILE_BUDGET_TOKENS,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
+            project_doc_files_refused: false,
             temporal_awareness: true,
             prompt_surface_guidance_override: None,
             smart_drops: false,
@@ -432,6 +442,17 @@ pub struct SessionKeys {
 }
 
 impl DaemonConfig {
+    pub(crate) fn is_archived(&self) -> bool {
+        self.memory_before_archive.is_some()
+    }
+
+    /// Turns memory off for an archived project, whatever the files say, or puts back what they say.
+    pub(crate) fn set_archived(&mut self, archived: bool) {
+        let says = (self.memory_before_archive).unwrap_or(self.memory_enabled);
+        self.memory_enabled = says && !archived;
+        self.memory_before_archive = archived.then_some(says);
+    }
+
     /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
     /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on.
     /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
@@ -562,10 +583,24 @@ impl DaemonConfig {
             .chain(self.memory_reviewer.stage1_model.as_deref())
     }
 
+    fn summarizes(&self) -> bool {
+        self.compaction_enabled && !self.model_chain.is_empty()
+    }
+
     pub fn eidnara_folds(&self) -> bool {
-        self.admission == ConfigAdmission::Admitted
-            && self.compaction_enabled
-            && !self.model_chain.is_empty()
+        self.admission == ConfigAdmission::Admitted && self.summarizes()
+    }
+
+    /// Whether the fold engine is to serve a session, be it for `compaction.edits` alone.
+    pub fn serves_edits(&self) -> bool {
+        self.admission == ConfigAdmission::Admitted && (self.summarizes() || self.compaction_edits)
+    }
+
+    /// Whether a session that the fold engine serves gets the agent's drops alone. The harness's own compaction
+    /// summarizes it, so Eidnara takes nothing by itself and makes no summary, whatever the user's file says by now.
+    /// The admission is left out: a session keeps its authority behind a refused file, whose key holds the cuts back.
+    pub fn edits_alone(&self) -> bool {
+        self.compaction_edits && !self.summarizes()
     }
 
     /// The resolver preserves whether the model walk matched an entry while resolving the effective cache TTL.
@@ -1041,12 +1076,14 @@ impl MergedConfig {
             model_chain,
             execute_threshold_percentage: _,
             compaction_enabled: _,
+            compaction_edits: _,
             memory_enabled: _,
             opt_out_missing: _,
             memory_auto_inject: _,
             memory_numbered_block: _,
             memory_auto_capture: _,
             capture_keeps_to_session: _,
+            memory_before_archive: _,
             session_keys: _,
             memory_pasted_text: _,
             source_capture_enabled: _,
@@ -1065,6 +1102,7 @@ impl MergedConfig {
             user_profile_budget_tokens: _,
             inject_docs: _,
             project_doc_files,
+            project_doc_files_refused: _,
             temporal_awareness: _,
             prompt_surface_guidance_override,
             smart_drops: _,
@@ -1638,6 +1676,8 @@ impl ConfigCache {
                     _ => (None, tier.value.as_ref()),
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
+                // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
+                effective.compaction_edits |= own.edits_alone();
                 for (key, is_on, switch, follows) in [
                     (
                         ConfigKey::MemoryEnabled,
@@ -2558,6 +2598,7 @@ pub enum ConfigKey {
     HistorySummarizerDisable,
     ExecuteThresholdPercentage,
     CompactionEnabled,
+    CompactionEdits,
     MemoryEnabled,
     MemoryAutoInjectEnabled,
     MemoryAutoCapture,
@@ -2603,6 +2644,7 @@ impl ConfigKey {
         Self::HistorySummarizerDisable,
         Self::ExecuteThresholdPercentage,
         Self::CompactionEnabled,
+        Self::CompactionEdits,
         Self::MemoryEnabled,
         Self::MemoryAutoInjectEnabled,
         Self::MemoryAutoCapture,
@@ -2646,6 +2688,7 @@ impl ConfigKey {
             Self::HistorySummarizerDisable => "/history_summarizer/disable",
             Self::ExecuteThresholdPercentage => "/execute_threshold_percentage",
             Self::CompactionEnabled => "/compaction/enabled",
+            Self::CompactionEdits => "/compaction/edits",
             Self::MemoryEnabled => "/memory/enabled",
             Self::MemoryAutoInjectEnabled => "/memory/auto_inject/enabled",
             Self::MemoryAutoCapture => "/memory/auto_capture",
@@ -2717,6 +2760,7 @@ impl ConfigKey {
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
+            | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
             | Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
@@ -2737,6 +2781,7 @@ impl ConfigKey {
             | Self::HistorySummarizerFallbackModels
             | Self::HistorySummarizerDisable
             | Self::CompactionEnabled
+            | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
@@ -3084,6 +3129,11 @@ fn apply_key(
                 cfg.compaction_enabled = enabled;
             }
         }
+        ConfigKey::CompactionEdits => {
+            if let Some(edits) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.compaction_edits = edits;
+            }
+        }
         ConfigKey::MemoryEnabled => {
             if let Some(enabled) = memory_enabled_at(tier) {
                 cfg.memory_enabled = enabled;
@@ -3267,23 +3317,30 @@ fn apply_key(
             }
         }
         ConfigKey::ProjectDocsFiles => {
+            let block = tier.get("project_docs");
+            let mut refused = block.is_some_and(|block| !block.is_object());
             if let Some(value) = tier.pointer(pointer) {
                 // The warning names the pointer and an index only: a configured path is the user's own text and stays out of logs.
                 let entries: Option<Vec<&str>> = value
                     .as_array()
                     .and_then(|items| items.iter().map(Value::as_str).collect());
+                refused = true;
                 match entries {
                     None => warnings.push(format!(
                         "ignoring {pointer}: not an array of strings; the default documents are read"
                     )),
                     Some(entries) => match crate::project_docs::admit_document_paths(&entries) {
-                        Ok(files) => cfg.project_doc_files = files,
+                        Ok(files) => {
+                            cfg.project_doc_files = files;
+                            refused = false;
+                        }
                         Err(index) => warnings.push(format!(
                             "ignoring {pointer}: entry {index} is not an admissible document path; the default documents are read"
                         )),
                     },
                 }
             }
+            cfg.project_doc_files_refused = refused;
         }
         ConfigKey::TemporalAwareness => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
@@ -3491,6 +3548,7 @@ fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<Stri
     }
     for key in [
         ConfigKey::CompactionEnabled,
+        ConfigKey::CompactionEdits,
         ConfigKey::HistorySummarizerDisable,
     ] {
         let pointer = key.pointer();
@@ -4348,6 +4406,60 @@ mod tests {
     }
 
     #[test]
+    fn compaction_edits_defaults_false_and_is_user_tier_only() {
+        assert!(!merge_tiers(None, None).compaction_edits);
+        let tier = |edits: bool| serde_json::json!({ "compaction": { "edits": edits } });
+        for (user, project) in [(true, false), (false, true)] {
+            let (config, warnings) =
+                merge_tiers_with_warnings(Some(&tier(user)), Some(&tier(project)));
+            assert_eq!(config.compaction_edits, user);
+            assert_eq!(
+                warnings,
+                ["ignoring /compaction/edits from project tier; setting is user-tier only"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_users_file_still_holds_a_passs_own_cuts_back_and_serves_no_session() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        for (edits, model, holds) in [
+            (true, None, true),
+            (false, None, false),
+            (true, Some("test/model"), false),
+        ] {
+            let mut tier = serde_json::json!({ "compaction": { "edits": edits, "mistyped": 1 } });
+            if let Some(model) = model {
+                tier["history_summarizer"] = serde_json::json!({ "model": model });
+            }
+            std::fs::write(&file, tier.to_string()).unwrap();
+            let (config, _) = ConfigCache::default().effective_for_env(
+                home.path().to_str(),
+                None,
+                project.path(),
+            );
+            assert_ne!(config.admission, ConfigAdmission::Admitted);
+            assert_eq!(
+                (config.serves_edits(), config.edits_alone()),
+                (false, holds)
+            );
+        }
+
+        // An admitted document stands in for the refused one, with its key.
+        let mut cache = ConfigCache::default();
+        let mut load = |tier: Value| {
+            std::fs::write(&file, tier.to_string()).unwrap();
+            let config = cache.effective_for_env(home.path().to_str(), None, project.path());
+            config.0.edits_alone()
+        };
+        assert!(load(serde_json::json!({ "compaction": { "edits": true } })));
+        assert!(load(serde_json::json!({ "compaction": { "mistyped": 1 } })));
+    }
+
+    #[test]
     fn auto_search_and_terse_text_compression_config_follow_user_then_project_tiers() {
         let user = serde_json::json!({
             "memory": { "auto_search": {
@@ -5101,7 +5213,7 @@ mod tests {
                 "context_limit_tokens": 999
             },
             "execute_threshold_percentage": 10,
-            "compaction": { "enabled": true },
+            "compaction": { "enabled": true, "edits": true },
             "memory": {
                 "enabled": true,
                 "auto_inject": { "enabled": false },
@@ -5277,6 +5389,7 @@ mod tests {
             let user = serde_json::json!({ "project_docs": { "files": files } });
             let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
             assert_eq!(cfg.project_doc_files, default, "{files}");
+            assert!(cfg.project_doc_files_refused, "{files}");
             assert_eq!(warnings.len(), 1, "{files}: {warnings:?}");
             assert!(warnings[0].contains("/project_docs/files"), "{warnings:?}");
             if let Some(index) = index {
@@ -5294,6 +5407,12 @@ mod tests {
                 assert!(!warnings[0].contains(entry), "{warnings:?} leaks {entry:?}");
             }
         }
+        for block in [serde_json::json!(["A.md"]), serde_json::json!("A.md")] {
+            let user = serde_json::json!({ "project_docs": block });
+            let (cfg, _) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.project_doc_files, default, "{block}");
+            assert!(cfg.project_doc_files_refused, "{block}");
+        }
     }
 
     /// The user tier sets the list, in order; the project tier is ignored with the user-tier-only
@@ -5303,6 +5422,7 @@ mod tests {
         let user = serde_json::json!({ "project_docs": { "files": ["docs/ARCHITECTURE.md", "README.md"] } });
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
         assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!cfg.project_doc_files_refused);
         assert_eq!(
             cfg.project_doc_files
                 .iter()
@@ -5391,7 +5511,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 37);
+        assert_eq!(ConfigKey::ALL.len(), 38);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -5719,16 +5839,11 @@ mod tests {
         }
     }
 
-    /// The four built-in guidance assets must each carry exactly one section marker,
+    /// The built-in guidance assets must each carry exactly one section marker,
     /// the same rule `resolve_user_guidance_override` applies to an override.
     #[test]
     fn built_in_guidance_assets_carry_one_eidnara_marker_each() {
-        for asset in [
-            crate::prompt_surface::GUIDANCE_FULL_PRIMARY,
-            crate::prompt_surface::GUIDANCE_FULL_NO_REDUCE,
-            crate::prompt_surface::GUIDANCE_LIGHT_PRIMARY_TEXT,
-            crate::prompt_surface::GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for asset in crate::prompt_surface::every_guidance() {
             assert_eq!(guidance_marker_count(asset), 1);
             assert!(asset.starts_with("## Eidnara\n"));
         }
@@ -6641,7 +6756,7 @@ mod fold_authority_parity {
         "../../../packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json"
     );
 
-    type Outcome = (Option<Vec<String>>, String, Option<bool>);
+    type Outcome = (Option<Vec<String>>, String, Option<bool>, bool);
 
     fn rows() -> Vec<Value> {
         let fixture: Value = serde_json::from_str(FIXTURE).expect("the parity fixture parses");
@@ -6665,19 +6780,24 @@ mod fold_authority_parity {
                 .expect("admission")
                 .to_string(),
             row["expected_eidnara_folds"].as_bool(),
+            (row.get("expected_edits_alone"))
+                .is_some_and(|alone| alone.as_bool().expect("a boolean")),
         )
     }
 
     fn outcome(config: &DaemonConfig) -> Outcome {
+        let admitted = config.admission == ConfigAdmission::Admitted;
+        let (folds, alone) = (
+            Some(config.eidnara_folds()),
+            admitted && config.edits_alone(),
+        );
+        assert_eq!(config.serves_edits(), folds == Some(true) || alone);
         match &config.admission {
-            ConfigAdmission::Admitted => (
-                Some(config.model_chain.clone()),
-                "admitted".to_string(),
-                Some(config.eidnara_folds()),
-            ),
-            ConfigAdmission::Unresolved { .. } => {
-                (None, "unresolved".to_string(), Some(config.eidnara_folds()))
+            ConfigAdmission::Admitted => {
+                let chain = Some(config.model_chain.clone());
+                (chain, "admitted".to_string(), folds, alone)
             }
+            ConfigAdmission::Unresolved { .. } => (None, "unresolved".to_string(), folds, alone),
         }
     }
 

@@ -50,13 +50,17 @@ impl ToolLaunch {
 
 /// Binds `gateway` from `launch` and serves the two tools on `arrivals` and `output` until the input ends or the
 /// daemon is lost. `None` where the Bind is refused: no message is then answered and nothing is written to `output`.
+/// The launch's Bind keeps no source but `memory`, since no call carries the candidates that another source takes: its
+/// answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
+/// the launch lists it, with the operations that the launch allows.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
 /// bound as well. The log is that function's, with these differences:
 /// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
-///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind;
+///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind, and
+///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root;
 /// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
 ///   the message's id;
 /// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
@@ -160,6 +164,7 @@ async fn bind<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
+    gateway.binds_memory_alone = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -168,7 +173,10 @@ async fn bind<D: Daemon>(
         Duration::ZERO,
         received,
     )
-    .await?;
+    .await;
+    // A text that is no Bind reaches no Bind to take this.
+    gateway.binds_memory_alone = false;
+    let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;
     let member = |member| match answer.get(member) {
@@ -186,6 +194,7 @@ async fn bind<D: Daemon>(
     let launched = Launched {
         answered,
         mapped,
+        data_root: gateway.config.data_root.as_deref(),
         answer,
     };
     note(log, &launched);
@@ -193,14 +202,16 @@ async fn bind<D: Daemon>(
     Ok(bound)
 }
 
-/// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace and what
-/// the answer says of the build.
+/// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace, the data
+/// root and what the answer says of the build.
 #[derive(Serialize)]
 struct Launched<'a> {
     #[serde(flatten)]
     answered: Note<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mapped: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_root: Option<&'a str>,
     #[serde(flatten)]
     answer: Map<String, Value>,
 }
@@ -397,7 +408,7 @@ impl<'a> Call<'a> {
 fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
-    // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
+    // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
     let of_memory = answer["sources"].as_array().map(|reports| {
         let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
         memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())

@@ -89,12 +89,10 @@ function writtenTierRejections(written: unknown): string[] {
         }
     }
     const compaction = written.compaction;
-    if (
-        isRecord(compaction) &&
-        "enabled" in compaction &&
-        typeof compaction.enabled !== "boolean"
-    ) {
-        rejections.push("compaction.enabled is not a literal boolean");
+    for (const key of ["enabled", "edits"]) {
+        if (isRecord(compaction) && key in compaction && typeof compaction[key] !== "boolean") {
+            rejections.push(`compaction.${key} is not a literal boolean`);
+        }
     }
     const summarizer = written.history_summarizer;
     if (!isRecord(summarizer)) return rejections;
@@ -329,11 +327,11 @@ export function unresolvedConfigurationWarning(reason: string): string {
 
 /** The plugin withdraws its own fold authority alone. The daemon keeps the one that a session has already. */
 export function withdrawUnresolvedFoldAuthority(
-    config: { compaction?: { enabled?: boolean } },
+    config: { compaction?: { enabled?: boolean; edits?: boolean } },
     admission: ConfigAdmission,
 ): string[] {
     if (admission.status === "admitted") return [];
-    config.compaction = { ...config.compaction, enabled: false };
+    config.compaction = { ...config.compaction, enabled: false, edits: false };
     return [unresolvedConfigurationWarning(admission.reason)];
 }
 

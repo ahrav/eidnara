@@ -232,8 +232,9 @@ pub enum ArtifactEligibility {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArtifactEgressFacts {
     pub eligibility: ArtifactEligibility,
-    /// The restrictive fold over every live reference to the digest; `None`
-    /// when no live reference exists or the digest is tombstoned.
+    /// The restrictive fold over the references the read counts; `None` when it counts no live one and when the digest is
+    /// tombstoned. A read that names no project counts the ended ones too, and [`KernelStore::artifact_egress_facts_for`]
+    /// says when it does, so the class can be one that no live reference has. A judge's read, which takes the verdict alone, can leave it out too.
     pub stored_class: Option<(Sensitivity, ProviderEgress)>,
 }
 
@@ -515,8 +516,8 @@ pub use gc::ArtifactGcResult;
 pub use gc::ENDED_ARTIFACTS_BYTES_BOUND;
 pub(crate) use gc::ObjectPresence;
 pub use ingest::exact_text_refusal;
-pub(crate) use ingest::is_exact_retention;
-pub(crate) use read::egress_facts_tx;
+pub(crate) use ingest::{class_given_by, fold_described_evidence, is_exact_retention};
+pub(crate) use read::ArtifactFacts;
 #[cfg(feature = "test-support")]
 pub(crate) use usage::ReconciliationHook;
 pub(crate) use usage::{ArtifactCensus, ArtifactUsage};

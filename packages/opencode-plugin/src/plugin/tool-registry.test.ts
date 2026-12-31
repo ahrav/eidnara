@@ -1,11 +1,13 @@
 /// <reference types="bun-types" />
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
-import type { EidnaraPluginConfig } from "../config";
+import { type EidnaraPluginConfig, loadPluginConfig } from "../config";
+import * as loggerModule from "../shared/logger";
 import {
     A1_HASH_BASELINE_HEADING,
     A1_TOOL_SECTION_HEADING,
@@ -34,6 +36,13 @@ const DAEMON_GUIDANCE_ASSETS = [
     ["PRIMARY light (reduce=on)", "guidance_light_primary.txt"],
     ["PRIMARY light (reduce=off)", "guidance_light_no_reduce.txt"],
 ] as const;
+/** Those of a route whose memory is off, which hold no line on the memory tool. */
+const MEMORY_OFF_GUIDANCE_ASSETS = [
+    ["PRIMARY full (reduce=on, memory=off)", "guidance_primary_memory_off.txt"],
+    ["PRIMARY full (reduce=off, memory=off)", "guidance_no_reduce_memory_off.txt"],
+    ["PRIMARY light (reduce=on, memory=off)", "guidance_light_primary_memory_off.txt"],
+    ["PRIMARY light (reduce=off, memory=off)", "guidance_light_no_reduce_memory_off.txt"],
+] as const;
 
 const FOLDING_SUMMARIZER = {
     model: "anthropic/claude-haiku-4-5",
@@ -46,6 +55,8 @@ function buildRegistry(
     registrationPromptSurface?: EidnaraPluginConfig["prompt_surface"],
 ): Record<string, ToolDefinition> {
     return createToolRegistry({
+        directory: process.cwd(),
+        named: new Map(),
         pluginConfig: {
             enabled: true,
             history_summarizer: FOLDING_SUMMARIZER,
@@ -68,7 +79,7 @@ describe("createToolRegistry — registered tool set", () => {
         expect(buildRegistry({ enabled: false })).toEqual({});
     });
 
-    it("registers eidnara_memory regardless of memory.enabled", () => {
+    it("registers eidnara_memory where no file of the user's own turned memory off", () => {
         const tools = buildRegistry({ memory: { enabled: false } as never });
         expect(Object.keys(tools)).toContain("eidnara_memory");
         expect(Object.keys(tools)).toContain("eidnara_search");
@@ -129,6 +140,115 @@ describe("createToolRegistry — registered tool set", () => {
 });
 
 describe("createToolRegistry — memory off", () => {
+    // Rejects a tool taken away by any no, both memory tools taken, and a switch on capture.
+    it("leaves eidnara_memory out where the user's own file says false, and nowhere else", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-registry-"));
+        const saved = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        const logged: string[] = [];
+        const { log } = loggerModule;
+        const logs = spyOn(loggerModule, "log").mockImplementation((line) => {
+            if (line.includes("is not offered")) logged.push(line);
+        });
+        Object.assign(logs, log);
+        const off = '"memory": { "enabled": false }';
+        const context = { sessionID: "ses-off", directory: root, callID: "call-off" } as never;
+        try {
+            const capture = '{ "memory": { "auto_capture": false } }';
+            const ownFile = join(root, "config/eidnara/eidnara.jsonc");
+            const projectFile = join(root, ".eidnara/eidnara.jsonc");
+            for (const [user, project, absent, cause, model] of [
+                ["{}", "{}", undefined, undefined, FOLDING_SUMMARIZER],
+                [capture, "{}", undefined, undefined, FOLDING_SUMMARIZER],
+                // As shipped: the file names no summarizer, so nothing folds.
+                ["{}", "{}", "eidnara_reduce", undefined, undefined],
+                [capture, "{}", "eidnara_reduce", undefined, undefined],
+                [`{ ${off} }`, "{}", "eidnara_memory", undefined, FOLDING_SUMMARIZER],
+                [
+                    `{ ${off} }`,
+                    '{ "memory": { "enabled": true } }',
+                    "eidnara_memory",
+                    undefined,
+                    FOLDING_SUMMARIZER,
+                ],
+                [`{ ${off} }`, `{ ${off} }`, "eidnara_memory", undefined, FOLDING_SUMMARIZER],
+                [
+                    "{}",
+                    `{ ${off} }`,
+                    undefined,
+                    `memory.enabled = false in the project's file ${projectFile})`,
+                    FOLDING_SUMMARIZER,
+                ],
+                // Cut short, so that nobody can tell what it says. Nothing folds beside such a file.
+                [
+                    `{ ${off}`,
+                    "{}",
+                    "eidnara_reduce",
+                    `Eidnara cannot read your own file ${ownFile}; `,
+                    FOLDING_SUMMARIZER,
+                ],
+            ] as const) {
+                logged.length = 0;
+                for (const [directory, text] of [
+                    ["config/eidnara", user],
+                    [".eidnara", project],
+                ] as const) {
+                    mkdirSync(join(root, directory), { recursive: true });
+                    writeFileSync(join(root, directory, "eidnara.jsonc"), text);
+                }
+                const loaded = loadPluginConfig(root);
+                const tools = buildRegistry({ ...loaded, history_summarizer: model });
+                const label = `${user} ${project} ${model?.model}`;
+                expect(Object.keys(tools).sort(), label).toEqual(
+                    REGISTERED_TOOL_IDS.filter((id) => id !== absent).toSorted(),
+                );
+                expect(logged, label).toEqual(
+                    absent === "eidnara_memory"
+                        ? [
+                              "[eidnara] memory is off in your own file eidnara.jsonc: eidnara_memory is not offered",
+                          ]
+                        : [],
+                );
+                if (!cause) continue;
+                const asked = { action: "get", objectIds: ["mem_a"] };
+                expect(await tools.eidnara_memory?.execute(asked, context), label).toStartWith(
+                    `Error: Memory is disabled by configuration (${cause}`,
+                );
+            }
+        } finally {
+            logs.mockRestore();
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("leaves both tools out where compaction is off as well", () => {
+        const memoryOffSources = [{ tier: "user", shownPath: "/home/u/eidnara.jsonc" }] as const;
+        const tools = buildRegistry({ memoryOffSources, compaction: { enabled: false } as never });
+        expect(Object.keys(tools).sort()).toEqual(["eidnara_note", "eidnara_search"]);
+    });
+
+    // Rejects a note tool that sends the agent to a tool which is not offered, and a cut in the user's own words.
+    it("says in eidnara_note to use eidnara_memory where that one is registered alone", () => {
+        const described = (config: Partial<EidnaraPluginConfig>) =>
+            buildRegistry(config).eidnara_note?.description ?? "";
+        const WORDS = "that should outlive this session (use eidnara_memory). Read your notes";
+        const [ahead, behind, ...more] = described({}).split(WORDS);
+        expect(more).toEqual([]);
+        const memoryOffSources = [{ tier: "user", shownPath: "/home/u/eidnara.jsonc" }] as const;
+        const memory = { enabled: false } as EidnaraPluginConfig["memory"];
+        expect(described({ memory, memoryOffSources })).toBe(
+            `${ahead}that should outlive this session. Read your notes${behind}`,
+        );
+        // A second word on the tool, wherever it comes to stand, is not cut.
+        expect(described({ memory, memoryOffSources })).not.toContain("eidnara_memory");
+        const own = "Ours (use eidnara_memory).";
+        const tool_descriptions = { eidnara_note: own };
+        const prompt_surface = { default: "full", tool_descriptions } as const;
+        expect(described({ memory, memoryOffSources, prompt_surface } as never)).toBe(own);
+    });
+
     it("both tools name each file that the loaded configuration names, and none where it names none", async () => {
         const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
         const project = { tier: "project", shownPath: "/repo/.eidnara/eidnara.jsonc" } as const;
@@ -143,12 +263,12 @@ describe("createToolRegistry — memory off", () => {
             [undefined, ""],
         ] as const) {
             const registry = buildRegistry({ memory, memoryOffSources });
+            const isOffByUser = memoryOffSources?.some(({ tier }) => tier === "user") === true;
+            expect("eidnara_memory" in registry).toBe(!isOffByUser);
+            const asked = { action: "get", objectIds: ["mem_a"] };
             for (const answer of [
                 await registry.eidnara_search?.execute({ query: "clippy" }, context),
-                await registry.eidnara_memory?.execute(
-                    { action: "get", objectIds: ["mem_a"] },
-                    context,
-                ),
+                ...(isOffByUser ? [] : [await registry.eidnara_memory?.execute(asked, context)]),
             ]) {
                 expect(answer).toStartWith(
                     `Error: Memory is disabled by configuration (memory.enabled = false${cause}). The plugin read this when it was loaded.`,
@@ -250,6 +370,43 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
         expect(Object.keys(noChain).sort()).toEqual(Object.keys(modeOff).sort());
     });
 
+    it("compaction.edits keeps eidnara_reduce where Eidnara makes no summary", () => {
+        for (const config of [
+            { history_summarizer: undefined, compaction: { enabled: true, edits: true } },
+            {
+                history_summarizer: { ...FOLDING_SUMMARIZER, disable: true },
+                compaction: { enabled: true, edits: true },
+            },
+            { compaction: { enabled: false, edits: true } },
+        ] as Partial<EidnaraPluginConfig>[]) {
+            expect(Object.keys(buildRegistry(config)).sort()).toEqual(
+                [...REGISTERED_TOOL_IDS].sort(),
+            );
+        }
+    });
+
+    it("says of eidnara_reduce that a pause releases, and nothing of pressure, with compaction.edits alone", () => {
+        const described = (config: Partial<EidnaraPluginConfig>, preset: "full" | "light") =>
+            buildRegistry({ ...config, prompt_surface: { default: preset } }).eidnara_reduce
+                ?.description ?? "";
+        for (const [preset, promise] of [
+            ["full", "already under pressure"],
+            ["light", "until space is needed"],
+        ] as const) {
+            const folding = described({}, preset);
+            const alone = described({ compaction: { enabled: false, edits: true } }, preset);
+            expect(folding).toContain(promise);
+            expect(folding).not.toContain("behind such a pause");
+            expect(alone).not.toContain(promise);
+            const [before = "", behind = ""] = alone.split(
+                /A marked output stays .*? leaves it out\. While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request\./,
+            );
+            expect(folding.startsWith(before.replace(/\. $/, ""))).toBe(true);
+            expect(behind.length).toBeGreaterThan(100);
+            expect(folding.endsWith(behind)).toBe(true);
+        }
+    });
+
     it("compaction { enabled: true } is identical to default (back-compat)", () => {
         const implicit = buildRegistry({});
         const explicit = buildRegistry({ compaction: { enabled: true } as never });
@@ -342,11 +499,12 @@ describe("A1 prompt-surface golden", () => {
         const document = readA1GoldenDocument();
         const guidance = readA1GoldenGuidance(document);
         const baselines = readA1GoldenHashBaselines(document);
-        const expectedVariants = DAEMON_GUIDANCE_ASSETS.map(([variant]) => variant);
+        const assets = [...DAEMON_GUIDANCE_ASSETS, ...MEMORY_OFF_GUIDANCE_ASSETS];
+        const expectedVariants = assets.map(([variant]) => variant);
 
         expect(Object.keys(guidance)).toEqual(expectedVariants);
         expect(Object.keys(baselines)).toEqual(expectedVariants);
-        for (const [variant, asset] of DAEMON_GUIDANCE_ASSETS) {
+        for (const [variant, asset] of assets) {
             const source = readGuidanceAsset(asset);
             expect(
                 source.endsWith("\n") && !source.endsWith("\n\n"),
@@ -419,7 +577,7 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
             const guidance = readGuidanceAsset(asset);
             expect(guidance.split("\n"), asset).toContain(
-                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
+                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; where `eidnara_memory` has the argument `forProject`, set it for a fact of the project: one that you create without it in a session that has a name is kept for this user alone, no other user's search finds it, and this user's own may not. Each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
             );
             expect(guidance, asset).not.toContain("every new session starts with them");
         }
@@ -579,5 +737,17 @@ describe("createToolRegistry — user-owned registration default", () => {
 
         expect(registry.eidnara_search.description).toBe("User-owned search description");
         expect(warnings).toEqual([]);
+    });
+});
+
+describe("createToolRegistry — eidnara_memory on an install that names a person", () => {
+    // Rejects a registry that leaves the tool without the name of the user's file.
+    it("shows eidnara_memory's forProject where the loaded configuration names a person", () => {
+        const surface = (config: Partial<EidnaraPluginConfig>) => {
+            const memory = buildRegistry(config).eidnara_memory as ToolDefinition;
+            return [memory.description, JSON.stringify(providerParameters(memory))];
+        };
+        for (const text of surface({ principal: "alice" })) expect(text).toContain("forProject");
+        for (const text of surface({})) expect(text).not.toContain("forProject");
     });
 });
