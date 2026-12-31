@@ -1,0 +1,17 @@
+{"label":"empty root","at":1798708935030,"kernel":892928,"kernel_wal":90672,"store":4096,"store_wal":721032}
+{"label":"B seeded","at":1798708945568,"kernel":50372608,"kernel_wal":12306472,"store":4096,"store_wal":721032}
+{"label":"after idle B alone 1","at":1798708959590,"kernel":67862528,"kernel_wal":12306472,"store":4096,"store_wal":721032}
+{"label":"after idle B alone 2","at":1798708971608,"kernel":68542464,"kernel_wal":14803192,"store":4096,"store_wal":721032}
+{"label":"after seed A","at":1798709006156,"kernel":108412928,"kernel_wal":16628352,"store":4096,"store_wal":721032}
+{"label":"after idle A live","at":1798709018174,"kernel":114446336,"kernel_wal":17856112,"store":4096,"store_wal":721032}
+{"label":"after show A","at":1798709018205,"kernel":114446336,"kernel_wal":17856112,"store":4096,"store_wal":721032}
+{"label":"after archive A","at":1798709018236,"kernel":114446336,"kernel_wal":17856112,"store":4096,"store_wal":721032}
+{"label":"after idle A archived","at":1798709030254,"kernel":115138560,"kernel_wal":17856112,"store":4096,"store_wal":721032}
+{"label":"after export A","at":1798709030341,"kernel":115138560,"kernel_wal":17856112,"store":4096,"store_wal":721032}
+{"label":"after restore A","at":1798709030374,"kernel":115138560,"kernel_wal":17856112,"store":4096,"store_wal":721032}
+{"label":"after delete A run 1","at":1798709039521,"kernel":129912832,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after idle A deleted 1","at":1798709051541,"kernel":130883584,"kernel_wal":6196512,"store":712704,"store_wal":0}
+{"label":"after idle A deleted 2","at":1798709063560,"kernel":131170304,"kernel_wal":8956912,"store":712704,"store_wal":0}
+{"label":"after show A deleted","at":1798709063590,"kernel":131170304,"kernel_wal":8956912,"store":712704,"store_wal":0}
+{"label":"after show B","at":1798709063619,"kernel":131170304,"kernel_wal":8956912,"store":712704,"store_wal":0}
+{"label":"stopped","at":1798709064355,"kernel":131170304,"kernel_wal":0,"store":712704,"store_wal":0}

@@ -1,0 +1,9 @@
+{"mark":"start","at":1798706368644}
+{"mark":"seeded","at":1798706390495}
+{"mark":"settled lag=0","at":1798706402542}
+{"mark":"settled again lag=0","at":1798706423366}
+{"mark":"delete of A begins","at":1798706423368}
+{"mark":"erase in B during A's delete begins","at":1798706431371}
+{"mark":"erase in B during A's delete ended","at":1798706436402}
+{"mark":"delete of A ended","at":1798706455319}
+{"mark":"settled behind the delete lag=0","at":1798706459343}

@@ -1,0 +1,8 @@
+{"kind":"erase","label":"erase 1 of 5, back to back","run":1,"ms":101,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"erase","label":"erase 2 of 5, back to back","run":1,"ms":59,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"erase","label":"erase 3 of 5, back to back","run":1,"ms":57,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"erase","label":"erase 4 of 5, back to back","run":1,"ms":56,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"erase","label":"erase 5 of 5, back to back","run":1,"ms":57,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"erase","label":"erase behind a settled store","run":1,"ms":57,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"delete","label":"delete 300","run":1,"ms":2706,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"kind":"delete","label":"delete 2000","run":1,"ms":17629,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}

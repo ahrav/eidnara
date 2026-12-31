@@ -1,0 +1,18 @@
+{"label":"empty root","at":1798705894819,"kernel":892928,"kernel_wal":90672,"store":4096,"store_wal":721032}
+{"label":"B seeded","at":1798705894853,"kernel":892928,"kernel_wal":90672,"store":4096,"store_wal":721032}
+{"label":"after idle B alone 1","at":1798705897872,"kernel":892928,"kernel_wal":90672,"store":4096,"store_wal":721032}
+{"label":"after idle B alone 2","at":1798705898890,"kernel":892928,"kernel_wal":90672,"store":4096,"store_wal":721032}
+{"label":"after seed A","at":1798705901214,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after idle A live","at":1798705902231,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after show A","at":1798705902257,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after archive A","at":1798705902287,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after idle A archived","at":1798705903305,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after export A","at":1798705903349,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after restore A","at":1798705903378,"kernel":9986048,"kernel_wal":5055272,"store":4096,"store_wal":721032}
+{"label":"after delete A run 1","at":1798705916807,"kernel":17608704,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after delete A run 2","at":1798705917375,"kernel":17637376,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after idle A deleted 1","at":1798705918394,"kernel":17637376,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after idle A deleted 2","at":1798705919411,"kernel":17637376,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after show A deleted","at":1798705919437,"kernel":17637376,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after show B","at":1798705919465,"kernel":17637376,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"stopped","at":1798705919709,"kernel":17637376,"kernel_wal":0,"store":712704,"store_wal":0}

@@ -1,0 +1,19 @@
+{"label":"empty root","at":1798708669678,"kernel":892928,"kernel_wal":90672,"store":4096,"store_wal":721032}
+{"label":"B seeded","at":1798708679989,"kernel":50442240,"kernel_wal":11840912,"store":4096,"store_wal":721032}
+{"label":"after idle B alone 1","at":1798708697010,"kernel":67256320,"kernel_wal":11840912,"store":4096,"store_wal":721032}
+{"label":"after idle B alone 2","at":1798708712029,"kernel":67256320,"kernel_wal":14576592,"store":4096,"store_wal":721032}
+{"label":"after seed A","at":1798708820865,"kernel":272252928,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after idle A live","at":1798708835883,"kernel":272277504,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after show A","at":1798708835923,"kernel":272277504,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after archive A","at":1798708835954,"kernel":272277504,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after idle A archived","at":1798708850972,"kernel":272277504,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after export A","at":1798708851217,"kernel":272277504,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after restore A","at":1798708851255,"kernel":272277504,"kernel_wal":22235672,"store":4096,"store_wal":721032}
+{"label":"after delete A run 1","at":1798708876301,"kernel":328400896,"kernel_wal":82589552,"store":712704,"store_wal":0}
+{"label":"after delete A run 2","at":1798708901417,"kernel":328400896,"kernel_wal":7877472,"store":712704,"store_wal":0}
+{"label":"after delete A run 3","at":1798708901980,"kernel":328400896,"kernel_wal":0,"store":712704,"store_wal":0}
+{"label":"after idle A deleted 1","at":1798708916999,"kernel":328400896,"kernel_wal":8272,"store":712704,"store_wal":0}
+{"label":"after idle A deleted 2","at":1798708932018,"kernel":328400896,"kernel_wal":8272,"store":712704,"store_wal":0}
+{"label":"after show A deleted","at":1798708932055,"kernel":328400896,"kernel_wal":8272,"store":712704,"store_wal":0}
+{"label":"after show B","at":1798708932084,"kernel":328400896,"kernel_wal":8272,"store":712704,"store_wal":0}
+{"label":"stopped","at":1798708932475,"kernel":328400896,"kernel_wal":0,"store":712704,"store_wal":0}
