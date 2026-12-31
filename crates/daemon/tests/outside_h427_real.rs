@@ -1,0 +1,215 @@
+//! Outside seat h427 (explore, fields), a measurement and no test of the product: the arrangements of
+//! `portable-conformance/tests/outside_h427.rs` on a real build, this crate's own `eidnara-host` with a development
+//! payload, as `portable_build.rs` starts it, and the wall time of a directory's run in one piece and in shards.
+//!
+//! A run in one piece starts one daemon and runs every case on it, each in workspaces of its own, so the cases of a run
+//! share a daemon and a store. Each test writes its tables under the directory that `H427_OUT` names and does nothing where
+//! that variable is unset, so no lane of the repository runs it. Name a prebuilt test seeder with
+//! `EIDNARA_TEST_SEEDER_BIN`.
+
+#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![forbid(unsafe_code)]
+
+#[allow(dead_code)]
+#[path = "../../portable-conformance/tests/outside_h427/arrange.rs"]
+mod arrange;
+#[path = "support/cargo_build.rs"]
+mod cargo_build;
+#[allow(dead_code)]
+#[path = "support/gateway_process.rs"]
+mod gateway_process;
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use arrange::{
+    Filed, Once, Tables, arrangements, by_file, cases_of, filed, laid, number, pooled, seconds,
+};
+use gateway_process::{private_dir, seeding_launcher};
+use portable_conformance::{BuildProvider, Launch, fixtures_dir, fixtures_version_2_dir, run};
+use serde_json::Value;
+
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+
+const HOST_REVISION: &str = "outside-h427";
+
+/// A data root, a development payload and the launch of this crate's binary over it, with the test seeder in the place
+/// of its seeding mode, as `portable_build.rs` makes them. The launch names a configuration directory of the run's own.
+struct Build {
+    scratch: tempfile::TempDir,
+    launcher: PathBuf,
+}
+
+fn write_program(path: &Path, text: &str) {
+    let mut file = (std::fs::OpenOptions::new().write(true).create_new(true))
+        .mode(0o700)
+        .open(path)
+        .expect("a new program");
+    file.write_all(text.as_bytes()).expect("the program's text");
+}
+
+impl Build {
+    fn new() -> Self {
+        let scratch = private_dir();
+        let payload = scratch.path().join("payload");
+        std::fs::create_dir_all(payload.join("bin")).expect("the payload's bin directory");
+        write_program(&payload.join("bin/tool"), "#dev-binary-bytes");
+        std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
+        for name in ["data", "config"] {
+            (std::fs::DirBuilder::new().mode(0o700))
+                .create(scratch.path().join(name))
+                .expect("a directory of the run's own");
+        }
+        let launcher = seeding_launcher(scratch.path());
+        Self { scratch, launcher }
+    }
+
+    fn provider(&self) -> BuildProvider {
+        let payload = self.scratch.path().join("payload");
+        let config = self.scratch.path().join("config");
+        let launch = Launch {
+            launcher: self.launcher.clone(),
+            start_args: vec!["--payload-dir".into(), payload.into_os_string()],
+            env: vec![
+                ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+                ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
+                ("XDG_CONFIG_HOME".into(), config.into_os_string()),
+            ],
+        };
+        BuildProvider::new(launch, &self.scratch.path().join("data")).expect("the provider")
+    }
+
+    /// The lifecycle state `status` reads under the data root.
+    fn state(&self) -> String {
+        let output = Command::new(BIN)
+            .arg("status")
+            .env_clear()
+            .env("XDG_DATA_HOME", self.scratch.path().join("data"))
+            .output()
+            .expect("status runs");
+        let value: Value = serde_json::from_slice(&output.stdout).expect("status prints JSON");
+        value["state"].as_str().expect("a state").to_owned()
+    }
+}
+
+/// One run of `cases` on a real build of its own.
+fn once(cases: &[Filed]) -> Once {
+    let began = Instant::now();
+    let build = Build::new();
+    let mut provider = build.provider();
+    let report = run(&mut provider, &cases_of(cases), HOST_REVISION);
+    let run = began.elapsed();
+    let stopped = provider.stop().err().map(|error| format!("{error:?}"));
+    let total = began.elapsed();
+    let state = build.state();
+    let left =
+        stopped.or_else(|| (state != "stopped").then(|| format!("the daemon reads {state}")));
+    Once {
+        report,
+        run,
+        total,
+        left,
+    }
+}
+
+fn out(phase: &str) -> Option<PathBuf> {
+    let out = std::env::var_os("H427_OUT").map(PathBuf::from);
+    if out.is_none() {
+        eprintln!("H427_OUT is unset: nothing measured");
+    }
+    out.filter(|_| std::env::var("H427_PHASE").as_deref() == Ok(phase))
+}
+
+fn dirs() -> [(&'static str, Vec<Filed>); 2] {
+    [
+        ("fixtures", filed(&fixtures_dir())),
+        ("fixtures-version-2", filed(&fixtures_version_2_dir())),
+    ]
+}
+
+/// The verdicts of several runs that together ran each case once, as one map.
+fn merged(jobs: &[Vec<Filed>], ran: &[Once]) -> BTreeMap<String, String> {
+    let mut all = BTreeMap::new();
+    for (cases, one) in jobs.iter().zip(ran) {
+        all.extend(by_file(cases, &one.report));
+    }
+    all
+}
+
+/// The wall time of a directory's run in one piece, with one case a shard and in shards of `H427_CHUNK` cases, each
+/// `H427_ROUNDS` times, and how many verdicts of each run are not those of the first run in one piece.
+#[test]
+fn the_time_of_a_directory_in_one_piece_and_in_shards_on_a_real_build() {
+    let Some(out) = out("time") else { return };
+    let rounds = number("H427_ROUNDS", 3);
+    let workers = number("H427_WORKERS", 32);
+    let chunk = number("H427_CHUNK", 8);
+    let mut table = String::from(
+        "dir\tarrangement\tround\tjobs\tworkers\twall_s\tsum_of_runs_s\tverdicts_not_as_in_piece_1\tleft\n",
+    );
+    for (dir, cases) in dirs() {
+        let mut first: Option<BTreeMap<String, String>> = None;
+        let pieces: [(&str, Vec<Vec<Filed>>, usize); 3] = [
+            ("one piece", vec![cases.clone()], 1),
+            (
+                "one case a shard",
+                cases.iter().map(|case| vec![case.clone()]).collect(),
+                workers,
+            ),
+            (
+                "shards of several",
+                cases.chunks(chunk).map(<[Filed]>::to_vec).collect(),
+                workers,
+            ),
+        ];
+        for (arrangement, jobs, workers) in &pieces {
+            for round in 1..=rounds {
+                let (ran, wall) = pooled(jobs, *workers, once);
+                let verdicts = merged(jobs, &ran);
+                let whole = first.get_or_insert_with(|| verdicts.clone());
+                let differ = (verdicts.iter())
+                    .filter(|(file, verdict)| whole[*file] != **verdict)
+                    .count();
+                let sum: Duration = ran.iter().map(|one| one.total).sum();
+                let left: Vec<&str> = ran.iter().filter_map(|one| one.left.as_deref()).collect();
+                table += &format!(
+                    "{dir}\t{arrangement}\t{round}\t{}\t{}\t{}\t{}\t{differ}\t{}\n",
+                    jobs.len(),
+                    workers.min(&jobs.len()),
+                    seconds(wall),
+                    seconds(sum),
+                    left.join(" | "),
+                );
+                std::fs::write(out.join("real-times.tsv"), &table).expect("the table of times");
+            }
+        }
+    }
+}
+
+/// Every arrangement of each directory on a real build of its own, `H427_WORKERS` runs at a time, each case's verdict
+/// beside the one that the whole directory's run gave it.
+#[test]
+fn a_case_keeps_its_verdict_in_every_arrangement_on_a_real_build() {
+    let Some(out) = out("arrange") else { return };
+    let seeds = number("H427_SEEDS", 5) as u64;
+    let workers = number("H427_WORKERS", 12);
+    let mut tables = Tables::new();
+    let mut wholes = String::from(arrange::WHOLES);
+    let mut notes = String::from(arrange::NOTES);
+    for (dir, cases) in dirs() {
+        let jobs = arrangements(&cases, seeds);
+        let sets: Vec<Vec<Filed>> = jobs.iter().map(|(_, _, cases)| cases.clone()).collect();
+        let (ran, _) = pooled(&sets, workers, once);
+        let place = [dir, "real build"];
+        let whole = laid(&out, &mut tables, &mut notes, place, &jobs, &ran);
+        wholes += &arrange::whole_row(dir, "real build", &whole.1);
+        std::fs::write(out.join("real-wholes.tsv"), &wholes).expect("the whole runs' table");
+        std::fs::write(out.join("real-table.tsv"), &tables.table).expect("the table");
+        std::fs::write(out.join("real-diffs.tsv"), &tables.diffs).expect("the differing verdicts");
+        std::fs::write(out.join("real-runs.tsv"), &notes).expect("the runs");
+    }
+}
