@@ -240,9 +240,12 @@ fn kind_heap_bytes(kind: &BlockKind) -> usize {
 
 /// Estimates total bytes retained by one wire block.
 pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
+    let called_tools = block.called_tools.capacity() * size_of::<String>()
+        + (block.called_tools.iter().map(String::capacity)).sum::<usize>();
     size_of::<WireBlock>()
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
+        .saturating_add(called_tools)
 }
 
 /// Estimates total bytes retained by one wire message.
@@ -322,6 +325,17 @@ mod tests {
             wire_message_retained_bytes(&reparsed),
             wire_message_retained_bytes(&constructed)
         );
+    }
+
+    /// The names stand in no byte of the wire and take no part in equality, so an estimate by the typed payload alone leaves them out.
+    #[test]
+    fn a_block_is_charged_for_the_tools_that_its_tool_called() {
+        let bare = WireBlock::bare(BlockKind::Text { text: "a".into() });
+        let mut block = bare.clone();
+        block.called_tools = vec!["vault".into(), "ledger".into()];
+        assert_eq!(block, bare);
+        let bare = wire_block_retained_bytes(&bare);
+        assert_eq!(wire_block_retained_bytes(&block), bare + 2 * 24 + 5 + 6);
     }
 
     #[test]

@@ -1138,6 +1138,19 @@ fn decode_assistant_message(
     }
 }
 
+/// The tools that the tool of `message`, a tool result, called, by Pi's record `nestedCalls`, as [`WireBlock::called_tools`] holds them: none without the record, and one empty name where it is not complete or cannot be read.
+pub(crate) fn called_tools(message: &Value) -> Vec<String> {
+    let Some(record) = message.get("nestedCalls") else {
+        return Vec::new();
+    };
+    let calls = record["calls"].as_array();
+    let calls = calls.filter(|_| record["complete"] == true);
+    let name = |call| string_field(call, "name");
+    calls
+        .and_then(|calls| calls.iter().map(name).collect())
+        .unwrap_or_else(|| vec![String::new()])
+}
+
 fn decode_tool_result_message(
     message: &Value,
     content: &mut Vec<WireBlock>,
@@ -1160,7 +1173,7 @@ fn decode_tool_result_message(
             Value::String(native_id.clone()),
         );
     }
-    let block = WireBlock::with_provider_extras(
+    let mut block = WireBlock::with_provider_extras(
         BlockKind::ToolResult {
             id: canonical_id,
             tool_name,
@@ -1169,6 +1182,7 @@ fn decode_tool_result_message(
         },
         extras,
     );
+    block.called_tools = called_tools(message);
     push_block(content, block_metas, block, 0, &Value::Null, "tool_result");
     if let Some(last) = block_metas.last_mut() {
         last.native_id = Some(native_id);
