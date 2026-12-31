@@ -37,6 +37,7 @@ OpenCode at `246b39c7db`, the acknowledgement behind the publication as before: 
 | the whole test set of Pi's plugin | `bun test` in `packages/pi-plugin` | 1,779 pass, 0 fail, 59 files |
 | the whole test set of OpenCode's plugin | `bun test` in `packages/opencode-plugin` | 7,619 pass, 2 skip, 0 fail, 238 files |
 | `bun run typecheck`; `biome check` on the three changed files | | clean |
+| the smoke run that `packages/opencode-plugin/AGENTS.md` asks for behind a change of the bundle | `bun run --cwd packages/opencode-plugin smoke` at `e1e785829a` | "smoke-sidebar: all checks passed" |
 
 **H. Rows that parts 1 and 2 gained behind 06:50 by an edit of their files**, in case the lead's copy is older: the whole test sets of the two plugins in block E of part 1 (7,619 and 1,779, 0 fail), which stood there as 287 and 390 tests of the client alone; `cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings`, clean; the run of the serve counts with the pass client's file of the default branch (nothing of the branch in either process): 1 to 8 for Pi and 1 to 6 for OpenCode.
 

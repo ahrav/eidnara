@@ -1,0 +1,35 @@
+ the notice on a young checkout stands whole
+
+smoke-result-dialog: all checks passed
+$ bun scripts/smoke-sidebar.ts
+  ok  without an answer the sidebar gives no number for HistorySummarizer
+  ok  without an answer the sidebar gives no number for HistorySegments
+  ok  without an answer the sidebar gives no number for Memories
+  ok  the sidebar finds a server that came later
+  ok  the sidebar counts what the server counted
+  ok  under the count stand its root and the block's, each whole on a row of its own
+  ok  a root of wide letters stands whole on its row too
+  ok  a count in parts goes on in a second row and leaves its label whole
+  ok  the note at the star stands in the sidebar once
+  ok  a failed read leaves the summary open
+  ok  and keeps the counts
+  ok  an update takes the counts' place by one row
+  ok  and leaves no value
+  ok  and a failed read behind it keeps that row
+  ok  and the counts come back without it
+  ok  it drops them when they are old
+  ok  and still finds the server again
+  ok  the sidebar learns by itself that it ended
+  ok  and then it asks no more
+  ok  it says that the last try failed
+  ok  and one look later that it is over
+  ok  collapsed, with compaction on, it has both roots too
+  ok  and is collapsed
+  ok  collapsed, with compaction off, it has both roots too
+  ok  and is collapsed
+  ok  collapsed, an update leaves the one row
+  ok  and no value either
+  ok  a drawing that throws does not end the looks
+
+smoke-sidebar: all checks passed
+exit=0

@@ -20,7 +20,7 @@ Seat h406 (explore, system; O5.3). The runs and their counts stand in `OUTSIDE-e
 
 **The statement's second half** (a user instruction stays distinct from untrusted tool output): no run of mine speaks to it. My bet was laid on the first half.
 
-**Sentences of the documents that a run contradicts.** None. Two readings that the runs bear on: `docs/host-wire-protocol.md` line 4869 calls a use-outcome record a "record of which decisions a session was served", and five such records are of sessions that were sent none of them; Section 7.10.3 calls `previous_output_revision` "the revision of the consumer's retained, applied output, when it offers one", which is what the client sends and says nothing of an answer that was applied and not retained.
+**Sentences of the documents that a run contradicts.** None. Corrected behind the lead's ruling of 07:18: a document does bear on the serve count, and it states what I measured: `packages/cli/README.md`, lines 459 to 466 ("The daemon writes it whether or not the plugin then publishes the block or sends a model request, so the count shows compositions the daemon recorded and gives no evidence that the model received or used the rule"). I had searched the root README and `docs/` and not the packages' own READMEs. Two further readings that the runs bear on: `docs/host-wire-protocol.md` line 4869 calls a use-outcome record a "record of which decisions a session was served", and five such records are of sessions that were sent none of them; Section 7.10.3 calls `previous_output_revision` "the revision of the consumer's retained, applied output, when it offers one", which is what the client sends and says nothing of an answer that was applied and not retained.
 
 **The bet against what was found.**
 
