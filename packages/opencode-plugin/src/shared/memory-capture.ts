@@ -1524,9 +1524,8 @@ export function tellingOfTheSwitch(
 }
 
 /** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the
- * next flush resumes the rest. A window holds at most 32 sources, and a source's statement
- * reading and its change reading are each issued at most twice, so a flush that starts a full
- * window reaches its extraction. */
+ * next flush resumes the rest. A window holds at most 32 sources, each with a statement reading
+ * and a change reading, so a flush that starts a full window reaches its extraction. */
 const FLUSH_MAX_WORK_ITEMS = 160;
 /** An executor bounds its model call by `maxDurationMs`; the private session and instance
  * cleanup that follows a produced answer is bounded separately and must not discard it. */
