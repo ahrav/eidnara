@@ -581,3 +581,63 @@ async fn h418_a_capture_beside_an_idle_pass() {
         h418_set(u64::MAX, 2);
     }
 }
+
+/// The median of three timings of `step`, in milliseconds.
+fn h418_median_ms(mut step: impl FnMut()) -> f64 {
+    let mut times = Vec::new();
+    for _ in 0..3 {
+        let began = std::time::Instant::now();
+        step();
+        times.push(began.elapsed().as_secs_f64() * 1000.0);
+    }
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    times[1]
+}
+
+/// Where an idle pass's time goes, while every capture is live and once every capture has ended and its file stands in
+/// its grace: the whole pass, the Kernel's staging maintenance with the collector alone, and the listing of captures
+/// behind their last citation alone, as the default branch makes them and with a collection that looks first.
+/// `H418_M` lists the captures. No consumer is registered, so the collector keeps every file.
+#[tokio::test]
+#[ignore = "h418: a measurement, run by name"]
+async fn h418_a_pass_by_its_steps() {
+    for others in h418_list("H418_M", &[2000]) {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        h418_spread(&handler, &project, "ses_more", others).await;
+        let (memory, store) = (handler.store().unwrap(), kernel_store(&handler));
+        let later = now_ms() + crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS + 60 * 60 * 1_000;
+        let page = NonZeroUsize::new(kernel::MAX_EXPIRED_CAPTURES_PER_CALL).unwrap();
+        for state in ["live", "ended"] {
+            let at = if state == "live" { now_ms() } else { later };
+            if state == "ended" {
+                h418_set(2000, 1);
+                while h418_live_captures(dir.path()) > 0 {
+                    sweep_at(&memory, &store, later);
+                }
+            }
+            for (name, look_first) in [("tip", 0u8), ("look-first", 1)] {
+                h418_set(0, look_first);
+                sweep_at(&memory, &store, at);
+                let pass = h418_median_ms(|| {
+                    sweep_at(&memory, &store, at);
+                });
+                let maintenance = h418_median_ms(|| {
+                    store.run_staging_maintenance(at).unwrap();
+                });
+                let listing = h418_median_ms(|| {
+                    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                    let listed = store.preview(until, |preview| {
+                        preview.captures_past_their_last_citation(at, page)
+                    });
+                    listed.unwrap();
+                });
+                println!(
+                    "H418 pass-steps {state} {name} captures={others} objects={} live={} pass_ms={pass:.1} staging_maintenance_ms={maintenance:.1} citation_listing_ms={listing:.1}",
+                    h418_objects(dir.path()),
+                    h418_live_captures(dir.path())
+                );
+            }
+        }
+        h418_set(u64::MAX, 2);
+    }
+}
