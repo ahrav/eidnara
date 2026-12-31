@@ -1,0 +1,16 @@
+== forbid-comment-markers
+rc=0
+== opencode-plugin typecheck
+rc=0
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+== pi-plugin typecheck
+rc=0
+$ tsc -p ../fs-observer/tsconfig.build.json && tsc --noEmit
+== opencode-plugin lint
+rc=1
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+
+error: script "lint" exited with code 1

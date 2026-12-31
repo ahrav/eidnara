@@ -1,0 +1,10 @@
+== cargo fmt --all -- --check: start 13:54:51
+== ok 20s: 
+== cargo clippy -p portable-gateway -p daemon --all-targets --all-features --locked -- -D warnings: start 13:55:11
+== ok 126s:     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 06s
+== cargo nextest run -p portable-gateway -p portable-contract --all-features --locked: start 13:57:17
+== ok 39s:      Summary [  10.640s] 327 tests run: 327 passed, 0 skipped
+== cargo nextest run -p daemon --all-features --locked --test workspace_lifecycle: start 13:57:56
+== ok 96s:      Summary [  82.684s] 201 tests run: 201 passed, 0 skipped
+== cargo build -p daemon --bin eidnara-host --locked: start 13:59:32
+== ok 13s:     Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.26s

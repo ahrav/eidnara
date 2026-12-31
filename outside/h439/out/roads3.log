@@ -1,0 +1,165 @@
+# roads.ts at 2026-12-31T13:39:34.017Z: data root $B/data, project $W = $B/work
+## X01 one typed rule is stored list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T13:39:35.415Z
+
+## X01 one typed rule is stored list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"44a13aa7cd5f73cb6752d2b917a9e18800b9d492ddc95437f32ef5a9842729fa","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:39:35.573Z
+
+## X02 seed exp-old
+$ host gateway --seed {"workspace":"any","directory":"$W","existing_project":true,"write":{"put":{"name":"exp-old","memory":{"category":"REJECTED_APPROACH","summary":"Trigger: a temporary file of the harbor gate is stuck zqexp2\nRejected strategy: force the harbor gate\nRejection reason: it bent the hinge\nExpires at: 1700000000000","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_f64aaa38c7ac4387efffba1bfc4d0c73","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T13:39:35.597Z
+
+## X02 seed exp-never
+$ host gateway --seed {"workspace":"any","directory":"$W","existing_project":true,"write":{"put":{"name":"exp-never","memory":{"category":"REJECTED_APPROACH","summary":"Trigger: a temporary file of the harbor light is dim zqexp4\nRejected strategy: rewire the harbor light\nRejection reason: it blew the lamp","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_44e3bc778d57b2d53a8984c16d946b83","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T13:39:35.620Z
+
+## X03 two rejected approaches are seeded into the project, one expired in 2023 list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 3  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T13:39:35.771Z
+
+## X03 two rejected approaches are seeded into the project, one expired in 2023 list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"44a13aa7cd5f73cb6752d2b917a9e18800b9d492ddc95437f32ef5a9842729fa","path":"$W","directory":"present","memories":3,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:39:35.931Z
+
+## X03 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open","root":"$W"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T13:39:35.950Z
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+2 memories of $W.
+
+- mem_2fd7095fa8b8c165f1d2b6892fc6d60e
+  block: User stated: Name every temporary file with the prefix zq17.
+- mem_44e3bc778d57b2d53a8984c16d946b83
+  not in block (written with the memory tool; a search finds it): Rejected approach: rewire the harbor light
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+Hide one from every list and every search. Its text stays in the store; the README's section "Erasing one memory" says how to take the text out:
+/eidnara-memory-mark explicit_reject ID
+at: 2026-12-31T13:39:35.977Z
+
+## typed in Pi at $W
+> /eidnara-status
+shown:
+## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: unknown
+- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 11 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- $W
+- Memories: 2, 1+ by search alone (unavailable:no_required_consumer)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:39 PM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+at: 2026-12-31T13:39:36.001Z
+
+## the <project-memory> block of the next session's first request
+<project-memory>
+<PROJECT_RULES>
+mem_2fd7095fa8b8c165f1d2b6892fc6d60e: User stated: Name every temporary file with the prefix zq17.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+
+at: 2026-12-31T13:39:36.958Z
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+2 memories of $W.
+
+- mem_2fd7095fa8b8c165f1d2b6892fc6d60e
+  block: User stated: Name every temporary file with the prefix zq17.
+- mem_44e3bc778d57b2d53a8984c16d946b83
+  not in block (written with the memory tool; a search finds it): Rejected approach: rewire the harbor light
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+Hide one from every list and every search. Its text stays in the store; the README's section "Erasing one memory" says how to take the text out:
+/eidnara-memory-mark explicit_reject ID
+at: 2026-12-31T13:39:36.987Z
+
+## one Find of the project for "temporary" through a gateway
+{"request_id":"f-1","results":[{"source":"memory","key":"mem_44e3bc778d57b2d53a8984c16d946b83","revision":1,"label":"inferred"},{"source":"memory","key":"mem_2fd7095fa8b8c165f1d2b6892fc6d60e","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+results: 2
+at: 2026-12-31T13:39:37.041Z
+
+## X05 archive
+$ host workspace archive --workspace any --directory $W --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:39:37Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $B/data
+exit: 0   at: 2026-12-31T13:39:37.065Z
+
+## X05 export
+$ host workspace export --workspace any --directory $W --operator opr-h439 --to $S/x/roads3.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $B/data
+exit: 0   at: 2026-12-31T13:39:37.090Z
+
+## X05 restore
+$ host workspace restore --workspace any --directory $W --operator opr-h439
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $B/data
+exit: 0   at: 2026-12-31T13:39:37.114Z
+
+## X06 at the end list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 3  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T13:39:37.265Z
+
+## X06 at the end list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"44a13aa7cd5f73cb6752d2b917a9e18800b9d492ddc95437f32ef5a9842729fa","path":"$W","directory":"present","memories":3,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:39:37.422Z
+

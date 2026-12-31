@@ -1,0 +1,5 @@
+{"form":"eidnara-workspace-memory","version":1}
+{"object_id":"mem_7218e2b0d43bc820276c58f4eea43d8c","decision_id":"dec_7218e2b0d43bc820276c58f4eea43d8c","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"FACT","sensitivity":"normal","summary":"zqarch1 the harbor of arch opens at 1","rationale":"","state":"live"}
+{"object_id":"mem_dbd0caf5b1ae9cd117232e0316e288be","decision_id":"dec_dbd0caf5b1ae9cd117232e0316e288be","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"FACT","sensitivity":"normal","summary":"zqarch2 the harbor of arch opens at 2","rationale":"","state":"live"}
+{"object_id":"mem_b30aa619d43b4bbb801e9b9f3b3083ca","decision_id":"dec_b30aa619d43b4bbb801e9b9f3b3083ca","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"FACT","sensitivity":"normal","summary":"zqarch3 the harbor of arch opens at 3","rationale":"","state":"live"}
+{"lines":3,"sha256":"d758c4384caed876ab423b08f834f39e9b3ed445fbe00b022708bee2e0ee4789"}

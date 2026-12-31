@@ -1,0 +1,102 @@
+# roads.ts at 2026-12-31T13:36:33.373Z: data root $B/data, project $W = $B/work
+## Q01 one rule stored, a second typed and held at the model, the Pi session closed list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: 2 (Pi)
+stderr: 
+exit: 0   at: 2026-12-31T13:36:35.098Z
+
+## Q01 one rule stored, a second typed and held at the model, the Pi session closed list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"94e43da35c6e9f659c3abeb84e79fb086357b40d1ee1c740386282c837555f6b","path":"$W","directory":"present","memories":1,"waiting":{"pi":2}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:36:35.247Z
+
+## Q01 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T13:36:35.266Z
+
+## Q02 the project's folder was moved to $W-moved while two messages wait list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 1  waiting: 2 (Pi)
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.
+stderr: 
+exit: 0   at: 2026-12-31T13:36:35.417Z
+
+## Q02 the project's folder was moved to $W-moved while two messages wait list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"94e43da35c6e9f659c3abeb84e79fb086357b40d1ee1c740386282c837555f6b","path":"$W","directory":"absent","memories":1,"waiting":{"pi":2}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:36:35.575Z
+
+## Q03 a Pi session is open in $W-moved and nothing was typed list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 1  waiting: 2 (Pi)
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.
+stderr: 
+exit: 0   at: 2026-12-31T13:36:36.495Z
+
+## Q03 a Pi session is open in $W-moved and nothing was typed list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"94e43da35c6e9f659c3abeb84e79fb086357b40d1ee1c740386282c837555f6b","path":"$W","directory":"absent","memories":1,"waiting":{"pi":2}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:36:36.646Z
+
+## typed in Pi at $W-moved
+> /eidnara-memory-mark drop-waiting all --yes
+shown: 
+at: 2026-12-31T13:36:39.667Z
+
+## Q04 behind the drop for every project, typed in the session at $W-moved list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 1  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+stderr: 
+exit: 0   at: 2026-12-31T13:36:39.816Z
+
+## Q04 behind the drop for every project, typed in the session at $W-moved list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"94e43da35c6e9f659c3abeb84e79fb086357b40d1ee1c740386282c837555f6b","path":"$W","directory":"absent","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:36:39.965Z
+
+## Q05 the held answer was released 8 s ago list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 1  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+stderr: 
+exit: 0   at: 2026-12-31T13:36:48.144Z
+
+## Q05 the held answer was released 8 s ago list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"94e43da35c6e9f659c3abeb84e79fb086357b40d1ee1c740386282c837555f6b","path":"$W","directory":"absent","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:36:48.298Z
+
+## Q06 an empty directory at the old path show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T13:36:48.317Z
+
+## Q06 delete at the old path
+$ host workspace delete-memory --workspace any --directory $W --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $B/data
+exit: 0   at: 2026-12-31T13:36:48.359Z
+
+## Q07 behind the delete at the old path, the empty directory removed again list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 0  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T13:36:48.511Z
+
+## Q07 behind the delete at the old path, the empty directory removed again list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"94e43da35c6e9f659c3abeb84e79fb086357b40d1ee1c740386282c837555f6b","path":"$W","directory":"absent","memories":0,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T13:36:48.664Z
+

@@ -1,0 +1,48 @@
+## B00
+$ eidnara daemon start | head -1
+stdout: Daemon start: running (started)
+stderr: 
+exit: 0   wall: 2858 ms   at: 2026-12-31T13:21:22Z
+
+## B01
+$ eidnara projects | tail -2; eidnara projects | wc -l; eidnara projects --json | jq -c '{shown: (.projects|length), more: .more}'; eidnara projects --json | wc -c
+stdout: project:fed93ad2a1b08d738e4bec301081cba13011d7b7560ae01757c4ab64b0c4762a  (no path is kept for it)  memories stored: 1  waiting: none
+4 more projects are not shown.
+257
+{"shown":256,"more":4}
+26666
+stderr: 
+exit: 0   wall: 660 ms   at: 2026-12-31T13:21:30Z
+
+## B02
+$ eidnara projects | grep -c ffdfc3e7f651ee84e8168bcefda1c9290a4e48160b06945f1b567ee4354845a3; eidnara projects --json | grep -c ffdfc3e7f651ee84e8168bcefda1c9290a4e48160b06945f1b567ee4354845a3; host workspace show --workspace many-34
+stdout: 0
+0
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/b
+exit: 0   wall: 340 ms   at: 2026-12-31T13:22:04Z
+
+## B03
+$ host workspace delete-memory --workspace many-34 --operator opr-h439; eidnara projects | tail -1; eidnara projects | grep -c ffdfc3e7f651ee84e8168bcefda1c9290a4e48160b06945f1b567ee4354845a3
+stdout: {"joined":[],"state":"done"}
+3 more projects are not shown.
+0
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/b
+exit: 1   wall: 3474 ms   at: 2026-12-31T13:22:08Z
+
+## B04
+$ host workspace delete-memory --workspace many-8 --operator opr-h439; eidnara projects | tail -2 | cut -c1-60; eidnara projects | head -1 | cut -c1-60
+stdout: {"joined":[],"state":"done"}
+project:ff0d9a1a9054c75eadb6765ede349d6dfd6ca4facee7c6ea34db
+2 more projects are not shown.
+project:00fb673b169c3fccbe96bbbfcab6a684a36c2ff5eeeec770e076
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/b
+exit: 0   wall: 5001 ms   at: 2026-12-31T13:22:13Z
+
+## B05
+$ eidnara daemon stop | head -1; eidnara daemon status | head -1
+stdout: Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+stderr: 
+exit: 0   wall: 661 ms   at: 2026-12-31T13:22:24Z
+

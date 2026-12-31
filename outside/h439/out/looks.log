@@ -1,0 +1,63 @@
+## L01 baseline: eight workspaces seeded (13:16:44Z)
+projects: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  d30decc6=2  ea461e7c=3  faf0cab4=3
+  w-plain:- show: {"memories":3,"kept_for_one_person":0,"state":"open"} | find w-plain: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  w-corr:- show: {"memories":2,"kept_for_one_person":0,"state":"open"} | find w-corr: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  w-ret:- show: {"memories":3,"kept_for_one_person":0,"state":"open"} | find w-ret: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  w-erase:- show: {"memories":3,"kept_for_one_person":0,"state":"open"} | find w-erase: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  w-del:- show: {"memories":3,"kept_for_one_person":0,"state":"open"} | find w-del: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  w-arch:- show: {"memories":3,"kept_for_one_person":0,"state":"open"} | find w-arch: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  any:$S/p/proj show: {"memories":3,"kept_for_one_person":0,"state":"open","root":"$S/p/proj"} | find any: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  any:$S/p/moved show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"$S/p/moved"} | find any: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L02 behind two corrections of corr-1 in w-corr (13:16:56Z)
+projects: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  d30decc6=2  ea461e7c=3  faf0cab4=3
+  w-corr:- show: {"memories":2,"kept_for_one_person":0,"state":"open"} | find w-corr: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L03 behind the retirement of ret-2 in w-ret (13:17:08Z)
+projects: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-ret:- show: {"memories":2,"kept_for_one_person":0,"state":"open"} | find w-ret: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L04 w-exp seeded: a fact, a rejected approach that expired in 2023, one that expires at 1798723129000, one with no expiry (13:17:09Z)
+projects: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-exp:- show: {"memories":4,"kept_for_one_person":0,"state":"open"} | find w-exp: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L05 behind the erase of erase-2 in w-erase (13:17:34Z)
+projects: 1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  8ec8b2a8=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-erase:- show: {"memories":2,"kept_for_one_person":0,"state":"open"} | find w-erase: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L06 behind the delete of w-del's memory (13:17:44Z)
+projects: 1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-del:- show: {"memories":0,"kept_for_one_person":0,"state":"open"} | find w-del: results=0 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L07 behind the archive of w-arch (13:17:44Z)
+projects: 1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-arch:- show: {"memories":3,"kept_for_one_person":0,"state":"archived","operator":"opr-h439","at":"2026-12-31T13:17:44Z"} | find w-arch: results=0 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L08 behind the archive of w-never, an id under which nothing was ever stored (13:17:45Z)
+projects: 1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-never:- show: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"opr-h439","at":"2026-12-31T13:17:45Z"} | find w-never: results=0 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L09 w-exp behind the expiry of exp-soon (its Expires at passed at 13:18:49Z) (13:19:07Z)
+projects: 1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-exp:- show: {"memories":4,"kept_for_one_person":0,"state":"open"} | find w-exp: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L10 w-own seeded: one memory of the whole workspace, two kept for ann, one kept for bob (13:19:19Z)
+projects: 02f5b039=4  1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-own:- show: {"memories":4,"kept_for_one_person":3,"state":"open"} | find w-own: results=1 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L11 behind mv of the project directory p/moved to p/moved2 (13:19:20Z)
+projects: 02f5b039=4  1863d8c3=2  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  any:$S/p/moved2 show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/p/moved2"} | find any: results=0 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+read of exp-old (expired 2023): {"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"REJECTED_APPROACH","summary":"Trigger: zqexp2 the harbor gate is stuck\nRejected strategy: force the harbor gate\nRejection reason: it bent the hinge\nExpires at: 1700000000000","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+read of exp-soon (expired 13:18:49Z): {"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"REJECTED_APPROACH","summary":"Trigger: zqexp3 the harbor crane is slow\nRejected strategy: overload the harbor crane\nRejection reason: it tripped the fuse\nExpires at: 1798723129000","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+## L12 behind the erase of corr-1 by the id of its first correction (three revisions) (13:25:05Z)
+projects: 02f5b039=4  1863d8c3=1  1c6cdd6f=2  340736f0=3  7f424912=3  a9a0a51b=4  d30decc6=2  ea461e7c=2  faf0cab4=3
+  w-corr:- show: {"memories":1,"kept_for_one_person":0,"state":"open"} | find w-corr: results=1 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+
+## L10b w-own by the reader's name, version 2 among the Bind's versions (13:41:47Z)
+  as ann: find w-own: results=3 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  as bob: find w-own: results=2 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  as carl: find w-own: results=1 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+  as h439-host, version 1 alone: find w-own: results=1 [[{"source":"memory","outcome":"complete","freshness":"current"}]]
+

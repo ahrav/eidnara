@@ -1,0 +1,361 @@
+## S00
+$ eidnara --help
+stdout: 
+  Eidnara CLI
+  -----------
+
+  Commands:
+    setup            Interactive setup wizard
+    doctor           Check and fix configuration issues
+    daemon start     Start the managed eidnara-host
+    daemon stop      Stop the managed eidnara-host
+    daemon restart   Restart the managed eidnara-host as one transaction
+    daemon status    Show lifecycle and readiness state without mutation
+    daemon doctor    Run read-only lifecycle diagnostics
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+    `eidnara projects [--json]`: show up to 256 projects of this data root, with their stored memory counts and what waits in each, and say how many more were not shown. It reads only and sends nothing to a model.
+
+  Daemon output:
+    --json            Emit one eidnara.daemon/v1 JSON object
+
+  Doctor options:
+    doctor --force   Repair configuration conflicts
+    doctor --issue   Write a redacted report, and post it as a public issue if you say so
+
+  Harness selection:
+    --harness opencode    Target OpenCode only
+    --harness pi          Target Pi only
+    (default: auto-detect, prompt if multiple installed)
+
+  Usage:
+    eidnara setup
+        # add --dry-run to preview the wizard without writing any files
+    eidnara doctor
+    eidnara doctor --issue
+    eidnara daemon status --json
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+stderr: 
+exit: 0   wall: 94 ms   at: 2026-12-31T13:13:52Z
+
+## S01
+$ eidnara daemon status
+stdout: Daemon status: stopped (not_running)
+Data root: $S/a
+Remediation: run_daemon_start
+Versions: release=0.1.0
+stderr: 
+exit: 1   wall: 153 ms   at: 2026-12-31T13:13:52Z
+
+## S02
+$ eidnara daemon start
+stdout: Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=2dbba8e3b2e079d0013d68bc3a0f185a8dfbf1f4f1ce6b61345f5cc95225f0b2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+stderr: 
+exit: 0   wall: 2849 ms   at: 2026-12-31T13:14:04Z
+
+## S03
+$ eidnara daemon status
+stdout: Daemon status: running (healthy)
+Data root: $S/a
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 2 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=2dbba8e3b2e079d0013d68bc3a0f185a8dfbf1f4f1ce6b61345f5cc95225f0b2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+stderr: 
+exit: 0   wall: 233 ms   at: 2026-12-31T13:14:06Z
+
+## S04
+$ eidnara projects; echo rc=$?
+stdout: This data root holds memory for no project.
+rc=0
+stderr: 
+exit: 0   wall: 163 ms   at: 2026-12-31T13:14:06Z
+
+## S05
+$ eidnara projects --json; echo rc=$?
+stdout: {"kind":"projects","projects":[],"more":0}
+rc=0
+stderr: 
+exit: 0   wall: 164 ms   at: 2026-12-31T13:14:06Z
+
+## L00
+$ eidnara projects; eidnara projects --json; host workspace show --workspace w-plain
+stdout: project:7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83  (no path is kept for it)  memories stored: 1  waiting: none
+{"kind":"projects","projects":[{"digest":"7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83","memories":1,"waiting":{}}],"more":0}
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
+exit: 0   wall: 321 ms   at: 2026-12-31T13:14:53Z
+
+## L01
+$ eidnara projects
+stdout: project:1863d8c3b96d73b70abe99ad713c5365fc8f9c881209c356fec3cee99da1b316  (no path is kept for it)  memories stored: 2  waiting: none
+project:1c6cdd6f77f7db881b26afe86c26ae89113c945cc31e4a6043ec42a3a8317a4a  (no path is kept for it)  memories stored: 3  waiting: none
+project:340736f0e76d2fe6f296b34142d271d05802d0622b857077f785450ba9a5334d  (no path is kept for it)  memories stored: 3  waiting: none
+project:7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83  (no path is kept for it)  memories stored: 3  waiting: none
+project:8ec8b2a87db5bf9d62ec65d1219ebb53fe0ef4d097738dcdf1740d857f659893  (no path is kept for it)  memories stored: 3  waiting: none
+project:d30decc6b761eba216ead286c8777f12369b9540122611b732630f0aa2ea78c2  (no path is kept for it)  memories stored: 2  waiting: none
+project:ea461e7cab25c52f66e397e7ea098874a68b972441d5040796c5604af1300fc7  (no path is kept for it)  memories stored: 3  waiting: none
+project:faf0cab4914ab17e483128eea54eef2063922ae3c2a959c7bfb82b4ce2b65606  (no path is kept for it)  memories stored: 3  waiting: none
+stderr: 
+exit: 0   wall: 159 ms   at: 2026-12-31T13:16:45Z
+
+## E04
+$ host workspace erase-record --workspace w-erase --key mem_dabb12cd49c507597a2ea908d2d2f735 --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 0   wall: 213 ms   at: 2026-12-31T13:17:34Z
+
+## E05
+$ host workspace delete-memory --workspace w-del --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/a
+exit: 0   wall: 3067 ms   at: 2026-12-31T13:17:44Z
+
+## E06
+$ host workspace archive --workspace w-arch --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:17:44Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 20 ms   at: 2026-12-31T13:17:44Z
+
+## E07
+$ host workspace archive --workspace w-never --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:17:45Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+exit: 0   wall: 18 ms   at: 2026-12-31T13:17:45Z
+
+## E08
+$ host workspace export --workspace w-arch --operator opr-h439 --to $X/w-arch.mem; ls -l $X | sed 's/ [a-z]* [a-z]* / /' | tail -1
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+-rw-------. 1 1015 Dec 31 13:17 w-arch.mem
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+exit: 0   wall: 20 ms   at: 2026-12-31T13:17:58Z
+
+## E09
+$ host workspace archive --workspace w-exp --operator opr-h439; host workspace export --workspace w-exp --operator opr-h439 --to $X/w-exp.mem; host workspace restore --workspace w-exp --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:17:58Z"}
+{"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 42 ms   at: 2026-12-31T13:17:58Z
+
+## E10
+$ host workspace archive --workspace w-ret --operator opr-h439; host workspace export --workspace w-ret --operator opr-h439 --to $X/w-ret.mem; host workspace restore --workspace w-ret --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:17:58Z"}
+{"records":3,"revisions":3,"retired":1,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 42 ms   at: 2026-12-31T13:17:58Z
+
+## E11
+$ host search status
+stdout: {"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":56},"record":{"state":"absent"}}
+stderr: 
+exit: 0   wall: 13 ms   at: 2026-12-31T13:18:11Z
+
+## E12
+$ host search rebuild; echo rc=$?
+stdout: {"kind":"terminal","terminal":"not_current"}
+rc=1
+stderr: 
+exit: 0   wall: 12 ms   at: 2026-12-31T13:18:11Z
+
+## E13
+$ host workspace show --workspace any --directory $P/moved; echo rc=$?
+stdout: rc=1
+stderr: eidnara-host workspace: show refused with directory_unresolved; nothing was written; data root: $S/a
+exit: 0   wall: 9 ms   at: 2026-12-31T13:19:20Z
+
+## E14
+$ host workspace archive --workspace w-corr --operator opr-h439; host workspace export --workspace w-corr --operator opr-h439 --to $X/w-corr.mem; host workspace restore --workspace w-corr --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:20:09Z"}
+{"records":2,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 45 ms   at: 2026-12-31T13:20:09Z
+
+## E15
+$ host workspace archive --workspace w-own --operator opr-h439; host workspace export --workspace w-own --operator opr-h439 --to $X/w-own.mem; host workspace restore --workspace w-own --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:20:09Z"}
+{"records":4,"revisions":4,"retired":0,"kept_for_one_person":3,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 43 ms   at: 2026-12-31T13:20:09Z
+
+## E16
+$ eidnara projects extra; echo rc=$?; eidnara projects --json --json; echo rc=$?; eidnara projects --help; echo rc=$?; eidnara project; echo rc=$?
+stdout: rc=2
+rc=2
+rc=2
+
+  Eidnara CLI
+  -----------
+
+  Commands:
+    setup            Interactive setup wizard
+    doctor           Check and fix configuration issues
+    daemon start     Start the managed eidnara-host
+    daemon stop      Stop the managed eidnara-host
+    daemon restart   Restart the managed eidnara-host as one transaction
+    daemon status    Show lifecycle and readiness state without mutation
+    daemon doctor    Run read-only lifecycle diagnostics
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+    `eidnara projects [--json]`: show up to 256 projects of this data root, with their stored memory counts and what waits in each, and say how many more were not shown. It reads only and sends nothing to a model.
+
+  Daemon output:
+    --json            Emit one eidnara.daemon/v1 JSON object
+
+  Doctor options:
+    doctor --force   Repair configuration conflicts
+    doctor --issue   Write a redacted report, and post it as a public issue if you say so
+
+  Harness selection:
+    --harness opencode    Target OpenCode only
+    --harness pi          Target Pi only
+    (default: auto-detect, prompt if multiple installed)
+
+  Usage:
+    eidnara setup
+        # add --dry-run to preview the wizard without writing any files
+    eidnara doctor
+    eidnara doctor --issue
+    eidnara daemon status --json
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+
+rc=1
+stderr: Usage: eidnara projects [--json]
+Usage: eidnara projects [--json]
+Usage: eidnara projects [--json]
+Unknown command: project
+exit: 0   wall: 478 ms   at: 2026-12-31T13:20:19Z
+
+## E17
+$ eidnara daemon stop; eidnara projects; echo rc=$?; eidnara projects --json; echo rc=$?
+stdout: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+rc=1
+rc=1
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+Projects failed: the daemon connection file is absent; start the daemon first.
+exit: 0   wall: 705 ms   at: 2026-12-31T13:20:20Z
+
+## E18
+$ eidnara daemon start >/dev/null; echo start=$?; eidnara projects --json; echo rc=$?; sleep 1; eidnara projects --json; echo rc=$?
+stdout: start=0
+{"kind":"projects","projects":[{"digest":"02f5b03964e4e13179beb9602ab85dc11e431ee9f76a990ce2106a3cef89f0d2","memories":4,"waiting":{}},{"digest":"1863d8c3b96d73b70abe99ad713c5365fc8f9c881209c356fec3cee99da1b316","memories":2,"waiting":{}},{"digest":"1c6cdd6f77f7db881b26afe86c26ae89113c945cc31e4a6043ec42a3a8317a4a","memories":2,"waiting":{}},{"digest":"340736f0e76d2fe6f296b34142d271d05802d0622b857077f785450ba9a5334d","memories":3,"waiting":{}},{"digest":"7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83","memories":3,"waiting":{}},{"digest":"a9a0a51b4306a0c99594055a113b3735654ff7daeb8620607d9a5fc98cef1a78","memories":4,"waiting":{}},{"digest":"d30decc6b761eba216ead286c8777f12369b9540122611b732630f0aa2ea78c2","memories":2,"waiting":{}},{"digest":"ea461e7cab25c52f66e397e7ea098874a68b972441d5040796c5604af1300fc7","memories":2,"waiting":{}},{"digest":"faf0cab4914ab17e483128eea54eef2063922ae3c2a959c7bfb82b4ce2b65606","memories":3,"waiting":{}}],"more":0}
+rc=0
+{"kind":"projects","projects":[{"digest":"02f5b03964e4e13179beb9602ab85dc11e431ee9f76a990ce2106a3cef89f0d2","memories":4,"waiting":{}},{"digest":"1863d8c3b96d73b70abe99ad713c5365fc8f9c881209c356fec3cee99da1b316","memories":2,"waiting":{}},{"digest":"1c6cdd6f77f7db881b26afe86c26ae89113c945cc31e4a6043ec42a3a8317a4a","memories":2,"waiting":{}},{"digest":"340736f0e76d2fe6f296b34142d271d05802d0622b857077f785450ba9a5334d","memories":3,"waiting":{}},{"digest":"7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83","memories":3,"waiting":{}},{"digest":"a9a0a51b4306a0c99594055a113b3735654ff7daeb8620607d9a5fc98cef1a78","memories":4,"waiting":{}},{"digest":"d30decc6b761eba216ead286c8777f12369b9540122611b732630f0aa2ea78c2","memories":2,"waiting":{}},{"digest":"ea461e7cab25c52f66e397e7ea098874a68b972441d5040796c5604af1300fc7","memories":2,"waiting":{}},{"digest":"faf0cab4914ab17e483128eea54eef2063922ae3c2a959c7bfb82b4ce2b65606","memories":3,"waiting":{}}],"more":0}
+rc=0
+stderr: 
+exit: 0   wall: 1851 ms   at: 2026-12-31T13:20:21Z
+
+## E19
+$ host workspace archive --workspace w-erase --operator opr-h439; host workspace export --workspace w-erase --operator opr-h439 --to $X/w-erase.mem; host workspace restore --workspace w-erase --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:21:07Z"}
+{"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 44 ms   at: 2026-12-31T13:21:07Z
+
+## E20
+$ host workspace archive --workspace w-del --operator opr-h439; host workspace export --workspace w-del --operator opr-h439 --to $X/w-del.mem; echo rc=$?; host workspace restore --workspace w-del --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:21:07Z"}
+{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":3,"joined":0,"daemon_written":0},"state":"written"}
+rc=0
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/a
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/a
+exit: 0   wall: 43 ms   at: 2026-12-31T13:21:07Z
+
+## E21
+$ host workspace export --workspace w-arch --operator opr-other --to $X/w-arch2.mem; echo rc=$?
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+rc=0
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+exit: 0   wall: 17 ms   at: 2026-12-31T13:21:07Z
+
+## E22
+$ host workspace erase-record --workspace w-corr --key mem_c03eeb4a65970df8c1e5e6c001cef521 --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/a
+exit: 0   wall: 2856 ms   at: 2026-12-31T13:25:05Z
+
+## E23
+$ host workspace archive --workspace w-corr --operator opr-h439 >/dev/null 2>&1; host workspace export --workspace w-corr --operator opr-h439 --to $X/w-corr-2.mem; host workspace restore --workspace w-corr --operator opr-h439 >/dev/null 2>&1; grep -a -o 'zq[a-z0-9]*' $X/w-corr-2.mem | tr '\n' ' '
+stdout: {"records":1,"revisions":1,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+zqcorr2 
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/a
+exit: 0   wall: 43 ms   at: 2026-12-31T13:25:06Z
+
+## E24
+$ host --help | grep -i -c digest; host --help | grep -i digest | grep -v -c payload-manifest; host workspace show --workspace w-plain 2>&1 | grep -c 7f424912; host status | grep -c 7f424912; grep -r -l -a 7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83 $D --exclude-dir=lifecycle | sed 's|.*/||' | tr '\n' ' '; grep -r -l -a w-plain $D --exclude-dir=lifecycle | wc -l
+stdout: 6
+3
+0
+0
+kernel.sqlite kernel.sqlite-wal 0
+stderr: 
+exit: 0   wall: 116 ms   at: 2026-12-31T13:25:44Z
+
+## E25
+$ printf %s $P/proj | sha256sum | cut -c1-64; eidnara projects | grep -c $(printf %s $P/proj | sha256sum | cut -c1-64); inner=$(printf 'eidnara.portable.workspace.v1\0%s' w-plain | sha256sum | cut -d' ' -f1); printf '/proc/eidnara-workspace/./%s' $inner | sha256sum | cut -c1-64
+stdout: faf0cab4914ab17e483128eea54eef2063922ae3c2a959c7bfb82b4ce2b65606
+1
+7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83
+stderr: 
+exit: 0   wall: 169 ms   at: 2026-12-31T13:25:44Z
+
+## E26
+$ eidnara daemon status --json | cut -c1-200; echo rc=${PIPESTATUS[0]}; eidnara projects --json; echo rc=$?; eidnara review status --json; echo rc=$?
+stdout: {"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"readiness":null,"checks":[],"versions":{"release":
+rc=1
+rc=1
+rc=1
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+Review status failed: the daemon connection file is absent; start the daemon first.
+exit: 0   wall: 420 ms   at: 2026-12-31T13:28:56Z
+
+## E27
+$ XDG_DATA_HOME=relative/path eidnara projects --json; echo rc=$?; XDG_DATA_HOME=/nonexistent/h439 eidnara projects --json; echo rc=$?
+stdout: rc=1
+rc=1
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+Projects failed: the daemon connection file is absent; start the daemon first.
+exit: 0   wall: 263 ms   at: 2026-12-31T13:28:57Z
+

@@ -1,0 +1,8 @@
+13:16:25 after w-plain: 7f424912=3
+13:16:25 after w-corr: 1863d8c3=2  7f424912=3
+13:16:26 after w-ret: 1863d8c3=2  7f424912=3  ea461e7c=3
+13:16:26 after w-erase: 1863d8c3=2  1c6cdd6f=3  7f424912=3  ea461e7c=3
+13:16:26 after w-del: 1863d8c3=2  1c6cdd6f=3  7f424912=3  8ec8b2a8=3  ea461e7c=3
+13:16:26 after w-arch: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  ea461e7c=3
+13:16:26 after proj: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  ea461e7c=3  faf0cab4=3
+13:16:27 after moved: 1863d8c3=2  1c6cdd6f=3  340736f0=3  7f424912=3  8ec8b2a8=3  d30decc6=2  ea461e7c=3  faf0cab4=3

@@ -1,0 +1,104 @@
+## S02
+$ eidnara daemon start | head -1
+stdout: Daemon start: running (started)
+stderr: 
+exit: 0   wall: 2835 ms   at: 2026-12-31T13:34:09Z
+
+## L01
+$ eidnara projects
+stdout: project:1863d8c3b96d73b70abe99ad713c5365fc8f9c881209c356fec3cee99da1b316  (no path is kept for it)  memories stored: 2  waiting: none
+project:1affc507763cae7bfb940afb9e3d8c444fcc05ac686cd788f9c765fbe51b9c63  (no path is kept for it)  memories stored: 3  waiting: none
+project:1c6cdd6f77f7db881b26afe86c26ae89113c945cc31e4a6043ec42a3a8317a4a  (no path is kept for it)  memories stored: 3  waiting: none
+project:340736f0e76d2fe6f296b34142d271d05802d0622b857077f785450ba9a5334d  (no path is kept for it)  memories stored: 3  waiting: none
+project:7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83  (no path is kept for it)  memories stored: 3  waiting: none
+project:8ec8b2a87db5bf9d62ec65d1219ebb53fe0ef4d097738dcdf1740d857f659893  (no path is kept for it)  memories stored: 3  waiting: none
+project:c66efd36905b6b5fc58bade5dbcc58fef6804304114da393109e7fa1ec441b21  (no path is kept for it)  memories stored: 2  waiting: none
+project:ea461e7cab25c52f66e397e7ea098874a68b972441d5040796c5604af1300fc7  (no path is kept for it)  memories stored: 3  waiting: none
+stderr: 
+exit: 0   wall: 160 ms   at: 2026-12-31T13:34:13Z
+
+## E04
+$ host workspace erase-record --workspace w-erase --key mem_dabb12cd49c507597a2ea908d2d2f735 --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/c
+exit: 0   wall: 4808 ms   at: 2026-12-31T13:34:19Z
+
+## E05
+$ host workspace delete-memory --workspace w-del --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/c
+exit: 0   wall: 4695 ms   at: 2026-12-31T13:34:24Z
+
+## E06
+$ host workspace archive --workspace w-arch --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:34:24Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/c
+exit: 0   wall: 20 ms   at: 2026-12-31T13:34:24Z
+
+## E07
+$ host workspace archive --workspace w-never --operator opr-h439
+stdout: {"state":"archived","at":"2026-12-31T13:34:25Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/c
+exit: 0   wall: 18 ms   at: 2026-12-31T13:34:25Z
+
+## E08-arch
+$ host workspace archive --workspace w-arch --operator opr-h439 >/dev/null 2>&1; host workspace export --workspace w-arch --operator opr-h439 --to $S/x2/w-arch.mem; grep -a -o '"state":"[a-z]*"' $S/x2/w-arch.mem | sort | uniq -c | tr '\n' ' '
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+      3 "state":"live" 
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/c
+exit: 0   wall: 28 ms   at: 2026-12-31T13:34:25Z
+
+## E08-exp
+$ host workspace archive --workspace w-exp --operator opr-h439 >/dev/null 2>&1; host workspace export --workspace w-exp --operator opr-h439 --to $S/x2/w-exp.mem; grep -a -o '"state":"[a-z]*"' $S/x2/w-exp.mem | sort | uniq -c | tr '\n' ' '
+stdout: {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+      4 "state":"live" 
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/c
+exit: 0   wall: 31 ms   at: 2026-12-31T13:34:25Z
+
+## E08-ret
+$ host workspace archive --workspace w-ret --operator opr-h439 >/dev/null 2>&1; host workspace export --workspace w-ret --operator opr-h439 --to $S/x2/w-ret.mem; grep -a -o '"state":"[a-z]*"' $S/x2/w-ret.mem | sort | uniq -c | tr '\n' ' '
+stdout: {"records":3,"revisions":3,"retired":1,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+      2 "state":"live"       1 "state":"retired" 
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/c
+exit: 0   wall: 31 ms   at: 2026-12-31T13:34:25Z
+
+## E08-restore
+$ host workspace restore --workspace w-exp --operator opr-h439; host workspace restore --workspace w-ret --operator opr-h439
+stdout: {"state":"open"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/c
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/c
+exit: 0   wall: 31 ms   at: 2026-12-31T13:34:25Z
+
+## E13
+$ host workspace show --workspace any --directory $S/p2/moved; echo rc=$?
+stdout: rc=1
+stderr: eidnara-host workspace: show refused with directory_unresolved; nothing was written; data root: $S/c
+exit: 0   wall: 9 ms   at: 2026-12-31T13:35:11Z
+
+## E22
+$ host workspace erase-record --workspace w-corr --key mem_c03eeb4a65970df8c1e5e6c001cef521 --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/c
+exit: 0   wall: 2847 ms   at: 2026-12-31T13:35:14Z
+
+## L13
+$ eidnara projects
+stdout: project:02f5b03964e4e13179beb9602ab85dc11e431ee9f76a990ce2106a3cef89f0d2  (no path is kept for it)  memories stored: 4  waiting: none
+project:1863d8c3b96d73b70abe99ad713c5365fc8f9c881209c356fec3cee99da1b316  (no path is kept for it)  memories stored: 1  waiting: none
+project:1affc507763cae7bfb940afb9e3d8c444fcc05ac686cd788f9c765fbe51b9c63  (no path is kept for it)  memories stored: 3  waiting: none
+project:1c6cdd6f77f7db881b26afe86c26ae89113c945cc31e4a6043ec42a3a8317a4a  (no path is kept for it)  memories stored: 2  waiting: none
+project:340736f0e76d2fe6f296b34142d271d05802d0622b857077f785450ba9a5334d  (no path is kept for it)  memories stored: 3  waiting: none
+project:7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83  (no path is kept for it)  memories stored: 3  waiting: none
+project:a9a0a51b4306a0c99594055a113b3735654ff7daeb8620607d9a5fc98cef1a78  (no path is kept for it)  memories stored: 4  waiting: none
+project:c66efd36905b6b5fc58bade5dbcc58fef6804304114da393109e7fa1ec441b21  (no path is kept for it)  memories stored: 2  waiting: none
+project:ea461e7cab25c52f66e397e7ea098874a68b972441d5040796c5604af1300fc7  (no path is kept for it)  memories stored: 2  waiting: none
+stderr: 
+exit: 0   wall: 161 ms   at: 2026-12-31T13:35:14Z
+
+## S99
+$ eidnara daemon stop | head -1
+stdout: Daemon stop: stopped (stopped)
+stderr: 
+exit: 0   wall: 443 ms   at: 2026-12-31T13:35:15Z
+

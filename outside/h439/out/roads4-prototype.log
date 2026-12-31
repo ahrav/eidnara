@@ -1,0 +1,97 @@
+# roads.ts at 2026-12-31T14:00:03.550Z: data root $B/data, project $W = $B/work
+## P01 seed w-plain plain-1
+$ host gateway --seed {"workspace":"w-plain","existing_project":false,"write":{"put":{"name":"plain-1","memory":{"category":"FACT","summary":"zqplain-1 the harbor of w-plain opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_f9a19e0b6befc23aa1b8ef5fd7ea3f32","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.621Z
+
+## P01 seed w-plain plain-2
+$ host gateway --seed {"workspace":"w-plain","existing_project":false,"write":{"put":{"name":"plain-2","memory":{"category":"FACT","summary":"zqplain-2 the harbor of w-plain opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_949ac60abfd929cf52cbd47c749834c6","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.645Z
+
+## P01 seed w-plain plain-3
+$ host gateway --seed {"workspace":"w-plain","existing_project":false,"write":{"put":{"name":"plain-3","memory":{"category":"FACT","summary":"zqplain-3 the harbor of w-plain opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_eacc3a7bff5a4aee2a8d116bd2f0b4ca","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.667Z
+
+## P01 seed w-other other-1
+$ host gateway --seed {"workspace":"w-other","existing_project":false,"write":{"put":{"name":"other-1","memory":{"category":"FACT","summary":"zqother-1 the harbor of w-other opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_9ab6a3ba755679b5f62dcff99fd7bb22","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.690Z
+
+## P01 seed w-other other-2
+$ host gateway --seed {"workspace":"w-other","existing_project":false,"write":{"put":{"name":"other-2","memory":{"category":"FACT","summary":"zqother-2 the harbor of w-other opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_f6f475baf39564cbf50cb3effa750c65","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.713Z
+
+## P01 seed any proj-1
+$ host gateway --seed {"workspace":"any","directory":"$W","existing_project":true,"write":{"put":{"name":"proj-1","memory":{"category":"FACT","summary":"zqproj-1 the harbor of any opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_6c5261c9c954a929ea29d77ec04e8559","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.737Z
+
+## P01 seed any proj-2
+$ host gateway --seed {"workspace":"any","directory":"$W","existing_project":true,"write":{"put":{"name":"proj-2","memory":{"category":"FACT","summary":"zqproj-2 the harbor of any opens","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_02abd9d645117820362c1c25568363a3","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.759Z
+
+## P02 two host workspaces and one project are seeded list
+$ eidnara projects
+stdout: project:66949d681f31bc2fdd2575ec63c3cb22ca6c3473687f45c7c0bd80759284a6bc  (no path is kept for it)  memories stored: 2  waiting: none
+project:7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83  (no path is kept for it)  memories stored: 3  waiting: none
+project:b21785ac37534b7a6b475a053498ea801f2a7ddea99dc27595537203697c4864  (no path is kept for it)  memories stored: 2  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:00:03.915Z
+
+## P02 two host workspaces and one project are seeded list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"66949d681f31bc2fdd2575ec63c3cb22ca6c3473687f45c7c0bd80759284a6bc","memories":2,"waiting":{}},{"digest":"7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83","memories":3,"waiting":{}},{"digest":"b21785ac37534b7a6b475a053498ea801f2a7ddea99dc27595537203697c4864","memories":2,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:00:04.075Z
+
+## P03 w-plain show
+$ host workspace show --workspace w-plain
+stdout: {"memories":3,"kept_for_one_person":0,"state":"open","project":"7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:00:04.094Z
+
+## P03 w-plain: the list's lines that hold the digest that show printed (1 of 3)
+$ eidnara projects | grep 7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83
+project:7f4249124429a4a582ce56f4b73b45caf5a3e04bdd95ed4b370a1c9fadb03b83  (no path is kept for it)  memories stored: 3  waiting: none
+
+## P04 w-other show
+$ host workspace show --workspace w-other
+stdout: {"memories":2,"kept_for_one_person":0,"state":"open","project":"b21785ac37534b7a6b475a053498ea801f2a7ddea99dc27595537203697c4864"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:00:04.269Z
+
+## P04 w-other: the list's lines that hold the digest that show printed (1 of 3)
+$ eidnara projects | grep b21785ac37534b7a6b475a053498ea801f2a7ddea99dc27595537203697c4864
+project:b21785ac37534b7a6b475a053498ea801f2a7ddea99dc27595537203697c4864  (no path is kept for it)  memories stored: 2  waiting: none
+
+## P05 the project by its directory show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":2,"kept_for_one_person":0,"state":"open","root":"$W","project":"66949d681f31bc2fdd2575ec63c3cb22ca6c3473687f45c7c0bd80759284a6bc"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:00:04.443Z
+
+## P05 the project by its directory: the list's lines that hold the digest that show printed (1 of 3)
+$ eidnara projects | grep 66949d681f31bc2fdd2575ec63c3cb22ca6c3473687f45c7c0bd80759284a6bc
+project:66949d681f31bc2fdd2575ec63c3cb22ca6c3473687f45c7c0bd80759284a6bc  (no path is kept for it)  memories stored: 2  waiting: none
+
+## P06 an id never written show
+$ host workspace show --workspace w-never
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","project":"815e508a6da9b7769b8d1a9003e8faff1135420221916e5b1eefa6372e20ec63"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:00:04.617Z
+
+## P06 an id never written: the list's lines that hold the digest that show printed (0 of 3)
+$ eidnara projects | grep 815e508a6da9b7769b8d1a9003e8faff1135420221916e5b1eefa6372e20ec63
+
+
