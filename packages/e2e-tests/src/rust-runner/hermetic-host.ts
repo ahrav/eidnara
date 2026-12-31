@@ -1565,6 +1565,8 @@ export class HermeticHostStack {
     }
 
     async pauseHost(): Promise<void> {
+        // The control of every test that stops the daemon: under it the daemon runs on.
+        if (faultControl("daemon-never-stands-still")) return;
         const child = this.child;
         if (!child || child.exitCode !== null || child.signalCode !== null) return;
         child.kill("SIGSTOP");
@@ -1572,6 +1574,7 @@ export class HermeticHostStack {
     }
 
     async resumeHost(): Promise<void> {
+        if (faultControl("daemon-never-stands-still")) return;
         const child = this.child;
         if (!child || child.exitCode !== null || child.signalCode !== null) return;
         child.kill("SIGCONT");
