@@ -716,14 +716,30 @@ describe("eval:compare", () => {
         expect(started.length).toBe(1);
         expect(readdirSync(out)).toEqual([]);
         expect(await command()).toBe(0);
+        // What this start did not write stays.
+        out = join(root, "runs/two");
+        const planted = (of: Start) => {
+            if (isScoring(of)) writeFileSync(join(out, "of another"), "");
+            return start(of);
+        };
+        expect(await command([], { start: planted })).toBe(3);
+        expect(readdirSync(out)).toEqual(["of another"]);
+    });
+
+    it("ends in one line where the first scoring does not come to its end, and takes it for no broken arm", async () => {
+        const start = (of: Start) => {
+            planting(of);
+            throw new Error("an invented fault");
+        };
+        expect(await command([], { start })).toBe(1);
+        expect(heard).toEqual(["eval:compare: an invented fault"]);
+        expect([started.length, existsSync(join(out, "broken-arm.txt"))]).toEqual([1, false]);
     });
 
     it("leaves nothing of the first scoring for an arm to find", async () => {
         const start = (of: Start) => {
             if (isScoring(of)) {
-                const scores = of.argv.at(-1) as string;
-                mkdirSync(dirname(scores), { recursive: true });
-                writeFileSync(scores, "Invented scores.");
+                writeFileSync(of.argv.at(-1) as string, "Invented scores.");
             }
             return planting(of);
         };
@@ -749,29 +765,37 @@ describe("eval:compare", () => {
     it("starts the scoring alone behind a broken arm, looks for no change, and says the arm last where the scorer refuses", async () => {
         const release = ["--release-fixture", given.fixture];
         const more = [...ofRecord(), ...release, "--release-pi-plugin", releasePlugin()];
-        const live = breaking(() => writeFileSync(join(given.repo, "an edit"), ""));
         const start = (of: Start) =>
             planting(of) || (of.argv.at(-1) === join(out, "scores.json") ? 2 : 0);
-        expect(await command(more, { live, start })).toBe(2);
-        expect(started.map(({ argv }) => argv[1])).toEqual(["compare-score", "compare-score"]);
-        expect(heard).toEqual(["eval:compare: an invented end"]);
+        for (const change of [
+            () => writeFileSync(given.program, "Another program."),
+            () => writeFileSync(join(given.repo, "an edit"), ""),
+        ]) {
+            out = join(root, `runs/${started.length}`);
+            [started, heard.length] = [[], 0];
+            expect(await command(more, { live: breaking(change), start })).toBe(2);
+            expect(started.map(({ argv }) => argv[1])).toEqual(["compare-score", "compare-score"]);
+            expect(heard).toEqual(["eval:compare: an invented end"]);
+        }
     });
 
-    it("says the arm last and writes the report where the files of a broken run cannot be written, and ends a whole run there", async () => {
-        const block = (name: string) => mkdirSync(join(out, name), { recursive: true });
-        const live = breaking(() => ["broken-arm.txt", "fault-cases.tsv"].forEach(block));
+    it.each([
+        "broken-arm.txt",
+        "fault-cases.tsv",
+    ])("says the arm last and starts no step where a file of a broken run cannot be written: %s", async (name) => {
+        const live = breaking(() => writeFileSync(join(out, name), "Of another run."));
         expect(await command([], { live })).toBe(1);
-        expect(heard.length).toBe(2);
-        expect(heard[0]).toContain("broken-arm.txt");
-        expect(heard[1]).toBe("eval:compare: an invented end");
-        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        expect(heard).toEqual([expect.stringContaining(name), "eval:compare: an invented end"]);
+        expect(started.length).toBe(1);
+        expect(readFileSync(join(out, name), "utf8")).toBe("Of another run.");
+        // A whole run ends at its registry too, and does not write the other file.
         out = join(root, "runs/two");
         const whole = async () => {
-            block("fault-cases.tsv");
+            mkdirSync(out, { recursive: true });
+            writeFileSync(join(out, name), "");
             return [];
         };
-        expect(await command([], { live: whole })).toBe(1);
-        expect(heard.length).toBe(3);
+        expect(await command([], { live: whole })).toBe(name === "fault-cases.tsv" ? 1 : 0);
     });
 
     it("starts and writes nothing where the driver throws ahead of its own manifest", async () => {
@@ -786,6 +810,9 @@ describe("eval:compare", () => {
         expect(started).toEqual([]);
         expect(readdirSync(out)).toEqual(["records"]);
         expect(readdirSync(join(out, "records"))).toEqual(["manifest.json"]);
+        out = join(root, "runs/two");
+        expect(await command([], { live: () => Promise.reject(undefined) })).toBe(1);
+        expect(heard.at(-1)).toBe("eval:compare: undefined");
     });
 
     it("takes a directory once", async () => {

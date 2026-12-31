@@ -7,6 +7,7 @@
  * with a daemon does.
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import {
     chmodSync,
     copyFileSync,
@@ -265,6 +266,8 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     const reportOf = (out: string) => readFileSync(join(out, "report/report.md"), "utf8");
     const leftRecords = (left: number, asked: number) =>
         `${left} of ${asked} arms that this run was asked for in this workflow left a record.`;
+    /** What ends an arm whose program exits at each prompt. */
+    const DIED = "Error: history turn 0:0 ended in ended with 1:";
     /** Writes the file of the invented harness to `path`, its program in `mode` and `change` over the file. */
     const inMode = (path: string, mode: string, change: object = {}) => {
         const { env } = inventedFile(given.program).command;
@@ -287,30 +290,25 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 const { status, out, said } = await run("broken", { harnesses, more: ofRecord() });
                 const line = said.at(-1);
                 expect(status).toBe(1);
-                expect(line).toStartWith("eval:compare: the arm second-fresh-none: ");
+                expect(line).toStartWith(`eval:compare: the arm second-fresh-none: ${DIED}`);
                 // No `isolation/`: the first harness is whole, so its cases would give this run a gate's object.
-                expect(readdirSync(out).sort()).toEqual([
-                    ".claimed",
-                    "arms",
-                    "broken-arm.txt",
-                    "fault-cases.tsv",
-                    "records",
-                    "report",
-                    "results",
-                    "sandbox.sh",
-                    "scores.json",
-                    "work.json",
-                ]);
-                expect(readFileSync(join(out, "broken-arm.txt"), "utf8")).toBe(`${line}\n`);
-                expect(readFileSync(join(out, "fault-cases.tsv"), "utf8")).toBe(
-                    readFileSync(join(given.repo, "crates/eval-core/fault-cases.tsv"), "utf8"),
+                expect(readdirSync(out).sort().join(" ")).toBe(
+                    ".claimed arms broken-arm.txt fault-cases.tsv records report results sandbox.sh scores.json work.json",
                 );
+                // Each arm that was started has a directory there.
+                expect(readdirSync(join(out, "results")).sort().join(" ")).toBe(
+                    "outside-aged-keyed outside-aged-none outside-fresh-keyed outside-fresh-none second-fresh-none",
+                );
+                expect(readFileSync(join(out, "broken-arm.txt"), "utf8")).toBe(`${line}\n`);
                 expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
                 expect(reportOf(out)).toContain(leftRecords(4, 6));
+                const none = "the harness alone (`none`)";
                 for (const age of ["fresh", "aged"])
-                    expect(reportOf(out)).toContain(
-                        `- second, invented-workflow, ${age}: asked for and left no record: `,
-                    );
+                    for (const arms of [
+                        `- outside, invented-workflow, ${age}: ran: ${none}, \`keyed\`; `,
+                        `- second, invented-workflow, ${age}: asked for and left no record: ${none}; `,
+                    ])
+                        expect(reportOf(out)).toContain(arms);
             });
         },
         WINDOW_MS,
@@ -322,10 +320,27 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const harnesses = [inMode(join(root, "dying.json"), "die")];
             const { status, out, said } = await run("none", { harnesses });
             expect(status).toBe(1);
-            expect(said.at(-1)).toStartWith("eval:compare: the arm outside-fresh-none: ");
+            expect(said.at(-1)).toStartWith(`eval:compare: the arm outside-fresh-none: ${DIED}`);
+            expect(readdirSync(join(out, "results"))).toEqual(["outside-fresh-none"]);
             expect(readdirSync(join(out, "records"))).toEqual(["manifest.json"]);
             expect(readdirSync(out)).not.toContain("work.json");
             expect(reportOf(out)).toContain(leftRecords(0, 4));
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "scores the arms that ended where the next one's record is cut short",
+        async () => {
+            const write = fs.writeFileSync;
+            const cut = spyOn(fs, "writeFileSync").mockImplementation((path, data, options) => {
+                const isCut = /outside-fresh-keyed(\/record)?\.jsonl$/.test(String(path));
+                write(path, isCut ? String(data).slice(0, 40) : data, options);
+                if (isCut) throw new Error("an invented full disk");
+            });
+            const { status, out, said } = await run("cut").finally(() => cut.mockRestore());
+            expect([status, said.at(-1)]).toEqual([1, "eval:compare: an invented full disk"]);
+            expect(reportOf(out)).toContain(leftRecords(1, 4));
         },
         WINDOW_MS,
     );
@@ -348,16 +363,11 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 writeFileSync(file, text);
                 const refused = await run(name, { more }).finally(() => writeFileSync(file, kept));
                 const { status, heard, printed, out } = refused;
-                expect({ name, status, heard, left: readdirSync(out) }).toEqual({
-                    ...{ name, status: 2, heard: [], left: [] },
-                });
-                expect(printed.length).toBe(1);
-                expect(printed[0]).toMatch(/^eval_runner: .*\n$/);
+                expect([name, status, heard, readdirSync(out)]).toEqual([name, 2, [], []]);
+                expect(printed.join()).toMatch(/^eval_runner: .*\n$/);
                 expect(printed[0]).toContain(file);
                 const again = await run(name, { more });
-                expect({ name, status: again.status, heard: again.heard }).toEqual({
-                    ...{ name, status: 0, heard: [] },
-                });
+                expect([name, again.status, again.heard]).toEqual([name, 0, []]);
             }
         },
         WINDOW_MS,

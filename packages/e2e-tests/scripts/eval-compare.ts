@@ -5,6 +5,7 @@ import {
     constants,
     copyFileSync,
     existsSync,
+    mkdtempSync,
     readFileSync,
     realpathSync,
     renameSync,
@@ -222,7 +223,7 @@ function runOlderStore(asked: Asked, start: Starter): string[] {
 
 /** What the command prints of `error`, on one line. */
 function lineOf(error: unknown): string {
-    const cause = String((error as Error).message || error).trim();
+    const cause = String((error as Error)?.message || error).trim();
     return `eval:compare: ${cause.replace(/\s+/g, " ")}`;
 }
 
@@ -254,8 +255,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     for (const path of [asked.labels, asked.thresholds, built])
         if (path && !existsSync(path)) fail(`${path} is absent`);
     // The scorer reads the files that are checked here, also where a link to one changes during the run. It opens them
-    // ahead of the first arm and again behind the last, and this command never does, so each has to be a file that can
-    // be read.
+    // ahead of the arms and behind them, and this command never does, so each has to be a file that can be read.
     const [labels = "", thresholds] = [asked.labels, asked.thresholds].map((path) => {
         if (path && !statSync(path).isFile()) fail(`${path} is no file`);
         if (path) accessSync(path, constants.R_OK);
@@ -319,8 +319,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // `cargo-nextest`, which the isolation target starts; what the older-store test needs beyond the toolchains of the
     // harnesses that run, which is npm, both pinned toolchains and the shared-memory addon (`detectRustModePrereqs`),
     // which `checkHost` asks for only where an arm runs Eidnara; and labels with a task more or less than the
-    // workflow's. A trial on the run's host shows each of them ahead of a run of record. Labels or thresholds that the
-    // scorer refuses with no record beside them are told behind the builds and ahead of the first arm.
+    // workflow's. A trial on the run's host shows each of them ahead of a run of record.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(
@@ -337,19 +336,17 @@ async function run(asked: Asked, given: Given): Promise<number> {
         [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
     const stated = digests();
     const bounds = thresholds ? ["--thresholds", thresholds] : [];
-    const scored = ["--run", join(out, "records"), "--labels", labels, ...bounds];
-    const score = (to: string) =>
-        start({ argv: [runner, "compare-score", ...scored, "--out", to] });
-    let hasManifest = false;
-    let refusal = 0;
+    const scored = ["compare-score", "--run", join(out, "records"), "--labels", labels, ...bounds];
+    const score = (to: string) => start({ argv: [runner, ...scored, "--out", to] });
+    // The status of the scoring beside the manifest alone, known once its file is gone and ahead of the first arm.
+    let first: number | undefined;
     let broken = "";
-    // The scorer reads the labels and the thresholds beside the manifest alone. Its file is gone ahead of the first arm.
     const onManifest = () => {
-        hasManifest = true;
-        const scratch = join(out, "first-scoring");
-        refusal = score(join(scratch, "scores.json"));
-        rmSync(scratch, { recursive: true, force: true });
-        if (refusal) fail("the scoring step refused");
+        const scratch = mkdtempSync(join(out, "first-scoring-"));
+        const status = score(join(scratch, "scores.json"));
+        rmSync(scratch, { recursive: true });
+        first = status;
+        if (first) fail("the scoring step refused");
     };
     const reports = await live({
         ...comparison,
@@ -362,23 +359,24 @@ async function run(asked: Asked, given: Given): Promise<number> {
         },
         onManifest,
     }).catch((error: unknown) => {
-        if (!hasManifest) throw error;
-        broken = lineOf(error);
+        if (first === undefined) throw error;
+        if (first === 0) broken = lineOf(error);
         return [];
     });
-    if (refusal) {
+    if (first) {
         // The step has said why on its own line. The directory was empty at the claim, and serves again.
         for (const made of ["records", ".claimed"]) rmSync(join(out, made), { recursive: true });
-        return refusal;
+        return first;
     }
     const registry = join(repo, "crates/eval-core/fault-cases.tsv");
     try {
         if (broken) writeFileSync(join(out, "broken-arm.txt"), `${broken}\n`, { flag: "wx" });
         copyFileSync(registry, join(out, "fault-cases.tsv"), constants.COPYFILE_EXCL);
     } catch (error) {
-        // A full disk can end the arm and then these: the arm's line still has to come last.
+        // A full disk can end the arm and then these. No step starts beside a registry that is not this run's copy.
         if (!broken) throw error;
-        console.error(lineOf(error));
+        for (const line of [lineOf(error), broken]) console.error(line);
+        return 1;
     }
     const lacks = usage.endLines(
         reports.map((report) => ({
@@ -388,10 +386,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
         })),
     );
     if (!broken) lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
-    // A trial may keep its directory in the checkout, which then differs by that alone. Behind a broken arm no
-    // `isolation/` stands to be renamed.
+    // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
+    // Behind a broken arm no `isolation/` stands to be renamed.
     const isHeld = kind && !broken;
     if (isHeld && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
     if (isHeld && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";

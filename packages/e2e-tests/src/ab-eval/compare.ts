@@ -4,7 +4,7 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
@@ -942,7 +942,10 @@ async function runArm(
         run: livedRun(arm, lived),
         tasks: rows.length,
     };
-    writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
+    // The scorer refuses all records beside one cut short: each gets its name whole, and `results/` keeps a link to it.
+    const whole = join(context.resultsDir, "record.jsonl");
+    writeFileSync(whole, recordText(head, rows), { flag: "wx" });
+    linkSync(whole, join(dir, "records", `${name}.jsonl`));
     // No arm can write in this directory of its results while the sandbox is on, so none leaves a file of this name.
     const marks = join(context.resultsDir, "marks.json");
     writeFileSync(marks, `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
