@@ -29,6 +29,11 @@ const AT_NINE: &str = "the ferry leaves at nine";
 const TIDE: &str = "the tide turns at noon";
 const BAKER: &str = "the baker is away at noon";
 
+/// What release 1's build lists for `memory`, and what this build does. A binding of version 1, as each here is, is denied
+/// the `write`.
+const RELEASED: &str = r#"["find","read"]"#;
+const SERVED: &str = r#"["find","read","write"]"#;
+
 /// The list's Finds, each with its limit and the texts of the memories it answers: two, the corrected one, two more,
 /// none for the words of the retired one and for a word of no memory, two of which the older alone holds both terms,
 /// asked with upper-case letters, and the first of those two alone. Both builds rank the memory that holds more of
@@ -101,8 +106,9 @@ fn own_start(scene: &Scene) {
 /// The lines that the gateway of the build at `bin` answers to the list, a Bind and each Find with a Read of each of its
 /// results behind it, held to [`FINDS`] so that no equal failure of both builds passes, and a Read of `old`, the
 /// corrected memory at its first revision, which names the second. The Bind's line stands without its handle and
-/// without the capability `host_records`, which release 1 does not serve.
-fn answers(scene: &Scene, bin: &Path, old: &Stored) -> Vec<String> {
+/// without the capability `host_records`, which release 1 does not serve. `memory` lists `operations`, and the line stands
+/// with release 1's in their place.
+fn answers(scene: &Scene, bin: &Path, operations: &str, old: &Stored) -> Vec<String> {
     let began = Instant::now();
     // The daemon may still hold the connections of the clients that ended a moment ago. No request id is used twice at
     // one gateway, so a Bind is sent again at a new one.
@@ -119,6 +125,11 @@ fn answers(scene: &Scene, bin: &Path, old: &Stored) -> Vec<String> {
     let handle = handle_of(&serde_json::from_str(&bound).expect("JSON"), "b-1");
     let host_records = r#",{"source":"host_records","operations":["find"],"candidates":true}"#;
     let mut lines = vec![bound.replacen(&handle, "", 1).replacen(host_records, "", 1)];
+    let of_memory =
+        |operations: &str| format!(r#"{{"source":"memory","operations":{operations}}}"#);
+    let (listed, of_release) = (of_memory(operations), of_memory(RELEASED));
+    assert!(lines[0].contains(&listed), "{bound}");
+    lines[0] = lines[0].replacen(&listed, &of_release, 1);
     let mut ask = |request: &Value| {
         gateway.send(request.to_string().as_bytes());
         let line = gateway.answer_line();
@@ -169,7 +180,7 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     let retire = Statement::Retire { key, revision };
     provider.seed(&retire).expect("the retirement is stored");
     let launcher = unpacked(&scene.data_root(), "launcher");
-    let first = answers(&scene, &launcher, &seven);
+    let first = answers(&scene, &launcher, RELEASED, &seven);
     let is_told = |line: &String| line.contains("the winter timetable");
     assert!(first.iter().any(is_told), "{first:?}");
     assert!(scene.daemon().is_some(), "the pinned daemon still runs");
@@ -183,13 +194,15 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     assert!(daemon.ends_within(WAIT), "the daemon outlived its kill");
 
     own_start(&scene);
-    assert_eq!(answers(&scene, Path::new(OWN), &seven), first);
+    let own = answers(&scene, Path::new(OWN), SERVED, &seven);
+    assert_eq!(own, first);
     let stopped = scene.lifecycle(&["stop"]);
     assert_eq!(stopped["reason"], "stopped", "{stopped}");
 
     provider.open(None).expect("the pinned daemon starts again");
     assert_eq!(filled_by(&provider, &scene), pinned);
-    assert_eq!(answers(&scene, &launcher, &seven), first);
+    let again = answers(&scene, &launcher, RELEASED, &seven);
+    assert_eq!(again, first);
 }
 
 #[test]
