@@ -493,7 +493,7 @@ The operator drives these through `eidnara-host search`, which sends the
 |---|---|
 | `eidnara-host search status` | Reports the record, the search admission, and the `progress` block. |
 | `eidnara-host search rebuild` | Records a rebuild of the Current family under `Cause::OperatorRequest`. |
-| `eidnara-host search disable` | Closes admission and reconciles the consumer. |
+| `eidnara-host search disable` | Closes admission and reconciles the consumer. Where the cleanup does not end, the answer carries its `reason` and the record reads `deregistered: false`: run the command again once the status shows no lag, or abandon the consumer. |
 | `eidnara-host search recover --authorization <ref>` | Records an authorized recovery of a Disabled record. |
 | `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then settles the disable's record. |
 

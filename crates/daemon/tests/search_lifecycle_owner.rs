@@ -7195,38 +7195,6 @@ async fn the_operator_surface_rebuilds_disables_and_recovers_the_projection() {
     daemon.shutdown().await;
 }
 
-/// A disable that closes admission says so. A reader that holds the family keeps the disable's cleanup from ending, after the `disabled` record is persisted and admission is closed. The `refused` terminal is the wire's word for a request the owner refused, so an operator and a script read it as a request that changed nothing.
-///
-/// Rejects the handler that maps every error of `SearchLifecycleOwner::disable` to `refused`, also where the record reads `disabled` behind it. The operator's command met the same answer with the reason `outbox consumer has not reached the commit-log tip`, for a disable sent during a rebuild or beside a write; the held reader is the cause that a test can place in time.
-#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn a_disable_that_closed_admission_does_not_answer_refused() {
-    let (daemon, route, _home) = operator_daemon().await;
-    let owner = daemon.handler().search_lifecycle().unwrap();
-    let reader = tokio::task::spawn_blocking({
-        let owner = Arc::clone(&owner);
-        move || owner.pin(&slice_budget())
-    })
-    .await
-    .unwrap()
-    .unwrap();
-    let answer = operator_call(
-        &daemon,
-        route,
-        "search.lifecycle.disable",
-        serde_json::json!({}),
-    )
-    .await;
-    let status = operator_status(&daemon, route).await;
-    assert_eq!(status["record"]["state"], "disabled", "{status}");
-    assert_eq!(status["admission"]["state"], "refused", "{status}");
-    assert_ne!(
-        answer["terminal"], "refused",
-        "the disable closed admission and answered that it was refused: {answer}, then {status}"
-    );
-    drop(reader);
-    daemon.shutdown().await;
-}
-
 /// Dropping one status request per blocking-pool thread exposes pool exhaustion if cancelled tip reads keep waiting for held kernel readers.
 #[test]
 fn a_cancelled_status_request_stops_waiting_for_a_kernel_reader() {
@@ -7403,7 +7371,7 @@ async fn an_abandonment_serializes_with_a_concurrent_authorized_recovery() {
     daemon.shutdown().await;
 }
 
-/// An abandonment waits for the disable to release the local family: a disable a pinned reader holds back leaves the consumer registered with no recorded prefix, and the abandonment answers `nothing_to_abandon` and releases nothing. Once the reader is gone, the disable completes, and a retried recovery under the same reference reports the recovery already recorded.
+/// An abandonment waits for the disable to release the local family: a disable a pinned reader holds back closes admission and answers `disabled` with the reason its cleanup ended on, not the terminal `refused`, and leaves the consumer registered with no recorded prefix; the abandonment then answers `nothing_to_abandon` and releases nothing. Once the reader is gone, the disable completes, and a retried recovery under the same reference reports the recovery already recorded.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_abandonment_waits_for_the_local_release_and_retries_replay() {
     let (daemon, route, _home) = operator_daemon().await;
@@ -7422,7 +7390,9 @@ async fn an_abandonment_waits_for_the_local_release_and_retries_replay() {
         serde_json::json!({}),
     )
     .await;
-    assert_eq!(held["terminal"], "refused", "{held}");
+    assert_eq!(held["kind"], "disabled", "{held}");
+    assert_eq!(held["record"]["deregistered"], false, "{held}");
+    assert!(held["reason"].is_string(), "{held}");
     let status = operator_status(&daemon, route).await;
     assert_eq!(status["record"]["state"], "disabled", "{status}");
     assert_eq!(status["record"]["through"], Value::Null);

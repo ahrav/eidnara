@@ -202,7 +202,18 @@ impl HandlerCore {
                 "kind": "disabled",
                 "record": record_json(&owner.lifecycle_record()),
             })),
-            Err(error) => refused(error),
+            Err(error) => match owner.lifecycle_record() {
+                // The disable persists its record and closes admission before its cleanup, so over a Disabled record the error is the cleanup's and the request was not refused.
+                record @ ControlState::Disabled(_) => {
+                    let reason = error.to_string();
+                    response(json!({
+                        "kind": "disabled",
+                        "record": record_json(&record),
+                        "reason": bounded(&reason),
+                    }))
+                }
+                _ => refused(error),
+            },
         }
     }
 
