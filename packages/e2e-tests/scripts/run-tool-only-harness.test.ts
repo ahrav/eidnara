@@ -150,8 +150,13 @@ const streamOf = (servers: unknown, messages: object[], last: object = {}) =>
 /** A line of the file in which the harness keeps the tool server's log. */
 const logged = (offered: string) =>
     JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
-/** Such a line where the harness wrote it ahead of the tool server's `initialize` line. */
-const LAUNCHED = JSON.stringify({ error: '{"event":"answered","outcome":"bound"}\n' });
+/** That file, written ahead of the server's `initialize` line: the launch's line, then an entry of the harness's own. */
+const LAUNCHED = [
+    { error: '{"event":"answered","outcome":"bound"}\n' },
+    { debug: 'Connection established: {"negotiatedProtocolVersion":"2025-11-25"}' },
+]
+    .map((entry) => JSON.stringify(entry))
+    .join("\n");
 
 describe("the scripted answers", () => {
     const answer = (tools: string[], ...content: unknown[]) => {
@@ -539,10 +544,17 @@ esac`,
             [],
         ],
         [
-            "that Read where the harness logs the launch's line alone",
+            "a Read of another revision where the harness logs the launch's line alone",
             { ...other, log: LAUNCHED },
             "NO: the harness's results",
             WHOLE,
+            [],
+        ],
+        [
+            "a client whose `initialize` line names no revision",
+            { log: logged("null") },
+            "the tool server logged no revision of the client's",
+            [...WHOLE.slice(0, 6), stopped],
             [],
         ],
         [
