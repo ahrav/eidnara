@@ -6513,32 +6513,99 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
     );
 
     // The row of evidence of no readable holder keeps its class where a project gives the same bytes another, so what the
-    // approval vouches for turns on the class that its own project gave them.
+    // approval vouches for turns on the class that its own project gave them. Each case names the scope and the citation of
+    // the approval that a memory leans on, those of the approval behind it, and what is ingested afterwards.
     let (secret, sensitive) = (Sensitivity::Secret, Sensitivity::Sensitive);
-    let (one, set, none) = (Some("exact"), Some("set"), None);
-    let (cites, own, chained) = (Some("cited-evidence"), "approval", "approval-b");
-    for (case, scope, cited, approval, declared_by, class, stands) in [
-        ("its own project", one, cites, own, "1", secret, false),
-        ("as sensitive", one, cites, own, "1", sensitive, false),
-        ("one of its set", set, cites, own, "1", secret, false),
-        ("behind it", one, cites, chained, "1", secret, false),
-        ("another project", one, cites, own, "2", secret, true),
-        ("as normal", one, cites, own, "1", Sensitivity::Normal, true),
-        ("nothing cited", one, None, own, "1", secret, true),
-        ("no scope", none, cites, own, "1", secret, true),
+    let (one, set, entity) = (Some("exact"), Some("set"), Some("entity"));
+    let (cites, second) = (Some("cited-evidence"), Some("second-evidence"));
+    let (own, bytes, bytes_2) = ((one, cites), "evidence cited", "evidence second");
+    for (case, seed, behind, declared_by, payload, class, stands) in [
+        ("its own project", own, None, "1", bytes, secret, false),
+        ("as sensitive", own, None, "1", bytes, sensitive, false),
+        (
+            "one of its set",
+            (set, cites),
+            None,
+            "1",
+            bytes,
+            secret,
+            false,
+        ),
+        (
+            "behind it",
+            (None, None),
+            Some(own),
+            "1",
+            bytes,
+            secret,
+            false,
+        ),
+        (
+            "two citations, the first",
+            (one, second),
+            Some(own),
+            "1",
+            bytes_2,
+            secret,
+            false,
+        ),
+        (
+            "two citations, the last",
+            (one, second),
+            Some(own),
+            "1",
+            bytes,
+            secret,
+            false,
+        ),
+        (
+            "a scope and a citation apart",
+            (one, None),
+            Some((None, cites)),
+            "1",
+            bytes,
+            secret,
+            true,
+        ),
+        ("another project", own, None, "2", bytes, secret, true),
+        (
+            "as normal",
+            own,
+            None,
+            "1",
+            bytes,
+            Sensitivity::Normal,
+            true,
+        ),
+        ("other bytes", own, None, "1", bytes_2, secret, true),
+        ("nothing cited", (one, None), None, "1", bytes, secret, true),
+        ("no scope", (None, cites), None, "1", bytes, secret, true),
+        (
+            "a scope of no project",
+            (entity, cites),
+            None,
+            "1",
+            bytes,
+            secret,
+            true,
+        ),
     ] {
         let directory = tempfile::tempdir().unwrap();
         seed_approval(directory.path());
         let store = KernelStore::open(directory.path()).unwrap();
         seed_record_domain(&store);
-        ingest_evidence(&store, "cited", "domain", Sensitivity::Normal);
+        for key in ["cited", "second"] {
+            ingest_evidence(&store, key, "domain", Sensitivity::Normal);
+        }
         let [ours, declaring] =
             ["1", declared_by].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap());
         let mut term = project_term(&ours);
-        if scope == set {
+        if seed.0 == set {
             term.operator = "set".to_string();
             term.set_values = Some(vec!["3".repeat(64), ours.digest().to_string()]);
             term.exact_value = None;
+        } else if seed.0 == entity {
+            term.dimension = "entity".to_string();
         }
         store
             .commit(intent("scope"), |envelope| {
@@ -6546,25 +6613,47 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
                 Ok(String::new())
             })
             .unwrap();
-        let seeded = "UPDATE decisions SET scope_id=iif(?1,'scope-ours',NULL),evidence_id=?2
-                      WHERE decision_id='approval-decision'";
         let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
-        assert_eq!(db.execute(seeded, params![scope.is_some(), cited]), Ok(1));
-        if approval == chained {
+        let approval = if behind.is_some() {
             seed_dependent_approval(directory.path());
+            "approval-b"
+        } else {
+            "approval"
+        };
+        for (object_id, of) in [(approval, Some(seed)), ("approval", behind)] {
+            let Some((scope, cited)) = of else { continue };
+            let seeded = "UPDATE decisions SET scope_id=iif(?1,'scope-ours',NULL),evidence_id=?2
+                          WHERE object_id=?3";
+            let row = params![scope.is_some(), cited, object_id];
+            assert_eq!(db.execute(seeded, row), Ok(1));
         }
-        assert_eq!(lean(&store, "leans", approval), "admit", "{case}");
+        for id in ["leans", "carries"] {
+            assert_eq!(lean(&store, id, approval), "admit", "{case}");
+        }
         assert!(served_ids(&store).contains("object-leans"), "{case}");
 
-        let rows = stored_approvals(&db);
-        ingest_evidence_of(&store, "again", "evidence cited", &declaring, class);
+        let (rows, ahead) = (stored_approvals(&db), store.tip().unwrap());
+        ingest_evidence_of(&store, "again", payload, &declaring, class);
         assert_eq!(
             served_ids(&store).contains("object-leans"),
             stands,
             "{case}: whether the dependent is served"
         );
+        // A class is today's, also for a read at a commit ahead of the ingest.
+        let served = served_ids_at(&store, ahead).contains("object-leans");
+        assert_eq!(served, stands, "{case}: ahead of the class");
         let outcome = if stands { "admit" } else { "deny" };
         assert_eq!(lean(&store, "later", approval), outcome, "{case}");
+        // The next admission of a dependent, which names no approval that holds, is judged by the one that its row carries.
+        let mut next = subject_request("object-carries", EventKind::Other);
+        next.source_class = Some(SourceClass::ModelInference);
+        next.taint_class = Some(TaintClass::AssistantInference);
+        next.event.approval_object_id = Some("ours".to_string());
+        admit_as(&store, "next", next);
+        let carried = "SELECT effective_maturity FROM admission_decisions
+                       WHERE subject_object_id='object-carries' ORDER BY commit_seq DESC LIMIT 1";
+        let kept = if stands { "verified" } else { "candidate" };
+        assert_eq!(inspect_text(directory.path(), carried), kept, "{case}");
         assert_eq!(stored_approvals(&db), rows, "{case}");
 
         // A withdrawal of the approval demotes its dependents, also where the class had ended their support, and an event
@@ -6578,14 +6667,26 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
                           WHERE subject_object_id='object-leans' ORDER BY commit_seq DESC LIMIT 1";
             inspect_text(directory.path(), latest)
         };
-        if approval == own {
+        if behind.is_none() {
             assert_eq!(decide(EventKind::AcceptedAdr), "verify", "{case}");
         }
         let pinned = store.tip().unwrap();
         assert_eq!(decide(EventKind::Quarantine), "approval_revoked", "{case}");
         // A read at a snapshot walks the chain of that snapshot, which the withdrawal has ended since.
-        let served = served_ids_at(&store, pinned).contains("object-leans");
-        assert_eq!(served, stands, "{case}: at the snapshot");
+        let served = || served_ids_at(&store, pinned).contains("object-leans");
+        assert_eq!(served(), stands, "{case}: at the snapshot");
+        // Nor does it read the support back once the cited row, retired by then, has lost the address of its bytes.
+        if case == "its own project" {
+            store
+                .commit(intent("forget"), |envelope| {
+                    envelope.retire_decision("approval")?;
+                    envelope.retire_evidence("cited-evidence-object")?;
+                    assert!(store.forget_artifact_address(envelope, "cited-evidence-object")?);
+                    Ok(String::new())
+                })
+                .unwrap();
+            assert!(!served(), "behind the overwrite of the address");
+        }
     }
 }
 

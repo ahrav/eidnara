@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "cd2f015b1d29b2964c3d0c02bffd646b62bdd15675112855ee0d7c07b577f159";
+    "82ec48ace2f4c2f8a8214f9f5b175e048c5044686827d1c95b45b66f686d240c";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -1317,7 +1317,7 @@ impl Envelope<'_> {
 
     /// Quarantine, contradiction, rejection, and supersession break an approval's
     /// authority exactly as revocation does, so dependents still citing it follow.
-    /// Returns how many dependents were demoted and how many were deferred, both zero when the subject still grants authority.
+    /// Returns how many dependents were demoted and how many were deferred, both zero while [`chain_rows_valid`] holds.
     pub(super) fn demote_dependents_if_authority_lost(
         &mut self,
         subject_object_id: Option<&str>,
@@ -2851,9 +2851,9 @@ fn validate_approval(
     )
 }
 
-/// Whether the stored rows of the approval's chain are valid. The gates of the cascade ask this alone, so a withdrawal
-/// demotes the dependents also where a project's class has ended the approval's support. Once a later decision makes the
-/// rows valid again, a dependent that the withdrawal had passed over could regain that support when the class ends.
+/// Whether the stored rows of the approval's chain are valid. The gates of the cascade ask this alone. A gate that asked
+/// for the class too would pass over the dependents of an approval that is withdrawn while a class has ended its support,
+/// and they could regain it once a later decision made the rows valid again and the class had ended.
 fn chain_rows_valid(
     envelope: &Envelope<'_>,
     approval_object_id: &str,
@@ -2889,7 +2889,8 @@ fn chain_rows_valid(
 /// Whether no member of a valid `approval`'s chain cites bytes that the project of its scope, or one of the scope's set,
 /// has given a class stricter than normal. The predicate reads the class of the cited row alone, and an ingest by the
 /// project leaves that row as it is where its holder cannot be told. The chain is the one at the commit `at`, which is
-/// today's at `i64::MAX`; a class is always today's.
+/// today's at `i64::MAX`; a class is always today's. Where the address of a cited row has been overwritten, which a read
+/// at an earlier commit can meet, nothing tells what class the project gave the bytes, so the answer is no.
 fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<bool, KernelError> {
     static SQL: LazyLock<String> = LazyLock::new(|| {
         let as_of = AuthorityAsOf::Snapshot(":governing_as_of");
@@ -2910,7 +2911,9 @@ fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<b
     for row in cited.map_err(map_sqlite)? {
         let (project, digest): (String, String) = row.map_err(map_sqlite)?;
         let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
-        if crate::cas::class_given_by(tx, &project, &digest, open)?.0 != Sensitivity::Normal {
+        if crate::cas::is_forgotten_address(&digest)
+            || crate::cas::class_given_by(tx, &project, &digest, open)?.0 != Sensitivity::Normal
+        {
             return Ok(false);
         }
     }
