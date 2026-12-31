@@ -1237,3 +1237,92 @@ async fn the_receipt_of_another_operation_answers_no_reference() {
     }
     assert_eq!(daemon.tip(), tip);
 }
+
+/// A rationale of a reference's form whose first string holds a secret behind an escape, and that a scan of the whole
+/// does not find: what an earlier scanner let pass.
+fn let_pass(revision: i64) -> String {
+    let secret = ["lantern", "!kq7-9"].concat();
+    json!([
+        revision,
+        [json!({"password": secret}).to_string(), "cobaltmooring"]
+    ])
+    .to_string()
+}
+
+/// Puts `rationale` into the stored payload of the decision `id`, past the scan that the Kernel makes of what it stores.
+fn store_as_an_older_build(daemon: &KernelDaemon, id: &str, rationale: &str) {
+    let store = rusqlite::Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
+    let sql = "UPDATE decisions SET decision_payload=CAST(json_set(CAST(decision_payload AS TEXT),'$.rationale',?1)
+                 AS BLOB) WHERE object_id=?2";
+    assert_eq!(store.execute(sql, [rationale, id]).unwrap(), 1);
+}
+
+const WITHHELD: &str = "<REDACTED:secret>";
+
+/// A plain and a matching page withhold the revision and all fields of a reference in which this build finds a secret, and
+/// serve its order. A query finds it by its key and by no word of a clean field. Rejects a mask of the stored array alone,
+/// which serves the secret, and one of the served row that the term test does not read.
+#[tokio::test]
+async fn a_page_withholds_the_fields_of_a_reference_that_an_older_scanner_let_pass() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    told(
+        &daemon,
+        alice,
+        "refer",
+        refer("lanternquay", 3, 7, &["cobaltmooring"]),
+    )
+    .await;
+    let id = first_id(&daemon, "lanternquay");
+    store_as_an_older_build(&daemon, &id, &let_pass(3));
+    let plain = read_request(daemon.project(), SESSION, "explicit_search", None);
+    let plain = daemon.call_on(alice, plain).await;
+    for answer in [plain, page(&daemon, alice, REFERENCES, "lanternquay").await] {
+        assert_eq!(object_ids(&answer), [&*id]);
+        let row = &answer["rows"][0];
+        assert_eq!(row["decision"]["payload"]["rationale"], WITHHELD);
+        assert_eq!(row["object"]["source_revision"], 7);
+    }
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
+}
+
+/// A rationale of that form is withheld in the domain `memory` too, and a clean one beside it is served as it is stored.
+/// Rejects a rule that goes by the domain, and one that withholds each rationale of the form.
+#[tokio::test]
+async fn a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one_as_it_is_stored() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let clean = r#"[ 3, ["a \"quoted\" word","cobaltmooring"] ]"#;
+    let written = daemon.store().commit(intent("memories"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        let classes = (SourceClass::ModelInference, TaintClass::AssistantInference);
+        for id in ["clean", "older"] {
+            let mut spec = decision_spec_in_domain(id, &scope, "memory", "DECISION", "lanternquay");
+            spec.payload.rationale = clean.to_owned();
+            envelope.insert_decision(spec)?;
+            envelope.record_admission(admission(id, EventKind::Other, None, classes))?;
+        }
+        Ok(String::new())
+    });
+    written.unwrap();
+    store_as_an_older_build(&daemon, "older", &let_pass(3));
+    let plain = read_request(daemon.project(), SESSION, "explicit_search", None);
+    let plain = daemon.call_on(alice, plain).await;
+    for answer in [plain, page(&daemon, alice, "memory", "lanternquay").await] {
+        let rows = answer["rows"].as_array().unwrap().iter();
+        let of = |row: &Value| {
+            row["decision"]["payload"]["rationale"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let served: BTreeSet<_> = rows.map(of).collect();
+        assert_eq!(
+            served,
+            BTreeSet::from([clean.to_owned(), WITHHELD.to_owned()])
+        );
+    }
+    let found = page(&daemon, alice, "memory", "cobaltmooring").await;
+    assert_eq!(object_ids(&found), ["clean"]);
+}
