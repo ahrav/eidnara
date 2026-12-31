@@ -50,7 +50,7 @@
 //!
 //! Refusals: a dispute with neither field, an empty value, a malformed reference, evidence on another
 //! event, a capped or secret-bearing reason, or a reserved id for a new row answers
-//! `invalid_input`; a nonexistent, retired, uncited, or foreign evidence id answers `not_found`; an
+//! `invalid_input`; a nonexistent, retired, uncited, or foreign-cited evidence id answers `not_found`; an
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
@@ -922,26 +922,26 @@ const NEVER_WRITTEN: &str = "";
 
 /// Puts [`NEVER_WRITTEN`] in the place of the evidence and the anchor of a new row that the route may not cite, so
 /// the kernel refuses the row as it refuses one that cites an id never written, at the same point among its own
-/// checks. The route may cite evidence that a live row it reads cites, or that no live row with a scope cites: a
-/// first citing row is how a project comes to hold evidence it ingested. It may name an anchor that a live decision
-/// or observation it reads names.
+/// checks. An id that the kernel refuses as an identity stays, so that the kernel refuses it. The route may cite no
+/// evidence that another project holds, and any other where a live row it reads cites it or no live row with a scope
+/// does. It may name an anchor that a live decision or observation it reads names.
 fn hide_citations_outside(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     [evidence_id, anchor_id]: [&mut Option<String>; 2],
 ) -> Result<(), KernelError> {
-    if let Some(id) = evidence_id {
-        let mut elsewhere = false;
-        let own = envelope.evidence_cited_in(id, |scope_id| {
-            let own = filter.matches_in(envelope, Some(scope_id))?;
-            elsewhere |= !own;
-            Ok(own)
-        })?;
-        if elsewhere && !own {
-            *id = NEVER_WRITTEN.to_owned();
-        }
+    let mut elsewhere = false;
+    if let Some(id) = evidence_id
+        && kernel::is_clean_identity(id)
+        && (envelope.evidence_held_elsewhere(id, filter.project())?
+            || (!envelope.evidence_cited_in(id, |scope_id| {
+                let own = filter.matches_in(envelope, Some(scope_id))?;
+                elsewhere |= !own;
+                Ok(own)
+            })? && elsewhere))
+    {
+        *id = NEVER_WRITTEN.to_owned();
     }
-    // An id that the kernel refuses as an identity stays, so that the kernel refuses it: no anchor holds it.
     if let Some(id) = anchor_id
         && kernel::is_clean_identity(id)
         && !envelope.anchor_named_in(id, |scope_id| filter.matches_in(envelope, Some(scope_id)))?
@@ -1112,10 +1112,10 @@ fn disposition_request(
 }
 
 /// A dispute may cite an evidence row only while it is live and a live row
-/// whose scope names the bound project cites it. Every failing case answers
-/// `NotFound`, the answer a nonexistent id gets, so this check answers the
-/// same for another project's evidence as for an unknown id, also where that
-/// project's stored scope does not load ([`ScopeFilter::matches_in`]).
+/// whose scope names the bound project cites it, whoever holds the evidence.
+/// Every failing case answers `NotFound`, the answer a nonexistent id gets,
+/// also where another project's stored scope does not load
+/// ([`ScopeFilter::matches_in`]).
 fn require_visible_evidence(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,

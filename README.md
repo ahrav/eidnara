@@ -758,6 +758,8 @@ contract knows no organization: two hosts that bind one workspace id and map no 
 is the path of its root, reach one memory, and a harness's session id and an object id are names of the whole store. So
 the names that two organizations choose must differ there.
 
+A sensitivity class protects the bytes in the workspace that declared it. The scan for secrets is no promise that every confidential byte is known. A record that another workspace's class hid on a shared data root before this release stays hidden.
+
 What a fresh install does:
 
 - Memory of what you type is on once a summarizer model is named.

@@ -10832,7 +10832,7 @@ fn run_user_hint_lexical_search(
 /// Puts the texts of `row` as this build gives them out in the place of the stored ones. They are judged as the parts of
 /// the hint body too, and one that cannot be judged is left out of it. A part that looks like the one ahead of it, as `p1`
 /// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other. The
-/// title is the one that the history shows, and no text has the blanks around it, as there.
+/// title is the history's, with the `[` of a marker that it copied, and no text has the blanks around it, as there.
 fn serve_candidate(row: &mut memory_store::StoredHistorySegmentSearchRow) {
     row.title = crate::decay_render::single_line_title(&row.title).into_owned();
     let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];

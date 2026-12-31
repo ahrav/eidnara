@@ -18,7 +18,7 @@ part.
 | Ancestry first, complete-scan negative | `crates/kernel/src/applicability/resolve.rs:230` (`resolve_commit`), `:270` (`window_scan_complete`) | `Holds` on ancestor-or-equal; `DoesNotHold` only on complete evidence | unaudited |
 | Anchor cache key | `crates/kernel/src/applicability/engine.rs:205` (`AnchorCacheKey`) | verdict reuse requires equal identity, row, HEAD, state, and algorithm | unaudited |
 | Live parents | `crates/kernel/src/slice/write.rs#require_parents` | decision parents are live at insert | unaudited |
-| Sensitivity fold | `crates/kernel/src/slice/write.rs#fold_cited_evidence_class` | a citing row is no less restrictive than its evidence | unaudited |
+| Sensitivity fold | `crates/kernel/src/slice/write.rs#cited_class` | a citing row is no less restrictive than its evidence | unaudited |
 | Cited-evidence predicate | `crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`, `crates/kernel/src/slice/write.rs#retire_evidence`; `crates/kernel/src/local_file.rs#expire_harness_captures`; `crates/daemon/src/harness_sources.rs#retire_uncited_evidence`; `crates/daemon/src/memory_reviewer/lifecycle.rs#end_uncited_captures` | cited evidence is never retired or swept, also by a session's deletion, an erase or the maintenance pass behind a last citation | unaudited |
 | Capture receipt key and digest | `crates/daemon/src/memory_capture.rs:6058` (`publish_captured_memories`) | replay by job key and frozen-plan digest | unaudited |
 | Quote and source validation | `crates/daemon/src/memory_capture.rs:679` (`parse_capture_batch`), `:1490` (`validate_capture_memories`) | quotes are substrings of their own batch source | unaudited |
@@ -59,9 +59,11 @@ part.
 | `crates/kernel/tests/kernel_slice.rs:197` `slice_payloads_redact_before_storage_and_missing_parents_are_typed` | `p2-decision-parents-must-be-live-at-insert` | unaudited |
 | `crates/kernel/tests/kernel_envelope.rs:669` `a_constraint_violation_is_a_conflict_rather_than_an_io_failure` | same | unaudited |
 | `crates/kernel/tests/kernel_anchor_write.rs:404` `a_decision_inserted_before_its_anchor_is_not_found_and_the_commit_rolls_back` | same (anchor clause); `p2-new-anchor-and-registry-share-one-envelope` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1630` `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1703` `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
-| `crates/kernel/tests/kernel_review_acceptance.rs:1006` `an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` | same (the class that the scope's project gave the same bytes) | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_correction_cannot_relabel_a_predecessor_below_its_class` | same (the class of the row that a correction replaces, on rows that cite no evidence) | unaudited |
 | `crates/kernel/tests/kernel_source_descriptors.rs:1895` `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
 | `crates/daemon/tests/harness_sources.rs:3799` `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
 | `crates/kernel/src/local_file.rs:806` `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |
