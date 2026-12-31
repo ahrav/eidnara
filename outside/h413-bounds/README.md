@@ -12,9 +12,9 @@ each count that is not their own. What is a tenant who used nothing refused, del
 | `census.tsv` | 30 bounds by what each is counted under, where it stands, what happens at it, the words of the refusal, the document that says it, and the evidence |
 | `runs/run-census-default-branch.txt` | every `BOUND` line of the seat's tests on the default branch's `lib.rs` (the branch at `a34beef33f` for that file) |
 | `runs/run-census-prototype.txt` | the same on the branch's head, with the prototype |
-| `runs/run-pages-856b3d6ce6.txt`, `runs/run-bounds-tip.txt`, `runs/run-bounds-prototype.txt`, `runs/run-deleted-record-tip.txt`, `runs/run-applying-before-rule-3.txt` | the lines of the earlier runs, as the requests cite them |
+| `runs/run-pages-856b3d6ce6.txt`, `runs/run-bounds-tip.txt`, `runs/run-bounds-prototype.txt`, `runs/run-deleted-record-tip.txt`, `runs/run-applying-before-rule-3.txt`, `runs/run-two-served-routes-at-abc1a330ba.txt`, `runs/run-behind-a-restart.txt` | the lines of single runs, as the requests cite them |
 | `runs/wire-tip-fixture.log`, `runs/wire-tip-fixture-wait-602s.log`, `runs/wire-prototype-fixture.log`, `runs/wire-head-fixture-d27995ee2d.log` | the wire test against a fixture daemon process of the default branch's `lib.rs` (with the ten minutes waited out once), of the prototype at `039e72244e` and of its last form |
-| `runs/prototype-reader-aware-collector.patch`, `runs/prototype-third-rule.patch` | the prototype's product lines alone: the first two rules, and the third |
+| `runs/prototype-reader-aware-collector.patch`, `runs/prototype-third-rule.patch`, `runs/prototype-served-routes.patch` | the prototype's product lines alone: the first two rules, the third, and the last form |
 | `requests/` | the seat's requests as filed |
 
 The tests stand in `crates/daemon/src/bounds_census_tests.rs` (in process, they print `BOUND` lines and assert
@@ -34,7 +34,7 @@ The commits of the branch, in order: the first runs (`856b3d6ce6`), the counts o
 prototype's first two rules (`039e72244e`), the seed collector and capture's bounds (`30a81a447e`), the wire test and
 the record of deleted sessions (`86a03f0101`), the prototype's third rule with the run of a series that applies
 (`abc1a330ba`), the prototype's last form, in which two routes that the daemon serves under two readers meet as on
-the default branch (`d27995ee2d`), and these files.
+the default branch (`d27995ee2d`), the run behind a restart of the daemon (`da52fc65d1`), and these files.
 
 `runs/run-census-default-branch.txt` ends with the two tests that the prototype holds and the default branch fails,
 with their words; 46 of the 46 `BOUND` lines of the run at `a34beef33f` stand unchanged in it.
