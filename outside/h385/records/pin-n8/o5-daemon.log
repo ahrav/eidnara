@@ -1,0 +1,2 @@
+daemon: memory_reviewer activation gate closed: no activation record
+daemon: search lifecycle admission closed: runtime-manifest.json is absent

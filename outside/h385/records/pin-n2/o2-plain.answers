@@ -1,0 +1,5 @@
+{"request_id":"b","version":1,"handle":"605f581bdb2bfbbd61ffe055f265bf94b269b2114c82ac40ab938be8ee38b2ee","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"alice"}}
+{"request_id":"f-w-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org2 wmark2q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"f-w-2","results":[{"source":"memory","key":"mem_801411a5d58b88682ff491c6b82d1cbf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org2 wmark2q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}

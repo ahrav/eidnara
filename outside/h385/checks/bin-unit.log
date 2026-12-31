@@ -1,0 +1,120 @@
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.99s
+────────────
+ Nextest run ID 4a7c4807-d218-44dd-bec9-35bdce0ff1af with nextest profile: ci
+    Starting 111 tests across 1 binary (2 tests skipped)
+        PASS [   0.017s] (  1/111) daemon::bin/eidnara-host serve::tests::a_question_whose_time_is_over_opens_nothing
+        PASS [   0.017s] (  2/111) daemon::bin/eidnara-host serve::tests::a_restart_requires_exact_prior_credentials
+        PASS [   0.018s] (  3/111) daemon::bin/eidnara-host serve::tests::a_digest_without_files_changes_no_harness_of_a_daemon_that_runs
+        PASS [   0.018s] (  4/111) daemon::bin/eidnara-host serve::tests::an_invalid_selection_refuses_a_join_before_profile_admission
+        PASS [   0.018s] (  5/111) daemon::bin/eidnara-host serve::tests::both_native_hops_refuse_conflicts_null_and_prior_schemas
+        PASS [   0.018s] (  6/111) daemon::bin/eidnara-host serve::tests::credential_mac_matches_hmac_sha256
+        PASS [   0.019s] (  7/111) daemon::bin/eidnara-host serve::tests::a_join_adds_a_harness_and_changes_nothing_else
+        PASS [   0.019s] (  8/111) daemon::bin/eidnara-host serve::tests::harness_restart_refuses_a_new_descriptor_even_with_exact_credentials
+        PASS [   0.019s] (  9/111) daemon::bin/eidnara-host serve::tests::a_harness_the_daemon_lacks_is_taken_in_once_a_join_selects_it
+        PASS [   0.019s] ( 10/111) daemon::bin/eidnara-host tests::a_cut_start_is_a_timeout_also_where_its_data_root_is_refused_by_then
+        PASS [   0.019s] ( 11/111) daemon::bin/eidnara-host serve::tests::harness_selection_merges_without_losing_prior_credentials
+        PASS [   0.018s] ( 12/111) daemon::bin/eidnara-host tests::each_storage_state_and_each_kernel_block_is_read_beside_the_other_and_alone
+        PASS [   0.019s] ( 13/111) daemon::bin/eidnara-host serve::tests::local_embeddings_manifest_tells_a_launcher_alone_from_an_incomplete_payload
+        PASS [   0.018s] ( 14/111) daemon::bin/eidnara-host tests::options_are_the_ones_the_usage_names
+        PASS [   0.020s] ( 15/111) daemon::bin/eidnara-host serve::tests::a_run_takes_the_joined_harness_in_or_names_why_not
+        PASS [   0.019s] ( 16/111) daemon::bin/eidnara-host tests::a_probe_names_the_authenticated_daemon_only_while_it_runs
+        PASS [   0.019s] ( 17/111) daemon::bin/eidnara-host tests::a_look_reads_the_type_and_the_owner_of_the_entry
+        PASS [   0.020s] ( 18/111) daemon::bin/eidnara-host serve::tests::both_native_hops_carry_the_closed_bedrock_member
+        PASS [   0.022s] ( 19/111) daemon::bin/eidnara-host serve::tests::an_opening_that_outlasts_its_question_serves_the_next_one
+        PASS [   0.025s] ( 20/111) daemon::bin/eidnara-host serve::tests::the_closure_validator_answers_each_digest_once
+        PASS [   0.027s] ( 21/111) daemon::bin/eidnara-host serve::tests::an_inadmissible_profile_refuses_prepare_before_any_selection
+        PASS [   0.012s] ( 22/111) daemon::bin/eidnara-host tests::phase_cap_override_only_widens
+        PASS [   0.011s] ( 23/111) daemon::bin/eidnara-host tests::publication_check_follows_the_authentication_verdict
+        PASS [   0.029s] ( 24/111) daemon::bin/eidnara-host serve::tests::a_start_writes_no_selection_for_a_daemon_that_it_did_not_begin
+        PASS [   0.029s] ( 25/111) daemon::bin/eidnara-host serve::tests::prepare_refuses_an_insecure_closure_root_instead_of_reading_its_selection
+        PASS [   0.011s] ( 26/111) daemon::bin/eidnara-host tests::publication_deadline_keeps_the_full_cap_after_a_committed_stop
+        PASS [   0.012s] ( 27/111) daemon::bin/eidnara-host tests::platform_floor_gate_reads_the_contract_and_fails_closed
+        PASS [   0.029s] ( 28/111) daemon::bin/eidnara-host serve::tests::harness_selection_persists_only_digests_and_keyed_credential_identities
+        PASS [   0.030s] ( 29/111) daemon::bin/eidnara-host network::tests::a_copy_that_cannot_be_written_is_told_and_an_earlier_one_is_never_taken_for_it
+        PASS [   0.030s] ( 30/111) daemon::bin/eidnara-host serve::tests::fresh_prepare_ignores_a_stale_selection_and_running_prepare_refuses_it
+        PASS [   0.030s] ( 31/111) daemon::bin/eidnara-host serve::tests::a_failed_write_names_the_selection_and_no_other_file
+        PASS [   0.030s] ( 32/111) daemon::bin/eidnara-host serve::tests::a_start_keeps_the_copies_that_the_release_pins
+        PASS [   0.030s] ( 33/111) daemon::bin/eidnara-host serve::tests::a_daemon_without_a_credential_reports_no_harness_as_ready
+        PASS [   0.030s] ( 34/111) daemon::bin/eidnara-host serve::tests::a_start_goes_on_with_its_copy_whatever_program_is_offered
+        PASS [   0.012s] ( 35/111) daemon::bin/eidnara-host tests::remediation_mapping_matches_release_contract
+        PASS [   0.030s] ( 36/111) daemon::bin/eidnara-host serve::tests::the_memory_reviewer_host_receives_the_credential_identities_the_selection_commits
+        PASS [   0.012s] ( 37/111) daemon::bin/eidnara-host tests::search_takes_one_operation_and_exactly_its_fields
+        PASS [   0.012s] ( 38/111) daemon::bin/eidnara-host tests::the_flag_reads_a_daemons_own_line
+        PASS [   0.031s] ( 39/111) daemon::bin/eidnara-host network::tests::a_start_copies_the_certificates_and_nothing_else_of_the_file
+        PASS [   0.011s] ( 40/111) daemon::bin/eidnara-host tests::transaction_lock_deadline_reserves_the_post_acquisition_budget
+        PASS [   0.012s] ( 41/111) daemon::bin/eidnara-host tests::the_test_host_meets_the_declared_floor
+        PASS [   0.012s] ( 42/111) daemon::bin/eidnara-host tests::transaction_lock_deadline_keeps_the_reserve_when_outer_is_partly_spent
+        PASS [   0.012s] ( 43/111) daemon::bin/eidnara-host tests::version_floor_compares_the_leading_major_minor
+        PASS [   0.012s] ( 44/111) daemon::bin/eidnara-host tests::transaction_lock_deadline_never_waits_past_outer
+        PASS [   0.032s] ( 45/111) daemon::bin/eidnara-host network::tests::a_file_that_cannot_be_used_is_left_out_with_its_reason
+        PASS [   0.032s] ( 46/111) daemon::bin/eidnara-host serve::tests::join_candidates_withhold_the_unselected_harness_and_protect_its_digest
+        PASS [   0.032s] ( 47/111) daemon::bin/eidnara-host serve::tests::the_daemon_commits_its_selection_when_the_host_installs_the_key
+        PASS [   0.014s] ( 48/111) daemon::bin/eidnara-host tests::status_verdict_applies_the_daemon_range_to_a_running_publication
+        PASS [   0.035s] ( 49/111) daemon::bin/eidnara-host network::tests::the_selection_is_committed_ahead_of_the_copy
+        PASS [   0.039s] ( 50/111) daemon::bin/eidnara-host serve::tests::a_later_start_reads_what_joins_have_brought
+        PASS [   0.041s] ( 51/111) daemon::bin/eidnara-host serve::tests::network_settings_that_do_not_fit_the_serve_envelope_are_left_out_by_name
+        PASS [   0.023s] ( 52/111) daemon::bin/eidnara-host tests::trusted_payload_manifest_binds_every_staged_file
+        PASS [   0.045s] ( 53/111) daemon::bin/eidnara-host serve::tests::a_bedrock_start_commits_a_selection_an_older_binary_restarts_over
+        PASS [   0.047s] ( 54/111) daemon::bin/eidnara-host serve::tests::a_selection_citing_an_unqualified_closure_reads_as_stale_not_invalid
+        PASS [   0.050s] ( 55/111) daemon::bin/eidnara-host network::tests::a_copy_that_outgrows_the_bound_is_left_out
+        PASS [   0.050s] ( 56/111) daemon::bin/eidnara-host serve::tests::maximum_size_bypass_lists_fit_both_hops_or_are_left_out_by_name
+        PASS [   0.051s] ( 57/111) daemon::bin/eidnara-host tests::a_demand_reads_the_running_generation_manifest_alone
+        PASS [   0.061s] ( 58/111) daemon::bin/eidnara-host serve::tests::a_selection_outside_the_one_shape_is_invalid_and_cleared
+        PASS [   0.078s] ( 59/111) daemon::bin/eidnara-host network::tests::a_read_that_hangs_leaves_the_certificates_out_and_brings_nothing_later
+        PASS [   0.092s] ( 60/111) daemon::bin/eidnara-host serve::tests::an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes
+        PASS [   0.107s] ( 61/111) daemon::bin/eidnara-host serve::tests::a_full_child_forgets_its_stamp_when_first_use_refuses_an_asset
+        PASS [   0.133s] ( 62/111) daemon::bin/eidnara-host serve::tests::a_panic_in_the_serving_process_is_logged_by_its_place_alone
+        PASS [   0.148s] ( 63/111) daemon::bin/eidnara-host tests::a_runtime_builder_that_panics_reads_as_a_failed_build
+        PASS [   0.150s] ( 64/111) daemon::bin/eidnara-host serve::tests::a_restart_refuses_a_different_source
+        PASS [   0.149s] ( 65/111) daemon::bin/eidnara-host serve::tests::a_running_join_keeps_its_selector_while_a_restart_readmits_it
+        PASS [   0.150s] ( 66/111) daemon::bin/eidnara-host network::tests::the_copy_is_that_of_the_daemon_that_holds_the_instance
+        PASS [   0.149s] ( 67/111) daemon::bin/eidnara-host serve::tests::a_selection_replaced_behind_its_open_is_read
+        PASS [   0.150s] ( 68/111) daemon::bin/eidnara-host serve::tests::a_join_fills_no_slot_by_a_digest_that_is_not_pinned_or_whose_copy_does_not_check
+        PASS [   0.161s] ( 69/111) daemon::bin/eidnara-host tests::parse_rejects_unknown_and_duplicate_input
+        PASS [   0.162s] ( 70/111) daemon::bin/eidnara-host tests::local_module_versions_match_release_contract
+        PASS [   0.162s] ( 71/111) daemon::bin/eidnara-host tests::a_tool_modes_launch_takes_its_deadline_and_scan_bound
+        PASS [   0.162s] ( 72/111) daemon::bin/eidnara-host tests::lock_wait_override_only_shortens
+        PASS [   0.163s] ( 73/111) daemon::bin/eidnara-host tests::a_generation_of_another_inputs_lock_is_not_this_launchers
+        PASS [   0.014s] ( 74/111) daemon::bin/eidnara-host tests::daemon_version_check_applies_contract_range_and_typescript_shape_rule
+        PASS [   0.163s] ( 75/111) daemon::bin/eidnara-host spawn::tests::descriptors_above_lists_only_open_descriptors_past_the_ceiling
+        PASS [   0.163s] ( 76/111) daemon::bin/eidnara-host tests::a_cut_start_names_its_cause_as_a_read_that_timed_out
+        PASS [   0.163s] ( 77/111) daemon::bin/eidnara-host tests::install_search_admission_takes_exactly_two_paths
+        PASS [   0.164s] ( 78/111) daemon::bin/eidnara-host serve::tests::the_shipped_lane_certifies_and_serves_one_window_within_the_startup_envelope
+        PASS [   0.165s] ( 79/111) daemon::bin/eidnara-host serve::tests::the_memory_reviewer_host_says_whether_the_start_names_a_bedrock_endpoint
+        PASS [   0.165s] ( 80/111) daemon::bin/eidnara-host spawn::tests::config_env_forwards_only_absolute_values_in_declared_order
+        PASS [   0.164s] ( 81/111) daemon::bin/eidnara-host tests::launcher_envelope_accepts_only_bounded_descriptors_and_credentials
+        PASS [   0.016s] ( 82/111) daemon::bin/eidnara-host tests::a_root_refused_late_hides_the_state_seen_before
+        PASS [   0.165s] ( 83/111) daemon::bin/eidnara-host serve::tests::the_shipped_lane_validates_its_four_waiting_queries_and_refuses_six
+        PASS [   0.165s] ( 84/111) daemon::bin/eidnara-host tests::a_pending_answer_has_a_next_step_by_its_cause
+        PASS [   0.165s] ( 85/111) daemon::bin/eidnara-host tests::harness_remediation_matches_release_contract_subreasons
+        PASS [   0.166s] ( 86/111) daemon::bin/eidnara-host serve::tests::rotating_static_credentials_do_not_enter_the_active_selection_identity
+        PASS [   0.018s] ( 87/111) daemon::bin/eidnara-host spawn::tests::a_full_log_is_set_aside_by_the_next_start_and_one_below_the_bound_is_not
+        PASS [   0.020s] ( 88/111) daemon::bin/eidnara-host tests::no_refusal_repeats_a_word_that_is_not_an_option
+        PASS [   0.168s] ( 89/111) daemon::bin/eidnara-host tests::launcher_materialization_removes_source_paths_from_serve_envelope
+        PASS [   0.169s] ( 90/111) daemon::bin/eidnara-host serve::tests::open_snapshot_refuses_a_store_valid_closure_this_build_does_not_qualify
+        PASS [   0.023s] ( 91/111) daemon::bin/eidnara-host serve::tests::what_a_join_brings_one_daemon_is_seen_by_no_other
+        PASS [   0.172s] ( 92/111) daemon::bin/eidnara-host tests::a_development_manifest_is_trusted_only_by_a_debug_build
+        PASS [   0.173s] ( 93/111) daemon::bin/eidnara-host tests::an_admission_input_that_is_a_fifo_is_refused_without_a_writer
+        PASS [   0.031s] ( 94/111) daemon::bin/eidnara-host serve::tests::the_sweep_of_the_store_removes_an_old_file_that_an_interrupted_write_left
+        PASS [   0.188s] ( 95/111) daemon::bin/eidnara-host tests::a_join_brings_a_harness_to_a_generation_of_its_own_inputs_lock_alone
+        PASS [   0.193s] ( 96/111) daemon::bin/eidnara-host tests::an_ordinary_start_records_its_generation_check_but_restart_does_not
+        PASS [   0.196s] ( 97/111) daemon::bin/eidnara-host serve::tests::the_newest_release_is_told_by_its_version
+        PASS [   0.058s] ( 98/111) daemon::bin/eidnara-host tests::a_start_settles_the_selector_and_the_generation_ahead_of_its_use
+        PASS [   0.216s] ( 99/111) daemon::bin/eidnara-host tests::a_stalled_look_ends_at_its_bound_and_holds_no_runtime
+        PASS [   0.233s] (100/111) daemon::bin/eidnara-host spawn::tests::has_exited_reads_an_ended_child_and_leaves_it_for_terminate_to_reap
+        PASS [   0.248s] (101/111) daemon::bin/eidnara-host serve::tests::the_selection_of_an_earlier_daemon_brings_no_harness
+        PASS [   0.266s] (102/111) daemon::bin/eidnara-host serve::tests::the_end_of_the_runtime_waits_for_the_destructor_of_a_dropped_task
+        PASS [   0.362s] (103/111) daemon::bin/eidnara-host serve::tests::a_join_does_not_read_the_selected_closures_and_a_restart_does
+        PASS [   0.570s] (104/111) daemon::bin/eidnara-host tests::a_connect_that_the_commands_own_deadline_cuts_short_reads_as_no_answer
+        PASS [   0.568s] (105/111) daemon::bin/eidnara-host spawn::tests::terminate_reaps_a_child_that_honors_sigterm_and_one_that_ignores_it
+        PASS [   0.787s] (106/111) daemon::bin/eidnara-host serve::tests::a_start_takes_any_pinned_copy_of_the_harness_that_is_whole
+        PASS [   0.912s] (107/111) daemon::bin/eidnara-host tests::the_flag_reads_a_serving_gateway_as_the_commands_parse_does
+        PASS [   1.163s] (108/111) daemon::bin/eidnara-host serve::tests::the_end_of_the_runtime_leaves_a_parked_thread_behind
+        PASS [   1.164s] (109/111) daemon::bin/eidnara-host tests::a_full_log_that_nobody_reads_holds_an_exit_for_one_bound
+        PASS [   1.174s] (110/111) daemon::bin/eidnara-host serve::tests::questions_that_outwait_an_opening_hold_no_slot_and_open_nothing
+        PASS [   1.561s] (111/111) daemon::bin/eidnara-host serve::tests::a_join_stands_without_a_harness_it_cannot_copy
+────────────
+     Summary [   1.562s] 111 tests run: 111 passed, 2 skipped

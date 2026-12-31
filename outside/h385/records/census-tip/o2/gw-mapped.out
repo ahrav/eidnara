@@ -1,0 +1,1 @@
+{"request_id":"b","version":2,"handle":"d70e0a84c6f30461a1f4a9e71dd92ffc031d115307790ba1ec6c83ee990af7b7","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws","principal":"alice"}}

@@ -1,0 +1,4 @@
+MemAvailable:   382102780 kB
+Cached:         11386824 kB
+AnonPages:       1455312 kB
+Shmem:             12236 kB

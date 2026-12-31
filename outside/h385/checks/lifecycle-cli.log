@@ -1,0 +1,80 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.51s
+────────────
+ Nextest run ID d23efa29-5357-4e47-917c-73e2bf208d6f with nextest profile: ci
+    Starting 71 tests across 1 binary (9 tests skipped)
+        PASS [   0.050s] ( 1/71) daemon::lifecycle_cli a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once
+        PASS [   0.147s] ( 2/71) daemon::lifecycle_cli a_closed_directory_on_the_way_to_the_data_root_is_named_and_stays_closed
+        PASS [   0.174s] ( 3/71) daemon::lifecycle_cli a_closed_coordination_directory_below_the_root_is_restored
+        PASS [   0.249s] ( 4/71) daemon::lifecycle_cli a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it
+        PASS [   1.037s] ( 5/71) daemon::lifecycle_cli a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root
+        PASS [   1.347s] ( 6/71) daemon::lifecycle_cli a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is
+        PASS [   1.978s] ( 7/71) daemon::lifecycle_cli a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read
+        SLOW [> 60.000s] (─────) daemon::lifecycle_cli a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before
+        SLOW [> 60.000s] (─────) daemon::lifecycle_cli a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_store_behind_a_later_start
+        PASS [  66.901s] ( 8/71) daemon::lifecycle_cli a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_store_behind_a_later_start
+        PASS [  67.617s] ( 9/71) daemon::lifecycle_cli a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before
+        PASS [   0.093s] (10/71) daemon::lifecycle_cli a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written
+        PASS [   5.762s] (11/71) daemon::lifecycle_cli a_full_standard_error_that_nobody_reads_withholds_no_result
+        PASS [   0.017s] (12/71) daemon::lifecycle_cli a_usage_error_exits_2_where_standard_error_has_lost_its_reader
+        PASS [   0.018s] (13/71) daemon::lifecycle_cli a_start_whose_envelope_read_fails_is_an_internal_error
+        PASS [   0.019s] (14/71) daemon::lifecycle_cli a_usage_error_exits_2_where_standard_error_refuses_its_text
+        PASS [   0.020s] (15/71) daemon::lifecycle_cli probe_on_empty_root_reports_stopped_without_mutation
+        PASS [   0.021s] (16/71) daemon::lifecycle_cli a_serve_with_nothing_on_its_standard_input_names_the_command_to_run
+        PASS [   0.031s] (17/71) daemon::lifecycle_cli a_start_whose_envelope_is_too_long_or_of_an_unknown_schema_is_an_internal_error
+        PASS [   0.038s] (18/71) daemon::lifecycle_cli an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error
+        PASS [   0.041s] (19/71) daemon::lifecycle_cli the_seeding_mode_refuses_an_insecure_data_root_and_names_it
+        PASS [   0.105s] (20/71) daemon::lifecycle_cli start_without_staged_payload_fails_closed_in_production_mode
+        PASS [   0.108s] (21/71) daemon::lifecycle_cli restart_start_failure_from_stopped_reports_false_false
+        PASS [   0.130s] (22/71) daemon::lifecycle_cli a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable
+        PASS [   0.131s] (23/71) daemon::lifecycle_cli a_refused_data_root_is_named_on_stderr_beside_its_closed_words
+        PASS [   0.131s] (24/71) daemon::lifecycle_cli dev_payload_without_explicit_test_self_exec_fails_closed
+        PASS [   0.172s] (25/71) daemon::lifecycle_cli usage_errors_exit_2_with_no_lifecycle_call
+        PASS [   0.221s] (26/71) daemon::lifecycle_cli start_reports_lifecycle_busy_while_transaction_lock_is_held
+        PASS [   0.299s] (27/71) daemon::lifecycle_cli a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the_cause
+        PASS [   0.308s] (28/71) daemon::lifecycle_cli emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedged
+        PASS [   0.393s] (29/71) daemon::lifecycle_cli spawn_failures_name_their_cause_on_stderr
+        PASS [   0.560s] (30/71) daemon::lifecycle_cli a_look_reads_starting_while_a_start_copies_the_files
+        PASS [   0.573s] (31/71) daemon::lifecycle_cli serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure
+        PASS [   0.582s] (32/71) daemon::lifecycle_cli serve_logs_why_it_refuses_an_unqualified_ready_snapshot
+        PASS [   0.594s] (33/71) daemon::lifecycle_cli a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
+        PASS [   0.615s] (34/71) daemon::lifecycle_cli status_fails_for_a_daemon_that_refused_a_malformed_store
+        PASS [   0.617s] (35/71) daemon::lifecycle_cli a_look_without_a_daemon_judges_the_directories_as_a_start_does
+        PASS [   0.635s] (36/71) daemon::lifecycle_cli status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote
+        PASS [   0.662s] (37/71) daemon::lifecycle_cli a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_standard_error_refuses_the_cause
+        PASS [   0.658s] (38/71) daemon::lifecycle_cli the_refusal_of_a_parent_component_takes_that_component_alone
+        PASS [   0.668s] (39/71) daemon::lifecycle_cli concurrent_starts_admit_exactly_one_daemon
+        PASS [   0.673s] (40/71) daemon::lifecycle_cli a_start_takes_the_users_bedrock_address_and_a_join_keeps_it
+        PASS [   0.688s] (41/71) daemon::lifecycle_cli a_record_outside_the_shape_is_stale_evidence_for_every_command
+        PASS [   0.755s] (42/71) daemon::lifecycle_cli a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running
+        PASS [   0.755s] (43/71) daemon::lifecycle_cli restart_preflights_the_successor_before_committing_the_stop
+        PASS [   0.791s] (44/71) daemon::lifecycle_cli a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory_behind_it
+        PASS [   1.025s] (45/71) daemon::lifecycle_cli a_start_that_hangs_ends_itself
+        PASS [   1.085s] (46/71) daemon::lifecycle_cli a_join_stands_without_a_harness_it_cannot_copy
+        PASS [   1.287s] (47/71) daemon::lifecycle_cli start_waits_for_a_concurrent_lifecycle_transaction_to_finish
+        PASS [   1.291s] (48/71) daemon::lifecycle_cli a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8
+        PASS [   1.403s] (49/71) daemon::lifecycle_cli malformed_selector_is_cleared_by_stop_and_replaced_by_a_fresh_start
+        PASS [   1.457s] (50/71) daemon::lifecycle_cli a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file
+        PASS [   1.478s] (51/71) daemon::lifecycle_cli a_start_takes_the_users_network_settings_and_a_join_changes_none
+        PASS [   1.537s] (52/71) daemon::lifecycle_cli a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not
+        PASS [   1.723s] (53/71) daemon::lifecycle_cli a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest
+        PASS [   1.793s] (54/71) daemon::lifecycle_cli credentialed_start_and_restart_refuse_changed_or_merged_credentials
+        PASS [   2.013s] (55/71) daemon::lifecycle_cli serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error
+        PASS [   2.204s] (56/71) daemon::lifecycle_cli a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_stops
+        PASS [   2.314s] (57/71) daemon::lifecycle_cli full_dev_mode_lifecycle_roundtrip
+        PASS [   2.561s] (58/71) daemon::lifecycle_cli stale_selector_is_cleared_by_stop_and_survives_cleanup_faults
+        PASS [   2.674s] (59/71) daemon::lifecycle_cli host_reclaimer_preserves_projection_pins_and_skips_unknown_references
+        PASS [   5.029s] (60/71) daemon::lifecycle_cli an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely
+        PASS [   5.030s] (61/71) daemon::lifecycle_cli a_restart_whose_envelope_never_came_is_an_internal_error
+        PASS [   8.083s] (62/71) daemon::lifecycle_cli a_look_that_stalls_withholds_no_refusal
+        PASS [  10.632s] (63/71) daemon::lifecycle_cli stop_succeeds_beside_a_stopped_peer_with_unread_answers
+        PASS [  16.743s] (64/71) daemon::lifecycle_cli sigint_runs_ordered_daemon_teardown
+        PASS [  18.760s] (65/71) daemon::lifecycle_cli retained_generation_restarts_after_source_payload_deletion
+        PASS [  19.084s] (66/71) daemon::lifecycle_cli a_retained_generation_of_another_inputs_lock_is_refused
+        PASS [  20.556s] (67/71) daemon::lifecycle_cli version_and_release_info_are_side_effect_free
+        PASS [  30.344s] (68/71) daemon::lifecycle_cli a_start_of_the_staged_payload_copies_nothing
+        PASS [  31.928s] (69/71) daemon::lifecycle_cli a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_changed_file
+        PASS [  39.151s] (70/71) daemon::lifecycle_cli a_start_uses_no_other_generation_of_the_same_source_label
+        PASS [  48.554s] (71/71) daemon::lifecycle_cli a_start_stages_a_damaged_payload_anew
+────────────
+     Summary [ 122.028s] 71 tests run: 71 passed (2 slow), 9 skipped

@@ -1,0 +1,257 @@
+{"request_id":"b","version":2,"handle":"630e2590eab23f13cf628f1237205628e7ad3799859a53c297ee6511dd20dec1","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws","principal":"alice"}}
+{"request_id":"f-w-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-4","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-4","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-4","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-4","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-5","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-5","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-5","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-5","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-6","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-6","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-7","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-7","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-7","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-7","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-8","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-8","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-8","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-8","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-9","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-9","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-9","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-9","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-10","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-10","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-10","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-10","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-11","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-11","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-11","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-11","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-12","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-12","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-12","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-12","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-13","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-13","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-13","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-13","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-14","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-14","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-14","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-14","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-15","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-15","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-15","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-15","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-16","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-16","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-16","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-16","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-17","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-17","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-17","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-17","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-18","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-18","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-18","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-18","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-19","results":[{"source":"memory","key":"mem_f241a3ff7a407ab991d8b07af9ea2690","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-19","results":[{"source":"memory","key":"mem_3ec138bd2359f6062764583c6da59fc8","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-19","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-19","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-20","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-20","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-20","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-20","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-21","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-21","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-21","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-21","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-22","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-22","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-22","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-22","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-23","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-23","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-23","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-23","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-24","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-24","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-24","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-24","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-25","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-25","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-25","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-25","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-26","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-26","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-26","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-26","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-27","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-27","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-27","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-27","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-28","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-28","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-28","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-28","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-29","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-29","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-29","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-29","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-30","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-30","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-30","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-30","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-31","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-31","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-31","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-31","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-32","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-32","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-32","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-32","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-33","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-33","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-33","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-33","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-34","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-34","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-34","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-34","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-35","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-35","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-35","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-35","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-36","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-36","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-36","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-36","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-37","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-37","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-37","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-37","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-38","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-38","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-38","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-38","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-39","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-39","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-39","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-39","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-40","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-40","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-40","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-40","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-41","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-41","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-41","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-41","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-42","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-42","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-42","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-42","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-43","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-43","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-43","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-43","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-44","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-44","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-44","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-44","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-45","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-45","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-45","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-45","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-46","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-46","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-46","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-46","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-47","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-47","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-47","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-47","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-48","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-48","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-48","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-48","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-49","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-49","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-49","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-49","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-50","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-50","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-50","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-50","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-51","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-51","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-51","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-51","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-52","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-52","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-52","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-52","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-53","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-53","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-53","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-53","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-54","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-54","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-54","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-54","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-55","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-55","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-55","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-55","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-56","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-56","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-56","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-56","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-57","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-57","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-57","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-57","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-58","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-58","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-58","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-58","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-59","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-59","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-59","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-59","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-60","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-60","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-60","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-60","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-61","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-61","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-61","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-61","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-62","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-62","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-62","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-62","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-63","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-63","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-63","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-63","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"f-w-64","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"f-o-64","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-w-64","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six for org19 wmark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"r-o-64","outcome":"content","revision":1,"content":{"category":"FACT","summary":"alice keeps the ledger for org19 omark19q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}

@@ -1,0 +1,184 @@
+118842 execve("/usr/bin/env", ["env", "-i", "PATH=/usr/bin:/bin", "XDG_DATA_HOME=/data/tsw/tmp/h385.pOaR84/r/census-tip/o1/data", "XDG_CONFIG_HOME=/data/tsw/tmp/h385.pOaR84/r/census-tip/o1/config", "HOME=/data/tsw/tmp/h385.pOaR84/r/census-tip/o1/home", "/data/tsw/tmp/h385.pOaR84/tip/build/payload/bin/eidnara-host", "gateway"], 0x7ffd703aa658 /* 51 vars */) = 0
+118842 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/lib64/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib64/gconv/gconv-modules.cache", O_RDONLY) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+118842 execve("/data/tsw/tmp/h385.pOaR84/tip/build/payload/bin/eidnara-host", ["/data/tsw/tmp/h385.pOaR84/tip/build/payload/bin/eidnara-host", "gateway"], 0x56437b93fca0 /* 4 vars */) = 0
+118842 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+118842 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/lib64/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/lib64/libm.so.6", O_RDONLY|O_CLOEXEC) = 3
+118842 openat(AT_FDCWD, "/lib64/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+118842 open("/proc/self/cmdline", O_RDONLY|O_LARGEFILE|O_CLOEXEC) = 3
+118842 open("/proc/self/environ", O_RDONLY|O_LARGEFILE|O_CLOEXEC) = 4
+118842 open("/proc/sys/vm/overcommit_memory", O_RDONLY) = 3
+118842 open("/sys/kernel/mm/transparent_hugepage/enabled", O_RDONLY) = 3
+118842 openat(AT_FDCWD, "/proc/self/maps", O_RDONLY|O_CLOEXEC) = 3
+118842 socketpair(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0, [6, 7]) = 0
+118848 access("/sys/devices/system/node/node1", R_OK) = -1 ENOENT (No such file or directory)
+118842 newfstatat(AT_FDCWD, "/", {st_mode=S_IFDIR|0755, st_size=460, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data", {st_mode=S_IFDIR|0755, st_size=60, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw", {st_mode=S_IFDIR|0755, st_size=33, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw/tmp", {st_mode=S_IFDIR|S_ISVTX|0777, st_size=63, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw/tmp/h385.pOaR84", {st_mode=S_IFDIR|0700, st_size=16384, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw/tmp/h385.pOaR84/r", {st_mode=S_IFDIR|0755, st_size=124, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw/tmp/h385.pOaR84/r/census-tip", {st_mode=S_IFDIR|0755, st_size=16, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw/tmp/h385.pOaR84/r/census-tip/o1", {st_mode=S_IFDIR|0755, st_size=16384, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118842 newfstatat(AT_FDCWD, "/data/tsw/tmp/h385.pOaR84/r/census-tip/o1/data", {st_mode=S_IFDIR|0700, st_size=50, ...}, AT_SYMLINK_NOFOLLOW) = 0
+118852 openat(AT_FDCWD, "/", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118852 openat(10, "tsw", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "tmp", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118852 openat(10, "h385.pOaR84", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "r", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118852 openat(10, "census-tip", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "o1", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118852 openat(10, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "eidnara", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118852 openat(AT_FDCWD, "/", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "tsw", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "tmp", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "h385.pOaR84", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "r", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "census-tip", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "o1", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(9, "eidnara", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "lifecycle", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118852 openat(AT_FDCWD, "/", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 12
+118852 openat(12, "tsw", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "tmp", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 12
+118852 openat(12, "h385.pOaR84", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "r", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 12
+118852 openat(12, "census-tip", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "o1", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 12
+118852 openat(12, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118852 openat(11, "eidnara", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 12
+118852 openat(12, "run", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 11
+118842 statx(AT_FDCWD, "/proc/eidnara-workspace", AT_STATX_SYNC_AS_STAT|AT_SYMLINK_NOFOLLOW, STATX_ALL, 0x7ffc53880390) = -1 ENOENT (No such file or directory)
+118842 statx(0, NULL, AT_STATX_SYNC_AS_STAT, STATX_ALL, NULL) = -1 EFAULT (Bad address)
+118853 openat(AT_FDCWD, "/", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118853 openat(9, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118853 openat(10, "tsw", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118853 openat(9, "tmp", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118853 openat(10, "h385.pOaR84", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118853 openat(9, "r", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118853 openat(10, "census-tip", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118853 openat(9, "o1", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118853 openat(10, "data", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118853 openat(9, "eidnara", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 10
+118853 openat(10, "run", O_RDONLY|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 9
+118853 openat(9, "connection.json", O_RDONLY|O_NONBLOCK|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC) = 10
+118853 openat(9, "connection.json", O_RDONLY|O_NONBLOCK|O_LARGEFILE|O_NOFOLLOW|O_CLOEXEC) = 11
+118842 socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 9
+118842 connect(9, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h385.pOaR84/r/census-tip/o1/data/eidnara/run/setup.sock"}, 72) = 0
+118842 getsockopt(9, SOL_SOCKET, SO_ERROR, [0], [4]) = 0
+118842 sendto(9, "\222\0\0\0", 4, MSG_NOSIGNAL, NULL, 0) = 4
+118842 sendto(9, "{\"client_nonce\":[66,6,21,249,111,173,241,91,64,165,163,11,217,13,46,82,131,182,109,225,5,78,190,64,77,128,186,222,142,148,72,142],\"role\":\"client\"}", 146, MSG_NOSIGNAL, NULL, 0) = 146
+118842 recvfrom(9, "m\1\0\0", 4, 0, NULL, NULL) = 4
+118842 recvfrom(9, "{\"daemon_id\":[64,36,181,235,33,123,139,245,210,9,100,19,149,23,150,204],\"server_nonce\":[253,30,103,135,13,146,94,30,121,70,67,5,199,92,59,128,65,103,117,45,110,198,13,225,160,4,206,160,72,167,236,62],\"daemon_ver\":\"eidnara-host/0.1.0\",\"server_proof\":[242,48,192,49,124,201,204,167,122,53,92,217,204,1,"..., 365, 0, NULL, NULL) = 365
+118842 sendto(9, "\201\0\0\0", 4, MSG_NOSIGNAL, NULL, 0) = 4
+118842 sendto(9, "{\"client_auth\":[140,211,93,68,169,58,225,108,179,9,13,89,2,201,246,51,226,101,6,105,181,87,37,12,217,149,198,69,177,223,202,140]}", 129, MSG_NOSIGNAL, NULL, 0) = 129
+118842 recvmsg(9, {msg_namelen=128}, MSG_DONTWAIT|MSG_CMSG_CLOEXEC) = -1 EAGAIN (Resource temporarily unavailable)
+118842 recvmsg(9, {msg_namelen=128}, MSG_DONTWAIT|MSG_CMSG_CLOEXEC) = -1 EAGAIN (Resource temporarily unavailable)
+118842 recvmsg(9, {msg_name={sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h385.pOaR84/r/census-tip/o1/data/eidnara/run/setup.sock"}, msg_namelen=128 => 72, msg_iov=[{iov_base="\263\2\0\0{\"type\":\"grant\",\"activation_token\":\"2a44b29dec9b7cdf4840eaf9916cf88a6a288f4d4616e8b01dcec025ad5c448d\",\"descriptor\":{\"host_to_peer_grant\":\"50d163b357c6526546dc37dd637511cd000000002000000010000000001000000000000040000000000001000000000010000000000010000000000008000000000080000000000002000000001000"..., iov_len=16388}], msg_iovlen=1, msg_control=[{cmsg_len=40, cmsg_level=SOL_SOCKET, cmsg_type=SCM_RIGHTS, cmsg_data=[10, 11, 12, 13, 14, 15]}], msg_controllen=40, msg_flags=MSG_CMSG_CLOEXEC}, MSG_DONTWAIT|MSG_CMSG_CLOEXEC) = 695
+118842 sendto(9, "i\0\0\0{\"type\":\"activate\",\"activation_token\":\"2a44b29dec9b7cdf4840eaf9916cf88a6a288f4d4616e8b01dcec025ad5c448d\"}", 109, MSG_NOSIGNAL, NULL, 0) = 109
+118842 recvfrom(9, 0x7ffc53882e50, 4, 0, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118842 recvfrom(9, "\24\0\0\0", 4, 0, NULL, NULL) = 4
+118842 recvfrom(9, "{\"type\":\"activated\"}", 20, 0, NULL, NULL) = 20
+118860 getsockopt(11, SOL_SOCKET, SO_TYPE, [1], [4]) = 0
+118860 getpeername(11, {sa_family=AF_UNIX}, [110 => 2]) = 0
+118860 getsockopt(12, SOL_SOCKET, SO_TYPE, [1], [4]) = 0
+118860 getpeername(12, {sa_family=AF_UNIX}, [110 => 2]) = 0
+118860 getsockopt(14, SOL_SOCKET, SO_TYPE, [1], [4]) = 0
+118860 getpeername(14, {sa_family=AF_UNIX}, [110 => 2]) = 0
+118860 getsockopt(15, SOL_SOCKET, SO_TYPE, [1], [4]) = 0
+118860 getpeername(15, {sa_family=AF_UNIX}, [110 => 2]) = 0
+118842 sendto(9, "\21\0\0\0{\"type\":\"commit\"}", 21, MSG_NOSIGNAL, NULL, 0) = 21
+118842 recvfrom(9, 0x7ffc53882e20, 4, 0, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118842 recvfrom(9, "\24\0\0\0", 4, 0, NULL, NULL) = 4
+118842 recvfrom(9, "{\"type\":\"committed\"}", 20, 0, NULL, NULL) = 20
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118842 statx(AT_FDCWD, "/proc/eidnara-workspace", AT_STATX_SYNC_AS_STAT|AT_SYMLINK_NOFOLLOW, STATX_ALL, 0x7ffc53880340) = -1 ENOENT (No such file or directory)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, "\1", 256, MSG_DONTWAIT, NULL, NULL) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(14, "\1", 1, MSG_DONTWAIT|MSG_NOSIGNAL, NULL, 0) = 1
+118860 recvfrom(9, 0x7f1454bb8c97, 1, MSG_PEEK|MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b10, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(15, 0x7f1454bb8b40, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 recvfrom(11, 0x7f1454bb8b40, 256, MSG_DONTWAIT, NULL, NULL) = -1 EAGAIN (Resource temporarily unavailable)
+118860 sendto(9, "\22\0\0\0{\"type\":\"goodbye\"}", 22, MSG_NOSIGNAL, NULL, 0) = -1 EPIPE (Broken pipe)
+118860 shutdown(9, SHUT_RDWR)           = 0

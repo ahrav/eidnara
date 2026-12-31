@@ -1,0 +1,3 @@
+2026-12-31T00:10:52Z daemon: the user's configuration file /data/tsw/tmp/h385.pOaR84/r/tip-n8/o5/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:10:52Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T00:10:52Z daemon: search lifecycle admission closed: runtime-manifest.json is absent

@@ -1,0 +1,5 @@
+{"request_id":"b","version":1,"handle":"05290d8070cf323ea3d55b407e8159336f895c82cf24d5273b40a994773aa49b","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"alice"}}
+{"request_id":"f-p-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-p-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the project gate closes at nine for org2 pmark2q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"f-p-2","results":[{"source":"memory","key":"mem_add3f3ff066f92b04fd5d2be096e3526","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"r-p-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the project gate closes at nine for org2 pmark2q","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}

@@ -1,0 +1,12 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.84s
+────────────
+ Nextest run ID 8ccabbb9-caed-4f5e-bae2-15e0d2c48297 with nextest profile: ci
+    Starting 5 tests across 1 binary (358 tests skipped)
+        PASS [   0.019s] (1/5) daemon::portable_gateway process::a_launcher_runs_without_the_huge_page_flag
+        PASS [   0.026s] (2/5) daemon::portable_gateway process::a_serving_gateway_starts_the_program_once
+        PASS [   0.029s] (3/5) daemon::portable_gateway process::a_hosts_huge_page_option_stands_in_any_case_of_its_name
+        PASS [   0.029s] (4/5) daemon::portable_gateway process::a_started_gateway_holds_no_huge_page
+        PASS [  59.212s] (5/5) daemon::portable_gateway tools::a_tool_server_has_a_serving_gateways_huge_page_flag
+────────────
+     Summary [  59.213s] 5 tests run: 5 passed, 358 skipped

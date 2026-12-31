@@ -1,0 +1,60 @@
+OUTSIDE explore: an organization's daemon keeps the huge pages that #1672 took from the gateway: 132 MB against 74 MB a daemon, one predicate
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat outside-h385-system (explore, system; O2.7), host x86_64 (`uname -m`), 96 cores, kernel 6.12.120-145.220.amzn2023, `/sys/kernel/mm/transparent_hugepage/enabled` reads `always [madvise] never`. Build: default branch at f33db02f65648f12846cb86cc0eedf018649dc23, `cargo +1.98 build --release --locked -p daemon --bin eidnara-host`, stripped, staged as a production-mode payload of that one file (the way `scripts/build-contract-release.ts` stages the contract build, less the zig cross build), started by the README's `eidnara-host start --payload-dir <dir> --payload-manifest-digest <digest>` under `env -i` with a data root, an `XDG_CONFIG_HOME` and a `HOME` of its own for each daemon.
+
+**Why it stands under O2.7.** The contract's Deployment and the README give one arrangement that keeps two organizations apart: "a data root each, served by a daemon that runs as a user of that organization alone". So what one idle daemon holds is what the rule costs each organization. I ran N organizations with byte-equal names, a root, a daemon and a bound gateway each (the request `OUTSIDE-explore-result-table` holds every run).
+
+**What I saw.** A daemon of the tip that has served three small records holds 132 MB (PSS), and most of its anonymous memory is huge pages that the allocator's advice faults. mimalloc reserves one arena of 1 GiB and advises transparent huge pages for it; the daemon's few allocations are spread over it, and each first touch takes a whole 2 MiB page. Word for word, 2 s behind a start with no request sent:
+
+```
+== tip daemon
+THP_enabled:	1
+Rss: 179488 kB;Pss: 177140 kB;Pss_Anon: 148960 kB;Pss_File: 28180 kB;AnonHugePages: 143360 kB;
+the arena: 3fd57c00000-3fd97c00000 rw-p Size: 1048576 kB Rss: 143360 kB AnonHugePages: 143360 kB
+== prototype daemon (the flag set by the daemon's own process)
+THP_enabled:	0
+Rss: 85044 kB;Pss: 82728 kB;Pss_Anon: 54880 kB;Pss_File: 27848 kB;AnonHugePages: 0 kB;
+the arena: 3aec8400000-3af08400000 rw-p Size: 1048576 kB Rss: 49348 kB AnonHugePages: 0 kB
+```
+
+Ticket #1672 (commit dbdc2aec6f, "Set the huge-page flag ahead of main for a serving gateway") saw the same thing in the gateway and set the kernel's flag `PR_SET_THP_DISABLE` ahead of `main` for a serving gateway alone (`gateway_pages::names_serving_gateway`, `crates/daemon/src/bin/eidnara-host.rs`). The daemon's own process, `eidnara-host serve`, was left with the advice. A host cannot switch it off either: the launcher hands the daemon `XDG_CONFIG_HOME`, `HOME` and `TZ` alone (`CONFIG_ENV_NAMES`, `crates/daemon/src/bin/eidnara_host/spawn.rs`), so `MIMALLOC_ALLOW_THP=0` in the host's environment never reaches it (`/proc/<daemon>/environ` of my daemons held `XDG_CONFIG_HOME` and `HOME` and nothing else).
+
+**The measured comparison** (`outside/h385/orgs.sh <build> <N> <dir>` on my branch; each organization: start, three seeding statements, a gateway bound to the unmapped workspace and one to the mapped project, N Finds and N Reads of each kind; "rest" is 2 s behind the seeds with no gateway, "work" is 30 s behind the reads with the organization's gateway still bound; MB of PSS a daemon, mean and range over the N daemons):
+
+| build | N | rest: PSS (min to max) | rest: anonymous | rest: huge pages | work: PSS (min to max) | work: anonymous | sum of N daemons at work |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tip f33db02f65 | 8 | 154.4 (134.1 to 167.1) | 124.7 | 108.0 | 134.0 (126.2 to 144.6) | 103.5 | 1,072 MB |
+| prototype | 8 | 78.5 (73.4 to 83.9) | 48.9 | 0.0 | 74.8 (74.1 to 76.3) | 44.4 | 598 MB |
+| tip f33db02f65 | 32 | 137.4 (126.5 to 179.0) | 107.4 | 64.7 | 132.0 (122.0 to 158.8) | 101.2 | 4,224 MB |
+| prototype | 32 | 74.8 (71.2 to 84.6) | 44.9 | 0.0 | 74.2 (72.5 to 75.8) | 43.4 | 2,373 MB |
+| tip f33db02f65 | 64 | 134.1 (123.0 to 180.9) | 104.0 | 55.4 | 130.6 (120.7 to 151.2) | 99.8 | 8,358 MB |
+
+The file-backed part (30 MB a daemon) and the answers are the same in both builds: all 192 Finds and 192 Reads of the prototype at N = 8 and all 3,072 Finds and 3,072 Reads at N = 32 answered as the tip's did (0 answers that are not the own organization's). First start 433 ms (median) in both.
+
+**What the flag costs in time: nothing I could measure.** `outside/h385/perf.sh <build> 2000 <dir>`: one daemon, 2,000 records written through the seeding mode eight statements at a time, then 200 Finds of a term that every record holds (limit 32), 200 Finds of a term that one record holds, 200 Reads, each timed by the gateway's own log (`duration_us`). Three runs a build, in the order tip, prototype, prototype, tip, tip, prototype:
+
+| measure | tip a, b, c | prototype a, b, c | spread inside the tip | difference of the means |
+| --- | --- | --- | --- | --- |
+| 2,000 records written, ms | 12,540, 12,655, 12,371 | 12,587, 12,923, 12,888 | 2.3 % | +2.2 % |
+| Find, common term, median µs | 7,646, 7,648, 7,295 | 7,672, 7,459, 7,704 | 4.8 % | +1.1 % |
+| Find, one record's term, median µs | 2,569, 2,440, 2,451 | 2,527, 2,430, 2,525 | 5.3 % | +0.3 % |
+| Read, median µs | 730, 678, 695 | 725, 688, 688 | 7.7 % | -0.1 % |
+| the daemon's processor ticks for the whole run | 1,398, 1,397, 1,386 | 1,392, 1,392, 1,408 | 0.9 % | +0.3 % |
+| the daemon's PSS behind the load, MB | 218.3, 213.9, 193.3 | 125.9, 125.5, 124.7 | | -83 MB (-40 %) |
+
+Every difference in time lies inside the spread of the same build against itself.
+
+**Where it stands in the code and what I would change.** `crates/daemon/src/bin/eidnara-host.rs`, module `gateway_pages`: `turn_huge_pages_off` returns unless `names_serving_gateway` holds. The prototype adds a second reading, `names_daemon` (`serve` alone behind the program's name, the one line by which `start` and `restart` run a daemon), sets the flag for it as well, and adds one unit test in the form of the gateway's (`the_flag_reads_a_daemons_own_line`: `serve` alone, a word behind it, `server`, `serv`, another command, no argument, under reads of 1, 2, 3 and a whole buffer). It is the commit "Set the huge-page flag ahead of main for a daemon's own process too" on `eid-outside/eid-1/outside-h385-system`; 63 lines added and 9 taken out, of which 35 are the test and its comment. The request `OUTSIDE-explore-result` names its hash once it is pushed.
+
+**What a ticket would have to decide, and what the runs leave open.**
+- The kernel hands the flag to each child, so a program that the daemon starts (a model child, a credential helper) runs without huge pages too. I started none.
+- The prototype gives a host no way to keep the advice for a daemon, since the launcher hands no `MIMALLOC_ALLOW_THP` on; the gateway keeps a host's setting.
+- Measured: a store of 2,000 records (85 MB under `context`), Find, Read and the seeding mode's writes, no model, no capture, no search projection, no dense retrieval. A daemon whose heap is large and hot could gain from huge pages; the largest I measured held 126 MB (prototype) against 218 MB (tip) with equal times.
+- One host, one kernel, THP in `madvise` mode. Under `never` the two builds are the same; under `always` the prototype still takes none.
+- The numbers are of a release build with a payload of the launcher alone (no embedding model, no `shm_native` addon).

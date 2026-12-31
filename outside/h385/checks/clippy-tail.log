@@ -1,0 +1,5 @@
+    Checking host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Checking retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 03s
