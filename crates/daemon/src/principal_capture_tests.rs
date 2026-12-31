@@ -2172,7 +2172,7 @@ async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_
         };
         let beside = BesideFragment::of(&long, range);
         let at_ms = begun_ms + 10 + part;
-        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, at_ms);
+        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, None, at_ms);
         assert!(matches!(taken.unwrap(), CaptureEnqueue::Accepted { .. }));
     }
     let told = json!({"count": 2, "oldest_at_ms": begun_ms + 10});

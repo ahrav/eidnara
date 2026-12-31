@@ -328,6 +328,8 @@ mod tests {
             attempts: failures,
             failures,
             rowid,
+            created_at_ms: 0,
+            said_at_ms: None,
         }
     }
 

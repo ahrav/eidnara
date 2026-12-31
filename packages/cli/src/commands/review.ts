@@ -1,6 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
+import {
+    eidnaraUserConfigBasePath,
+    findTierFile,
+    homeFault,
+    resolveEidnaraProjectConfigPath,
+} from "@eidnara/opencode/config/config-paths";
+import {
+    literalChainModel,
+    normalizeSummarizerChain,
+} from "@eidnara/opencode/config/fold-authority";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { activeReviewer } from "@eidnara/opencode/shared/asked-models";
 import type { HostClient, HostClientOptions } from "@eidnara/opencode/shared/host-client";
 import { isHostCallError, rawJsonInteger } from "@eidnara/opencode/shared/host-client";
 import {
@@ -10,7 +23,10 @@ import {
 import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { stateKey } from "@eidnara/opencode/shared/kernel-client/state";
+import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { readConfigurationTier } from "../lib/configuration-tier";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import {
     boundedText,
@@ -53,6 +69,8 @@ export interface ReviewCommandDependencies {
     /** Resolves a project path to the root the harness routes bind; throws when the path does not exist. */
     resolveProjectRoot: (path: string) => string;
     cwd: () => string;
+    /** The person's own configuration file; `undefined` where there is none. */
+    userConfigFile: () => string | undefined;
     env: Record<string, string | undefined>;
     stdout: (line: string) => void;
     stderr: (line: string) => void;
@@ -63,6 +81,11 @@ export function defaultResolveProjectRoot(path: string): string {
     return resolveProjectRootDirectory(realpathSync.native(path));
 }
 
+export function defaultUserConfigFile(): string | undefined {
+    const base = eidnaraUserConfigBasePath();
+    return base === undefined || homeFault() ? undefined : findTierFile(base);
+}
+
 export const defaultDependencies = {
     connect: async (connectionFile) => {
         const { HostClient } = await import("@eidnara/opencode/shared/host-client");
@@ -70,6 +93,7 @@ export const defaultDependencies = {
     },
     resolveProjectRoot: defaultResolveProjectRoot,
     cwd: () => process.cwd(),
+    userConfigFile: defaultUserConfigFile,
     env: process.env,
     stdout: (line) => console.log(line),
     stderr: (line) => console.error(line),
@@ -104,8 +128,10 @@ export function usage(): string {
         "unavailable when the Kernel cannot answer. Where memory is off for the project both are 0.",
         "Status is host-wide and names no project. An open activation state means model",
         "disclosure for review is admitted, by the deployment owner's activation record or by",
-        "the user's memory_reviewer.enabled switch; it is not compaction status and applies",
-        "nothing. The daemon connection is a bearer key, not an OS sandbox.",
+        "the user's memory_reviewer.enabled switch; it is not compaction status, and it applies",
+        'nothing. Its line "Session review" says whether your own configuration file turns the',
+        "session review on; that review changes memory without asking. The daemon connection is a",
+        "bearer key, not an OS sandbox.",
     ].join("\n");
 }
 
@@ -275,18 +301,93 @@ function nextPageCommand(projectRoot: string, limit: number, next: string): stri
     return `eidnara review list --project ${project}${size} --after ${next}`;
 }
 
-function statusLines(status: ReviewStatus): string[] {
+/**
+ * What the person's own file says of the session review, by the reader that both plugins go by. The switch alone does not
+ * say it: the review of single memories runs by the same one, and neither runs without a model. A file that this reader
+ * refuses says nothing for certain, since the daemon reads it by a check of its own.
+ */
+function sessionReviewLine(path: string | undefined): string {
+    if (path === undefined) return "Session review: off; you have no configuration file.";
+    const file = `your file ${shownFilePath(path)}`;
+    const { config, admission } = loadUserTierConfigDetailed(path);
+    if (admission.status === "unresolved") {
+        return `Session review: not certain; ${file} is refused, so no new session starts by it, and the daemon may still review earlier sessions by it: ${printableLine(admission.reason, MAX_TEXT_BYTES)}`;
+    }
+    if (!config.memory_reviewer?.enabled) {
+        return `Session review: off; ${file} does not turn it on.`;
+    }
+    const turnsOn = `Session review: off; ${file} turns the switch on and`;
+    const reviewer = activeReviewer(config);
+    const named = literalChainModel(reviewer?.model);
+    const model = named ?? normalizeSummarizerChain(config.history_summarizer)[0];
+    if (reviewer === undefined || model === undefined) {
+        return `${turnsOn} leaves no model to review by.`;
+    }
+    const shown = (reference: string) => printableLine(reference, MAX_IDENTITY_BYTES);
+    if (reviewer.review === "session" && reviewer.apply !== "propose") {
+        if (!config.enabled || !memoryAutoCaptureEnabled(config)) {
+            return `${turnsOn} memory capture off, so no session is sent.`;
+        }
+        if (config.principal !== undefined) {
+            return `${turnsOn} names a principal, whose sessions are not reviewed.`;
+        }
+        const origin = named === undefined ? " (the first of your summarizer chain)" : "";
+        return `Session review: on by ${file}; mode ${reviewer.apply}; model ${shown(model)}${origin}; it changes memory without asking.`;
+    }
+    if (!config.enabled || !config.memory.enabled) {
+        return `${turnsOn} memory off, so no memory is reviewed.`;
+    }
+    const firstStage = shown(literalChainModel(reviewer.stage1_model) ?? "derived");
+    const decider = literalChainModel(reviewer.classifier);
+    const classifier = decider === undefined ? "" : `; classifier ${shown(decider)}`;
+    return `Session review: off; ${file} turns on the review of single memories: mode ${reviewer.apply}; review model ${shown(model)}; first-stage model ${firstStage}${classifier}.`;
+}
+
+/** The line of the person's switch, and behind it one where the working directory's project says no by its own file. That one names no project and no path. */
+function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
+    const own = sessionReviewLine(dependencies.userConfigFile());
+    try {
+        const root = dependencies.resolveProjectRoot(dependencies.cwd());
+        const file = resolveEidnaraProjectConfigPath(root);
+        const { memory_reviewer: ofProject } = readConfigurationTier(file, "project").written;
+        if (!isRecord(ofProject) || ofProject.enabled !== false) return own;
+    } catch {
+        return own;
+    }
+    return `${own}\nThis project: kept out of review by its own file (memory_reviewer.enabled: false).`;
+}
+
+function measured(value: number | null, unit = ""): string {
+    return value === null ? "unavailable" : `${value}${unit}`;
+}
+
+function sessionCountsLine({ counters, session_given_up_at_ms }: ReviewStatus): string {
+    const {
+        session_passes: passes,
+        session_requests: requests,
+        sessions_given_up: givenUp,
+    } = counters;
+    const since = "Session review since the daemon started:";
+    if (passes === null || requests === null || givenUp === null) return `${since} unavailable.`;
+    const last = givenUp === 0 ? "" : ` (last at ${measured(session_given_up_at_ms, " ms")})`;
+    const counted = (count: number, one: string, more: string) =>
+        `${count} ${count === 1 ? one : more}`;
+    return `${since} ${counted(passes, "pass", "passes")}, ${counted(requests, "request", "requests")} sent, ${counted(givenUp, "session", "sessions")} given up${last}.`;
+}
+
+function statusLines(status: ReviewStatus, sessionReview: string): string[] {
     const lines = [
         `MemoryReviewer store: ${status.memory_reviewer_state ?? UNREPORTED}`,
         `Activation (disclosure admission, not application): ${status.activation_state ?? UNREPORTED}`,
-        `Sampled at: ${status.sampled_at_ms === null ? "unavailable" : `${status.sampled_at_ms} ms`}`,
+        sessionReview,
+        `Sampled at: ${measured(status.sampled_at_ms, " ms")}`,
     ];
     for (const name of STATUS_COUNTERS) {
-        const value = status.counters[name];
-        lines.push(`${name}: ${value === null ? "unavailable" : String(value)}`);
+        lines.push(`${name}: ${measured(status.counters[name])}`);
     }
+    if (status.memory_reviewer_state === "ready") lines.push(sessionCountsLine(status));
     lines.push(
-        "Counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.",
+        "The other counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.",
     );
     return lines;
 }
@@ -346,7 +447,7 @@ export async function runReviewCommand(
         return 1;
     }
     try {
-        const rendered = await render(parsed, connection, projectRoot);
+        const rendered = await render(parsed, connection, projectRoot, dependencies);
         dependencies.stdout(rendered.text);
         return rendered.ok ? 0 : 1;
     } catch (error) {
@@ -361,6 +462,7 @@ async function render(
     parsed: ReviewArgs,
     connection: ReviewConnection,
     projectRoot: string | null,
+    dependencies: ReviewCommandDependencies,
 ): Promise<{ text: string; ok: boolean }> {
     const expectedDaemonId = connection.authenticated?.daemonId;
     if (!expectedDaemonId) throw new Error("the daemon went before it was asked for its build");
@@ -380,7 +482,10 @@ async function render(
             ok: true,
             text: parsed.json
                 ? toJson({ kind: "status", health: snapshot.health, ...status })
-                : [`Host health: ${snapshot.health}`, ...statusLines(status)].join("\n"),
+                : [
+                      `Host health: ${snapshot.health}`,
+                      ...statusLines(status, reviewSwitchText(dependencies)),
+                  ].join("\n"),
         };
     }
     // Compatibility is discovered on the same connection: the context module must be served before a route is opened to it.

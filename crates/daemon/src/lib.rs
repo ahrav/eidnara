@@ -426,11 +426,11 @@ impl RouteBindings {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 
-    /// Binds `channel`, returning the binding it replaced. A rebind counts as
-    /// the newest bind on its root.
+    /// Binds `channel`, returning the binding it replaced. A rebind counts as the newest bind on its root. The reviews keep
+    /// it by the user's own word: once a project's no is gone, its keys still count against an older route of the session.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
         if !binding.is_observational() {
-            if binding.config.memory_reviewer.enabled {
+            if binding.config.memory_reviewer.by_user {
                 let seq = self.next_bind_seq;
                 self.reviewed
                     .insert(binding.project_root.clone(), (seq, binding.clone()));
@@ -457,7 +457,7 @@ impl RouteBindings {
         let replaced = self.place(channel, binding, true);
         for root in roots {
             let switched = self.latest_for_root(&root);
-            match switched.filter(|(_, caller)| caller.config.memory_reviewer.enabled) {
+            match switched.filter(|(_, caller)| caller.config.memory_reviewer.by_user) {
                 Some((seq, caller)) => {
                     let caller = (seq, caller.clone());
                     self.reviewed.insert(root, caller);
@@ -2922,7 +2922,7 @@ const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// The passes' lists of deliverable rows hold registry fields and ids, no payload (`kernel_routes::kept_lists::RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
-/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`).
+/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`), and holds the time that its harness gave each such message (`memory_store::memory_capture::SAID_TIMES_RETAINED_BYTES_BOUND`).
 /// The Kernel store keeps the digests of the ended artifacts that the maintenance pass asks for again (`kernel::ENDED_ARTIFACTS_BYTES_BOUND`).
 /// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
@@ -2948,6 +2948,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + memory_store::MMAP_BUDGET_BYTES as u64
     + memory_store::ROW_MEMO_RETAINED_BYTES_BOUND as u64
     + memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND as u64
+    + memory_store::memory_capture::SAID_TIMES_RETAINED_BYTES_BOUND as u64
     + kernel::ENDED_ARTIFACTS_BYTES_BOUND as u64
     + search_projection::CACHE_KIB as u64 * 1024 * PEAK_SEARCH_CONNECTIONS
     + kernel_routes::ingest::MAX_STAGED_BYTES
@@ -4745,9 +4746,11 @@ impl HandlerCore {
         let review_usage = Arc::clone(&self.model_usage);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
-        // The worker asks each half minute, so its looks write no warning.
+        // The worker asks each half minute, so its looks write no warning, and they keep a cache of their own: over many projects they would push out the versions that the routes hold.
+        let mut held = ConfigCache::default();
+        held.routes = Some(Arc::clone(&self.config));
         let memory_by_root = memory_reviewer::worker::memory_by_root(
-            self.loader_by(|cache, read, root| ConfigCache::load_for_project(cache, read, root).0),
+            self.loader_by(Arc::new(Mutex::new(held)), ConfigCache::look),
         );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
@@ -6216,17 +6219,18 @@ impl HandlerCore {
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
     fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
-        self.loader_by(ConfigCache::effective_for_project)
+        self.loader_by(Arc::clone(&self.config), ConfigCache::effective_for_project)
     }
 
-    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings.
+    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings, over `config` in the place of the routes' cache.
     fn loader_by(
         &self,
+        config: Arc<Mutex<ConfigCache>>,
         load: fn(&Mutex<ConfigCache>, &config::TierReader, &Path) -> Arc<DaemonConfig>,
     ) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
         #[cfg(test)]
         let fixed = self.fixed_config.clone();
-        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        let tier_reader = Arc::clone(&self.tier_reader);
         move |project_root| {
             #[cfg(test)]
             if let Some(config) = &fixed {
@@ -6236,7 +6240,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -32992,6 +32996,7 @@ mod tests {
         let mut binding = capture_binding(&link, "pi");
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -42195,6 +42200,7 @@ mod tests {
         let mut binding = capture_binding(&link, OPENCODE_HARNESS);
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -50232,6 +50238,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         config.memory_classifier_review_user_memories_schedule = Some("*/15 * * * *".to_string());
         harness.handler.bind_session(
             test_route(8),
@@ -50282,6 +50289,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         let bind = |channel: u16, session: &str, differs: bool| {
             let found = differs
                 .then(|| keys_found([("anthropic", host_runtime::CredentialDifference::Differs)]));
@@ -50358,6 +50366,7 @@ mod tests {
         let mut switched = binding_with_harness(worktree.to_str().unwrap(), "pi", "ses-switched");
         switched.config.memory_reviewer = config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_string()),
             ..Default::default()
         };
@@ -54271,6 +54280,7 @@ mod tests {
             let config = DaemonConfig {
                 memory_reviewer: config::MemoryReviewerConfig {
                     enabled,
+                    by_user: enabled,
                     review,
                     ..Default::default()
                 },
