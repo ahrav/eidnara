@@ -1,0 +1,52 @@
+## the published cases through the shadow of the scripted provider
+cases 134 | passed 134 | writes seen 240
+
+### writes of the cases whose answer parts from the model: count | rules | the section | the provider
+
+### rule | last steps of the histories (depth 3, 7 writers) | writes of the published cases | writes of the seat's 4 cases (4 pass)
+again.other+erased-since | 240 | 0 | 0  <- no case
+again.other.content | 30132 | 8 | 0
+again.other.form | 350928 | 3 | 0
+again.other.pair | 105096 | 4 | 0
+again.same.correct | 14552 | 5 | 1
+again.same.correct+corrected-since | 336 | 1 | 0
+again.same.correct+other-gateway | 5808 | 1 | 0
+again.same.correct+other-host-session | 5808 | 1 | 0
+again.same.correct+restart | 40 | 2 | 0
+again.same.correct+retired-since | 168 | 0 | 1  <- no published case
+again.same.put | 15580 | 12 | 10
+again.same.put+corrected-since | 336 | 2 | 0
+again.same.put+other-gateway | 6216 | 3 | 0
+again.same.put+other-host-session | 3056 | 2 | 0
+again.same.put+other-workspace-id | 3160 | 1 | 0
+again.same.put+restart | 40 | 4 | 0
+again.same.put+retired-since | 168 | 1 | 0
+again.same.retire | 14760 | 3 | 0
+again.same.retire+erased-since | 40 | 0 | 0  <- no case
+again.same.retire+other-gateway | 5888 | 1 | 0
+again.same.retire+other-host-session | 5888 | 1 | 0
+again.same.retire+restart | 40 | 2 | 0
+anew.after-changed | 7056 | 1 | 0
+anew.after-denied | 276752 | 0 | 1  <- no published case
+anew.after-missing | 925512 | 2 | 0
+behind-an-end | 0 | 10 | 0
+denied.binding-does-not-allow | 1114372 | 25 | 2
+denied.no-binding-under-the-handle | 0 | 16 | 0
+denied.refer-of-memory | 0 | 1 | 0
+erased.correct.other-members | 1040 | 0 | 0  <- no case
+erased.correct.same-members | 80 | 0 | 0  <- no case
+erased.put.other-members | 520 | 0 | 0  <- no case
+erased.put.same-members | 40 | 0 | 0  <- no case
+first.correct | 740968 | 18 | 1
+first.put | 879072 | 16 | 10
+first.retire | 370484 | 4 | 1
+id.written-under-by-another-principal | 321888 | 3 | 0
+id.written-under-in-another-workspace | 207312 | 3 | 0
+malformed | 0 | 2 | 0
+noeffect.changed | 108336 | 9 | 0
+noeffect.missing | 4054644 | 17 | 0
+pair-not-readable | 0 | 3 | 0
+source.another | 0 | 18 | 0
+source.host_references | 0 | 66 | 2
+
+rules that the histories reach and no published case exercises: 8; of these, with the seat's cases still none: 6

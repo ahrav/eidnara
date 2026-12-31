@@ -813,15 +813,22 @@ impl<P: Provider> Provider for Shadow<P> {
 // ---------------------------------------------------------------------------------------------------------------------
 // The histories.
 
-/// The writers of a history: a gateway, its workspace and its principal. The first two share a workspace.
-const WRITERS: [(&str, &str, &str); 4] = [
-    ("gb", "a", "bob"),
-    ("gc", "a", "carol"),
-    ("gd", "b", "bob"),
-    ("ge", "a", "bob"),
+/// The writers of a history: a gateway, its workspace, its principal and its host session. The first two share a workspace;
+/// the fourth lists no `write`; the fifth is the first under another host session; the last two bind two workspace names of
+/// one existing project, which are one workspace identity.
+const WRITERS: [(&str, &str, &str, &str); 7] = [
+    ("gb", "a", "bob", "s"),
+    ("gc", "a", "carol", "s"),
+    ("gd", "b", "bob", "s"),
+    ("ge", "a", "bob", "s"),
+    ("gf", "a", "bob", "t"),
+    ("gp", "p1", "dora", "s"),
+    ("gq", "p2", "dora", "s"),
 ];
-/// The last writer's binding lists no `write`: it is bob in `a` once more, and each `write` on it is `denied`.
+/// The fourth writer's binding lists no `write`: it is bob in `a` once more, and each `write` on it is `denied`.
 const READER: &str = "ge";
+/// The directory of the existing project that the workspaces `p1` and `p2` are.
+const PROJECT: &str = "shop";
 const TEXTS: [&str; 2] = ["delta x-ray", "delta yankee"];
 const UNWRITTEN: (&str, u64) = ("scripted/h440-no-write-put-this", 100_003);
 
@@ -895,7 +902,7 @@ fn show(op: &Op) -> String {
     };
     match op {
         Op::Write { writer, id, form } => {
-            let (gateway, workspace, principal) = WRITERS[*writer];
+            let (gateway, workspace, principal, _) = WRITERS[*writer];
             let form = match form {
                 Form::Put(text) => format!("put({})", ["x", "y"][*text]),
                 Form::Correct(of, at, text) => {
@@ -918,6 +925,8 @@ type Look = BTreeMap<String, (u64, String)>;
 struct World<P> {
     shadow: Shadow<P>,
     ids: [String; 2],
+    /// The directory of the existing project that two of the writers bind.
+    project: String,
     handles: HashMap<&'static str, String>,
     seeded: (String, u64),
     put: Option<(String, u64)>,
@@ -928,11 +937,22 @@ struct World<P> {
 impl<P: Provider> World<P> {
     fn new(provider: P, mutant: Option<Mutant>, ids: &[String; 2]) -> Self {
         let mut shadow = Shadow::new(provider, mutant);
-        shadow.open(None).expect("the store opens");
+        let root = shadow.open(None).expect("the store opens").root;
+        let project = format!("{}/{PROJECT}", root.trim_end_matches('/'));
         for workspace in ["a", "b"] {
             shadow
                 .seed(&Statement::workspace(workspace))
                 .expect("a workspace");
+        }
+        for workspace in ["p1", "p2"] {
+            let mapped = Statement::Workspace {
+                workspace: workspace.into(),
+                directory: Some(project.clone()),
+                existing_project: true,
+                resolves: true,
+                has_repository: true,
+            };
+            shadow.seed(&mapped).expect("a mapped workspace");
         }
         let content = MemoryContent {
             category: "DECISION".into(),
@@ -954,6 +974,7 @@ impl<P: Provider> World<P> {
         let mut world = Self {
             shadow,
             ids: ids.clone(),
+            project,
             handles: HashMap::new(),
             seeded: (stored.key, stored.revision),
             put: None,
@@ -965,7 +986,7 @@ impl<P: Provider> World<P> {
     }
 
     fn bind_all(&mut self) {
-        for (gateway, workspace, principal) in WRITERS {
+        for (gateway, workspace, principal, session) in WRITERS {
             self.binds += 1;
             let words: &[&str] = match gateway == READER {
                 true => &["find", "read"],
@@ -976,11 +997,11 @@ impl<P: Provider> World<P> {
                 versions: vec![2],
                 workspace: workspace.into(),
                 principal: principal.into(),
-                host_session: "s".into(),
+                host_session: session.into(),
                 sources: vec![MEMORY.into()],
                 operations: words.iter().map(|word| (*word).to_owned()).collect(),
-                directory: None,
-                existing_project: false,
+                directory: workspace.starts_with('p').then(|| self.project.clone()),
+                existing_project: workspace.starts_with('p'),
             };
             let answer = self.shadow.bind(gateway, &plain(request)).expect("a bind");
             let BindBody::Bound { handle, .. } = answer.body else {
@@ -1033,7 +1054,7 @@ impl<P: Provider> World<P> {
     fn apply(&mut self, op: &Op) -> Option<Option<Seen>> {
         match op {
             Op::Write { writer, id, form } => {
-                let (gateway, workspace, _) = WRITERS[*writer];
+                let (gateway, workspace, ..) = WRITERS[*writer];
                 let request = WriteRequest {
                     request_id: format!("h440-write-{}", self.shadow.sends),
                     handle: self.handles[gateway].clone(),
@@ -1080,7 +1101,7 @@ impl<P: Provider> World<P> {
                 self.shadow
                     .set_store(&StoreState::Restarted)
                     .expect("a restart");
-                for (gateway, _, _) in WRITERS {
+                for (gateway, ..) in WRITERS {
                     self.shadow.close(gateway).expect("a close");
                 }
                 self.bind_all();
@@ -1091,7 +1112,7 @@ impl<P: Provider> World<P> {
 
     fn look(&mut self) -> Look {
         let mut look = Look::new();
-        for gateway in ["gb", "gd"] {
+        for gateway in ["gb", "gd", "gp"] {
             let handle = self.handles[gateway].clone();
             let find = FindRequest {
                 request_id: "h440-look".into(),
@@ -1204,12 +1225,19 @@ impl Tally {
         class: (String, String, String),
         history: &[Op],
     ) {
-        let shown = || history.iter().map(show).collect::<Vec<_>>().join(" ; ");
-        let entry = into.entry(class).or_insert_with(|| (0, shown()));
+        // The shortest history of the class, and of two as short the first in the order of their words, so that a run's
+        // table does not turn on which worker came first.
+        let shown = history.iter().map(show).collect::<Vec<_>>().join(" ; ");
+        let entry = into.entry(class).or_insert_with(|| (0, shown.clone()));
         entry.0 += 1;
-        if history.len() < entry.1.matches(" ; ").count() + 1 {
-            entry.1 = shown();
+        if Self::ahead(&shown, &entry.1) {
+            entry.1 = shown;
         }
+    }
+
+    fn ahead(history: &str, of: &str) -> bool {
+        let steps = |history: &str| history.matches(" ; ").count();
+        (steps(history), history) < (steps(of), of)
     }
 
     fn merge(&mut self, other: Tally) {
@@ -1223,7 +1251,7 @@ impl Tally {
             for (class, (count, history)) in from {
                 let entry = into.entry(class).or_insert_with(|| (0, history.clone()));
                 entry.0 += count;
-                if history.matches(" ; ").count() < entry.1.matches(" ; ").count() {
+                if Self::ahead(&history, &entry.1) {
                     entry.1 = history;
                 }
             }
@@ -1462,25 +1490,53 @@ fn the_published_cases_by_rule() {
         writeln!(text, "{count} | {rule} | {due} | {was}").unwrap();
     }
     let reached = histories(None, depth, writers).rules;
-    let all: BTreeSet<&String> = reached.keys().chain(rules.keys()).collect();
+    // The seat's own case files, through the same shadow.
+    let own = own_cases();
+    let mut shadow = Shadow::new(scripted(), None);
+    let report = run(&mut shadow, &own, "h440");
+    let own_passed = (report.cases.iter())
+        .filter(|case| case.result == CaseResult::Pass)
+        .count();
+    let mut own_rules = BTreeMap::<String, u64>::new();
+    for rule in shadow.log.iter().flat_map(|seen| &seen.tags) {
+        *own_rules.entry(rule.clone()).or_default() += 1;
+    }
+    let all: BTreeSet<&String> = (reached.keys())
+        .chain(rules.keys())
+        .chain(own_rules.keys())
+        .collect();
     writeln!(
         text,
-        "\n### rule | last steps of the histories (depth {depth}) | writes of the published cases"
+        "\n### rule | last steps of the histories (depth {depth}, {writers} writers) | writes of the published cases | writes of the seat's {} cases ({own_passed} pass)",
+        own.len()
     )
     .unwrap();
+    let (mut unheld, mut still) = (0, 0);
     for rule in all {
-        let (in_histories, in_cases) = (
-            reached.get(rule).copied().unwrap_or(0),
-            rules.get(rule).copied().unwrap_or(0),
-        );
-        let mark = if in_cases == 0 {
-            "  <- no published case"
-        } else {
-            ""
+        let count = |of: &BTreeMap<String, u64>| of.get(rule).copied().unwrap_or(0);
+        let (in_histories, in_cases, in_own) = (count(&reached), count(&rules), count(&own_rules));
+        let mark = match (in_cases, in_own) {
+            (0, 0) => "  <- no case",
+            (0, _) => "  <- no published case",
+            _ => "",
         };
-        writeln!(text, "{rule} | {in_histories} | {in_cases}{mark}").unwrap();
+        unheld += u64::from(in_cases == 0 && in_histories > 0);
+        still += u64::from(in_cases == 0 && in_own == 0 && in_histories > 0);
+        writeln!(
+            text,
+            "{rule} | {in_histories} | {in_cases} | {in_own}{mark}"
+        )
+        .unwrap();
     }
-    keep(&format!("published-cases-by-rule-depth-{depth}.txt"), &text);
+    writeln!(
+        text,
+        "\nrules that the histories reach and no published case exercises: {unheld}; of these, with the seat's cases still none: {still}"
+    )
+    .unwrap();
+    keep(
+        &format!("published-cases-by-rule-depth-{depth}-writers-{writers}.txt"),
+        &text,
+    );
 }
 
 /// Each wrong provider against the published cases and against the histories.

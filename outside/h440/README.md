@@ -23,13 +23,15 @@ one sentence broken in each, run against the published cases (a specification's 
 ## What stands here
 
 - `crates/portable-conformance/tests/h440_write_again.rs`: the rig, five tests.
-  - `the_scripted_provider_against_the_model`: every history up to `H440_DEPTH` steps over `H440_WRITERS` writers
-    (bob in `a`, carol in `a`, bob in `b`, and bob in `a` on a binding that lists no `write`), two `write_id`s, fourteen
+  - `the_scripted_provider_against_the_model`: every history up to `H440_DEPTH` steps over the first `H440_WRITERS`
+    of seven writers (bob in `a`, carol in `a`, bob in `b`, bob in `a` on a binding that lists no `write`, bob in `a`
+    under another host session, and dora under two workspace names of one existing project), two `write_id`s, fourteen
     forms of a `write`, an operator's erase of either of two records, a delete of workspace `a`, a restart. Each history
     is weighed once, at its last step: the answer against the section, and a look at the store ahead of the step and
-    behind it.
+    behind it. Of two histories of a class the table keeps the shortest, so two runs write the same bytes.
   - `the_published_cases_by_rule`: the 134 published case files through the same shadow, which names the rule of the
-    section that each of their 240 `write`s exercises, beside the rules that the histories reach.
+    section that each of their 240 `write`s exercises, beside the rules that the histories reach and the rules that the
+    seat's own case files exercise.
   - `the_wrong_providers_against_the_published_cases`: sixteen wrong providers, each against the 134 cases and against
     the histories of `H440_MUTANT_DEPTH` steps.
   - `the_new_cases_against_the_wrong_providers`: the seat's case files on the scripted provider and on each wrong one.
@@ -37,8 +39,9 @@ one sentence broken in each, run against the published cases (a specification's 
     an erase of its record.
 - `cases/`: four case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
-- `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch).
-- `results-prototype/`: the records with the prototype (the commit behind it).
+- `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch);
+  the two files named `-writers-7` were written by the rig of this branch's head over that commit's `src/`.
+- `results-prototype/`: the records with the prototype, by the rig of this branch's head.
 
 Each test prints its table and, with `H440_OUT=<dir>`, writes it there:
 

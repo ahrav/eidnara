@@ -1,5 +1,5 @@
 {
-  "name": "behind an operator's delete of a workspace's memory a retire sent again answers the pair it retired, a put sent again is refused with write_id_reused, and no Find returns a text",
+  "name": "behind an operator's delete of a workspace's memory a retire sent again answers the pair it retired, a put sent again and a put under the write_id of the retire are refused with write_id_reused, and no Find returns a text",
   "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "a memory that a write retires", "writer": "assistant", "lineage": "eidnara_memory"}},
@@ -11,6 +11,7 @@
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"write": {"gateway": "g", "again": "retired", "expect": {"written": {"memory": "gone"}}}},
     {"write": {"gateway": "g", "again": "put", "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta golf", "rationale": "another form under the write_id of the retire"}}}, "expect": {"refused": "write_id_reused"}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
   ]
 }

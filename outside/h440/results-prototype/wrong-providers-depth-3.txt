@@ -1,99 +1,99 @@
 ## each wrong provider: published cases that fail | last steps of the histories (depth 3) whose answer or effect parts from the section
 
 ErasePutsBack: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 336, effects that part 96
-    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w2:correct(S@Latest,y) ; erase(S) ; gb(bob@a):w2:put(x)
-    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta yankee" | gb(bob@a):w2:correct(S@Latest,y) ; erase(S) ; gb(bob@a):w2:put(y)
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:put(x)
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:put(y)
     effect: 4 | erased.put.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; erase(P) ; gb(bob@a):w1:put(x)
-    answer: 176 | erased.correct.other-members | section write_id_reused | provider missing | gb(bob@a):w2:correct(S@Latest,y) ; erase(S) ; gb(bob@a):w2:correct(S@Latest,x)
-    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:new-pair | gb(bob@a):w2:correct(S@Latest,y) ; erase(S) ; gb(bob@a):w2:put(x)
-    answer: 16 | erased.correct.same-members | section write_id_reused | provider missing | gb(bob@a):w2:correct(S@Latest,y) ; erase(S) ; gb(bob@a):w2:correct(S@First,y)
+    answer: 176 | erased.correct.other-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:correct(P@First,x)
+    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:new-pair | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:put(x)
+    answer: 16 | erased.correct.same-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:correct(S@First,x)
 
 DeletePutsBack: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 336, effects that part 48
-    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta x-ray" | gc(carol@a):w1:correct(S@Latest,y) ; delete(a) ; gc(carol@a):w1:put(x)
-    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta yankee" | gc(carol@a):w1:correct(S@Latest,y) ; delete(a) ; gc(carol@a):w1:put(y)
-    effect: 4 | erased.put.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w2:put(y) ; delete(a) ; gb(bob@a):w2:put(x)
-    answer: 176 | erased.correct.other-members | section write_id_reused | provider missing | gc(carol@a):w1:correct(S@Latest,y) ; delete(a) ; gc(carol@a):w1:correct(S@Latest,x)
-    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:new-pair | gc(carol@a):w1:correct(S@Latest,y) ; delete(a) ; gc(carol@a):w1:put(x)
-    answer: 16 | erased.correct.same-members | section write_id_reused | provider missing | gc(carol@a):w1:correct(S@Latest,y) ; delete(a) ; gc(carol@a):w1:correct(S@First,y)
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:put(x)
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:put(y)
+    effect: 4 | erased.put.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 176 | erased.correct.other-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(P@First,x)
+    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:new-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 16 | erased.correct.same-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
 
 RefusesARetireBehindAnErase: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 16, effects that part 0
-    answer: 16 | again.same.retire again.same.retire+erased-since | section written:first-pair | provider write_id_reused | gc(carol@a):w2:retire(S@First) ; delete(a) ; gc(carol@a):w2:retire(S@Latest)
+    answer: 16 | again.same.retire again.same.retire+erased-since | section written:first-pair | provider write_id_reused | gb(bob@a):w1:retire(S@First) ; delete(a) ; gb(bob@a):w1:retire(S@First)
 
 FoldsTheCase: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gc(carol@a):w2:correct(S@First,y) ; gc(carol@a):w1:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gc(carol@a):w2:correct(S@First,y) ; gc(carol@a):w1:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gc(carol@a):w2:correct(S@First,y) ; gc(carol@a):w1:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 TrimsTheEnd: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w2:correct(S@Latest,x) ; gb(bob@a):w1:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w2:correct(S@Latest,x) ; gb(bob@a):w1:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(S@First) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w2:correct(S@Latest,x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(S@First) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w2:retire(P@Latest) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 ComposesTheLetters: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w2:correct(S@Latest,y) ; gb(bob@a):w1:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w2:correct(S@Latest,y) ; gb(bob@a):w1:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w2:correct(S@Latest,y) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 CutsAt(64): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w2:correct(S@Latest,x) ; gb(bob@a):w1:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w2:correct(S@Latest,x) ; gb(bob@a):w1:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w2:correct(S@Latest,x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 CutsAt(32): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gc(carol@a):w1:correct(S@First,x) ; gc(carol@a):w2:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gc(carol@a):w1:correct(S@First,x) ; gc(carol@a):w2:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gc(carol@a):w1:correct(S@First,x) ; gc(carol@a):w2:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w2:retire(P@First) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 CutsAt(16): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,y) ; gb(bob@a):w2:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,y) ; gb(bob@a):w2:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:put(x) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,y) ; gb(bob@a):w2:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:put(x) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 CutsAt(8): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106848, effects that part 46032
-    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gc(carol@a):w1:correct(S@Latest,x) ; gc(carol@a):w2:correct(S@Latest,x)
-    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gc(carol@a):w1:correct(S@Latest,x) ; gc(carol@a):w2:correct(S@Latest,y)
-    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gc(carol@a):w1:correct(S@Latest,x) ; gc(carol@a):w2:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:retire(P@Latest) ; gb(bob@a):w2:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
 SpendsOnDenied: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 81928, effects that part 44128
-    effect: 8792 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:correct(S@Latest,x)
-    effect: 8792 | first.correct anew.after-denied | due ~1 "delta yankee" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:correct(S@Latest,y)
-    effect: 336 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w2:retire(P@Latest) ; ge(bob@a):w2:put(x) ; gb(bob@a):w2:correct(S@Latest,x)
-    answer: 17584 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 672 | first.correct anew.after-denied anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w2:retire(P@Latest) ; ge(bob@a):w2:put(x) ; gb(bob@a):w2:correct(S@Latest,x)
-    answer: 1568 | first.correct anew.after-denied anew.after-write_id_reused | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:put(x) ; gb(bob@a):w1:correct(S@Latest,x)
+    effect: 8792 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    effect: 8792 | first.correct anew.after-denied | due ~1 "delta yankee" | moved nothing | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    effect: 336 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 17584 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 672 | first.correct anew.after-denied anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 1568 | first.correct anew.after-denied anew.after-write_id_reused | section written:its-pair | provider write_id_reused | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
 
 SpendsOnMissing: held by the published cases: cases passed 133 of 134, failed 1 | histories 1533561: answers that part 126432, effects that part 48144
     fails "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record" at step Some(13): expected the `write` to answer Written { memory: "his-too" }, it answers the refusal WriteIdReused
-    effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:correct(P@Latest,x) ; gb(bob@a):w1:correct(S@Latest,x)
-    effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta yankee" | moved nothing | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:correct(P@Latest,x) ; gb(bob@a):w1:correct(S@Latest,y)
-    effect: 7344 | first.correct anew.after-missing | due ~1 "delta x-ray" | moved nothing | gc(carol@a):w1:retire(P@Latest) ; gc(carol@a):w1:correct(S@Latest,x)
-    answer: 1344 | first.correct anew.after-denied anew.after-missing | section written:its-pair | provider write_id_reused | ge(bob@a):w1:retire(P@Latest) ; gb(bob@a):w1:correct(P@Latest,x) ; gb(bob@a):w1:correct(S@Latest,x)
-    answer: 14688 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gc(carol@a):w1:retire(P@Latest) ; gc(carol@a):w1:correct(S@Latest,x)
-    answer: 1152 | first.correct anew.after-missing anew.after-write_id_reused | section written:its-pair | provider write_id_reused | gc(carol@a):w1:retire(P@Latest) ; gc(carol@a):w1:put(x) ; gc(carol@a):w1:correct(S@Latest,x)
+    effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    effect: 7344 | first.correct anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 1344 | first.correct anew.after-denied anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 14688 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 1152 | first.correct anew.after-missing anew.after-write_id_reused | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,y) ; gb(bob@a):w1:correct(S@First,x)
 
 MissesACorrectBehindARetire: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 48, effects that part 0
-    answer: 48 | again.same.correct again.same.correct+retired-since | section written:first-pair | provider missing | gc(carol@a):w2:correct(S@Latest,y) ; gb(bob@a):w1:retire(S@Latest) ; gc(carol@a):w2:correct(S@First,y)
+    answer: 48 | again.same.correct again.same.correct+retired-since | section written:first-pair | provider missing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:retire(S@Latest) ; gb(bob@a):w1:correct(S@First,x)
 
 RefersSpend: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 0, effects that part 0
 
@@ -103,20 +103,20 @@ TellsNoResend: held by the published cases: cases passed 126 of 134, failed 8 | 
     fails "a correct sent again behind another principal's correct answers the pair it gave the first time, and the later text stands" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers changed
     fails "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record" at step Some(8): the `write` sent again answers another pair than it did the first time
     effect: 1346 | again.other.content | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; gb(bob@a):w1:put(x)
-    effect: 1346 | again.other.content | due nothing | moved +1 "delta yankee" | gc(carol@a):w1:put(x) ; gc(carol@a):w1:put(y)
-    effect: 5112 | again.other.form | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:retire(S@Latest) ; gb(bob@a):w1:put(x)
-    answer: 3248 | again.other.content | section write_id_reused | provider changed | gc(carol@a):w1:correct(S@Latest,x) ; gc(carol@a):w1:correct(S@First,y)
-    answer: 64 | again.other.content | section write_id_reused | provider missing | gc(carol@a):w1:correct(S@Latest,x) ; gb(bob@a):w1:retire(S@Latest) ; gc(carol@a):w1:correct(S@First,y)
-    answer: 2692 | again.other.content | section write_id_reused | provider written:new-pair | gc(carol@a):w1:put(x) ; gc(carol@a):w1:put(y)
+    effect: 1346 | again.other.content | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:put(x) ; gb(bob@a):w1:put(y)
+    effect: 5112 | again.other.form | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:put(x)
+    answer: 3248 | again.other.content | section write_id_reused | provider changed | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 64 | again.other.content | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:retire(S@Latest) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 2692 | again.other.content | section write_id_reused | provider written:new-pair | gb(bob@a):w1:put(x) ; gb(bob@a):w1:put(y)
 
 ForgetsAtARestart: held by the published cases: cases passed 130 of 134, failed 4 | histories 1533561: answers that part 504, effects that part 216
     fails "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did" at step Some(21): the `write` sent again answers another pair than it did the first time
     fails "a correct sent again names the pair it sent first and answers the revision it gave then, and leaves one record at that revision, on its gateway, behind a restart and under another host session" at step Some(8): expected the `write` to answer Written { memory: "kept" }, it answers changed
     fails "a put sent again answers as it did the first time and leaves one record, on its gateway, behind a restart and under another host session, is denied where the binding does not allow it, and brings back no record that was retired since; ahead of each such answer behind the restart and under the other session, a text changed under its write_id is refused" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers written
     fails "a retire sent again answers the pair it retired, on its gateway, behind a restart and under another host session, another form, key or revision under its write_id is refused and changes nothing, and a Read answers the key missing" at step Some(9): expected the `write` to answer Written { memory: "gone" }, it answers missing
-    effect: 6 | again.other.content | due nothing | moved +1 "delta x-ray" | gc(carol@a):w2:put(y) ; restart ; gc(carol@a):w2:put(x)
-    effect: 6 | again.other.content | due nothing | moved +1 "delta yankee" | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:put(y)
-    effect: 24 | again.other.form | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:retire(S@First) ; restart ; gb(bob@a):w1:put(x)
-    answer: 16 | again.other.content | section write_id_reused | provider changed | gc(carol@a):w2:correct(S@Latest,y) ; restart ; gc(carol@a):w2:correct(S@First,x)
-    answer: 12 | again.other.content | section write_id_reused | provider written:new-pair | gc(carol@a):w2:put(y) ; restart ; gc(carol@a):w2:put(x)
-    answer: 16 | again.other.form | section write_id_reused | provider changed | gc(carol@a):w2:correct(S@Latest,y) ; restart ; gc(carol@a):w2:retire(S@First)
+    effect: 6 | again.other.content | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; restart ; gb(bob@a):w1:put(x)
+    effect: 6 | again.other.content | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:put(x) ; restart ; gb(bob@a):w1:put(y)
+    effect: 24 | again.other.form | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:put(x)
+    answer: 16 | again.other.content | section write_id_reused | provider changed | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:correct(S@First,y)
+    answer: 12 | again.other.content | section write_id_reused | provider written:new-pair | gb(bob@a):w1:put(x) ; restart ; gb(bob@a):w1:put(y)
+    answer: 16 | again.other.form | section write_id_reused | provider changed | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:retire(S@First)

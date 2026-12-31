@@ -1,0 +1,47 @@
+## the scripted provider against the model: depth 3, 7 writers, 200 steps to choose from
+histories 7919257 | last steps that are a write 7800604 | answers as the section says 7800484 | answers that part 120 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+80 | erased.correct.same-members | write_id_reused | written:first-pair | gb(bob@a):w2:correct(S@First,x) ; erase(S) ; gb(bob@a):w2:correct(S@First,x)
+40 | erased.put.same-members | write_id_reused | written:first-pair | gc(carol@a):w2:put(y) ; erase(P) ; gc(carol@a):w2:put(y)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+
+### rules that a last step exercised: count | rule
+240 | again.other+erased-since
+30132 | again.other.content
+350928 | again.other.form
+105096 | again.other.pair
+14552 | again.same.correct
+336 | again.same.correct+corrected-since
+5808 | again.same.correct+other-gateway
+5808 | again.same.correct+other-host-session
+40 | again.same.correct+restart
+168 | again.same.correct+retired-since
+15580 | again.same.put
+336 | again.same.put+corrected-since
+6216 | again.same.put+other-gateway
+3056 | again.same.put+other-host-session
+3160 | again.same.put+other-workspace-id
+40 | again.same.put+restart
+168 | again.same.put+retired-since
+14760 | again.same.retire
+40 | again.same.retire+erased-since
+5888 | again.same.retire+other-gateway
+5888 | again.same.retire+other-host-session
+40 | again.same.retire+restart
+7056 | anew.after-changed
+276752 | anew.after-denied
+925512 | anew.after-missing
+1114372 | denied.binding-does-not-allow
+1040 | erased.correct.other-members
+80 | erased.correct.same-members
+520 | erased.put.other-members
+40 | erased.put.same-members
+740968 | first.correct
+879072 | first.put
+370484 | first.retire
+321888 | id.written-under-by-another-principal
+207312 | id.written-under-in-another-workspace
+108336 | noeffect.changed
+4054644 | noeffect.missing
