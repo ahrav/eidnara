@@ -18,7 +18,7 @@ use portable_contract::{
 use serde::Serialize;
 
 use crate::identity::maps;
-use crate::{Cause, Daemon, Gateway, Received, word};
+use crate::{Cause, Daemon, Ended, Gateway, Received, word};
 
 /// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,8 +64,11 @@ pub const ANOTHER_BUILD: &str =
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
-/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
-/// cause of two refusals, which holds no value of the request:
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, what an
+/// `end` answered `ended` ended, and the cause of two refusals; none of these holds a value of the request:
+/// - `ended` for an `end` answered `ended`: `source` where the line ended a source that the binding listed, `binding`
+///   where it ended the binding, and `nothing` where the binding does not list the name, as one that Bind did not list
+///   or that an earlier `end` ended. The answer is the same line for the three.
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
@@ -409,6 +412,8 @@ pub(crate) struct Answered {
     pub(crate) outcome: String,
     pub(crate) fault: Option<Fault>,
     cause: Option<Cause>,
+    /// What an `end` answered `ended` ended; `None` for every other line.
+    ended: Option<Ended>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -425,6 +430,7 @@ impl Answered {
             outcome,
             fault: None,
             cause: None,
+            ended: None,
             mapped: None,
         })
     }
@@ -508,12 +514,14 @@ pub(crate) async fn answer<D: Daemon>(
             })
         }
         Ok(Request::End(request)) => {
-            let answer = gateway.end(&request);
+            let mut ended = None;
+            let answer = gateway.end_with_effect(&request, &mut ended);
             let outcome = match &answer.body {
                 EndBody::Refused { refusal } => word(refusal),
                 EndBody::Answered { outcome } => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { ended, ..answered })
         }
         Ok(Request::Write(request)) => {
             let answer = gateway.write(&request);
@@ -589,6 +597,8 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    ended: Option<Ended>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
@@ -606,6 +616,7 @@ impl<'a> Note<'a> {
             outcome: Some(&answered.outcome),
             fault: answered.fault,
             cause: answered.cause,
+            ended: answered.ended,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
@@ -620,6 +631,7 @@ impl<'a> Note<'a> {
             outcome: None,
             fault: None,
             cause: None,
+            ended: None,
             duration_us: None,
             wait_us: None,
             data_root: None,

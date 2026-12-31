@@ -592,7 +592,9 @@ async fn a_close_of_the_gateway_ends_the_routes_that_an_end_left() {
     host.await_ended(2).await;
 }
 
-/// The process's log names each `reach` and each `end` by its outcome or by its refusal word, as the README says.
+/// The process's log names each `reach` and each `end` by its outcome or by its refusal word, as the README says, and
+/// says of an `end` answered `ended` what it ended. A gateway that logged the outcome alone fails at the `end` of a name
+/// that the binding does not list, whose answer is the same line as that of the `end` which takes the alias.
 #[tokio::test]
 async fn the_process_logs_the_word_of_each_reach_and_end() {
     let daemon = Daemon::start().await;
@@ -601,19 +603,24 @@ async fn the_process_logs_the_word_of_each_reach_and_end() {
     let handle = gateway_process::handle_of(&bound, "b-1");
     let reach = |alias: &str| Request::Reach(reach_of(&handle, &[(alias, "ws-a")]));
     let requests = [
-        (reach("memory"), "malformed_request"),
-        (reach("a"), "reached"),
-        (reach("a"), "denied"),
-        (end(&handle, Some("memory")), "malformed_request"),
-        (end(&handle, Some("a")), "ended"),
-        (end("another-handle", None), "denied"),
+        (reach("memory"), "malformed_request", None),
+        (reach("a"), "reached", None),
+        (reach("a"), "denied", None),
+        (end(&handle, Some("memory")), "malformed_request", None),
+        (end(&handle, Some("b")), "ended", Some("nothing")),
+        (end(&handle, Some("a")), "ended", Some("source")),
+        (end(&handle, Some("a")), "ended", Some("nothing")),
+        (end("another-handle", None), "denied", None),
+        (end(&handle, None), "ended", Some("binding")),
     ];
-    for (request, _) in &requests {
+    for (request, ..) in &requests {
         process.exchange(&json!(request));
     }
     let (status, _, stderr) = process.finish();
     assert_eq!(status, 0, "{stderr}");
     let log = json_lines(stderr.into_bytes());
-    let words: Vec<&Value> = log[1..=6].iter().map(|line| &line["outcome"]).collect();
-    assert_eq!(words, requests.map(|(_, word)| word));
+    let said = |line: &Value| [line["outcome"].clone(), line["ended"].clone()];
+    let logged: Vec<[Value; 2]> = log[1..=9].iter().map(said).collect();
+    let expected = requests.map(|(_, word, ended)| [json!(word), json!(ended)]);
+    assert_eq!(logged, expected);
 }

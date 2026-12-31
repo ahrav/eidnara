@@ -1130,7 +1130,11 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
-  `end`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  `end`. On the line of an `end` that answered `ended`, such a gateway also writes what the line ended, in `ended`:
+  `source` for a source that the binding listed, `binding` for the binding, and `nothing` where the binding lists no
+  source of that name, as for a misspelled alias or one that an earlier `end` ended. The answer is the same line for
+  the three, so a host that takes a source back reads this member, or sends the Find that the contract's section
+  [End](docs/portable-contract.md#end) gives. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this

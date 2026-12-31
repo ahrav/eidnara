@@ -380,6 +380,19 @@ impl GatewayConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Denied;
 
+/// What an `end` that answered `ended` ended, for a caller that logs: the answer is one line for all three. Serialized,
+/// it is its name in snake case, a word that holds no value of the request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Ended {
+    /// A source that the binding listed up to this line, mapped or not.
+    Source,
+    /// The binding.
+    Binding,
+    /// Nothing: the binding does not list the name, as one that Bind did not list or that an earlier `end` ended.
+    Nothing,
+}
+
 /// The binding a Bind grants: one workspace, as one principal, served what both the host and the build allow, and the
 /// workspaces that its one `reach` mapped.
 pub struct Binding<D: Daemon = Wire> {
@@ -840,6 +853,17 @@ impl<D: Daemon> Gateway<D> {
     /// binding from then on, and the gateway takes no other.
     #[must_use = "only the answer tells whether anything is ended"]
     pub fn end(&mut self, request: &EndRequest) -> EndAnswer {
+        self.end_with_effect(request, &mut None)
+    }
+
+    /// [`Gateway::end`], for a caller that logs: `effect` is what an `end` answered `ended` ended, and `None` for every
+    /// other answer.
+    pub(crate) fn end_with_effect(
+        &mut self,
+        request: &EndRequest,
+        effect: &mut Option<Ended>,
+    ) -> EndAnswer {
+        *effect = None;
         if let Err(Malformed { request_id }) = identity::decodes(&Request::End(request.clone())) {
             let refusal = Refusal::MalformedRequest;
             let body = EndBody::Refused { refusal };
@@ -849,10 +873,12 @@ impl<D: Daemon> Gateway<D> {
             let serves_end = binding.version == CONTRACT_VERSION_2 && binding.lists_end;
             binding.is_named(&request.handle) && serves_end
         });
-        let outcome = match (binding, &request.source) {
-            (None, _) => EndOutcome::Denied,
+        *effect = match (binding, &request.source) {
+            (None, _) => None,
             // No route is of a name that the binding does not list, those of a dropped `reach` among them.
-            (Some(binding), Some(source)) if !binding.sources.contains(source) => EndOutcome::Ended,
+            (Some(binding), Some(source)) if !binding.sources.contains(source) => {
+                Some(Ended::Nothing)
+            }
             (Some(binding), Some(source)) => {
                 binding.sources.retain(|listed| listed != source);
                 // A dropped `reach` may have opened the alias's route, and no later one that names it would close it.
@@ -861,7 +887,7 @@ impl<D: Daemon> Gateway<D> {
                     let ended = reached.extract_if(.., |(alias, _)| alias == source);
                     self.ended.extend(ended.map(|(_, memory)| memory.route));
                 }
-                EndOutcome::Ended
+                Some(Ended::Source)
             }
             (Some(_), None) => {
                 self.is_over = true;
@@ -872,8 +898,12 @@ impl<D: Daemon> Gateway<D> {
                     let reached = binding.reached.into_iter().flatten();
                     self.ended.extend(reached.map(|(_, memory)| memory.route));
                 }
-                EndOutcome::Ended
+                Some(Ended::Binding)
             }
+        };
+        let outcome = match effect {
+            Some(_) => EndOutcome::Ended,
+            None => EndOutcome::Denied,
         };
         let request_id = Some(request.request_id.clone());
         let body = EndBody::Answered { outcome };
