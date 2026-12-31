@@ -733,3 +733,39 @@ async fn the_copy_behind_a_restart() {
         }
     }
 }
+
+/// The prototype that takes several operations on references in one commit still refuses one beside an operation of
+/// another kind, in either order, and a preview of two; it writes nothing for them. On the default branch's code the
+/// commit of two references that opens this test is refused too, so the test is the prototype's own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reference_beside_another_kind_of_operation_is_refused() {
+    let daemon = KernelDaemon::start().await;
+    let mut copy = Copy::bind(&daemon, 8).await;
+    let refer = |key: &str| json!({"op": "refer_reference", "key": key, "revision": 1, "order": 1, "fields": []});
+    let told = copy.commit_many(vec![refer("one"), refer("two")]).await;
+    assert!(
+        told.iter().all(|told| told["outcome"] == "done"),
+        "{told:?}"
+    );
+    let tip = daemon.tip();
+    let other = json!({"op": "retire_decision", "object_id": "none"});
+    for (name, operations) in [
+        ("behind", vec![refer("three"), other.clone()]),
+        ("ahead", vec![other, refer("three")]),
+    ] {
+        let request = commit_request(daemon.project(), name, name, operations);
+        let answer = daemon.call_on(copy.route, request).await;
+        let state = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
+        assert_eq!(answer, state, "{name}");
+    }
+    let mut preview = commit_request(
+        daemon.project(),
+        "preview",
+        "preview",
+        vec![refer("three"), refer("four")],
+    );
+    preview["preview"] = json!(true);
+    let answer = daemon.call_on(copy.route, preview).await;
+    assert_eq!(answer["state"]["kind"], "invalid", "{answer}");
+    assert_eq!(daemon.tip(), tip);
+}
