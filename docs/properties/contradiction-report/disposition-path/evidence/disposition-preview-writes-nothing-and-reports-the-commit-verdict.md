@@ -55,7 +55,7 @@ question about a change that does not happen, or skip one that does.
 
 Preview and commit are separate requests; the object or its approval can
 move between them. The command treats the commit's verdict as recorded
-(`memory-mark-command.ts:510-511`). Inside one preview, an earlier
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`). Inside one preview, an earlier
 operation's judged state feeds the next (`PreviewRun.judged`,
 `commit.rs:818-822`, `:849-853`, `:860-863`).
 

@@ -119,7 +119,7 @@ the difference noted.
   `invalid_params`, `commit.rs:1208-1214`).
 - Preview and commit are separate requests; the object can move between
   them. The TypeScript command treats the commit's verdict as the recorded
-  one (`memory-mark-command.ts:510-511`).
+  one (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
 
 ## Lens: claimed safety guarantees (claims under test)
 
@@ -186,7 +186,7 @@ disposition row.
   `kernel_routes.rs:4481-4505`).
 - TypeScript: a commit whose verdict list does not match the sent
   operation is `unavailable(outcome_unknown)` because a receipt exists
-  (`memory-mark-command.ts:500-508`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
 
 ## Lens: unproven assumptions
 
@@ -220,9 +220,11 @@ disposition row.
   `mark_disputed` against an approval.
 - `Preview` with an already recorded identity replays the receipt and
   judges nothing (`commit.rs:896-898`); the command then commits, which
-  also replays (`memory-mark-command.ts:413-492`). A user's command given again
-  is judged anew under a fresh identity (`:414-425`), so it is written where
-  it changes the object and answers `unchanged` where it does not.
+  also replays (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
+  A user's command given again is judged anew under a fresh identity (in the same
+  function), so it is written where it changes the object and answers `unchanged`
+  where it does not. Another session's mark that cites no evidence answers
+  `unchanged` there too.
 
 ## Contract-versus-code disagreements preserved as leads
 

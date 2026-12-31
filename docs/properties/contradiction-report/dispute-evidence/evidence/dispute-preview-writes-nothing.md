@@ -21,8 +21,9 @@ dispute the user declined.
 - A preview refuses tokens and non-disposition operations
   (`commit.rs:1180-1193`).
 - The command treats the commit's verdict as the one recorded
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:510-511`)
-  and reports a refused preview with no commit (`:429`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`)
+  and reports a refused preview with no commit
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
 
 ## Failure scenario
 

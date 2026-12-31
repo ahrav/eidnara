@@ -700,10 +700,13 @@ to the one in the preview under the commit's operation key,
 under the caller's `sourceKind` (`"user"` from
 both command callers, `"assistant"` from `executeDispute`) and the same
 intent;
-asks confirmation at most once and only when `visibility_changes &&
-!confirmed`; commits nothing after that preview denied it, a decline, or
-cancellation; and reports `outcome_unknown` when the commit's verdict list
-does not answer the sent operation. For `explicit_reject` and `quarantine`
+asks confirmation at most once and only when `!confirmed`, and either
+`visibility_changes` or the session names a person and the memory is the
+project's (#2618); answers `unchanged` without a question or a commit where a
+mark that cites no evidence would leave the disposition as it is; commits
+nothing after that preview denied it, a decline, or cancellation; and reports
+`outcome_unknown` when the commit's verdict list does not answer the sent
+operation. For `explicit_reject` and `quarantine`
 it also previews that operation with `mark_stale` behind it, under a key that
 no commit uses; without a verdict on both the mark goes on as if it had none.
 Check: `always` - for one invocation, with `previewBody` the preview that
@@ -723,14 +726,15 @@ denial names another disposition than the one before it
 the commit branch (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`) (portfolio refinement R6). Every
 invocation, so `always`. Coverage marker to add:
 `command_preview_visibility_changes` (the confirmation branch is reached
-only when `visibility_changes` is true, so the at-most-once clause is
-vacuous without it).
+only when `visibility_changes` is true or a named person marks a memory of the
+project's, so the at-most-once clause is vacuous without one of them).
 Fault/timing angle: the daemon answering a verdict for another object; a
 replayed preview (`receipt` present) skipping confirmation; the object
 moving between preview and commit so the commit verdict differs.
 Required faults and enabling state: a `FakeKernel` or stub returning
 mismatched, empty, or multiple verdicts; a recorded identity; a
-`visibility_changes: true` preview.
+`visibility_changes: true` preview; a named person's mark on a memory of the
+project's whose preview reports no such change.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
 Existing check: `memory-mark-command.test.ts:489`, `:512`, `:534`, `:903`,
 `:936`, `:947`, `:1163`, `:1296`, `:1464`, `:1482`, `:1513`, `:1529`, `:1543`, and PR A's `:330`,

@@ -40,17 +40,23 @@ today.
 - `verdictFor` returns null unless `results.length == 1` and the single
   verdict's `object_id` and `event` equal the operation's, and a denial leaves
   the disposition as it was (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`).
-- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:466`);
+- Preview branch: `refused/preview` on a non-available state;
   when `receipt` is present (replay) the preview judges nothing and
-  confirmation is skipped (`:470`); a null verdict is `refused/preview`
-  with `invalid("internal")` (`:471-473`); `denied` returns before any
-  commit (`:474`); confirmation only when `visibility_changes &&
-  !args.confirmed`, asked once (`:493-502`).
-- `isCancelled` is checked before the commit (`:533`).
-- Commit branch: non-available is `refused/commit` (`:539-543`); a null
-  verdict is `unavailable("outcome_unknown")` because a receipt exists
-  (`:544-552`); `denied` from the commit is reported as `denied` (`:555`);
-  otherwise `applied` with `commitSeq` and `replayed` (`:556-562`).
+  confirmation is skipped; a null verdict is `refused/preview`
+  with `invalid("internal")`; `denied` returns before any
+  commit; confirmation only when `!args.confirmed`, and
+  either `visibility_changes` or `readReach` answered, which it does where the
+  session names a person and the memory is the project's (#2618,
+  `packages/opencode-plugin/src/shared/memory-list.ts#projectMemoryReach`), asked
+  once; ahead of it a mark that cites no evidence and would leave the
+  disposition as it is returns `unchanged`
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
+- `isCancelled` is checked before the commit
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
+- Commit branch, in the same function: non-available is `refused/commit`; a null
+  verdict is `unavailable("outcome_unknown")` because a receipt exists;
+  `denied` from the commit is reported as `denied`; otherwise `applied` with
+  `commitSeq` and `replayed`.
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and

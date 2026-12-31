@@ -74,7 +74,8 @@ binary is the enabling condition.
 
 ### Q: How does the TypeScript client surface a `kernel.commit` `invalid_params` transport error to the `/eidnara-memory-mark` user?
 
-- Sources examined: `memory-mark-command.ts:413-429`, `:495-499`
+- Sources examined: `packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`
+  and `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`
   (`refused` with the returned state); `client.ts:332-343` (`Invoked`,
   `InvokeOptions`); `kernel-client/state.ts` was not read.
 - Findings: the command reports `refused` with whatever `state` the
