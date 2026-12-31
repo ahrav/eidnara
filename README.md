@@ -1989,7 +1989,8 @@ answer, in a later answer or a later tool call, or what a tool that is not liste
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
-But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
+But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
+What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
