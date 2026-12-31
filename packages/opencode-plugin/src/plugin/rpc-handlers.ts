@@ -1110,7 +1110,8 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        if (compactionOff && foldAuthority?.edits_alone === undefined)
+            detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
