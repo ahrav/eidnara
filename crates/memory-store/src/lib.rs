@@ -9168,7 +9168,7 @@ impl MemoryStore {
     /// How many first marks of a person on a session, and first rows of a root's lineage, this process has written. It moves
     /// in the write transaction of the mark or the row, by one for each of the two, and that transaction holds the store's
     /// connection until its commit. A descent moves it by one each time it writes, also where its root's row stood or where it
-    /// ends with no copy, which makes its target's stored state without a root. So a
+    /// ends with no copy, which can make its target's stored state without a root. So a
     /// caller that reads the count ahead of a question to this store and finds it the same behind an act knows that no
     /// session which the question found without lineage or without a mark holds one in what the act read. A transaction
     /// that fails behind its row has moved the count too, which costs a question.

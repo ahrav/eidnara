@@ -1002,20 +1002,22 @@ fn holds_a_root(handler: &Handler) -> bool {
 
 /// A pass is held while a delete takes the session, its route closes and a call of another project, which takes no turn in
 /// the session's lane as a pass would, begins a session of the id. It is held behind its commit, or behind its last lineage
-/// question, as a pass that commits nothing. It ends behind them, and the process holds no root of its project then: that
-/// project's next status and delete are refused, and the rows and the message that waits stand. It rejects a root that is
-/// written with no look at the count of deletes, by which that delete takes both, and a count that is read behind the
-/// question.
+/// question, as a pass that commits nothing, also of a route that names a person, whose mark such a pass writes by itself.
+/// It ends behind them, and the process holds no root of its project then: that project's next status and delete are
+/// refused, and the rows and the message that waits stand. It rejects a root that is written with no look at the count of
+/// deletes, by which that delete takes both, and a count that is read behind the question, for the root or for the mark.
 #[test]
 fn a_pass_that_a_delete_overtook_leaves_no_proof() {
-    for commits in [true, false] {
+    for (commits, person) in [(true, None), (false, None), (false, Some("alice"))] {
         let runtime = a_runtime();
         let (handler, store, _dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let handler = Arc::new(handler);
         let other = beside_the_project(&project);
         let queue = capture_key(&other);
-        bind_ses(&handler, DELETING, &project);
+        let mut binding = binding_with_harness(project.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        binding.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(DELETING), binding.clone());
         let (stored, root, waits_in) = (Arc::clone(&store), other.clone(), queue.clone());
         let beside: Beside = Box::new(move |runtime, handler| {
             answered_ok(runtime, handler, DELETING, delete_ses());
@@ -1040,10 +1042,10 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
         }
         let passed = runtime.block_on(accepted_pass(&handler, DELETING, window));
         assert_eq!(passed["committed"], json!(commits), "{passed}");
-        assert!(!holds_a_root(&handler), "commits: {commits}");
+        assert!(!holds_a_root(&handler), "commits: {commits}, {person:?}");
         let rows = rows_of(&store, "ses");
-        assert_eq!(rows.2, root_values(&other, &[]));
-        bind_ses(&handler, DELETING, &project);
+        assert_eq!(rows.2, root_values(&other, &[]), "{person:?}");
+        handler.bind_route(test_route(DELETING), binding);
         for act in [status_with_segments(), delete_ses()] {
             let answer = runtime.block_on(answer_on(&handler, DELETING, act));
             assert_eq!(answer, ANOTHER_ROOTS_SESSION, "commits: {commits}");
@@ -1095,9 +1097,9 @@ fn a_delete_of_another_session_leaves_unproven_only_what_nothing_else_proves() {
         });
         let beside = on_its_own_thread(&handler, beside);
         *handler.after_transform_commit.lock().unwrap() = Some(beside);
-        for (holds, is_served) in [(holds, is_served), (true, true)] {
+        for (at, (holds, is_served)) in [(holds, is_served), (true, true)].into_iter().enumerate() {
             let passed = runtime.block_on(accepted_pass(&handler, NOBODYS, stored_window()));
-            assert_eq!(passed["status"], "ok");
+            assert_eq!(passed["committed"], json!(is_first && at == 0), "{passed}");
             assert_eq!(holds_a_root(&handler), holds, "first: {is_first}");
             let notes = runtime.block_on(answer_on(&handler, NOBODYS, read_notes.clone()));
             assert_eq!(notes.contains("\"isError\":false"), is_served, "{notes}");

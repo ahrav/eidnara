@@ -1005,12 +1005,12 @@ fn row_of_another_session(store: &MemoryStore, root: &Path, at: usize) {
 }
 
 /// The question of the other project's call finds no session, and behind it a call of the first project makes the session's
-/// row. The act is refused, and each row stands as that call left it, where the store alone holds the first project's root
-/// and, for the methods, where the process holds it too, as behind that project's next question. The control: where the row
-/// is of another session, the act is served. It rejects the build ahead of #2528, which serves the first project's state
-/// and writes onto its row, a count that moves with a pass or with a person's mark alone, a compare for a route alone that
-/// names a person, one that a proof on any root settles, and a refusal wherever the count has moved. The delete was refused
-/// ahead of #2528 as well, by its look under the capture gate.
+/// row. The act is refused, and each row stands as that call left it: for the status and `todo_state.set` with the first
+/// project's root in the process as well, as behind that project's next question, and for the rest in the store alone. The
+/// control: where the row is of another session, the act is served. It rejects the build ahead of #2528, which serves the
+/// first project's state and writes onto its row, a count that moves with a pass or with a person's mark alone, a compare
+/// for a route alone that names a person, one that a proof on any root settles, and a refusal wherever the count has moved.
+/// The delete was refused ahead of #2528 as well, by its look under the capture gate.
 #[tokio::test(flavor = "current_thread")]
 async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_question() {
     for (step, act) in [

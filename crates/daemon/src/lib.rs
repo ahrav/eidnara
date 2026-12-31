@@ -4006,7 +4006,7 @@ struct PassStart {
     derived: Option<DerivedLease>,
     lineage_root: PathBuf,
     /// A delete that moved the count since can have taken the session that the question found, so the pass then leaves no
-    /// proof of its root, and no mark by itself where the delete was of this session.
+    /// proof of its root in this process, and writes no mark by itself where the delete was of this session.
     deletes: u64,
 }
 
