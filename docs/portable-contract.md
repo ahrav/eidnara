@@ -1030,7 +1030,7 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 `record_protected`. `written` names a `key` and a `revision`: for a `put` a new key and its first revision, for a
 `correct` the same key and the new revision, and for a `retire` or a `refer` the request's pair. For a `correct` or a
 `retire` of `memory`, `changed` and `missing` are the answers that a Read of the pair would give, or would give had
-Bind's `operations` listed `read`, and the write wrote nothing. For `host_references` the section on references gives
+Bind's `operations` listed `read`, and this send wrote nothing. For `host_references` the section on references gives
 `changed` and `missing`; neither changes what stands. A `put` names no pair in its request and answers neither. The
 provider, and no field of the write, chooses the source kind and the lineage of the record that a `put` starts, and a
 `correct` keeps the source kind and the lineage of the record it corrects: no `write` makes a record approved as the
@@ -1088,13 +1088,18 @@ whatever key or `write_id` it names, that of a write that took effect among them
 a lost daemon answers first. A `write` to an archived workspace, as the section on deployment gives it, is answered so
 too, on a binding made before the archive as on one made under it, until a restore ends the archive; from then on each
 binding answers a `write` as it would had there been no archive. An archive that lands while the provider works a
-`write`, or that the daemon has not read yet after its start, can leave that `write` `unavailable` instead. The `denied`
+`write`, or that the daemon has not read yet after its start, can leave that `write` `unavailable` instead. Where a
+restore ends such an archive before that `write` is answered, a `correct` or a `retire` can answer `missing` or
+`record_protected` for a record that stands and that nothing protects; that send has written nothing, and the same write
+sent again is answered by what stands. The `denied`
 names no cause and tells nothing of what the project or the store holds.
 
 The deadline ends the provider's work ahead of the write and its wait for the write, and it takes back no write that has
 begun. So an `unavailable`, the provider's or the client's own, leaves open whether the write took effect or still will.
 For `memory`, the same write, sent again in the same store and under the same workspace identity, principal and
-`write_id`, settles it with any answer but `unavailable` and `denied`. For `host_references`, a resend is judged as the
+`write_id`, settles it with `written`, `write_id_reused` or `changed`. A `missing` or a `record_protected` speaks of the
+store as the provider read it: where an earlier send of the same write is still being worked, that send can still take
+effect behind the answer, and a later send then answers `written`. For `host_references`, a resend is judged as the
 section on references gives and does not settle whether the first send took effect.
 
 ## Capture
@@ -1740,7 +1745,7 @@ Release 1 pins one build of this product. That build's gateway serves:
   workspaces independent that hold the same bytes under different classes. The section on what no answer reveals and
   the paragraph on an unmapped workspace under Bind hold but for this;
 - a label that follows what has verified a record and not who wrote it. A memory that an integration commits, one
-  whose writer is the user among them, has the label `inferred` from its write on, so a client of this build meets a
+  whose writer is the user among them, has the label `inferred` at its write, so a client of this build meets a
   label on nearly every such memory. The store serves a record with no label where it is active and its verification
   or approval still stands; a corroboration alone leaves `inferred`, and in this build no event brings a memory that
   an integration committed to be served with no label. An observation that finds the code or the configuration that a
@@ -1928,7 +1933,9 @@ says so.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
-  a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
+  a record that the product's explicit memory tools write, and the label `inferred` at its write; a mark of that revision
+  as stale or disputed changes it to `outdated` or `disputed`, and the next revision that a `correct` writes starts at
+  `inferred` again. The product's
   integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
   that such a record contradicts a statement of the user, the line of that statement in the memory that a session is
