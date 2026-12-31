@@ -315,7 +315,7 @@ const JUDGED_ABOVE: f64 = 0.75;
 /// The room of one session's block: its budget in tokens, and the handle of its lines, which the budget pays for.
 pub(crate) type Room = (f64, RowHandle);
 
-/// The room of the block that the session of `binding` receives, a subagent's among them.
+/// The room under the configured budget of the block that the session of `binding` receives, a subagent's among them.
 pub(crate) fn room(binding: &SessionBinding) -> Room {
     let config = &binding.config;
     let handle = session_row_handle(config.memory_numbered_block, &binding.harness);

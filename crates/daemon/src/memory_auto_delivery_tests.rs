@@ -321,7 +321,6 @@ async fn serve_with(
     ];
     let mut request = request_with_usage(messages, 1_000, 200_000);
     request["session_id"] = json!(session);
-    request["is_subagent"] = json!(false);
     fill(&mut request);
     call_transform_request_on_channel(handler, channel, request).await
 }
@@ -5780,8 +5779,8 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
 /// a session fills 65 percent of them ahead of a fold, and the summaries take 15 percent of those 7,800.
 const SMALL_WINDOW_SHARE: f64 = 1_170.0;
 
-/// The block of a pass whose request states [`SMALL_WINDOW_SHARE`] for the summaries, beside a window of `usable`
-/// tokens where there is one.
+/// The block of a pass whose request states [`SMALL_WINDOW_SHARE`] for the summaries, beside a window whose soft limit
+/// is `usable` tokens where there is one. The hard limit is another figure, so a build that reads that one shows.
 async fn block_beside(
     handler: &Handler,
     (channel, session): (u16, &str),
@@ -5791,17 +5790,18 @@ async fn block_beside(
         request["history_budget_tokens"] = json!(SMALL_WINDOW_SHARE);
         if let Some(usable) = usable {
             request["geometry"] =
-                json!({ "usable_soft": usable, "usable_hard": usable, "derivation": "d" });
+                json!({ "usable_soft": usable, "usable_hard": 14_000, "derivation": "d" });
         }
     })
     .await;
     delivered_block(&served).expect("the pass carries a block")
 }
 
-/// Under a stated window the block takes no more than the summaries may, and it holds the newest statement whole. The
-/// share bounds nothing where no window is stated, as OpenCode then works it from a window that it assumes, or where
-/// the window is below the least that the daemon believes. A build that holds the configured budget whatever the window
-/// fails the first reader, and one that reads the share alone fails the two others.
+/// Under a stated window the block takes no more than the summaries may, and it holds the newest statement whole: it is
+/// the block of a session whose budget the person set to that share. So it is from 1,024 usable tokens on, and where
+/// Eidnara makes no summary. The share bounds nothing where no window is stated, as OpenCode then works it from a window
+/// that it assumes, or where the window is smaller than that. A build that holds the configured budget whatever the
+/// window fails the first reader, and one that reads the share alone fails the last two.
 #[tokio::test]
 async fn a_stated_window_bounds_the_block_by_the_share_of_the_summaries() {
     const STATEMENTS: usize = 40;
@@ -5817,10 +5817,24 @@ async fn a_stated_window_bounds_the_block_by_the_share_of_the_summaries() {
     let (_, newest) = numbered(STATEMENTS, "billing").pop().unwrap();
     assert!(block.contains(&stated(&newest)), "{block}");
 
-    for (channel, session, usable) in [(50, "unstated", None), (51, "implausible", Some(1_023))] {
-        bind(&handler, channel, &project, session, config.clone());
-        let block = block_beside(&handler, (channel, session), usable).await;
-        assert_eq!(block, whole, "{session}");
+    let set = DaemonConfig {
+        memory_budget_tokens: SMALL_WINDOW_SHARE,
+        ..config.clone()
+    };
+    let no_summaries = DaemonConfig {
+        compaction_enabled: false,
+        ..config.clone()
+    };
+    for (channel, session, config, usable, expected) in [
+        (50, "set", set, None, &block),
+        (51, "least", config.clone(), Some(1_024), &block),
+        (52, "no summaries", no_summaries, Some(12_000), &block),
+        (53, "unstated", config.clone(), None, &whole),
+        (54, "implausible", config.clone(), Some(1_023), &whole),
+    ] {
+        bind(&handler, channel, &project, session, config);
+        let served = block_beside(&handler, (channel, session), usable).await;
+        assert_eq!(&served, expected, "{session}");
     }
 }
 
@@ -5828,7 +5842,8 @@ async fn a_stated_window_bounds_the_block_by_the_share_of_the_summaries() {
 /// that hands that second fit the configured budget adds them on top of a block that is full.
 #[tokio::test]
 async fn a_block_that_a_fold_builds_again_stays_in_the_share_of_the_summaries() {
-    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    canonical_memory::untime_looks_for_test(&kernel_routes::ProjectBinding::new(&project));
     capture_statements(&handler, FIRST, "s1", &numbered(40, "billing")).await;
     capture_statements(&handler, SECOND, "s2", &numbered(8, "upload")).await;
     let reader = (SECOND, "s2");
