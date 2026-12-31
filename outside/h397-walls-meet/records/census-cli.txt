@@ -1,0 +1,13 @@
+The command-line tool of the outside seat h397's census, built from the branch's head (with the prototype), 03:38 UTC on 31 December:
+  env -i HOME=<login's home> PATH=... TMPDIR=<login's tmp> XDG_DATA_HOME=<org's data home> PI_CODING_AGENT_DIR=<org's agent dir> \
+    strace -f -e trace=%file,connect,bind node packages/cli/dist/index.js doctor --harness pi      (1,681 lines)
+  the same with: daemon status --json                                                                (464 lines)
+doctor --harness pi, paths outside the data home, the installed files and the system's:
+  <home>/.config/eidnara/eidnara.jsonc and eidnara.json (statx, access, open for reading)      the user's file, one for the login
+  <project>/.eidnara/eidnara.jsonc and eidnara.json (statx, access, open for reading), <project>/.git (access)
+  <agent dir>/settings.json, <agent dir>/sessions (access, open for reading)
+  <tmp>/eidnara-1001/pi/data-home-820fe3f8a6ee/eidnara.log (access, statx)                     the plugin's log; at the tip <tmp>/eidnara-1001/pi/eidnara.log
+  <tmp>/eidnara-1001/pi/history_summarizer (open)                                               the earlier place of the summarizer's files, one for the login and harness
+  <home>/.pi/bin/pi, <home>/.local/bin/pi, <home>/.bun/bin/pi, /opt/homebrew/bin/pi, /bin/pi (access)
+daemon status --json: its own data root, and the account lookups of the C library (/var/lib/sss/mc/passwd, /var/run/nscd/socket).
+Neither command opened a file for writing outside the data home.

@@ -1,0 +1,19 @@
+Pi's road and OpenCode's road in the census of the outside seat h397, 03:23 and 03:33 UTC on 31 December.
+Pi 1.10.0 with the built plugin, one session of one typed rule, the fixture daemon behind host.connection_file (tests/outside-h397-walls-meet-pi.test.ts),
+traced with strace -f -e trace=%file,connect,bind,flock,fcntl (15,294 lines). Paths outside the organization's own directories that a call
+writes, creates, removes, binds or connects:
+  mkdir <tmp>/eidnara-1001, mkdir <tmp>/eidnara-1001/pi, openat <tmp>/eidnara-1001/pi/eidnara.log (O_WRONLY|O_APPEND|O_CREAT)   the plugin's log
+  mkdir <tmp>/jiti                                                                                Pi's own loader cache
+  connect <own data root>/eidnara/run/setup.sock; connect 127.0.0.1:<the scripted provider's port>
+Paths it reads there: <project>/.eidnara/eidnara.jsonc and eidnara.json, <project>/.git, <project>/.pi/* and AGENTS.md and the like (Pi's own),
+  <home>/.gitconfig, <home>/.agents/skills, <home>/.config/gcloud/application_default_credentials.json (Pi's own).
+The first traced run inherited this worker's environment: it looked up git on the worker's PATH and tried the worker's tmux socket (ENOENT).
+Every later run had a scrubbed environment (env -i).
+OpenCode 1.19.6 with the built plugin, the repository's tests/rust-smoke.test.ts, traced with strace -f -e trace=%file,connect,bind,listen,flock
+(80,880 lines). Its harness sets EIDNARA_LOG_PATH, so the default log was not written. Outside the isolated directories OpenCode itself used:
+  <home>/.local/state/opencode/locks/<40 hex>.lock (mkdir, heartbeat, meta.json)   OpenCode's own lock
+  <home>/.npm/_cacache/...                                                          the package cache of OpenCode's plugin install
+  bind 127.0.0.1:<port>, listen                                                     OpenCode's server
+  connect <data home>/eidnara/run/setup.sock
+  connect 104.18.10.66 and 104.18.11.66 port 443, and two IPv6 addresses            OpenCode's own fetches; the run was the repository's test as it stands
+The plugin wrote under the data home alone (eidnara/context/model-context-limits/, the log that the harness named).

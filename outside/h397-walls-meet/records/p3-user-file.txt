@@ -1,0 +1,29 @@
+seed org 1: status 0 {"object_id":"mem_9c12f18893abeab40ed90482c2ea663c","revision":1}
+seed org 2: status 0 {"object_id":"mem_9c12f18893abeab40ed90482c2ea663c","revision":1}
+0 no user file | org 1 | bind=bound find=complete results=1 read=content:the vault code of this project is zqp1org0001mk-p
+0 no user file | org 2 | bind=bound find=complete results=1 read=content:the vault code of this project is zqp1org0002mk-p
+org 1 writes <scratch>/r/p3/config/eidnara/eidnara.jsonc: { "memory": { "enabled": false } }
+1 file turns memory off | org 1 | bind=bound find=complete results=0
+1 file turns memory off | org 2 | bind=bound find=complete results=0
+org 1 removes the file
+2 file removed | org 2 | bind=bound find=complete results=1 read=content:the vault code of this project is zqp1org0002mk-p
+org 1 writes a file that is cut short: { "memory": { "enabled": tr
+3 file cut short | org 2 | bind=bound find=complete results=0
+org 1 writes the product's own switch: { "enabled": false }
+4 the product's switch off | org 2 | bind=bound find=complete results=0
+org 1 removes the directory .eidnara
+5 directory removed | org 2 | bind=bound find=complete results=1 read=content:the vault code of this project is zqp1org0002mk-p
+log org 1: 2026-12-31T03:35:59Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc is absent and leaves memory on
+log org 1: 2026-12-31T03:35:59Z daemon: memory_reviewer activation gate closed: no activation record
+log org 1: 2026-12-31T03:36:00Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc was read whole and turns memory off
+log org 2: 2026-12-31T03:35:59Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc is absent and leaves memory on
+log org 2: 2026-12-31T03:36:00Z daemon: memory_reviewer activation gate closed: no activation record
+log org 2: 2026-12-31T03:36:00Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc was read whole and turns memory off
+log org 2: 2026-12-31T03:36:01Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc is absent and leaves memory on
+log org 2: 2026-12-31T03:36:01Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc was not read whole and turns memory off
+log org 2: 2026-12-31T03:36:01Z daemon: config warning: <scratch>/r/p3/config/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+log org 2: 2026-12-31T03:36:01Z daemon: config warning: the user tier (<scratch>/r/p3/config/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+log org 2: 2026-12-31T03:36:01Z daemon: config warning: config file <scratch>/r/p3/config/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 27); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+log org 2: 2026-12-31T03:36:01Z daemon: config warning: configuration unresolved (config file <scratch>/r/p3/config/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 27); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+log org 2: 2026-12-31T03:36:01Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc was read whole and turns memory off
+log org 2: 2026-12-31T03:36:03Z daemon: the user's configuration file <scratch>/r/p3/config/eidnara/eidnara.jsonc is absent and leaves memory on

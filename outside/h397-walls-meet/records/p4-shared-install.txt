@@ -7,3 +7,6 @@ B, probe by Y with Y's digest:        {"command":"status","ok":false,"state":"ru
 B, start by Y with Y's digest:        {"command":"start","ok":false,"state":"running","reason":"native_payload_invalid","remediation":"reinstall_eidnara"}
 B, status by Y with no digest:        {"command":"status","ok":true,"state":"running","reason":"healthy","remediation":null}
 B, a gateway of Y on B's daemon of X: Bind answers "bound"; log line {"event":"answered","request_id":"b1","outcome":"bound",...,"data_root":"<B's data root>"}
+A second run, 03:41 UTC: B starts from X; then, by Y on B's root while B's daemon of X runs:
+B, restart by Y with Y's digest:      {"command":"restart","ok":true,"state":"running","reason":"started","remediation":null}
+B, probe by Y with Y's digest:        {"command":"status","ok":true,"state":"running","reason":"healthy","remediation":null}

@@ -1,0 +1,16 @@
+Place 5 of the outside seat h397: the sockets and the modes of a running daemon. Tip 9d78a21f2e, release build, 03:40 UTC on 31 December.
+daemon pid 251266: sockets among its descriptors: 4
+listening TCP and UDP sockets of the daemon (ss -H -ltnup, by pid): 0
+modes under the data root (stat -c '%a %U %n'):
+700 tsw <data root>
+700 tsw <data root>/eidnara
+700 tsw <data root>/eidnara/run
+600 tsw <data root>/eidnara/run/connection.json
+600 tsw <data root>/eidnara/run/setup.sock
+700 tsw <data root>/.eidnara-coordination
+600 tsw <data root>/.eidnara-coordination/eidnara.log
+A trace of a release build's start, two seeding statements and two gateways (strace -f -e trace=%file,%network,flock,fcntl,memfd_create,
+inotify_init1,inotify_add_watch; 2,729, 862, 166, 192, 192 and 216 lines) names these paths outside the data root and the configuration home:
+  the directories on the way to the data root (stat, readlink), the payload directory (open, execve), /dev/urandom,
+  <project>/.eidnara/eidnara.jsonc and eidnara.json (statx, open for reading), <project>/.git (statx), /.git (statx), the home directory (readlink).
+It names no path that the daemon or a gateway opens for writing outside the data root, and no socket but <data root>/eidnara/run/setup.sock.
