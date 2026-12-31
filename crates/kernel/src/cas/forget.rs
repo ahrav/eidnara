@@ -28,7 +28,8 @@ impl KernelStore {
     /// bytes: the digest, the reference and the length in its row, and the digest in the payload of each source
     /// descriptor that cites it. In the digest's place stands a value made of `object_id` alone, which
     /// [`is_forgotten_address`] tells. Returns whether it changed the row; one overwritten before is left. No change
-    /// event records it.
+    /// event records it; the commit moves the classification generation, since the class of a served row can rest on the
+    /// address.
     ///
     /// Nothing finds the artifact by this row afterwards, so the row keeps its address while anything needs that. The
     /// commit holds the store's writer, which each publication of an object takes, so what is asked here holds in it.
@@ -101,6 +102,7 @@ impl KernelStore {
                 params![address, artifact_reference(&address), object_id],
             )
             .map_err(map_sqlite)?;
+            envelope.forgot_address = true;
             Ok(true)
         })
     }

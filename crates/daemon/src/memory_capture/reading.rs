@@ -424,7 +424,7 @@ enum Reading {
 struct Held {
     /// The queue the source waits in ([`Readings::reclaim`]).
     queue: u64,
-    /// The session the source belongs to ([`Readings::forget_session`]).
+    /// The session the source belongs to, by a hash of [`super::session_in`] ([`Readings::forget_session`]).
     session: u64,
     reading: Reading,
     /// The count of times the change reading was issued, or `None` once
@@ -448,7 +448,7 @@ impl Held {
     }
 }
 
-/// The key the held readings keep of a session id.
+/// The key the held readings keep of a session, given by [`super::session_in`].
 fn session_key(session_id: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -518,7 +518,7 @@ impl Readings {
     }
 
     /// Holds a slot for the source's reading. `false` when the store holds
-    /// [`MAX_HELD_READINGS`] other sources: the source gets no reading.
+    /// [`MAX_HELD_READINGS`] other sources: the source gets no reading. The session is given by [`super::session_in`].
     pub(super) fn reserve(&mut self, rowid: i64, queue: u64, session_id: &str) -> bool {
         if self.held.contains_key(&rowid) {
             return true;
@@ -669,7 +669,7 @@ impl Readings {
         statements
     }
 
-    /// Releases what is held for the sources of a deleted session.
+    /// Releases what is held for the sources of a deleted session, given by [`super::session_in`].
     pub(super) fn forget_session(&mut self, session_id: &str) {
         let session = session_key(session_id);
         let mut freed = 0;

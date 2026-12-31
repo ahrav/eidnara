@@ -3,7 +3,7 @@
 
 use super::*;
 
-const NOTES: &str = "docs/release-notes.md";
+pub(super) const NOTES: &str = "docs/release-notes.md";
 const BODY: &str = "Tag the release before publishing the crate.";
 
 fn call(mid: &str, ordinal: u64, name: &str, input: Value) -> IngressMessage {
@@ -122,7 +122,7 @@ async fn project_with(files: &[(&str, &str)]) -> (Handler, tempfile::TempDir, Pa
     (handler, dir, project)
 }
 
-fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
+pub(super) fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
     record.write(
         &handler.kernel,
         &handler.capture_commit_gate,
@@ -1026,7 +1026,7 @@ async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
 }
 
 /// The binding of `session`, and what the daemon observes of a pass of it that used [`NOTES`].
-fn observed_use(
+pub(super) fn observed_use(
     handler: &Handler,
     project: &Path,
     session: &str,
