@@ -24,3 +24,22 @@ export async function newestVersions(
 export function earlierVersionText(objectId: string, newestId: string): string {
     return `${objectId} is an earlier version of ${markableId(newestId)}; this answer is for the newest.`;
 }
+
+/** An id of the form of `OBJECT_ID` inside a word, in letters of either case, with no letter, digit, `_` or `-` beside it. */
+const HELD_ID =
+    /(?<![0-9a-z_-])(?:mem_[0-9a-f]{32}|memreview-decision-[0-9a-f]{64})(?![0-9a-z_-])/gi;
+
+/**
+ * The id that `word` holds where it is none as it stands: one that was copied with the quotes, the comma or the period
+ * of the line that showed it, or typed in capitals. `undefined` for a word that is an id of that form, that holds none,
+ * or that holds two.
+ */
+export function copiedId(word: string): string | undefined {
+    if (OBJECT_ID.test(word)) return undefined;
+    const held = word.match(HELD_ID) ?? [];
+    return held.length === 1 ? held[0]?.toLowerCase() : undefined;
+}
+
+export function copiedIdText(word: string, objectId: string): string {
+    return `"${word}" is not the id of a memory as it stands. It was read as ${objectId}, the id that it holds.`;
+}

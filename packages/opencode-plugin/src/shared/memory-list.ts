@@ -16,7 +16,7 @@ import {
     resolveContests,
     typedStatementSeq,
 } from "../tools/eidnara-search/kernel-memory-search";
-import { earlierVersionText, newestVersions } from "./earlier-version";
+import { copiedId, copiedIdText, earlierVersionText, newestVersions } from "./earlier-version";
 import type { Deadline } from "./host-client";
 import {
     isAvailable,
@@ -452,19 +452,41 @@ export async function listedMemory(
     return memory && withContest(memory);
 }
 
-/** For the id of an earlier version, the sentence that names both ids and the newest version as `readListedMemory` has it; `undefined` where the list's read serves no newest version. */
+/**
+ * For the id of an earlier version, the sentence that names both ids and the newest version as `readListedMemory` has it;
+ * `undefined` where the list's read serves no newest version. For a word that holds an id and is none, the memory of
+ * the id that it holds, with `copied` set to that id and the sentence that says how the word was read.
+ */
 export async function listedNewest(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
     room?: BlockRoom,
-): Promise<(ListedMemory & { newestId: string; sentence: string }) | undefined> {
+): Promise<(ListedMemory & { newestId: string; sentence: string; copied?: string }) | undefined> {
     const connection = client.connectionIdentity();
     const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
-    if (newestId === undefined) return undefined;
+    if (newestId === undefined) return listedCopied(client, objectId, signal, room);
     const { memory } = await readListedMemory(client, newestId, signal, room);
     if (memory === undefined || client.connectionIdentity() !== connection) return undefined;
     return { ...memory, newestId, sentence: earlierVersionText(objectId, newestId) };
+}
+
+/** The memory that `word` names by the id that it holds, or the newest version of that one, where `word` is no id as it stands. */
+async function listedCopied(
+    client: KernelClient,
+    word: string,
+    signal?: AbortSignal,
+    room?: BlockRoom,
+): ReturnType<typeof listedNewest> {
+    const copied = copiedId(word);
+    if (copied === undefined) return undefined;
+    const connection = client.connectionIdentity();
+    const read = copiedIdText(word, copied);
+    const { memory } = await readListedMemory(client, copied, signal, room);
+    if (client.connectionIdentity() !== connection) return undefined;
+    if (memory !== undefined) return { ...memory, newestId: copied, sentence: read, copied };
+    const newest = await listedNewest(client, copied, signal, room);
+    return newest && { ...newest, sentence: `${read} ${newest.sentence}`, copied };
 }
 
 /**
@@ -516,20 +538,24 @@ export async function memoryMarkAnswer({
         stateKey(outcome.state) === "invalid:not_found";
     const reader = client.connectionIdentity();
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
-    const replaced = newest && (await isReplaced(client, args.objectId, newest.row, signal));
+    // A word that was read as the id that it holds was replaced by nothing; the line under it names that id.
+    const replaced =
+        newest?.copied === undefined
+            ? newest && (await isReplaced(client, args.objectId, newest.row, signal))
+            : false;
     // A row that one reader or store served is not shown behind the answer of another.
     if (newest === undefined || replaced === undefined || client.connectionIdentity() !== reader)
         return { text: formatMemoryMarkOutcome(outcome, args) };
-    const { newestId } = newest;
+    const { newestId, copied } = newest;
     const [sentence, purpose] = replaced
         ? [
               `${args.objectId} was replaced by a later statement, ${markableId(newestId)}. No new session is given the old one, so it needs no mark.`,
               "take the later statement out as well",
           ]
-        : [newest.sentence, "mark the newest version"];
+        : [newest.sentence, copied === undefined ? "mark the newest version" : "mark it"];
     const listed = withContest(newest);
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
-    const line = commandLine({ ...args, objectId: newestId });
+    const line = commandLine({ ...args, objectId: copied ?? newestId });
     const rest = `Nothing was written. To ${purpose}, run:\n${line}`;
     return { text: `${head}\n${listed}\n\n${rest}`, stored: `${head}\n\n${rest}` };
 }

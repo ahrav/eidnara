@@ -441,3 +441,58 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         expect(answer).not.toContain("Nothing was written");
     });
 });
+
+// Seat h429's finding: a person copies an id with what the line around it holds. The product's own sentences put a
+// period, a semicolon or quotes behind an id, and a host's task prints its key inside the quotes of a JSON line.
+describe("an_id_copied_with_the_marks_of_its_line", () => {
+    /** The newest version's row as the list prints it, as the table's `TYPED_ANSWERS` holds it. */
+    const ROW = `- ${NEWEST}\n  block: ${STATED}`;
+    const COPIES: [string, (id: string) => string][] = [
+        ["the quotes of a JSON line", (id) => `"${id}"`],
+        ["the comma of a JSON line", (id) => `${id},`],
+        ["the period of the sentence that names it", (id) => `${id}.`],
+        ["the semicolon of the sentence that names it", (id) => `${id};`],
+        ["backquotes", (id) => `\`${id}\``],
+        ["capitals", (id) => id.toUpperCase()],
+    ];
+
+    // Rejects a door that answers such a word as an id of no memory, and one that writes under an id nobody typed.
+    test.each(
+        COPIES,
+    )("OpenCode: with %s, each door answers for the memory and writes nothing", async (_marks, copy) => {
+        const transport = revisedOnce(TYPED);
+        const { command } = doorsOf(transport);
+        for (const door of ["list", "show", "mark_stale"]) {
+            const answer = await command(`${door} ${copy(NEWEST)}`);
+            expect(answer).toContain(ROW);
+            expect(answer).not.toContain("A rejected memory is not listed");
+            expect(answer).not.toContain("invalid:not_found");
+        }
+        const answer = await command(`mark_stale ${copy(NEWEST)} --yes`);
+        expect(answer.split("\n")).toContain(`/eidnara-memory-mark mark_stale ${NEWEST}`);
+        expect(commitsSent(transport).every((isPreview) => isPreview)).toBe(true);
+        expect(transport.kernel.receipts.size).toBe(0);
+    });
+
+    test("OpenCode: a word that holds an earlier id answers for the newest version", async () => {
+        const { command } = doorsOf(revisedOnce(TYPED));
+        for (const door of ["list", "show"]) {
+            const answer = await command(`${door} ${EARLIER}.`);
+            expect(answer).toContain(SENTENCE);
+            expect(answer).toContain(ROW);
+        }
+    });
+
+    // Rejects a door that takes a part of a longer word, or the first of two ids, for the id that was meant.
+    test.each([
+        `${NEWEST}0`,
+        `x${NEWEST}`,
+        `${NEWEST},${EARLIER}`,
+        `"mem_${"0".repeat(32)}"`,
+    ])("OpenCode: %s names no memory", async (word) => {
+        const { command } = doorsOf(revisedOnce(TYPED));
+        const answer = await command(`show ${word}`);
+        expect(answer).toContain(`No memory of ${PROJECT} has "`);
+        expect(answer).not.toContain(ROW);
+    });
+});
