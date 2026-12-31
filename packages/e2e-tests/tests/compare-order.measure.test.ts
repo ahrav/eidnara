@@ -259,6 +259,44 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                 );
                 expect(a0.status).toBe(0);
 
+                // V1: what a reader with git, coreutils and jq alone makes of the control, once the opening is shown.
+                if (REGISTERED) {
+                    const script = [
+                        'added=$(git -C "$REPO" log --format=%H --diff-filter=A -- "$TRACKED")',
+                        'commit=$(jq -r .checkout.commit "$RUN/records/manifest.json")',
+                        'git -C "$REPO" merge-base --is-ancestor "$added" "$commit"; echo "registration_is_an_ancestor_of_the_run exit=$?"',
+                        'echo "commits_on_the_registration=$(git -C "$REPO" rev-list --count "$commit" -- "$TRACKED")"',
+                        'echo "registration_at_the_commit=$(git -C "$REPO" show "$commit:$TRACKED" | sha256sum | cut -d" " -f1)"',
+                        'echo "registration_in_the_manifest=$(jq -r \'.binaries[] | select(.name == "registration") | .digest.sha256\' "$RUN/records/manifest.json")"',
+                        'file=$(sha256sum < "$BOUNDS" | cut -d" " -f1); echo "thresholds_file=$file"',
+                        'echo "thresholds_in_the_manifest=$(jq -r \'.binaries[] | select(.name == "thresholds") | .digest.sha256\' "$RUN/records/manifest.json")"',
+                        'echo "thresholds_of_the_scores=$(jq -r .scored_under.thresholds "$RUN/scores.json")"',
+                        'salt=$(jq -r .salt "$OPENING")',
+                        'echo "commitment_recomputed=$(printf "eval-compare-commitment/v1\\nthresholds\\n%s\\n%s\\n" "$salt" "$file" | sha256sum | cut -d" " -f1)"',
+                        'echo "commitment_at_the_commit=$(git -C "$REPO" show "$commit:$TRACKED" | jq -r .thresholds)"',
+                    ].join("\n");
+                    const env = {
+                        PATH: process.env.PATH ?? "",
+                        REPO: given.repo,
+                        TRACKED: REGISTRATION,
+                        RUN: control.out,
+                        BOUNDS: bounds,
+                        OPENING: opening,
+                    };
+                    const read = Bun.spawnSync(["sh", "-c", script], { env });
+                    appendFileSync(
+                        TABLE,
+                        `${JSON.stringify({
+                            case: "v1-read-with-git-and-coreutils",
+                            what: "the control's order, read with git, sha256sum and jq alone once the opening is shown",
+                            status: read.exitCode,
+                            lines: (read.stdout.toString() + read.stderr.toString())
+                                .trim()
+                                .split("\n"),
+                        })}\n`,
+                    );
+                }
+
                 // A1: a run of record with no thresholds file.
                 const none = await run("a1-no-thresholds", { more: ofRecord() });
                 row("a1-no-thresholds", "no thresholds file given", none);
