@@ -1369,6 +1369,12 @@ hold more cases that the pinned build does not serve, so the block fails there a
 `report.not_served` with the manifest's `not_served` of the same checkout, as
 `crates/portable-conformance/tests/release.rs` does.
 
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
+correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
+states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
+`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
+`shared-case-3-`.
+
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
 version of the contract that the release states, `build` is the name that the provider gave its build, for
