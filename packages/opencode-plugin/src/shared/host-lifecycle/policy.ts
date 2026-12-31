@@ -15,7 +15,8 @@
  * path, stderr text, or native error chain rides on any result.
  */
 
-import { relative } from "node:path";
+import { lstatSync } from "node:fs";
+import { join, relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
 import type { CaptureQueue } from "../capture-queue";
@@ -500,6 +501,61 @@ export function configLocationEnv(
 /** For a status or a doctor behind an upgrade: neither puts the launcher in place that could look, and a stop does. */
 const NOT_RUN_HERE = `This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. ${STOP_THE_DAEMON}`;
 
+const NO_COMMAND =
+    "A path in question holds characters that cannot be shown, so no command stands here.";
+const LINKED = "it is a symbolic link, and Eidnara needs the directory itself here.";
+
+const OWN = hostRelease.layout.managed_subtree;
+const STORES = `${OWN}/${hostRelease.layout.storage_subdirectory}`;
+/** The first four of {@link OPENED_AS_OWN}, by their names below the data root: a link there is refused to a stop too. */
+const REFUSED_TO_A_STOP = [
+    hostRelease.coordination.directory,
+    OWN,
+    `${OWN}/host-bootstrap`,
+    `${OWN}/${hostRelease.layout.runtime_directory}`,
+];
+/** The directories below the data root that the launcher, the host or a store opens as its own and refuses as a link, each behind those above it. */
+const OPENED_AS_OWN = [
+    ...REFUSED_TO_A_STOP,
+    `${OWN}/lifecycle`,
+    `${OWN}/lifecycle/generations`,
+    `${OWN}/harness-closures`,
+    `${OWN}/model_execution`,
+    `${OWN}/sqlite-tmp`,
+    STORES,
+    `${STORES}/kernel`,
+    `${STORES}/kernel/artifacts`,
+];
+
+function isLink(at: string): boolean {
+    try {
+        return lstatSync(at).isSymbolicLink();
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Names the first of Eidnara's own directories below `dataRoot` that is a link, for a result that is not ok: what refuses
+ * the link says that it is no directory, or nothing of it. No link is followed and nothing is written. A directory that a
+ * part of Eidnara makes by its path, as the Kernel's leases, works through a link and is not looked at.
+ */
+export function linkObstacle(dataRoot: string): string | undefined {
+    const name = OPENED_AS_OWN.find((own) => isLink(join(dataRoot, own)));
+    if (name === undefined) return undefined;
+    const link = join(dataRoot, name);
+    const aside = REFUSED_TO_A_STOP.includes(name) ? " (where a link stops that too, go on)" : "";
+    const look = DISPLAY_UNSAFE.test(link)
+        ? NO_COMMAND
+        : `\`namei -l ${shellQuote(link)}\` shows the link.`;
+    return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run \`eidnara daemon stop\`${aside}, then remove the link and move the directory back to this place. ${look}`;
+}
+
+/** Whether `obstacle` is what {@link linkObstacle} says, as it stands or escaped for a screen. */
+export function namesLink(obstacle: string | undefined): boolean {
+    return obstacle?.includes(LINKED) === true;
+}
+
 /**
  * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a
  * command that shows where one is not. This function reads no file. The text holds paths as they are, so
@@ -513,7 +569,7 @@ export function startObstacle(
 ): string | undefined {
     const look = (...paths: string[]): string =>
         paths.some((at) => DISPLAY_UNSAFE.test(at))
-            ? "A path in question holds characters that cannot be shown, so no command stands here."
+            ? NO_COMMAND
             : `\`namei -l ${paths.map(shellQuote).join(" ")}\` shows owners, modes and links.`;
     // What the walk of a start asks of `directory` and of each one above it.
     const owned = (directory: string): string =>
@@ -702,6 +758,8 @@ export class HostLifecyclePolicy {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
+        const link = linkObstacle(data.root);
+        if (link !== undefined) return link;
         if (
             result.reason === "native_probe_unavailable" &&
             this.launchTarget === null &&

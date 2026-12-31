@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { leaveLink, linkedSentence } from "../../testing/linked-directory";
 import { waitFor } from "../../testing/rpc-websocket";
 import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
@@ -429,6 +430,9 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
                 bootstrapFailure: "native_payload_invalid",
             });
             expect(damaged.obstacle(await damaged.status())).toBeUndefined();
+            const run = path.join(root, "eidnara", "run");
+            leaveLink(run, path.join(root, "disk"));
+            expect(policy.obstacle(await policy.status())).toBe(linkedSentence(run));
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -590,6 +594,69 @@ describe("native invocation mapping", () => {
             const doctor = await policy.doctor();
             expect(doctor.command).toBe("doctor");
             expect(invocations(invocationLog)).toEqual(["probe", "probe"]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    // The daemon serves its report while it tries a store behind a link again and again, until its time for that is up.
+    test.each([
+        ["eidnara/context", "storage", "starting", "storage_starting", "wait_and_retry"],
+        ["eidnara/context", "storage", "unavailable", "storage_unavailable", "inspect_storage"],
+        ["eidnara/context/kernel", "kernel", "starting", "kernel_starting", "wait_and_retry"],
+        [
+            "eidnara/context/kernel/artifacts",
+            "kernel",
+            "unavailable",
+            "kernel_unavailable",
+            "inspect_storage",
+        ],
+    ] as const)("a link at %s is named beside a %s that is %s", async (place, component, state, reason, remediation) => {
+        const root = tempDir("eidnara-policy-linked-");
+        try {
+            const at = path.join(root, "data", place);
+            const moved = path.join(root, "disk");
+            leaveLink(at, moved);
+            const { binary } = fakeBinary(root);
+            const ready = { state: "ready", reason: "healthy" } as const;
+            const readiness = { transport: ready, storage: ready, kernel: ready };
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: path.join(root, "data") },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    readiness: { ...readiness, [component]: { state, reason } },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result).toMatchObject({ ok: false, state: "running", reason, remediation });
+                expect(policy.obstacle(result)).toBe(linkedSentence(at));
+                expect(JSON.stringify(result)).not.toContain(root);
+            }
+            expect(fs.readdirSync(moved)).toEqual([]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("a link in the place of a directory that is made by its path is not named", async () => {
+        const root = tempDir("eidnara-policy-followed-");
+        try {
+            for (const name of ["kernel/leases", "opened-pi", "deletions"])
+                leaveLink(path.join(root, "eidnara", "context", name), path.join(root, "disk"));
+            const { binary } = fakeBinary(root);
+            const starting = { state: "starting", reason: "storage_starting" } as const;
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    readiness: { storage: starting },
+                }),
+            });
+            const status = await policy.status();
+            expect(status).toMatchObject({ ok: false, reason: "storage_starting" });
+            expect(policy.obstacle(status)).toBeUndefined();
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

@@ -11,6 +11,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -612,6 +613,59 @@ describe("daemon command contract", () => {
         });
         expect(renderDaemonHuman(launcher)).toContain("Remediation: reinstall_eidnara");
         expect(renderDaemonHuman(launcher, "What its step knew.")).not.toContain("reinstall");
+    });
+
+    test("a link in the place of a directory stands with no advice beside it, and the JSON object is as before", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-daemon-linked-")));
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const dataRoot = join(root, "data");
+        const at = join(dataRoot, "eidnara", "context");
+        leaveLink(at, join(root, "disk"));
+        // The profile without a region is an AWS source that a start refuses too.
+        const env = { HOME: root, XDG_DATA_HOME: dataRoot, AWS_PROFILE: "corp" };
+        const said = linkedSentence(at);
+        for (const [command, state, reason, remediation] of [
+            ["start", "wedged", "wedged", "inspect_daemon_process"],
+            ["start", "stopped", "native_payload_invalid", "reinstall_eidnara"],
+            ["start", "unavailable", "harness_unavailable", null],
+            ["status", "running", "storage_starting", "wait_and_retry"],
+            ["status", "stopped", "not_running", "run_daemon_start"],
+            ["doctor", "running", "incompatible_daemon", "align_versions"],
+        ] as const) {
+            const id = "readiness.storage";
+            const checks = [
+                { id, status: "warn", reason: "storage_starting", remediation: "wait_and_retry" },
+            ] as const;
+            const open_files = { limit: 1, needed: 2 };
+            const refusal = { ok: false, state, reason, remediation, checks: [...checks] };
+            const refused = result(command, { ...refusal, open_files });
+            const h = harness(() => refused);
+            const { createPolicy } = h.dependencies;
+            const policy = new HostLifecyclePolicy({ env });
+            const obstacle = (answer: DaemonResultV1) => policy.obstacle(answer);
+            h.dependencies.createPolicy = (...asked) => ({ ...createPolicy(...asked), obstacle });
+            h.dependencies.env = env;
+
+            expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
+            const lines = (h.stdout.pop() ?? "").split("\n");
+            expect(lines[0]).toBe(`Daemon ${command}: ${state} (${reason})`);
+            expect(lines[command === "status" ? 2 : 1]).toBe(said);
+            expect(lines.filter((line) => line.startsWith("Remediation"))).toEqual([]);
+            expect(lines).toContain(
+                `Check ${id}: warn (storage_starting) remediation=wait_and_retry`,
+            );
+
+            expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
+            expect(JSON.parse(h.stdout.pop() ?? "")).toEqual(refused);
+
+            const doctor = async () => ({ ...refused, obstacle: obstacle(refused) });
+            expect(await daemonStorageCheck(doctor, env)).toEqual({
+                status: "fail",
+                reason,
+                message: `Daemon ${state} (${reason}). ${said}`,
+                openFiles: open_files,
+            });
+        }
     });
 
     test("the production reader hands on what the policy knew of a refusal", async () => {

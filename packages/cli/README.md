@@ -169,12 +169,15 @@ its readiness probe it is the `readiness.storage` check. For one that runs
 and gives no report in five seconds it is a warning, `readiness.transport`
 with `host_status_unobserved`. Where no daemon can start it is a failure
 with the daemon's reason and what helps. A daemon that merely does not run
-is no failure. A damaged daemon package is a failure where the plugin finds
-the same one, as in an install into one directory, and a warning where the
-plugin has another copy, is of another release, or cannot be located, as with
-a relative path in OpenCode's `plugin` list or an `extensions` filter in Pi's
-`packages`. Doctor looks at the plugin's own copy only where the one beside
-this command is at fault, and compares sizes and modes and not the bytes.
+is no failure. Where a symbolic link stands in the place of a directory below
+the data root that Eidnara opens as its own, a daemon that is not healthy or
+does not run is a failure, and the line names the link. A damaged daemon
+package is a failure where the plugin finds the same one, as in an install
+into one directory, and a warning where the plugin has another copy, is of
+another release, or cannot be located, as with a relative path in OpenCode's
+`plugin` list or an `extensions` filter in Pi's `packages`. Doctor looks at
+the plugin's own copy only where the one beside this command is at fault, and
+compares sizes and modes and not the bytes.
 What only a start finds, such as damaged bytes, a full disk or AWS settings
 that the daemon does not take, the notice of that start names. A failing line
 makes doctor exit 1, and a harness configured with `host.connection_file`

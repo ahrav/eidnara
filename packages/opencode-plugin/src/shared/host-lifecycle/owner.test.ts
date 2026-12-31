@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { leaveLink, linkedSentence } from "../../testing/linked-directory";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { log } from "../logger";
 import { BootstrapError, checkPlatform } from "./bootstrap";
@@ -1072,6 +1073,122 @@ describe("managed lifecycle owner", () => {
                 );
             }
             chmodSync(at, 0o700);
+        }
+    });
+
+    // Each answer is the one that the host gave behind such a link. The first two are refused ahead of the host.
+    test.each([
+        ["eidnara", "start", ["wedged", "wedged", "inspect_daemon_process"]],
+        [
+            "eidnara/host-bootstrap",
+            "status",
+            ["unavailable", "data_dir_insecure", "secure_data_directory"],
+        ],
+        [".eidnara-coordination", "start", ["wedged", "wedged", "inspect_daemon_process"]],
+        ["eidnara/run", "start", ["wedged", "wedged", "inspect_daemon_process"]],
+        ["eidnara/lifecycle", "status", ["wedged", "wedged", "inspect_daemon_process"]],
+        [
+            "eidnara/lifecycle/generations",
+            "start",
+            ["stopped", "native_payload_invalid", "reinstall_eidnara"],
+        ],
+        ["eidnara/harness-closures", "start", ["stopped", "harness_unavailable", null]],
+        [
+            "eidnara/model_execution",
+            "start",
+            ["stopped", "startup_timeout", "inspect_daemon_process"],
+        ],
+        ["eidnara/sqlite-tmp", "start", ["stopped", "startup_timeout", "inspect_daemon_process"]],
+        ["eidnara/context", "status", ["stopped", "not_running", "run_daemon_start"]],
+    ] as const)("a link at %s is named to a %s that is refused, and nothing is written behind it", async (place, command, answer) => {
+        const f = fixture();
+        const at = join(f.dataRoot, place);
+        const moved = join(f.root, "disk");
+        leaveLink(at, moved);
+        const [state, reason, remediation] = answer;
+        const said = { command, ok: false, state, reason, remediation, effects: null, checks: [] };
+        const launched = spyOn(nativeLauncher, "runNativeLifecycle").mockResolvedValue(
+            said as never,
+        );
+        // A sync that still runs needs the descriptor that this test closes.
+        const sync = spyOn(fs, "fsync").mockImplementation(((
+            _fd: number,
+            done: (error: null) => void,
+        ) => done(null)) as typeof fs.fsync);
+        try {
+            const policy = managedPolicy(f, f.dataRoot);
+            const result = await policy[command]();
+            const isRefusedAhead = ["eidnara", "eidnara/host-bootstrap"].includes(place);
+            expect(launched).toHaveBeenCalledTimes(isRefusedAhead ? 0 : 1);
+            expect([result.state, result.reason, result.remediation]).toEqual([...answer]);
+            expect(policy.obstacle(result)).toBe(linkedSentence(at));
+            expect(JSON.stringify(result)).not.toContain(f.root);
+            expect(readdirSync(moved)).toEqual([]);
+        } finally {
+            const [target] = launched.mock.calls[0] ?? [];
+            for (const spy of [launched, sync]) spy.mockRestore();
+            if (target?.kind === "retained-fd") closeSync(target.fd);
+        }
+    });
+
+    test("a file in the place of a directory keeps the system's words, and the first of two links is named", async () => {
+        const f = fixture();
+        mkdirSync(f.dataRoot, { mode: 0o700 });
+        const own = join(f.dataRoot, "eidnara");
+        const told = async (dataRoot = f.dataRoot) => {
+            const policy = managedPolicy(f, dataRoot);
+            return policy.obstacle(await policy.start());
+        };
+        writeFileSync(own, "a file in the place of the directory");
+        expect(await told()).toMatch(/^Eidnara cannot use '[^']+\/eidnara': E[A-Z]+: [^,/]+\. /);
+        rmSync(own);
+        const moved = join(f.root, "disk");
+        leaveLink(join(own, "context"), moved);
+        const bootstrap = join(own, "host-bootstrap");
+        leaveLink(bootstrap, moved);
+        expect(await told()).toBe(linkedSentence(bootstrap));
+        const coordination = join(f.dataRoot, ".eidnara-coordination");
+        leaveLink(coordination, moved);
+        expect(await told()).toBe(linkedSentence(coordination));
+        // A command with a path that is not shown as it is spelled would name another one.
+        const unshown = join(f.root, "da\u00a0ta");
+        leaveLink(join(unshown, "eidnara"), moved);
+        expect(await told(unshown)).toBe(
+            linkedSentence(join(unshown, "eidnara")).replace(
+                /`namei.*$/,
+                "A path in question holds characters that cannot be shown, so no command stands here.",
+            ),
+        );
+        expect(readdirSync(moved)).toEqual([]);
+    });
+
+    test("a start behind a data home whose disk is not there is refused where its mount point cannot be written, and begins there where it can", async () => {
+        if (process.geteuid?.() === 0) return;
+        const f = fixture();
+        const share = join(f.root, "disk", "share");
+        mkdirSync(dirname(share), { mode: 0o555 });
+        symlinkSync(share, f.dataRoot);
+        const launched = spyOn(nativeLauncher, "runNativeLifecycle").mockRejectedValue(
+            new Error("launch observed"),
+        );
+        // A sync that still runs needs the descriptor that this test closes.
+        const sync = spyOn(fs, "fsync").mockImplementation(((
+            _fd: number,
+            done: (error: null) => void,
+        ) => done(null)) as typeof fs.fsync);
+        try {
+            const refused = await managedPolicy(f, f.dataRoot).start();
+            expect([refused.ok, refused.reason]).toEqual([false, "data_dir_insecure"]);
+            expect(launched).not.toHaveBeenCalled();
+            expect(readdirSync(dirname(share))).toEqual([]);
+            chmodSync(dirname(share), 0o700);
+            await managedPolicy(f, f.dataRoot).start();
+            expect(launched.mock.calls.map(([, { dataRoot }]) => dataRoot)).toEqual([share]);
+            expect(readdirSync(share)).toEqual(["eidnara"]);
+        } finally {
+            const [target] = launched.mock.calls[0] ?? [];
+            for (const spy of [launched, sync]) spy.mockRestore();
+            if (target?.kind === "retained-fd") closeSync(target.fd);
         }
     });
 

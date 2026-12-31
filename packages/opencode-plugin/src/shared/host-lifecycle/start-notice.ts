@@ -10,6 +10,8 @@ import { logFact } from "../logger";
 import { REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
+import { resolveLifecycleDataRoot } from "./paths";
+import { linkObstacle, namesLink } from "./policy";
 import {
     OTHER_INSTALL_REMEDY,
     SESSION_OUTDATED,
@@ -130,11 +132,15 @@ export function harnessHint(env: Readonly<Record<string, string | undefined>>): 
     return `${subject} supplies credentials through credential_process. The daemon accepts SSO profiles, role profiles, including a role whose source profile holds static keys, or the AWS_* environment credentials when AWS_PROFILE is unset.`;
 }
 
-/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. Where this build has not run yet, a restart is no step. */
+/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. Where this build has not run yet, a restart is no step. Beside a link in the place of a directory no advice of a result fits. */
 export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T | null {
     const isAnswered = ["native_payload_invalid", "native_probe_unavailable"].includes(reason);
-    return isAnswered && obstacle !== undefined ? null : advice;
+    return (isAnswered && obstacle !== undefined) || namesLink(obstacle) ? null : advice;
 }
+
+/** {@link unconfirmedDaemon}, but nothing where `obstacle` names a link, which a daemon of this install would meet too. */
+export const unconfirmedBeside = (state: unknown, reason: unknown, obstacle?: string) =>
+    namesLink(obstacle) ? undefined : unconfirmedDaemon(state, reason);
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
 
@@ -212,6 +218,28 @@ export const KERNEL_NOTICES: Readonly<Record<KernelStoreRefusal, string>> = {
     store_unavailable: KERNEL_UNAVAILABLE_NOTICE,
 };
 
+/**
+ * `notice`, which tells of a store that did not open. Where one of Eidnara's directories below the data root of `env` is a
+ * link, its first sentence stays, and the link is named in the place of the log and the reset. That form holds a path, so
+ * the log gets `notice`.
+ */
+function storeNotice(notice: string, env: Readonly<Record<string, string | undefined>>): string {
+    const data = resolveLifecycleDataRoot(env);
+    const link = data.ok ? linkObstacle(data.root) : undefined;
+    if (link === undefined) return notice;
+    const isOff = notice.slice(0, notice.indexOf(").") + 2);
+    return `${isOff} ${shownPlainText(link, Number.POSITIVE_INFINITY)} Then open the harness again.`;
+}
+
+/** What is shown of {@link KERNEL_NOTICES}, by {@link storeNotice} for the refusal that a link can cause. */
+export function kernelNotice(
+    refusal: KernelStoreRefusal,
+    env: Readonly<Record<string, string | undefined>>,
+): string {
+    const notice = KERNEL_NOTICES[refusal];
+    return refusal === "store_unavailable" ? storeNotice(notice, env) : notice;
+}
+
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
@@ -236,7 +264,8 @@ export function managedStartNotice(
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
     // An obstacle holds paths, which can be long. A toast shows the beginning alone, so the step stands ahead of it.
-    return [lead, hint, obstacle, startNoticeRemedy(harness)].filter(Boolean).join(" ");
+    const step = namesLink(obstacle) ? "" : hint;
+    return [lead, step, obstacle, startNoticeRemedy(harness)].filter(Boolean).join(" ");
 }
 
 /**
@@ -281,7 +310,7 @@ export function createStartRefusalAnnouncer(
             state?: string,
             obstacle?: string,
         ): void {
-            const unconfirmed = unconfirmedDaemon(state, reason);
+            const unconfirmed = unconfirmedBeside(state, reason, obstacle);
             if (announced.has(unconfirmed ?? reason)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
@@ -298,8 +327,9 @@ export function createStartRefusalAnnouncer(
             announced.add(unconfirmed ?? reason);
             logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
+            const asked = unconfirmed && state;
             const notice = (known?: string): string =>
-                managedStartNotice(reason, advice, env(), harness, attempts, state, known);
+                managedStartNotice(reason, advice, env(), harness, attempts, asked, known);
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
             const logged = notice();
             const told =
@@ -308,7 +338,10 @@ export function createStartRefusalAnnouncer(
                     : notice(shown);
             emit(told, logged, isPersistentStartRefusal(reason));
         },
-        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE, true),
+        storageUnavailable(): void {
+            const notice = STORAGE_UNAVAILABLE_NOTICE;
+            once("storage", storeNotice(notice, env()), true, notice);
+        },
         foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),
         connectionFileAbsent: (file: string) =>
             once(
@@ -319,7 +352,7 @@ export function createStartRefusalAnnouncer(
             ),
         network: (notice: string) => once("network", notice),
         kernelRefused: (refusal: KernelStoreRefusal) =>
-            once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
+            once(`kernel ${refusal}`, kernelNotice(refusal, env()), false, KERNEL_NOTICES[refusal]),
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
             for (const message of pending.splice(0)) hand(listener, ...message);

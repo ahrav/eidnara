@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context/module-transport";
+import { leaveLink, linkedSentence } from "../../testing/linked-directory";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
 import * as logger from "../logger";
+import { MAX_NOTICE_WORDS, wordsIn } from "../notice-limit";
 import connections from "./__fixtures__/connections.json";
 import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
@@ -619,6 +621,78 @@ describe("managed start notice", () => {
                 "run `eidnara daemon restart`. For a host.connection_file daemon, do this where it was started.",
         );
         for (const notice of seen) expect(notice.length).toBeLessThanOrEqual(512);
+    });
+
+    it("points at a link and not at a reset where a store did not open, and logs no path", () => {
+        const dataRoot = join(root(), "da\u00a0ta");
+        const at = join(dataRoot, "eidnara", "context");
+        const env = { XDG_DATA_HOME: dataRoot };
+        const announcer = createStartRefusalAnnouncer(() => env, "pi");
+        const seen: string[] = [];
+        const logged: string[] = [];
+        announcer.listen((notice, line) => {
+            seen.push(notice);
+            logged.push(line);
+        });
+        leaveLink(at, join(root(), "disk"));
+        announcer.storageUnavailable();
+        announcer.kernelRefused("store_unavailable");
+        announcer.kernelRefused("store_unsupported");
+        // The path is escaped as it is shown, so no command stands beside it.
+        const link = linkedSentence(at.replace("\u00a0", "\\u00a0")).replace(
+            /`namei.*$/,
+            "A path in question holds characters that cannot be shown, so no command stands here.",
+        );
+        expect(seen).toEqual([
+            "Eidnara is off in this process: its daemon is running, but its memory store did not open " +
+                `(storage_unavailable). ${link} Then open the harness again.`,
+            "Eidnara's project memory is off: the Kernel store could not be opened or read " +
+                `(kernel_unavailable: store_unavailable). ${link} Then open the harness again.`,
+            KERNEL_UNSUPPORTED_NOTICE,
+        ]);
+        for (const notice of seen.slice(0, 2))
+            expect(wordsIn(notice)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        expect(logged).toEqual([
+            STORAGE_UNAVAILABLE_NOTICE,
+            KERNEL_UNAVAILABLE_NOTICE,
+            KERNEL_UNSUPPORTED_NOTICE,
+        ]);
+    });
+
+    it("names a link to a session whose start was refused, with no advice beside it and ahead of an update", () => {
+        const link = linkedSentence("/srv/data/eidnara");
+        const env = awsEnv("[profile corp]\ncredential_process = /bin/true\n", "corp");
+        expect(managedStartNotice("harness_unavailable", null, env, "pi")).toContain(
+            "credential_process",
+        );
+        setSessionOutdated(true);
+        try {
+            for (const [state, reason] of [
+                ["wedged", "wedged"],
+                ["stopped", "native_payload_invalid"],
+                ["running", "incompatible_daemon"],
+                ["stopped", "harness_unavailable"],
+                ["stopped", "unsupported_install_layout"],
+            ] as const) {
+                const announcer = createStartRefusalAnnouncer(() => env, "pi");
+                const seen: string[] = [];
+                const logged: string[] = [];
+                announcer.listen((notice, line) => {
+                    seen.push(notice);
+                    logged.push(line);
+                });
+                announcer.refused(reason, remediationForReason(reason), undefined, state, link);
+                const lead = `Eidnara is off in this process: its daemon did not start (${reason}).`;
+                const remedy = "Run `eidnara doctor --harness pi` for details.";
+                expect(seen).toEqual([`${lead} ${link} ${remedy}`]);
+                expect(wordsIn(`${lead} ${link} ${remedy}`)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+                expect(logged).toHaveLength(1);
+                expect(logged[0]).toStartWith(lead);
+                expect(logged[0]).not.toContain("/srv/data");
+            }
+        } finally {
+            setSessionOutdated(false);
+        }
     });
 
     it("announces a named daemon of another build once", () => {

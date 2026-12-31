@@ -1,6 +1,10 @@
 import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
-import { KERNEL_NOTICES, type KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
+import {
+    KERNEL_NOTICES,
+    type KernelStoreRefusal,
+    kernelNotice,
+} from "../../shared/host-lifecycle/start-notice";
 import { log, sessionLog } from "../../shared/logger";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
@@ -122,11 +126,10 @@ export function showKernelRefusal(
     refusal: KernelStoreRefusal,
     holds: () => boolean,
 ): Promise<boolean> {
-    const message = KERNEL_NOTICES[refusal];
-    log.error(`[eidnara] ${message}`);
+    log.error(`[eidnara] ${KERNEL_NOTICES[refusal]}`);
     const toast: TuiToast = {
         title: "Eidnara memory",
-        message,
+        message: kernelNotice(refusal, process.env),
         variant: "warning",
         duration: 20_000,
     };

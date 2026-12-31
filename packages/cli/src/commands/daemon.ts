@@ -14,9 +14,11 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
+import { namesLink } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import {
     adviceBeside,
     harnessHint,
+    unconfirmedBeside,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
@@ -258,6 +260,17 @@ export async function daemonStorageCheck(
     } catch {
         return undefined;
     }
+    const alsoReported = {
+        ...(result.summarizer_failures === undefined
+            ? {}
+            : { summarizerFailures: result.summarizer_failures }),
+        ...(result.open_files === undefined ? {} : { openFiles: result.open_files }),
+    };
+    if (namesLink(result.obstacle)) {
+        const { state, reason, obstacle } = result;
+        const message = `Daemon ${state} (${reason}). ${obstacle}`;
+        return { status: "fail", reason, message, ...alsoReported };
+    }
     const check =
         result.checks.find((entry) => entry.id === "readiness.storage") ??
         result.checks.find(isMissingReport);
@@ -284,10 +297,7 @@ export async function daemonStorageCheck(
         message: [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
             .filter(Boolean)
             .join(". "),
-        ...(result.summarizer_failures === undefined
-            ? {}
-            : { summarizerFailures: result.summarizer_failures }),
-        ...(result.open_files === undefined ? {} : { openFiles: result.open_files }),
+        ...alsoReported,
     };
 }
 
@@ -351,7 +361,7 @@ export function renderDaemonHuman(
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
         result.command !== "restart" && !result.ok
-            ? unconfirmedDaemon(result.state, result.reason)
+            ? unconfirmedBeside(result.state, result.reason, obstacle)
             : undefined;
     const known = unconfirmed ?? obstacle;
     if (known !== undefined) lines.push(known);
@@ -430,9 +440,10 @@ export async function runDaemonCommand(
             // say which, and a restart that is not made was refused by none of them.
             const policyRefusedAwsSource =
                 result.reason === "harness_unavailable" && result.state === "unavailable";
-            const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
-            obstacle =
-                shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
+            const known = obstacleOf(policy, result);
+            const isAwsCause = policyRefusedAwsSource && !namesLink(known);
+            const cause = isAwsCause ? harnessHint(dependencies.env) : "";
+            obstacle = shownPlainText(cause, Number.POSITIVE_INFINITY) || known;
         }
     } catch {
         dependencies.stderr(
