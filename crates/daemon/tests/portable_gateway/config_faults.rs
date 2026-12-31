@@ -235,6 +235,26 @@ async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_o
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
 }
 
+/// The daemon holds a version of the project's file that leaves memory on. Then others can write the project's root and the
+/// file is emptied: that version stands in for it no more, so a new binding serves nothing, and one made ahead of that goes
+/// on. A daemon that lets the held version stand in under any root serves both, and one that asks at a request neither.
+#[tokio::test]
+async fn a_binding_made_over_an_emptied_file_of_a_root_that_others_can_write_serves_nothing() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let file = project_tier(&daemon, &project);
+    switch_memory(&daemon, &project, &file, ON).await;
+    let request = mapped("b-1", "ws-fault", &project);
+    let mut ahead = daemon.gateway().with_clock(start);
+    let handle = handle_of(&ahead.bind(&request).await);
+    std::fs::set_permissions(&project, std::fs::Permissions::from_mode(0o777)).unwrap();
+    Fault::Empty.begin(&file);
+    assert_none(&served(&daemon, &request, KEPT).await);
+    assert_served(&answers(&ahead, &handle, KEPT).await, KEPT);
+    end(&daemon, ahead).await;
+}
+
 /// The file is repaired to a document that leaves memory on: a new binding is served, and the one made over the
 /// emptied file serves nothing until it ends. A gate that reads the file again at a request serves both.
 #[tokio::test]

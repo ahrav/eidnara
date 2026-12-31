@@ -14566,7 +14566,7 @@ mod users_own {
         ))
         .unwrap();
         let rows: Vec<Row> = serde_json::from_value(table["rows"].clone()).unwrap();
-        assert_eq!(rows.len(), 10);
+        assert_eq!(rows.len(), 13);
         for row in rows {
             let mode = u32::from_str_radix(&row.mode, 8).unwrap();
             let own = is_users_alone(mode, (row.owner, row.group), (row.uid, row.gid));
@@ -14758,6 +14758,55 @@ mod users_own {
         let (config, named) = load();
         assert!(!config.temporal_awareness);
         assert_eq!(named, NONE);
+    }
+
+    /// The daemon accepted `{}` below a root of the user's alone. Rejects that version in the place of the file that does not parse once others can write the root, by which every switch stays on.
+    #[test]
+    fn no_earlier_version_stands_in_for_such_a_file() {
+        let (home, project) = (home_with(REVIEWS), tempfile::tempdir().unwrap());
+        let cache = Mutex::default();
+        let read = tiers_with_the_users_in(home.path());
+        let load = || {
+            let (config, warnings) = ConfigCache::load_for_project(&cache, &*read, project.path());
+            (config, naming_the_file(warnings))
+        };
+        place(project.path(), "{}", OWN);
+        assert_eq!(switches(&load().0), [true; 5]);
+        place(project.path(), "{", OPEN_ROOT);
+        let (config, named) = load();
+        assert_eq!(switches(&config), [false; 5]);
+        assert_eq!(config.admission, ConfigAdmission::Admitted);
+        assert_eq!(named.len(), 1, "{named:?}");
+        assert!(named[0].contains("is not valid JSONC"), "{named:?}");
+    }
+
+    /// Others can write the checkout's root above the route's own. Rejects a look at that root, which says so in a line of its own, and one that takes its noes away.
+    #[test]
+    fn the_checkouts_root_above_gets_no_look() {
+        let (home, checkout) = (home_with(REVIEWS), tempfile::tempdir().unwrap());
+        let project = checkout.path().join("project");
+        fs::create_dir(checkout.path().join(".git")).unwrap();
+        let noes = r#"{ "memory": { "enabled": false }, "memory_reviewer": { "enabled": false } }"#;
+        place(checkout.path(), noes, OPEN_ROOT);
+        place(&project, r#"{ "temporal_awareness": false }"#, OWN);
+        let (config, warnings) = load_of_route(home.path(), &project);
+        assert_eq!(switches(&config), [false, true, true, true, false]);
+        assert!(!config.temporal_awareness);
+        assert!(
+            !warnings
+                .iter()
+                .any(|line| line.contains("is not yours alone")),
+            "{warnings:?}"
+        );
+        // With a look the file would count as an object of its noes, and the line would say that it turns memory off.
+        place(checkout.path(), "{", OPEN_ROOT);
+        let (_, warnings) = load_of_route(home.path(), &project);
+        let of_no_object = "gives no JSON object and may hold an opt-out; memory is off";
+        let mut lines = warnings.iter();
+        assert!(
+            lines.any(|line| line.ends_with(of_no_object)),
+            "{warnings:?}"
+        );
     }
 
     /// What a load takes from a file below an open root is held for the time that a save has the file aside, and for no file that the user breaks later below a root of the user's alone. Rejects a remainder that is held for neither, which turns memory on in the gap, and one that is held for both, by which `{}` of another account's keeps the switches on that a broken file turns off.

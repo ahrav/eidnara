@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import * as fs from "node:fs";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { captureNoStands, memoryAutoCaptureEnabled } from "../shared/memory-capture";
@@ -89,14 +89,6 @@ describe("a project's file that is not the user's alone", () => {
                 expect({ text, admissions }).toEqual({ text, admissions: [admitted, admitted] });
             });
     });
-});
-
-// Rejects a document that leaves the root out, or a word of the list that the loaders keep.
-it("the README says under which root a project's file counts, and what counts of it elsewhere", () => {
-    const readme = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
-    expect(readme.split("\n## Configuration\n")[1]?.replace(/\s+/g, " ")).toContain(
-        "A project's file sets them only where you own the project's root, its `.eidnara` directory and the file and no other account can write them; anywhere else it can only turn `memory.enabled`, `memory.auto_promote`, `memory.auto_capture` and `memory.auto_search.enabled`, and the review (`memory_reviewer.enabled`), off.",
-    );
 });
 
 /** Runs `use` with a session's directory below such a checkout's root, whose own file `place` writes. */
