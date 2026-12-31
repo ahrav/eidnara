@@ -2548,10 +2548,10 @@ file by the link's own owner. Where the check fails for a file that is there, th
 counts as `false` for `memory.enabled`, `memory.auto_promote`, `memory.auto_capture` and `memory.auto_search.enabled`,
 and a literal `false` for `memory_reviewer.enabled`. A file that gives no JSON object then turns all five off. The daemon
 refuses such a file for nothing, and while it is there no object admitted earlier stands in for it; what was taken from
-it stands in for no file that is refused later. One warning names the file, in place of each warning by key that this
-section gives for a project's file, and no plugin refuses to start over a key of it. Each plugin makes the same check for
-the four switches of `memory`, but judges a link in the place of the file by its target. The daemon warns of each such
-key that the schema does not hold, of a top-level `enabled` that is no boolean, and
+it stands in for no file that is refused later. One warning of the daemon's names the file, in place of each warning by
+key that this section gives for a project's file, and no plugin refuses to start over a key of it. Each plugin makes the
+same check for the four switches of `memory`, but judges a link in the place of the file by its target. The daemon warns
+of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
 of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
 hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
