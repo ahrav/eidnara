@@ -635,25 +635,27 @@ export class PiArm extends Arm {
                 label: type,
                 signal: cancel.signal,
             });
-        const end = next("agent_end", timeoutMs + 2 * DRAIN_MS);
+        // The command and each event are waited for past what settleWithin gives them: the deadline, the
+        // abort and its drain, and for `agent_settled` all three once more. A wait that gave up first
+        // would pass a Pi that may still run for one that has stopped.
+        const pastDrain = timeoutMs + 3 * DRAIN_MS;
+        const end = next("agent_end", pastDrain);
         end.catch(() => undefined);
-        // This wait outlasts the turn's deadline, the bound on settling, and an abort with its drain. A Pi
-        // that exits in it leaves the turn's record whole, and `assertAlive` ends the arm.
-        const settled = next("agent_settled", 2 * timeoutMs + 3 * DRAIN_MS).catch(() => undefined);
-        // The command's own deadline sits past the turn's, so a Pi that stops answering the
-        // prompt command is aborted and drained by settleWithin rather than reported as a row
-        // error while its run may continue.
-        const sent = this.command<{ disposition?: string }>(
-            "prompt",
-            { message: text },
-            timeoutMs + 2 * DRAIN_MS,
-        );
-        // Pi starts no run for a prompt that an extension handled, and sends neither event.
-        const work = sent.then(({ disposition }) => (disposition === "handled" ? undefined : end));
+        // A Pi that exits behind `agent_end` leaves the turn's record whole, and `assertAlive` ends the arm.
+        const settled = next("agent_settled", 2 * pastDrain).catch(() => undefined);
+        const sent = this.command<{ disposition?: string }>("prompt", { message: text }, pastDrain);
+        let ended: PiRpcEvent | undefined;
+        const work = sent.then(async ({ disposition }) => {
+            // Pi starts no run for a prompt that an extension handled, and sends neither event.
+            if (disposition !== "handled") ended = await end;
+        });
         const stop = { abort: () => this.command("abort", {}, DRAIN_MS), drainMs: DRAIN_MS };
         try {
             const outcome = await settleWithin(work, timeoutMs, stop);
+            // The turn's answer, failure and time stand from here. Pi refuses a prompt until it has settled,
+            // so it gets the deadline once more to settle in, and past that the abort and the drain.
             const ms = performance.now() - started;
+            if (ended) await settleWithin(settled, timeoutMs, stop);
             // A line outside the RPC protocol on Pi's stdout, during startup or this turn, means
             // the plugin or the CLI broke the channel the arm reads its results through.
             const malformed = rpc.getMalformedLines();
@@ -663,11 +665,7 @@ export class PiArm extends Arm {
                 );
             }
             if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
-            const messages =
-                (outcome.value?.messages as Array<Record<string, unknown>> | undefined) ?? [];
-            // The turn's record stands from here. Pi refuses a prompt until it has settled, so it gets the
-            // deadline once more to settle in, and past that the abort and the drain of a timeout.
-            if (outcome.value) await settleWithin(settled, timeoutMs, stop);
+            const messages = (ended?.messages as Array<Record<string, unknown>> | undefined) ?? [];
             return { ms, ...piOutcome(messages) };
         } catch (error) {
             if (error instanceof StillRunningError || error instanceof RpcOutputError) throw error;
