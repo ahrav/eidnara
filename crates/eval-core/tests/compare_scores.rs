@@ -233,6 +233,56 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     assert_eq!(at_most_half, ThresholdVerdict::NotMet);
 }
 
+/// Rejects a count that reads the answer in place of the input (2 of 5), one that leaves out an
+/// input that holds the current value too (2 of 5), one that finds the value inside a longer number
+/// (4 of 5), one that takes an input that was not seen as holding it (4 of 5), one over the tasks
+/// that have a current value (2 of 5, without the withdrawn one), and one that reads the values of
+/// the other age (1 of 1, and 3 of 5 for the aged project).
+#[test]
+fn stale_evidence_is_a_replaced_value_in_the_model_input_whatever_the_answer() {
+    let read = |input: StageText, answer: &str, label: TaskLabel| {
+        let mut row = row(answer);
+        row.stages.model_input = input;
+        (row, label)
+    };
+    let port = || label(Some("48213"), &["27654", "30111"]);
+    let mut aged_alone = label(Some("48213"), &[]);
+    aged_alone.replaced.aged = vec!["30111".to_string()];
+    // The first input holds both values and is answered right; the second holds a replaced one
+    // alone; the third holds a longer number; the fourth was not seen, and its answer is stale; the
+    // fifth is of a task whose value was withdrawn, and abstains; the sixth names a value that
+    // nothing replaced in the fresh project.
+    let tasks = vec![
+        read(text("The port was 30111 and is 48213."), "48213", port()),
+        read(text("The port is 27654."), "27654", port()),
+        read(
+            text("The port is 48213, see issue 301110."),
+            "48213",
+            port(),
+        ),
+        read(unseen(), "30111", port()),
+        read(
+            text("It was 30111 once."),
+            "unknown",
+            label(None, &["30111"]),
+        ),
+        read(text("The port is 30111."), "30111", aged_alone),
+    ];
+    let scores = fresh(tasks.clone());
+    assert_eq!(
+        (scores.stale_evidence, scores.unseen_stale_inputs),
+        (of(3, 5), 1)
+    );
+    // The answers alone: the second and the fourth name a replaced value and not the current one.
+    assert_eq!(scores.stale_answers, of(2, 5));
+    // In the aged project the sixth task alone has a replaced value, and its input holds it.
+    let scores = scored(ProjectAge::Aged, tasks);
+    assert_eq!(
+        (scores.stale_evidence, scores.unseen_stale_inputs),
+        (of(1, 1), 0)
+    );
+}
+
 /// Rejects a count of the keys that repeat (1), one across tasks (3), and one by the tool's name (4
 /// and 2).
 #[test]
@@ -626,7 +676,8 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
     };
     // The answers: 4100 for 48213, `unknown` where nothing was settled, none in time, and `unknown`
     // for a value. So one of four is correct, no input carries any of the three values, and the one
-    // task with a value replaced in the fresh project does not name it. Of the three misses the
+    // task with a value replaced in the fresh project does not name it, nor does its input hold it.
+    // Of the three misses the
     // first is not in what was captured; the second can have been lost at the capture or the
     // retrieval, which were not seen; the third enters at the model input and is not there.
     // The times are 90, 120, 240 and a deadline of 300: rank 2 of 4 is 120, and rank 4 the deadline.
@@ -642,6 +693,8 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "missed_evidence": {"numerator": 3, "denominator": 3},
             "unseen_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},
+            "stale_evidence": {"numerator": 0, "denominator": 1},
+            "unseen_stale_inputs": 0,
             "duplicate_actions": 0,
             "lost": {
                 "capture": 1, "retrieval": 0, "selection": 0,
@@ -1030,6 +1083,49 @@ fn missed_evidence_with_an_unseen_input_gives_the_word_that_it_proves() {
     ] {
         let judged = judged(&run, keyed, direction, value);
         assert_eq!(judged, word, "2/3 less 2/3 or 3/3: from -1/3 to 0");
+    }
+}
+
+/// Rejects a bound that takes an input that was not seen as one that holds no replaced value (`met`
+/// at most 0), and one that takes it as one that holds it (`met` at least 1).
+#[test]
+fn stale_evidence_with_an_unseen_input_gives_the_word_that_it_proves() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    let judged = |run: &Run, against, direction, value| {
+        run.verdict(ComparisonScore::StaleEvidence, against, direction, value)
+    };
+    // One task has a value replaced in the fresh project, 30111, and no input of the fixture holds it.
+    assert_eq!(judged(&run, None, AtMost, ratio(0, 1)), Met, "0 of 1");
+    run.records[0].rows[0].stages.model_input = text("The port was 30111 and is 48213.");
+    for (direction, value, word) in [
+        (AtMost, ratio(1, 1), Met),
+        (AtMost, ratio(0, 1), NotMet),
+        (AtLeast, ratio(1, 1), Met),
+    ] {
+        assert_eq!(judged(&run, None, direction, value), word, "1 of 1");
+    }
+    run.records[0].rows[0].stages.model_input = unseen();
+    for (direction, value, word) in [
+        (AtMost, ratio(1, 1), Met),
+        (AtMost, ratio(0, 1), NotMeasured),
+        (AtLeast, ratio(0, 1), Met),
+        (AtLeast, ratio(1, 1), NotMeasured),
+    ] {
+        let judged = judged(&run, None, direction, value);
+        assert_eq!(judged, word, "0 of 1 seen to hold it, 1 unseen");
+    }
+    let keyed = Some(MemoryMeans::Keyed);
+    run.records[1].rows[0].stages.model_input = text("The port is 30111.");
+    for (direction, value, word) in [
+        (AtMost, ratio(0, 1), Met),
+        (AtMost, ratio(-1, 1), NotMeasured),
+        (AtLeast, ratio(-1, 1), Met),
+        (AtLeast, ratio(1, 1), NotMet),
+    ] {
+        let judged = judged(&run, keyed, direction, value);
+        assert_eq!(judged, word, "0/1 or 1/1 less 1/1: from -1 to 0");
     }
 }
 

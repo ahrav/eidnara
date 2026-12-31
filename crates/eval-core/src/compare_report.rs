@@ -645,8 +645,16 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
-        let scores = named
-            .filter(|name| !["harness", "age", "means", "unseen_inputs"].contains(&name.as_str()));
+        let scores = named.filter(|name| {
+            let beside = [
+                "harness",
+                "age",
+                "means",
+                "unseen_inputs",
+                "unseen_stale_inputs",
+            ];
+            !beside.contains(&name.as_str())
+        });
         text.extend(scores.map(|name| row(name)));
     }
     text += "\n### Fault cases\n\n";
@@ -683,6 +691,11 @@ fn scores_of((record, scores): &Arm) -> Value {
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
     written["stale_answers"] = json!(share(quality.stale_answers));
+    let held = share(quality.stale_evidence);
+    written["stale_evidence"] = json!(format!(
+        "{held}, unseen_stale_inputs {}",
+        quality.unseen_stale_inputs
+    ));
     written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
@@ -761,7 +774,10 @@ word where nothing was settled, over all tasks; a task that was stopped is not c
 `missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, \
 whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `stale_answers`: \
 the tasks whose answer names a replaced value and neither the current one nor, where nothing was settled, the \
-abstain word, over the tasks with a replaced value in that project. `duplicate_actions`: the tool calls asked for \
+abstain word, over the tasks with a replaced value in that project. `stale_evidence`: the tasks whose model input \
+was seen to hold a replaced value, beside the current one or without it and whatever the answer was, over the same \
+tasks; `unseen_stale_inputs` counts the tasks among them whose input was not seen at all and is counted as holding \
+none. `duplicate_actions`: the tool calls asked for \
 again within one task, past the first of each key, summed over the tasks. `lost`: each task that needed a value and \
 was not correct, at the first stage that lacks the value, counting from the stage where the task's evidence enters; \
 `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks \
@@ -769,7 +785,8 @@ a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.";
 
 /// What the same rules leave out, and the counts that are another's.
 const WHAT_NO_SCORE_COUNTS: &str = "An answer that names both a replaced value and the current one counts as correct \
-where no limit stopped its task, and no figure says how often a request held both. A tool call that an earlier task \
+where no limit stopped its task. `stale_evidence` counts a request that held both with one that held the replaced \
+value alone, and a model that answers from its request is stale in no more tasks than that. A tool call that an earlier task \
 asked for too is in `calls`, and `duplicate_actions` does not count it for that: it counts within one task alone. \
 `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the size of \
 the write-ahead logs at the last task. A checkpoint can change it, so a difference in `wal` between two arms is no \

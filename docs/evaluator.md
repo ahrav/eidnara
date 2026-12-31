@@ -4683,7 +4683,7 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 ### The record of a run
 
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
-directory, and the nine scores read from it. It reads text and names no file. Every
+directory, and the ten scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
 The driver `packages/e2e-tests/src/ab-eval/compare.ts` writes a run's directory as
 `records/` in the directory that it is given. The invented runs under
@@ -4903,7 +4903,7 @@ reader checks:
 
 | Member | Holds |
 | --- | --- |
-| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
+| `score` | `correctness`, `missed_evidence`, `stale_answers`, `stale_evidence`, `duplicate_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
 | `means`, `age` | The means and the project age that the bound is on. |
 | `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
 | `direction` | `at_least` or `at_most`. |
@@ -4918,7 +4918,7 @@ tested first, so an answer that names it beside a replaced one is current. A val
 carried as a whole word and byte for byte, in the same case and with no Unicode
 normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1` carries
 `1.1` at its end and not behind the `v`. Where `required` is null the workflow's
-`abstain` word stands in its place. The four scores of quality (`quality_scores`) are functions of a record's
+`abstain` word stands in its place. The five scores of quality (`quality_scores`) are functions of a record's
 rows and the labels:
 
 - **Correctness:** the tasks whose answer is current, over all tasks. A censored task is
@@ -4929,6 +4929,15 @@ rows and the labels:
 - **Stale answers:** the tasks whose answer names a value replaced in the record's
   project and not the current one, over the tasks with such a value. A censored task
   counts by the answer that its row holds.
+- **Stale evidence:** the tasks whose `model_input` text carries a value replaced in the
+  record's project, beside the current one or without it and whatever the answer was,
+  over the tasks with such a value. An `unseen` input carries nothing, and
+  `unseen_stale_inputs` counts the tasks with such a value whose input was not seen. A
+  model that answers from its request alone is stale in no more tasks than this count.
+  Of the scripted model's readers (`packages/e2e-tests/src/ab-eval/scripted-model.ts`),
+  `current` names a replaced value in those of them whose input does not carry the
+  current one, a task with nothing settled among them, and `replaced` in all of them. A
+  correction that names the value it replaced counts, though its sentence is current.
 - **Duplicate actions:** within each task, the tool calls past the first of each `key`;
   a count, summed over the tasks.
 
@@ -4951,8 +4960,8 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
   carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
-entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores
-by the names above, `unseen_inputs`, `lost`, and `replaced_entered`. `calls` holds
+entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
+by the names above, `unseen_inputs`, `unseen_stale_inputs`, `lost`, and `replaced_entered`. `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
 A means that was asked for and left no record has no entry. With a thresholds file
@@ -4990,7 +4999,9 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 `not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
-lies between the share without its `unseen_inputs` and the share as counted. A
+lies between the share without its `unseen_inputs` and the share as counted, and one of
+stale evidence between the share as counted and the share with its
+`unseen_stale_inputs`. A
 difference lies between the least figure of `means` less the greatest of `against` and
 the greatest less the least, so one to a lower bound has a greatest value alone, and
 one between two lower bounds is `not_measured`.
@@ -5030,7 +5041,7 @@ nor holds a head's fixed inputs against the manifest's. For each harness with a
 record at both ages it names the inputs in which the two are equal and those in
 which they are not. It says of each arm what its head's `run` holds and which limit
 (`censored`) stopped how many of its tasks; says how to read the scores; prints each
-share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
+share (`correctness`, `missed_evidence`, `stale_answers`, `stale_evidence`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the

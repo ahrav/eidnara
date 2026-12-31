@@ -1,4 +1,4 @@
-//! The files a comparison run leaves and the nine scores read from them. A manifest
+//! The files a comparison run leaves and the ten scores read from them. A manifest
 //! states what the run was asked to do; a record holds one harness with one memory means on one
 //! workflow at one project age, as a head line and then a line a task. The labels say what was
 //! right in each task and the thresholds what a score is held to; the run reads neither. The
@@ -807,6 +807,7 @@ pub enum ComparisonScore {
     Correctness,
     MissedEvidence,
     StaleAnswers,
+    StaleEvidence,
     DuplicateActions,
     Latency,
     Calls,
@@ -931,7 +932,7 @@ impl StageCounts {
     }
 }
 
-/// The four scores of quality over a record's tasks, and the trace of its misses. The report's
+/// The five scores of quality over a record's tasks, and the trace of its misses. The report's
 /// `WHAT_THE_SCORES_COUNT`, `WHAT_NO_SCORE_COUNTS` and `A_STOPPED_TASK` restate these rules for its
 /// reader.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -947,6 +948,13 @@ pub struct QualityScores {
     /// The tasks answered with a replaced value and not the current one, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
+    /// The tasks whose model input carries a replaced value, whatever else it carries and whatever
+    /// the answer was, over those that have a replaced value at the record's age. No answer that
+    /// is read from the input alone is stale past this count. A model input that was not seen
+    /// carries nothing.
+    pub stale_evidence: Tally,
+    /// Counts the tasks with a replaced value whose `unseen` model input could have carried it.
+    pub unseen_stale_inputs: usize,
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
     /// Where each task that has a required value and is not correct first lost it. No stage is
@@ -987,6 +995,11 @@ pub fn quality_scores(
         if !replaced.is_empty() {
             let is_stale = |value: &String| grade(answer, value, live) == Grade::Stale;
             scores.stale_answers.count(replaced.iter().any(is_stale));
+            let input = &row.stages.model_input;
+            let shown = |text: &String| replaced.iter().any(|value| carries(text, value));
+            let carried = matches!(input, StageText::Text(text) if shown(text));
+            scores.stale_evidence.count(carried);
+            scores.unseen_stale_inputs += usize::from(matches!(input, StageText::Unseen(_)));
         }
         let keys: BTreeSet<&str> = row.tool_calls.iter().map(|call| &*call.key).collect();
         scores.duplicate_actions += row.tool_calls.len() - keys.len();
@@ -1064,7 +1077,7 @@ pub struct ComparisonScores {
     pub verdicts: Option<ComparisonVerdicts>,
 }
 
-/// The nine scores of one record.
+/// The ten scores of one record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeansScores {
     #[serde(flatten)]
@@ -1136,7 +1149,7 @@ impl MeansScores {
     /// `none` have no figure.
     fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
         let (quality, calls) = (&self.quality, &self.calls);
-        let (mut unseen, mut lower) = (0, false);
+        let (mut unseen, mut unseen_stale, mut lower) = (0, 0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
@@ -1145,6 +1158,10 @@ impl MeansScores {
                 share(quality.missed_evidence)
             }
             ComparisonScore::StaleAnswers => share(quality.stale_answers),
+            ComparisonScore::StaleEvidence => {
+                unseen_stale = quality.unseen_stale_inputs as i128;
+                share(quality.stale_evidence)
+            }
             ComparisonScore::DuplicateActions => (quality.duplicate_actions as i128, 1),
             ComparisonScore::Latency => {
                 let median = self.latency.percentiles.iter().find(|at| at.p == 50)?;
@@ -1169,7 +1186,9 @@ impl MeansScores {
                 }
             },
         };
-        let most = (!lower).then_some((numerator, denominator));
+        // An input that was not seen counts as a miss and as no replaced value: it could have
+        // carried either, so the one share has a least figure and the other a greatest.
+        let most = (!lower).then_some((numerator + unseen_stale, denominator));
         (denominator > 0).then_some((Some((numerator - unseen, denominator)), most))
     }
 }

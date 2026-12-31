@@ -611,6 +611,9 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(row("means"), "| means | keyed | eidnara |");
     assert_eq!(row("correctness"), "| correctness | 3/4 | 2/4 |");
     assert_eq!(row("stale_answers"), "| stale_answers | 0/2 | 1/2 |");
+    // Eidnara's request for the port holds the value that was replaced, and no other request holds one.
+    let held = "| stale_evidence | 0/2, unseen_stale_inputs 0 | 1/2, unseen_stale_inputs 0 |";
+    assert_eq!(row("stale_evidence"), held);
     let missed = "| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |";
     assert_eq!(row("missed_evidence"), missed);
     assert_eq!(row("duplicate_actions"), "| duplicate_actions | 1 | 0 |");
@@ -641,9 +644,9 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         });
         assert!(text.contains("| calls_missing_a_figure | harness 1, product 0 | harness 1"));
     }
-    // The scores of an arm, its three names apart, and the count beside them, with the count of
+    // The scores of an arm, its three names apart, and the count beside them, with each count of
     // unseen inputs in the row of the share that it is of.
-    assert_eq!(scores.len(), 2 + 12);
+    assert_eq!(scores.len(), 2 + 13);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
