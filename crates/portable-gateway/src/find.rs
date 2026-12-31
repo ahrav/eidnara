@@ -699,7 +699,7 @@ impl<'a> Budget<'a> {
     }
 }
 
-/// A source of a Find, a Read or a `write`, and the route that reaches its memory.
+/// A source of a Find, a Read, a `write` or a `capture`, and the route that reaches its memory.
 pub(crate) struct Source<'a, R> {
     pub(crate) name: &'a str,
     pub(crate) route: &'a R,

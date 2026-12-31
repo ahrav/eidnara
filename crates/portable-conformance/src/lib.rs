@@ -164,7 +164,7 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
 /// [`ScriptedProvider::optional_operations`] serves them in the mode of [`ScriptedProvider::with_write`], and the gateway
-/// of the same commit those that need none of `capture`, `select`, `summarize` and `edit` and no `host_references`. A
+/// of the same commit those that need none of `select`, `summarize` and `edit` and no `host_references`. A
 /// repository that takes
 /// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
 /// names the cases that ask more than the contract.

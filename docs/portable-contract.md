@@ -1931,7 +1931,7 @@ says so.
   whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
   above says, that records of their own were written for principals of that workspace, and neither for which principals
   nor what the records hold.
-- A `write` of `memory`: the capability of `memory` lists `find`, `read` and `write`, and the build serves `write` of
+- A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
   a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's

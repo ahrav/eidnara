@@ -175,7 +175,7 @@
 //! where the root it resolved is not, byte for byte, the root the gateway named, and the route is then closed and
 //! refused, with `directory_unresolved` for a mapped root and `reserved_path_present` for an unmapped one. The daemon
 //! holds its resolution since the open and resolves again for no request, so a route that passed is the named
-//! project's for every Find, Read and `write` on it.
+//! project's for every Find, Read, `write` and `capture` on it.
 //!
 //! What remains is a daemon whose Kernel store is not open when the route opens: it answers that read `unavailable`
 //! ahead of the comparison, Bind still binds, as the contract says of such a daemon, and the route stands unchecked for
