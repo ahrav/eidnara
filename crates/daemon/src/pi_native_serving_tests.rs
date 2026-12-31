@@ -3612,11 +3612,12 @@ fn is_in_m0(pass: &Value, turn: usize) -> bool {
 
 /// The user's newest message states a rule, and a summary ends on it, then behind it. The block has the rule each time, and
 /// the answer has the message beside the summary. Rejects a block that takes such a message for one that is sent behind the
-/// summary, and an answer without it.
+/// summary, and an answer without it. The look has no time here: a host that is held up gives another block.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_of_the_message_served_beside_a_summary_stands_in_the_block_too() {
     for end in [5, 6] {
         let mut s = OwnSession::new().await;
+        canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
         for turn in 1..=3 {
             s.turn(turn, turn == 3).await;
         }
@@ -3636,11 +3637,14 @@ async fn a_rule_of_the_message_served_beside_a_summary_stands_in_the_block_too()
 
 /// The look of a real fold gets no reader in its time, and the three rules that stand are read by their ids. The one whose
 /// message stands behind the summary's end goes. The one whose message is served beside the summary stays, and so does the
-/// one whose message the user undid.
+/// one whose message the user undid. Only the walk that finds no reader has a time: the walk ahead of it and the read by the
+/// ids behind it go on for as long as they take.
 #[tokio::test(flavor = "current_thread")]
 async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alone() {
     use crate::transform::tests::{item, pctx, req};
     let s = OwnSession::new().await;
+    let project = s.0.bound.kernel_project.clone();
+    canonical_memory::untime_looks_for_test(&project);
     let [beside, behind, undone, unread] = [3, 4, 9, 10];
     let ask = |common: &_, stood: &[String], joins: Option<&canonical_memory::MayJoin<'_>>| {
         let project = &s.0.bound.kernel_project;
@@ -3699,7 +3703,13 @@ async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alon
     // The look at the lines that stand comes ahead of the fold's own, whose walk finds no reader until it has ended.
     let kernel = Arc::clone(&s.0.kernel);
     canonical_memory::cut_read_for_test("own rows", move || {
-        canonical_memory::cut_read_for_test("walked", hold_readers(&kernel));
+        canonical_memory::time_looks_for_test(&project);
+        let give_back = hold_readers(&kernel);
+        // The cut comes ahead of the time that the read by the ids is given.
+        canonical_memory::cut_read_for_test("walked", move || {
+            give_back();
+            canonical_memory::untime_looks_for_test(&project);
+        });
     });
     let folded = pass(messages);
     assert_eq!(folded.boundary_id, "00000005#0");
