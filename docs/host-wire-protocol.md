@@ -2260,7 +2260,7 @@ Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
 the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
-keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. At a daemon restart the plan count starts at zero for each waiting source unless its last recorded error is `reconciliation_conflict`; for that source it starts at its dispatch count at the restart, including dispatches that stored no plan. Storing a plan clears the last error; a dispatch that records an error replaces it, even with `cancelled` or `provider_unavailable`, but a dispatch that nobody reports leaves it unchanged. If a plan stays frozen across a restart, the first refused publication of that plan after the restart sets the plan count to the source's dispatch count, including that refusal. An extraction submitted as
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. At a daemon restart the plan count starts at zero for each waiting source unless its last recorded error is `reconciliation_conflict`; for that source it starts at its dispatch count at the restart, including dispatches that stored no plan. Storing a plan clears the last error, but not `reading_given_up` or `change_reading_given_up`; a dispatch that records an error replaces it, even with `cancelled` or `provider_unavailable`, and so does a statement reading or a change reading that is given up, or that is taken back other than by a claim that dispatches the same source, but a dispatch that nobody reports leaves it unchanged. If a plan stays frozen across a restart, the first refused publication of that plan after the restart sets the plan count to the source's dispatch count, including that refusal. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It advances each source's failure stage
 in the daemon's memory: the stage selects the model from the chain where the work
@@ -2275,7 +2275,7 @@ source, or since the daemon started, the hold is half an hour at first and twice
 as long each time, up to six hours. The next extraction that is answered for
 another source ends it and gives the source the place back that such holds have
 cost it. An answer that nothing can be read from ends none. On an observational route (Section 8.2), the rules for the length of the hold and for ending it with an answer count only extractions answered for another source of the same session of that queue. A daemon start ends
-the hold. Behind it the dispatches of a source whose last extraction ended so
+the hold. Behind it the dispatches of a source whose last extraction, or a reading behind it, ended so
 stand for these ends, but for those of its recorded failures, which count towards
 a hold as above. The store does not keep their order, so the source can go behind
 the others sooner than it did ahead of the start. No answer gives it back the place
