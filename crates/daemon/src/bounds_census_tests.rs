@@ -882,3 +882,121 @@ async fn a_series_of_a_served_route_of_another_reader_is_left_intact() {
     let last = passed(&handler, 9, page(&longer, json!([parts[2]]), "hers", 1, 2)).await;
     assert!(last.contains("\"committed\":true"), "{last}");
 }
+
+/// The daemon behind a restart: a handler with no memory of its own over the site's store, with route 7 at the first
+/// root under no name, route 8 at the second root and route 9 at the first root as `bob`, all under the session's id.
+/// This process then holds the session proven for no route until a pass of it is accepted.
+fn behind_a_restart(store: &Arc<MemoryStore>, roots: &[PathBuf; 3]) -> Handler {
+    let handler = Handler::with_producer_factory_config_resolver(
+        Arc::new(TestProducerFactory {
+            state: Arc::new(ProducerState::default()),
+        }),
+        default_test_config(),
+        Arc::new(MissingSessionResolver),
+    );
+    handler.install_store_for_test(Arc::clone(store));
+    handler.kernel.set_expected(false);
+    bind_under(&handler, 7, &roots[0], "ses", None);
+    bind_under(&handler, 8, &roots[1], "ses", None);
+    bind_under(&handler, 9, &roots[0], "ses", Some("bob"));
+    handler
+}
+
+/// What the prototype leaves behind a restart of the daemon, and what it still holds there.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_behind_a_restart_of_the_daemon() {
+    let bound = "page-collector/behind a restart";
+    let (first, store, _dir, roots) = page_site(None).await;
+    drop(first);
+    let theirs = pass_of("ses", "x1", 1, "another conversation");
+    let parked = || page(&theirs, theirs["messages"].clone(), "theirs", 0, 3);
+    let longer = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b"), ck("m3", 3, "c")]);
+    let parts = longer["messages"].as_array().unwrap().clone();
+    let own_first = |id: &str| page(&longer, json!([parts[0], parts[1]]), id, 0, 2);
+    let own_last = |id: &str| page(&longer, json!([parts[2]]), id, 1, 2);
+
+    let handler = behind_a_restart(&store, &roots);
+    out(
+        bound,
+        "a1 the second root's page 0 of 3",
+        &passed(&handler, 8, parked()).await,
+    );
+    out(
+        bound,
+        "a2 the owner's first pass behind the restart, unpaged",
+        &passed(
+            &handler,
+            7,
+            request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]),
+        )
+        .await,
+    );
+    out(
+        bound,
+        "a3 the second root's page 0 of 3, sent again",
+        &passed(&handler, 8, parked()).await,
+    );
+    out(
+        bound,
+        "a4 the owner's page 0 of 2",
+        &passed(&handler, 7, own_first("own-a")).await,
+    );
+    out(
+        bound,
+        "a5 the owner's page 1 of 2",
+        &passed(&handler, 7, own_last("own-a")).await,
+    );
+
+    let handler = behind_a_restart(&store, &roots);
+    out(
+        bound,
+        "b1 the second root's page 0 of 3",
+        &passed(&handler, 8, parked()).await,
+    );
+    out(
+        bound,
+        "b2 the owner's first pass behind the restart, paged: page 0 of 2",
+        &passed(&handler, 7, own_first("own-b")).await,
+    );
+    out(
+        bound,
+        "b3 the owner's page 0 of 2, sent again",
+        &passed(&handler, 7, own_first("own-b")).await,
+    );
+    out(
+        bound,
+        "b4 the owner's page 1 of 2",
+        &passed(&handler, 7, own_last("own-b")).await,
+    );
+
+    let handler = behind_a_restart(&store, &roots);
+    let hers = request(vec![
+        ck("m1", 1, "a"),
+        ck("m2", 2, "b"),
+        ck("m3", 3, "c"),
+        ck("m4", 4, "d"),
+    ]);
+    let fours = hers["messages"].as_array().unwrap().clone();
+    out(
+        bound,
+        "c1 bob's first pass behind the restart, paged: page 0 of 2",
+        &passed(
+            &handler,
+            9,
+            page(&hers, json!([fours[0], fours[1], fours[2]]), "hers", 0, 2),
+        )
+        .await,
+    );
+    out(
+        bound,
+        "c2 the no-name route's unpaged pass meanwhile",
+        &passed(&handler, 7, longer.clone()).await,
+    );
+    out(
+        bound,
+        "c3 bob's page 1 of 2",
+        &passed(&handler, 9, page(&hers, json!([fours[3]]), "hers", 1, 2)).await,
+    );
+    let logs = handler.transform_page_discard_logs.lock().unwrap().clone();
+    println!("BOUND\t{bound}\tc4 the daemon's lines of ended series\t{logs:?}");
+}
