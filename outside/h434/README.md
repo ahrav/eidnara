@@ -41,6 +41,9 @@ scripted model.
   request by request, the files as the person left them).
 - `out/cells-screens.tar.gz`: by cell, the whole screens of setup, of the doctor behind the slip and at the end,
   and of setup's second run.
+- Where a request names `out/<cell>.json` or `out/<cell>/6-doctor-behind-slip.txt`, the file stands in one of the
+  two archives: `tar -xzf out/cells-json.tar.gz -C out` and `tar -xzf out/cells-screens.tar.gz -C out` bring them
+  out. `out/pi-t-inj-str.json`, the cell that the first finding cites, stands beside them as it is.
 - `requests/`: the seat's requests to the lead as filed, with the lead's answers as they had arrived.
 
 ## What it is not
