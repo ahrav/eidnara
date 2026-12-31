@@ -262,3 +262,40 @@ fn the_operators_commands_of_a_case_by_their_answers_on_a_real_build() {
         println!("{file}: {verdict} in {}", seconds(began.elapsed()));
     }
 }
+
+/// Each file as the run's case number 9 and 99 on a real build of its own, behind that many copies of a case that
+/// passes: its verdict beside the one it has as the run's only case. `H427_PHASE=position`.
+#[test]
+fn a_case_keeps_its_verdict_at_every_place_of_a_run_on_a_real_build() {
+    use arrange::{last_verdict, placed};
+
+    let Some(out) = out("position") else { return };
+    let workers = number("H427_WORKERS", 12);
+    let release = filed(&fixtures_dir());
+    let padding = release
+        .iter()
+        .find(|case| case.file == "bind-accepted.json");
+    let padding = padding.expect("the padding's file").clone();
+    let mut table = String::from(arrange::PLACES);
+    for (dir, cases) in dirs() {
+        let places = [0, 9, 99];
+        let jobs: Vec<Vec<Filed>> = (places.iter())
+            .flat_map(|place| cases.iter().map(|file| placed(&padding, file, *place)))
+            .collect();
+        let (ran, _) = pooled(&jobs, workers, once);
+        let verdicts: Vec<(String, bool)> =
+            ran.iter().map(|one| last_verdict(&one.report)).collect();
+        let (alone, placed) = verdicts.split_at(cases.len());
+        for (place, ran) in places[1..].iter().zip(placed.chunks(cases.len())) {
+            let differ = (ran.iter().zip(alone))
+                .filter(|((verdict, _), (alone, _))| verdict != alone)
+                .count();
+            let unpadded = ran.iter().filter(|(_, padded)| !padded).count();
+            table += &format!(
+                "{dir}\treal build\t{place}\t{}\t{differ}\t{unpadded}\n",
+                cases.len()
+            );
+            std::fs::write(out.join("real-places.tsv"), &table).expect("the table of places");
+        }
+    }
+}

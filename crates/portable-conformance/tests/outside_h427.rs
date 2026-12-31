@@ -146,7 +146,7 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_the_pinned_build() {
     use std::time::Instant;
 
     use arrange::{Once, arrangements, laid, number, pooled};
-    use portable_conformance::BuildProvider;
+    use portable_conformance::{BuildProvider, ThroughProgram};
 
     let out = std::env::var_os("H427_OUT").map(PathBuf::from);
     let Some(out) = out.filter(|_| std::env::var("H427_PHASE").as_deref() == Ok("pinned")) else {
@@ -163,9 +163,18 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_the_pinned_build() {
         (std::fs::DirBuilder::new().mode(0o700))
             .create(&data)
             .expect("a data root of the run's own");
-        let mut provider =
-            BuildProvider::from_release(&repository, &data).expect("the pinned build");
-        let report = arrange::run_set(&mut provider, cases);
+        let provider = BuildProvider::from_release(&repository, &data).expect("the pinned build");
+        // `H427_THROUGH=program` puts `env` between the suite and the build, a program in a client's place that hands
+        // every line on unchanged.
+        let (report, mut provider) = if std::env::var("H427_THROUGH").as_deref() == Ok("program") {
+            let program = vec!["env".into()];
+            let mut road = ThroughProgram::new(provider, program, Vec::new(), data.clone());
+            let report = arrange::run_set(&mut road, cases);
+            (report, road.into_inner().expect("each program ends"))
+        } else {
+            let mut provider = provider;
+            (arrange::run_set(&mut provider, cases), provider)
+        };
         let run = began.elapsed();
         let left = provider.stop().err().map(|error| format!("{error:?}"));
         drop(provider);
@@ -325,4 +334,48 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
     std::fs::write(out.join("planted-table.tsv"), table).expect("the table");
     std::fs::write(out.join("planted-bytes.tsv"), bytes).expect("the table of the run twice");
     std::fs::write(out.join("planted-failures.tsv"), failures).expect("the failed cases");
+}
+
+/// Each file as the run's case number 9, 99, 999 and 1,023, behind that many copies of a case that passes, on each mode
+/// of the scripted provider: its verdict beside the one it has as the run's only case. The suite writes a case's number
+/// into its workspace ids and counts the run's requests into its request ids. `H427_PHASE=position`.
+#[test]
+fn a_case_keeps_its_verdict_at_every_place_of_a_run_on_the_scripted_provider() {
+    use arrange::{last_verdict, placed};
+
+    let out = std::env::var_os("H427_OUT").map(PathBuf::from);
+    let Some(out) = out.filter(|_| std::env::var("H427_PHASE").as_deref() == Ok("position")) else {
+        return;
+    };
+    let release = filed(&fixtures_dir());
+    let padding = release
+        .iter()
+        .find(|case| case.file == "bind-accepted.json");
+    let padding = padding.expect("the padding's file").clone();
+    let dirs = [
+        ("fixtures", release),
+        ("fixtures-version-2", filed(&fixtures_version_2_dir())),
+    ];
+    let mut table = String::from(arrange::PLACES);
+    for mode in MODES {
+        for (dir, cases) in &dirs {
+            let at = |file: &Filed, place: usize| {
+                let set = placed(&padding, file, place);
+                last_verdict(&arrange::run_set(&mut provider(mode), &set))
+            };
+            let alone: Vec<String> = cases.iter().map(|file| at(file, 0).0).collect();
+            for place in [9, 99, 999, 1023] {
+                let ran: Vec<(String, bool)> = cases.iter().map(|file| at(file, place)).collect();
+                let differ = (ran.iter().zip(&alone))
+                    .filter(|((verdict, _), alone)| verdict != *alone)
+                    .count();
+                let unpadded = ran.iter().filter(|(_, padded)| !padded).count();
+                table += &format!(
+                    "{dir}\t{mode}\t{place}\t{}\t{differ}\t{unpadded}\n",
+                    cases.len()
+                );
+            }
+        }
+    }
+    std::fs::write(out.join("scripted-places.tsv"), table).expect("the table of places");
 }

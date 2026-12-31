@@ -396,3 +396,23 @@ pub fn merged_report(ran: &[Once]) -> Report {
         && !merged.cases.iter().any(failed);
     merged
 }
+
+/// `file` behind `ahead` copies of `padding`, so that it is the run's case number `ahead`.
+pub fn placed(padding: &Filed, file: &Filed, ahead: usize) -> Vec<Filed> {
+    (std::iter::repeat_n(padding.clone(), ahead))
+        .chain([file.clone()])
+        .collect()
+}
+
+/// The verdict of a run's last case, as the report's JSON writes it, and whether every case ahead of it passed.
+pub fn last_verdict(report: &Report) -> (String, bool) {
+    let (last, ahead) = report.cases.split_last().expect("a case");
+    let verdict = serde_json::to_string(&last.result).expect("a verdict encodes");
+    let passed = |case: &portable_conformance::CaseReport| {
+        case.result == portable_conformance::CaseResult::Pass
+    };
+    (verdict, ahead.iter().all(passed))
+}
+
+pub const PLACES: &str =
+    "dir\tprovider\tplace\tfiles\tverdicts_not_as_at_place_0\truns_whose_padding_did_not_pass\n";
