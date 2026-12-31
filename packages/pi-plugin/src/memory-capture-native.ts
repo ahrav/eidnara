@@ -17,6 +17,7 @@ import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-
 import {
     NativeCaptureError,
     type NativeCaptureExecutor,
+    type NativeCaptureWork,
 } from "@eidnara/opencode/shared/memory-capture";
 import { isTokenCount } from "@eidnara/opencode/shared/model-usage";
 import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
@@ -155,6 +156,79 @@ export function withoutConversationCacheMarkers(payload: unknown): unknown {
     return { ...payload, messages };
 }
 
+/**
+ * Outside seat h432, prototype. The prompt of `work` in the pieces that a prompt cache can keep and read: one piece up
+ * to each place that the work names (`promptCuts`), and what follows the last. `marked` holds the pieces that end at
+ * a place where a mark is worth setting (`promptMarks`). A work that names no place is one piece with no mark. The
+ * places stand behind a row's closing brace, so no piece is cut inside a character.
+ */
+export function promptPieces(work: NativeCaptureWork): { pieces: string[]; marked: number[] } {
+    const cuts = work.promptCuts ?? [];
+    if (cuts.length === 0) return { pieces: [work.prompt], marked: [] };
+    const bytes = Buffer.from(work.prompt);
+    const pieces: string[] = [];
+    let from = 0;
+    for (const at of [...cuts, bytes.length]) {
+        pieces.push(bytes.subarray(from, at).toString());
+        from = at;
+    }
+    const marks = work.promptMarks ?? [];
+    return { pieces, marked: cuts.flatMap((at, piece) => (marks.includes(at) ? [piece] : [])) };
+}
+
+/** The first cache marker that Pi's provider set on a user message of `payload`, in its spelling. */
+function conversationMarker(payload: unknown): Payload | undefined {
+    if (!isRecord(payload) || !Array.isArray(payload.messages)) return undefined;
+    for (const message of payload.messages) {
+        if (!isRecord(message) || message.role !== "user" || !Array.isArray(message.content))
+            continue;
+        for (const block of message.content) {
+            if (!isRecord(block)) continue;
+            if (Object.hasOwn(block, "cache_control"))
+                return { cache_control: block.cache_control };
+            if (Object.hasOwn(block, "cachePoint")) return { cachePoint: block.cachePoint };
+        }
+    }
+    return undefined;
+}
+
+/** The marks that one request may carry at Anthropic and at Bedrock. */
+const MOST_MARKS = 4;
+
+/**
+ * Outside seat h432, prototype. `withoutConversationCacheMarkers`, and the marker that Pi's provider had set on the
+ * user message stands behind each of its pieces `marked` instead, in the same spelling: there the queue's next work
+ * can read what this one kept. With the marks that the payload carries elsewhere they are four at the most, the last
+ * ones first. A payload on which Pi set no marker gets none, so a user who turned Pi's cache off keeps it off, and a
+ * provider that caches without markers is sent the pieces alone.
+ */
+export function withCacheMarkersBehind(marked: number[]): (payload: unknown) => unknown {
+    return (payload) => {
+        const marker = conversationMarker(payload);
+        const bare = withoutConversationCacheMarkers(payload);
+        if (!marker || !isRecord(bare) || !Array.isArray(bare.messages)) return bare;
+        let at = bare.messages.length - 1;
+        const isUser = (message: unknown) =>
+            isRecord(message) && message.role === "user" && Array.isArray(message.content);
+        while (at >= 0 && !isUser(bare.messages[at])) at--;
+        const message = bare.messages[at];
+        if (!isRecord(message) || !Array.isArray(message.content)) return bare;
+        const others = JSON.stringify(bare).match(/"cache_control":|"cachePoint":/g)?.length ?? 0;
+        const room = Math.max(0, MOST_MARKS - others);
+        const content = [...message.content];
+        // From the last piece to the first, so a point that is put in moves no piece that is still to be marked.
+        for (const piece of marked.slice(marked.length - Math.min(room, marked.length)).reverse()) {
+            if (piece < 0 || piece >= content.length || !isRecord(content[piece])) continue;
+            if (Object.hasOwn(marker, "cache_control"))
+                content[piece] = { ...content[piece], cache_control: marker.cache_control };
+            else content.splice(piece + 1, 0, { cachePoint: marker.cachePoint });
+        }
+        const messages = [...bare.messages];
+        messages[at] = { ...message, content };
+        return { ...bare, messages };
+    };
+}
+
 /** Whether Pi has a credential for `provider` now. A login that cannot be read or refreshed is one, so it ends the capture. */
 async function hasCredential(
     ctx: ExtensionContext,
@@ -254,9 +328,19 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
             if (!auth.ok) throw notReached(auth.error, model, work.model);
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
+            const { pieces, marked } = promptPieces(work);
             const context: Context = {
                 systemPrompt: work.system,
-                messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
+                messages: [
+                    {
+                        role: "user",
+                        content:
+                            pieces.length === 1
+                                ? work.prompt
+                                : pieces.map((text) => ({ type: "text" as const, text })),
+                        timestamp: Date.now(),
+                    },
+                ],
                 tools: [],
             };
             let refusedPrompt = false;
@@ -285,7 +369,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 ),
                 timeoutMs: work.maxDurationMs,
                 maxRetries: 0,
-                onPayload: withoutConversationCacheMarkers,
+                onPayload:
+                    pieces.length === 1
+                        ? withoutConversationCacheMarkers
+                        : withCacheMarkersBehind(marked),
             };
             // A registry that streams resolves the provider, its credential, and the endpoint
             // that credential names at request time, which reaches providers an extension

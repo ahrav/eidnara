@@ -1257,6 +1257,14 @@ export interface NativeCaptureWork {
     maxOutputTokens: number;
     maxOutputBytes: number;
     maxDurationMs: number;
+    /**
+     * Outside seat h432, prototype. The places at which a daemon that keeps the stored rows of a work in their places
+     * says the prompt can be cut for a prompt cache, in bytes and ascending, and those of them behind which a cache
+     * mark is worth setting: behind the last stored row, up to where the queue's next work can repeat this one, and
+     * behind the rows that keep their places longest.
+     */
+    promptCuts?: number[];
+    promptMarks?: number[];
 }
 
 /**
@@ -1334,6 +1342,21 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     ) {
         throw new Error("Invalid native capture work response");
     }
+    const bytes = Buffer.byteLength(value.prompt);
+    const { prompt_cuts: cuts, prompt_marks: marks } = value;
+    const isCut = (at: unknown, index: number, all: unknown[]) =>
+        typeof at === "number" &&
+        Number.isSafeInteger(at) &&
+        at > 0 &&
+        at < bytes &&
+        (index === 0 || (all[index - 1] as number) < at);
+    const cut =
+        Array.isArray(cuts) &&
+        cuts.length > 0 &&
+        cuts.length <= 64 &&
+        cuts.every(isCut) &&
+        Array.isArray(marks) &&
+        marks.every((mark) => cuts.includes(mark));
     return {
         lease: value.lease,
         work: {
@@ -1343,6 +1366,7 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
             maxOutputTokens: value.max_output_tokens,
             maxOutputBytes: value.max_output_bytes,
             maxDurationMs: value.max_duration_ms,
+            ...(cut ? { promptCuts: cuts as number[], promptMarks: marks as number[] } : {}),
         },
     };
 }
