@@ -1619,6 +1619,33 @@ describe("runMemoryMarkCommand", () => {
         }
         expect(commits).toBe(2);
     });
+
+    test("a mark without evidence that another session sends again records nothing, and a dispute with other evidence does", async () => {
+        const h = harness();
+        /** The command in a session of its own: another window, the other harness, or one `opencode run`. */
+        const from = (session: string, input: MemoryMarkArgs) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(session, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+            });
+        const stale = args("mark_stale", "mem_labeled", true);
+        expect(await from("ses-one", stale)).toMatchObject({ kind: "applied", replayed: false });
+        const again = await from("ses-two", stale);
+        expect(again).toMatchObject({ kind: "unchanged", result: { disposition: "stale" } });
+        expect(formatMemoryMarkOutcome(again, stale)).toContain(
+            "mem_labeled is stale already, so mark_stale changes nothing. Nothing was written.",
+        );
+        expect(h.kernel.receipts.size).toBe(1);
+        // Evidence that the memory does not hold yet is written, though the disposition stays.
+        const dispute = args("mark_disputed", "mem_labeled", true);
+        expect(await from("ses-one", dispute)).toMatchObject({ kind: "applied", replayed: false });
+        const other = { ...dispute, evidenceRef: { path: "src/main.rs", git_object_id: OID } };
+        expect(await from("ses-two", other)).toMatchObject({ kind: "applied", replayed: false });
+        expect(h.kernel.receipts.size).toBe(3);
+    });
 });
 
 describe("runMemoryMarkCommand cancellation", () => {

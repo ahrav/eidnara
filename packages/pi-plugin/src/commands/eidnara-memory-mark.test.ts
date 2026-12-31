@@ -360,6 +360,46 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(text).toEndWith(`\n${ALICE_REACH}\n${ALICE_BACK}`);
     });
 
+    // Rejects a stale mark that one line of a named person's writes on the project's note, a dialog for a session under no name, one for a note of the person's own, and one for a note that has the mark.
+    it("asks a named person in the dialog about a stale mark on a note of the project's, and asks nobody else", async () => {
+        for (const [person, scopeId, asks] of [
+            [undefined, undefined, false],
+            [ALICE, undefined, true],
+            [ALICE, aliceScopeId(PROJECT), false],
+        ] as const) {
+            const h = harness();
+            h.transport.person = person;
+            const note = { decision_kind: "PROJECT_RULES", summary: "Use tabs.", labeled: true };
+            h.kernel.seedDecision({ ...note, object_id: "mem_note" });
+            if (scopeId !== undefined) h.kernel.scopeIds.set("mem_note", scopeId);
+            h.setAnswer(false);
+            const { text } = await h.run("mark_stale mem_note");
+            expect([text.split("\n")[0], h.kernel.receipts.size]).toEqual(
+                asks ? ["## Eidnara Memory: Not Applied", 0] : ["## Eidnara Memory: Applied", 1],
+            );
+            if (!asks) {
+                expect(h.confirmations).toEqual([]);
+                continue;
+            }
+            expect(h.confirmations).toEqual([
+                {
+                    title: "Apply mark_stale to mem_note",
+                    message: `The memory, as the list shows it:\n- mem_note\n  not in block (written with the memory tool; a search finds it), the project's: Use tabs.\n\nmark_stale on mem_note changes how it is marked (active -> stale), and no surface that serves it.\n${ALICE_REACH}`,
+                },
+            ]);
+            h.setAnswer(true);
+            const applied = await h.run("mark_stale mem_note");
+            expect(applied.text).toStartWith("## Eidnara Memory: Applied\n");
+            expect(h.kernel.receipts.size).toBe(1);
+            // A note that another session has marked already.
+            h.kernel.seedDecision({ ...note, object_id: "mem_marked", disposition: "stale" });
+            const again = await h.run("mark_stale mem_marked");
+            expect(again.text).toStartWith("## Eidnara Memory: Unchanged\n");
+            expect(h.confirmations).toHaveLength(2);
+            expect(h.kernel.receipts.size).toBe(1);
+        }
+    });
+
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {
         const h = harness();
         h.kernel.seedDecision({

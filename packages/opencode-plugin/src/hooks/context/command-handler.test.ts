@@ -1504,6 +1504,54 @@ describe("createEidnaraCommandHandler", () => {
             return { ...set, kernel, transport, scopes, showToast, answer };
         }
 
+        // Rejects a stale mark that one line of a named person's writes on the project's note, a question for a session under no name, one for a note of the person's own, and one for a note that has the mark.
+        it("asks a named person first about a stale mark on a note of the project's, and asks nobody else", async () => {
+            for (const [person, scopeId, asks] of [
+                [undefined, undefined, false],
+                [ALICE, undefined, true],
+                [ALICE, aliceScopeId("/repo/project"), false],
+            ] as const) {
+                const note = { summary: "Use tabs.", labeled: true, source_id: "eidnara_memory" };
+                const { answer, run, kernel, transport } = marked(note);
+                transport.person = person;
+                if (scopeId !== undefined) kernel.scopeIds.set(RULE, scopeId);
+                const first = await answer(`mark_stale ${RULE}`);
+                expect([first.split("\n")[0], kernel.receipts.size]).toEqual(
+                    asks
+                        ? ["Eidnara Memory: Confirmation Needed", 0]
+                        : ["Eidnara Memory: Applied", 1],
+                );
+                if (!asks) continue;
+                expect(first).toBe(
+                    [
+                        "Eidnara Memory: Confirmation Needed",
+                        "",
+                        "Nothing was written. To apply it, run:",
+                        `/eidnara-memory-mark mark_stale ${RULE} --yes`,
+                        "Or, from a shell in this project's directory:",
+                        `opencode run --command eidnara-memory-mark -- mark_stale ${RULE} --yes`,
+                        "",
+                        "The memory, as the list shows it:",
+                        `- ${RULE}`,
+                        "  not in block (written with the memory tool; a search finds it), the project's: Use tabs.",
+                        "",
+                        `mark_stale on ${RULE} changes how it is marked (active -> stale), and no surface that serves it.`,
+                        ALICE_REACH,
+                    ].join("\n"),
+                );
+                expect(await answer(`mark_stale ${RULE} --yes`)).toStartWith(
+                    "Eidnara Memory: Applied\n",
+                );
+                expect(kernel.receipts.size).toBe(1);
+                // Another session of hers, and the note has the mark.
+                const again = await answerOf(run(COMMAND, "ses-later", `mark_stale ${RULE}`));
+                expect(again).toStartWith(
+                    `Eidnara Memory: Unchanged\n\n${RULE} is stale already, so mark_stale changes nothing. Nothing was written.\n`,
+                );
+                expect(kernel.receipts.size).toBe(1);
+            }
+        });
+
         // Rejects a sentence for every mark, one that a session under no name is shown, and a second commit of the mark.
         it("says under the preview and under the applied mark that a mark on the project's memory holds for every session", async () => {
             const asked = [

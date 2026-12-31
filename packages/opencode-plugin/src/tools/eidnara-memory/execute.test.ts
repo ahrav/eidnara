@@ -7,7 +7,11 @@ import {
     LaneFullError,
 } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
-import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import {
+    FakeKernel,
+    FakeKernelTransport,
+    fakeProjectScopeId,
+} from "../../shared/kernel-client-testing/fake-kernel";
 import type { NamedPerson } from "../../shared/named-person";
 import { ALICE, aliceScopeId } from "../../testing/named-person";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -2608,19 +2612,25 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a merge that the daemon alone refuses, one judged by some of its targets, and one that the word opens.
+    // Rejects a merge that the daemon alone refuses, one judged by some of its targets, one that the word opens, and words that say "for the project" of a target without a scope.
     test("a merge of a memory of each kind is refused in words and sends no commit", async () => {
         const objectIds = ["mem_a", "mem_b", "mem_c"];
         const args = { objectIds, category: "NAMING", content: "All." };
         const person = { ...ALICE, name: "bo\nb" };
         for (const own of objectIds) {
-            for (const forProject of [undefined, true]) {
-                const { client, kernel, transport } = route({ own: [own], person });
+            for (const [forProject, scopeId] of [
+                [undefined, fakeProjectScopeId(PROJECT)],
+                [true, fakeProjectScopeId(PROJECT)],
+                [undefined, null],
+            ] as const) {
+                const { client, kernel, transport, keepForAlice } = route({ person });
                 kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+                for (const id of objectIds) kernel.scopeIds.set(id, scopeId);
+                keepForAlice(own);
                 const call = run(client, "merge", { ...args, forProject }, "call-mixed");
                 await expect(call).rejects.toThrow(
                     new MemoryInputError(
-                        "merge targets are kept for different readers (for bo\\u000ab alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
+                        "merge targets are kept for different readers (some for bo\\u000ab alone, and some not); one survivor cannot stand for both. Merge the memories of one kind.",
                     ),
                 );
                 expect(transport.methods()).toEqual(["kernel.read"]);

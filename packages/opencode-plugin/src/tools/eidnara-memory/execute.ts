@@ -1236,7 +1236,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const person = client.person();
     if (person !== undefined && new Set(predecessors.map(isOwnRow)).size > 1) {
         throw new MemoryInputError(
-            `merge targets are kept for different readers (for ${shownPersonName(person)} alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.`,
+            `merge targets are kept for different readers (some for ${shownPersonName(person)} alone, and some not); one survivor cannot stand for both. Merge the memories of one kind.`,
         );
     }
     // Behind the refusals of two lineages and of two readers, which the word does not lift.

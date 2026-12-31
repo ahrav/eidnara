@@ -1,9 +1,9 @@
 /**
  * OpenCode and Pi share the host-owned `/eidnara-memory-mark` command. It names a
  * kernel `EventKind`, never a target disposition: the kernel's fixed table
- * decides the resulting state. The daemon previews the event first; the
- * harness asks for confirmation only when a serving surface would display a
- * different state after the event.
+ * decides the resulting state. The daemon previews the event first; the harness
+ * asks for confirmation only when a serving surface would display a different
+ * state after the event, or when a named person marks a memory of the project's.
  *
  * A dispute (`mark_disputed` or `contradict`) cites evidence: `--evidence <id>`
  * names a live Kernel evidence id, sent byte for byte, and `--path <path>@<oid>`
@@ -35,7 +35,7 @@ export const MEMORY_MARK_COMMAND = "eidnara-memory-mark";
 export const MEMORY_MARK_DESCRIPTION =
     "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to be read for memory; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
 
-/** `--yes` skips the confirmation a visibility change would otherwise ask for. */
+/** `--yes` answers ahead the confirmation that a mark would otherwise ask for. */
 export const MEMORY_MARK_CONFIRM_FLAG = "--yes";
 
 /** `--evidence <id>` cites a live Kernel evidence id. */
@@ -244,11 +244,11 @@ export function commandLine(args: MemoryMarkArgs): string {
 export type MemoryMarkOutcome = MarkOutcome & BehindMark;
 
 type MarkOutcome =
-    /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it. */
+    /** The mark asks first (see `confirm` of {@link MemoryMarkInput}) and the user has not confirmed. `listed` is the memory as the list shows it. */
     | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
     /** The user declined the confirmation; this command wrote nothing. */
     | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
-    /** A repeat that would leave the object as it stands; nothing was written. */
+    /** A repeat, or a mark that cites no evidence, that would leave the object as it stands; nothing was written. */
     | { kind: "unchanged"; result: DispositionResult }
     /** A relaxation without a valid approval, refused at the preview or recorded as denied by the commit; the disposition is unchanged. */
     | { kind: "denied"; result: DispositionResult; open?: "sent" }
@@ -289,7 +289,7 @@ export interface MemoryMarkInput {
     /** Separator-free identity of the calling surface: `user:opencode` or `user:pi` for the command, the tool actor for a model dispute. */
     actor: string;
     args: MemoryMarkArgs;
-    /** Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when the preview reports a visibility change and `args.confirmed` is false. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
+    /** Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when `args.confirmed` is false and the preview reports a visibility change or `readReach` answers. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
     confirm?: (preview: DispositionPreview, question: string) => Promise<boolean>;
     /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
     readListed?: () => Promise<string | undefined>;
@@ -481,7 +481,9 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         wayBack = await judgeBehind(input, intent, operation, preview.previous_disposition);
-        if (repeated && preview.disposition === preview.previous_disposition) {
+        // Evidence that another session cites can be new to a memory that has the disposition already.
+        const addsNothing = repeated || !DISPUTE_EVENTS.includes(args.event);
+        if (addsNothing && preview.disposition === preview.previous_disposition) {
             return { kind: "unchanged", result: preview, ...wayBack };
         }
         if (sourceKind === "assistant" && relaxes(preview)) {
@@ -498,7 +500,8 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
             };
         }
         visibilityChanged = preview.visibility_changes;
-        if (preview.visibility_changes && !args.confirmed) {
+        const asks = preview.visibility_changes || wayBack.reach !== undefined;
+        if (asks && !args.confirmed) {
             const isGone = () => input.isCancelled?.() || input.signal?.aborted;
             const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
             if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
@@ -613,10 +616,14 @@ export function formatMemoryMarkConfirmation(
     listed?: string,
     { noWayBack, reach }: BehindMark = {},
 ): string {
+    const delta = formatVisibilityDelta(preview);
+    const mark = `${preview.event} on ${markableId(preview.object_id)}`;
+    const change = `(${preview.previous_disposition} -> ${preview.disposition})`;
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
-        `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
-        formatVisibilityDelta(preview),
+        ...(delta === ""
+            ? [`${mark} changes how it is marked ${change}, and no surface that serves it.`]
+            : [`${mark} changes what is served ${change}:`, delta]),
         ...(noWayBack ? ["", NO_WAY_BACK] : []),
         ...(reach === undefined ? [] : [reach]),
     ].join("\n");
