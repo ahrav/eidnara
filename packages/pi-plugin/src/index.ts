@@ -2181,6 +2181,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const drain = createMemoryCaptureDrain(
             captureClient,
             async (...asked) => {
+                // Seat h403's prototype: while a request of capture's is at the model, the status says so. A client
+                // without a screen, as one of RPC, has that record to wait on before it ends the session; `onSettled`
+                // and `onFailed` put the resting word or the failure in its place.
+                setCaptureStatus(latest.ctx, "Memory capture: reading");
                 const answer = await piMemoryCaptureExecutor(latest.ctx)(...asked);
                 obstacle = undefined;
                 return answer;
