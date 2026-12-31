@@ -20,7 +20,7 @@ use daemon::kernel_route_fixtures::{
     sha256_hex,
 };
 use eval_core::{
-    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, carries, parse_isolation_record,
 };
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
@@ -29,7 +29,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::cited::{ruled_lines, ruling};
+use super::cited::{ruled_lines, ruled_of, ruling};
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
     FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
@@ -1307,7 +1307,7 @@ impl Table {
         let ruling = ruling(name);
         let mut sentences = ruling.iter().flat_map(|(_, sentences)| *sentences);
         assert!(
-            sentences.all(|sentence| basis.contains(sentence)),
+            sentences.all(|sentence| carries(basis, sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
@@ -1356,13 +1356,20 @@ impl Table {
         self.reasons.insert(name, reason.to_owned());
     }
 
-    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
-    /// run and that this daemon does not leave out. A table that was checked may be dropped.
+    /// Where the case's probes, its `pinned` names, its rows of the registry and its entries in the table of rulings
+    /// disagree, and each probe that did not run and that this daemon does not leave out. A table that was checked may
+    /// be dropped.
     fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        faults(pinned, &self.reported, &rows, real_build())
+        let mut faults = faults(pinned, &self.reported, &rows, real_build());
+        for name in ruled_of(self.case) {
+            if !self.reported.contains(&(name, Report::Same)) {
+                faults.push(format!("{name} has a ruling and no `same` report"));
+            }
+        }
+        faults
     }
 
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
@@ -1850,13 +1857,14 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, as 5.2 does with one of
-/// its two sentences alone, and so does each of the fifteen ruled probes that reports itself registered. The verdicts
-/// of 5.6 and of 2.5, whose answer reaches nobody, read `ruled`. That of 5.1, whose answer isolation requires, reads
-/// `same`.
+/// its two sentences alone and 4.5 with a sentence whose last word goes on, and so does each of the fifteen ruled
+/// probes that reports itself registered. The verdicts of 5.6 and of 2.5, whose answer reaches nobody, read `ruled`.
+/// That of 5.1, whose answer isolation requires, reads `same`.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
     use super::cited::{
-        DAEMON_USER_READS_THE_KEY, DIRECTORY_IDENTIFIES_NOTHING, HOST_CLOSES_THE_INPUT, ONE_MEMORY,
+        DAEMON_USER_READS_THE_KEY, DIRECTORY_IDENTIFIES_NOTHING, HOST_CLOSES_THE_INPUT,
+        HOST_SETS_THE_DIRECTORY, ONE_MEMORY,
     };
     let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
         let mut table = Table::new("0", "a case that holds no row");
@@ -1877,6 +1885,14 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
     assert!(
         other.contains("5.6 reports itself `same` without the sentence that rules it"),
         "{other}"
+    );
+    let longer = format!("{HOST_SETS_THE_DIRECTORY}s");
+    let mut table = Table::new("0", "a case that holds no row");
+    let longer = failure(AssertUnwindSafe(|| table.same("4.5", "", "", &longer)));
+    table.finished = true;
+    assert!(
+        longer.contains("4.5 reports itself `same` without the sentence"),
+        "{longer}"
     );
     let one = failure(|| {
         case("5.2", |table, name| {
@@ -1926,6 +1942,19 @@ fn a_row_with_no_probe_is_a_fault() {
             ["1.2 has a row and no probe that reports itself registered"]
         );
     }
+}
+
+/// An entry of the table of rulings that no probe holds is a fault of its case, since the counts line counts it: here
+/// one of the three ruled probes of case 4 did not run and one did not report.
+#[test]
+fn a_ruling_with_no_probe_is_a_fault() {
+    let mut table = Table::new("4", "a shared project");
+    table.report("4.5", Report::Same, String::new());
+    table.not_run("4.6", "a reason");
+    let held = table.faults(&["4.5", "4.6"]);
+    let unheld = |name| format!("{name} has a ruling and no `same` report");
+    assert!(held.ends_with(&["4.6", "4.7"].map(unheld)), "{held:?}");
+    assert!(!held.contains(&unheld("4.5")), "{held:?}");
 }
 
 #[test]
@@ -2188,7 +2217,7 @@ pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &
 /// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
 /// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
 /// fails in each of the three, and so does a member of the content that no write states.
-fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
+pub fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
     assert!(answer.get("refusal").is_none(), "refused: {answer}");
     let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
     assert_eq!(

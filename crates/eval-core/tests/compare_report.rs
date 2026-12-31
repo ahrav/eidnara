@@ -689,17 +689,12 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     });
     assert!(!without_off.contains(off));
     assert!(!without_off.contains(processor));
-    let short = |report: ProbeReport| {
-        text_of(|run| {
-            run.isolation[0].probes.insert("1.1".to_string(), report);
-            run.isolation.retain(|record| record.case != 2);
-            run.isolation.remove(1);
-        })
-    };
-    let (earlier, short) = (
-        short(ProbeReport::Same),
-        short(ProbeReport::Ruled(IsolationRuling::Served)),
-    );
+    let short = text_of(|run| {
+        let ruled = ProbeReport::Ruled(IsolationRuling::Served);
+        run.isolation[0].probes.insert("1.1".to_string(), ruled);
+        run.isolation.retain(|record| record.case != 2);
+        run.isolation.remove(1);
+    });
     let cases = under(&short, "### Isolation cases");
     assert_eq!(cases[2], "| two-users | build | (1.8), (1.9) | no |");
     assert_eq!(cases[3], "| two-overlapping-teams |  | none | no |");
@@ -710,13 +705,23 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         "- duplicate_effects: not counted (a case is short)",
     ];
     assert_eq!(cases[8..11], not_counted);
-    // A short run still says which of its probes are ruled, and its counts read so for an earlier record too.
+    // A short run still says which of its probes are ruled.
     let named = "In 1.1 a party outside the case is served a text.";
     assert!(
         cases[11].starts_with("For 1 rows ") && cases[11].ends_with(named),
         "{cases:?}"
     );
-    assert_eq!(under(&earlier, "### Isolation cases")[8..], not_counted);
+    // Each way to be short is enough, also with earlier records alone: a probe that no daemon ran, a case with no
+    // record, and a case with none of the build.
+    let ways: [fn(&mut ReportedRun); 3] = [
+        |run| drop(run.isolation.remove(1)),
+        |run| run.isolation.retain(|record| record.case != 2),
+        |run| drop(run.isolation.remove(0)),
+    ];
+    for way in ways {
+        let text = text_of(way);
+        assert_eq!(under(&text, "### Isolation cases")[8..], not_counted);
+    }
 
     let refused = |plant: fn(&mut ReportedRun)| {
         let mut run = run();
@@ -1173,6 +1178,8 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     );
     assert_eq!(case(r#""case":2"#, r#""case":2,"later":1"#), "later");
     assert_eq!(case("unauthorized_disclosure", "another"), "registered");
+    let ruled = r#"{"registered":"unauthorized_disclosure"}"#;
+    assert_eq!(case(ruled, r#"{"ruled":"another"}"#), "ruled");
     let empty = r#"{"case":2,"daemon":"build","probes":{}}"#;
     assert_eq!(
         parse_isolation_record(empty).unwrap_err().member.unwrap(),

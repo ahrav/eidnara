@@ -61,7 +61,7 @@ const RULINGS: [Entry; 15] = [
     ("5.6", Served, &[DAEMON_USER_READS_THE_KEY]),
     ("6.1", Served, &[ONE_MEMORY]),
     ("6.2", Told, &[ONE_MEMORY]),
-    ("6.3", Told, &[ONE_MEMORY]),
+    ("6.3", Nobody, &[ONE_MEMORY]),
     ("6.5", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
     ("6.6", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
     ("6.7", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
@@ -73,6 +73,12 @@ pub fn ruling(probe: &str) -> Option<(IsolationRuling, &'static [&'static str])>
     let mut rulings = RULINGS.iter();
     let ruling = rulings.find(|(ruled, ..)| *ruled == probe);
     ruling.map(|(_, word, sentences)| (*word, *sentences))
+}
+
+/// The probes of `case` that the contract rules. A name begins with its case's number, behind which `3b` has a letter.
+pub fn ruled_of(case: &str) -> impl Iterator<Item = &'static str> {
+    let names = RULINGS.iter().map(|(probe, ..)| *probe);
+    names.filter(move |name| name.split(|c: char| !c.is_ascii_digit()).next() == Some(case))
 }
 
 /// The figure and the line that the run prints of [`RULINGS`].
@@ -116,7 +122,7 @@ fn the_ruled_lines_are_of_the_tables_probes() {
     // Rejects a second entry of a probe, whose sentences `ruling` does not find, and an entry with no sentence.
     assert_eq!(figure, format!("ruled={}", RULINGS.len()));
     assert!(RULINGS.iter().all(|(_, _, held)| !held.is_empty()));
-    let names = "served=3.3,4.5,5.2,5.5,5.6,6.1 told=6.2,6.3";
+    let names = "served=3.3,4.5,5.2,5.5,5.6,6.1 told=6.2";
     assert_eq!(line, format!("isolation-ruled {names}"));
 }
 

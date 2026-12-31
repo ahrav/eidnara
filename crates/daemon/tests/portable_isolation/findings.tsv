@@ -19,8 +19,8 @@
 #        --success-output final
 # The target's head says what the temporary directory has to be.
 # The run prints one line that counts the rows by class, whatever their verdict, with the number of the probes that a
-# sentence of the contract rules, which have no row here, and one line that names the ruled probes by whom their answers
-# reach. Both read the same on either daemon, also with the row of a probe that did not run:
+# sentence of the contract rules, which have no row here, and one line that names those of them whose answer reaches a
+# party outside the case. Both read the same on either daemon, also with the row of a probe that did not run:
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n> ruled=<n>
 # isolation-ruled served=<names> told=<names>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
