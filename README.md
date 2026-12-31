@@ -533,8 +533,13 @@ sessions of the two from mixing, and each can still read the other's files.
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
 
+From `eidnara-2026.12.29` on, each release's page holds the five packages built for Linux on x64, with `SHA256SUMS`:
+load them, check them, and go on at "Install the tarballs into a directory of their own". To build them yourself, as for
+`main`, go on here.
+
 Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
-tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
+tag with `git checkout`, and read the README of that tag from there on, since the one on `main` describes `main`.
+`main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
 hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, `npm`,
@@ -595,7 +600,8 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 
 To update Eidnara, Pi or OpenCode, with either harness:
 
-1. For a new build of Eidnara, build and pack the tarballs as above. Your sessions can stay open meanwhile.
+1. For a new build of Eidnara, build and pack the tarballs as above, or load the release's five packages. Your sessions
+   can stay open meanwhile.
 2. Let the running turn end, and close every OpenCode and Pi, also an OpenCode server that `opencode attach` clients
    use.
 3. Run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has.
