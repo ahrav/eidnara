@@ -45,6 +45,11 @@ export interface Shown {
     readonly hasDigestOf: { readonly result: boolean; readonly answer: boolean };
     /** Whether the plugin's search tool answered words of the first answer, and of the later one, with a text that holds one. */
     readonly isFound: { readonly first: boolean; readonly later: boolean };
+    /**
+     * Whether the history behind the fold says of the result that it was withheld, and the search for the first answer's words
+     * that such results are.
+     */
+    readonly saysWithheld: { readonly history: boolean; readonly search: boolean };
     /** The state of the search index at the end, where the run builds one. */
     readonly projection?: string;
 }
@@ -152,6 +157,17 @@ export function faultsOf(shown: Shown): string[] {
         isFound.first !== isListed,
         `the search for the first answer's words found ${article(isFound.first)} hit`,
     );
+    const says = shown.saysWithheld;
+    requires(
+        says.history === isListed,
+        `the history ${says.history ? "says" : "does not say"} that the output was withheld`,
+    );
+    // With an index the search can bring another memory by its vector, and an answer with a hit does not say it.
+    if (shown.projection === undefined)
+        requires(
+            says.search === isListed,
+            `the search ${says.search ? "says" : "does not say"} that results are withheld`,
+        );
     requires(isFound.later, "the search for the later answer's words found no hit");
     return faults;
 }
@@ -189,6 +205,7 @@ export function linesOf(shown: Shown): string[] {
         : "a value of the result alone, since the harness made no summary while Eidnara folds";
     lines.push(
         `  the search for the first answer's words: ${hit(isFound.first)}, and for the later one's: ${hit(isFound.later)}`,
+        `  that an output was withheld: ${shown.saysWithheld.history ? "said" : "not said"} by the history, and ${shown.saysWithheld.search ? "said" : "not said"} by that search`,
         `  the model's answers in the capture queue: ${answers.late} ${isListed ? "queued late" : "queued"}, ${answers.never} never`,
         `  a value that a later answer repeats: ${figure(shown.repeated)}`,
         `  what a tool returned that is never listed: ${figure(shown.unlisted)}`,

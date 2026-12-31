@@ -77,6 +77,7 @@ const LISTED: Shown = {
     isFirstAnswerQueued: false,
     hasDigestOf: { result: false, answer: false },
     isFound: { first: false, later: true },
+    saysWithheld: { history: true, search: true },
 };
 const CONTROL: Shown = {
     ...LISTED,
@@ -86,6 +87,7 @@ const CONTROL: Shown = {
     isFirstAnswerQueued: true,
     hasDigestOf: { result: true, answer: true },
     isFound: { first: true, later: true },
+    saysWithheld: { history: false, search: false },
 };
 
 describe("what a searched session shows", () => {
@@ -177,6 +179,21 @@ describe("what a searched session shows", () => {
             "the control's search finds nothing",
             { ...CONTROL, isFound: { first: false, later: true } },
             "the search for the first answer's words found no hit",
+        ],
+        [
+            "the history does not say what was withheld",
+            { ...LISTED, saysWithheld: { history: false, search: true } },
+            "the history does not say that the output was withheld",
+        ],
+        [
+            "a search that finds nothing does not say so",
+            { ...LISTED, saysWithheld: { history: true, search: false } },
+            "the search does not say that results are withheld",
+        ],
+        [
+            "the control's history says that something was withheld",
+            { ...CONTROL, saysWithheld: { history: true, search: false } },
+            "the history says that the output was withheld",
         ],
         [
             "a search finds nothing at all",

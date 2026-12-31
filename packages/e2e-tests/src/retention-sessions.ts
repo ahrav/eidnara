@@ -13,8 +13,7 @@
  * A second tool, which no session lists, returns `LOGGED`, which is kept.
  *
  * The result stays under the length at which a harness cuts one and saves the whole to a file (#2396). Not walked here:
- * a call that a Pi script makes (#2391), a list that changes between two starts (#2423), a fork (#2424), and what the
- * daemon says in the place of a result that it left out (#2491).
+ * a call that a Pi script makes (#2391), a list that changes between two starts (#2423) and a fork (#2424).
  */
 
 import { Database } from "bun:sqlite";
@@ -74,6 +73,11 @@ const FIRST_ANSWER = `${ANSWERED} heads the ledger, and row four is ${REPEATED}.
 const LOG = `The harbor log, made up as well, names ${LOGGED}.`;
 const LATER_ANSWER = `Row four of the ledger was ${REPEATED}.`;
 const OWN_SUMMARY = `The session read a ledger, and its row five was ${SUMMARIZED}.`;
+
+/** What the daemon and the plugin's search say in the place of what they left out (#2491). */
+const WITHHELD_FROM_HISTORY = /TC: harbor_ledger; completed; bytes=\d+; output withheld/;
+const WITHHELD_FROM_SEARCH =
+    "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary";
 
 const WAIT_MS = 300_000;
 
@@ -230,16 +234,14 @@ export default {
 const sha256 = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 /** What the daemon's store knows the blocks of the messages by: a digest of each, or a fixed word for a transient one. */
-function blockIdentities(dataDir: string): string {
+const BLOCK_IDENTITIES = "SELECT identities FROM block_identities";
+const SEGMENT_TEXTS = "SELECT content FROM history_segments";
+
+/** The texts that `query` selects from the daemon's store, one a line. */
+function storedTexts(dataDir: string, query: string): string {
     const db = new Database(join(dataDir, "eidnara", "context", "store.db"), { readonly: true });
     try {
-        const rows = db.query<{ identities: string }, []>(
-            "SELECT identities FROM block_identities",
-        );
-        return rows
-            .all()
-            .map(({ identities }) => identities)
-            .join("\n");
+        return db.query<never, []>(query).values().flat().join("\n");
     } finally {
         db.close();
     }
@@ -340,15 +342,18 @@ async function walk(
             throw new Error(`the model got no result of ${call.tool}\n${talk.diagnostics()}`);
         return result ?? "";
     };
-    /** Whether the plugin's search answers `words` with a text that holds one of them. */
-    const finds = async (words: string): Promise<boolean> => {
+    /** Whether the plugin's search answers `words` with a text that holds one of them, and whether it says that results are withheld. */
+    const finds = async (words: string): Promise<{ hit: boolean; saysWithheld: boolean }> => {
         const id = `tooluse_${words.replaceAll(" ", "_")}`;
         const call = { id, tool: "eidnara_search", input: { query: words } };
         const text = await turn("Search what was said so far.", "The search is done.", call);
         if (!/No results found for|Found \d+ results? for/.test(text) || text.includes(UNSEARCHED))
             throw new Error(`the search did not read all that it names\n${talk.diagnostics()}`);
         const found = text.replaceAll(words, "").toLowerCase();
-        return words.split(" ").some((word) => found.includes(word));
+        return {
+            hit: words.split(" ").some((word) => found.includes(word)),
+            saysWithheld: text.includes(WITHHELD_FROM_SEARCH),
+        };
     };
     /** Waits until the daemon has captured, and indexed where it has an index, what it was handed. Returns the index's state. */
     const settle = async (): Promise<string | undefined> => {
@@ -407,7 +412,7 @@ async function walk(
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
     await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
-    await laterSession(talk);
+    await laterSession(talk, { waitsForMemory: false });
     await settle();
     const behindFold = await look();
     live.holds = undefined;
@@ -432,9 +437,11 @@ async function walk(
     await turn("Is the ledger closed?", "It is.");
     await settle();
     const behindStart = await look();
-    const identities = blockIdentities(env.dataDir);
+    const identities = storedTexts(env.dataDir, BLOCK_IDENTITIES);
+    const segments = storedTexts(env.dataDir, SEGMENT_TEXTS);
 
-    const isFound = { first: await finds(FIRST_WORDS), later: await finds(LATER_WORDS) };
+    const first = await finds(FIRST_WORDS);
+    const later = await finds(LATER_WORDS);
     live.says = (caller) => (caller === "conversation" ? OWN_SUMMARY : undefined);
     const isSummarized = await session.compact();
     await turn("Go on behind the summary.", "Going on.");
@@ -465,7 +472,11 @@ async function walk(
             result: identities.includes(sha256(resultBlock)),
             answer: identities.includes(sha256(answerBlock)),
         },
-        isFound,
+        isFound: { first: first.hit, later: later.hit },
+        saysWithheld: {
+            history: WITHHELD_FROM_HISTORY.test(segments),
+            search: first.saysWithheld,
+        },
         projection,
     };
 }
