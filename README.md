@@ -868,7 +868,8 @@ What a fresh install does:
   waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
   root's path, and the command prints the path where the store keeps one. Moving a project leaves its memories under the
   old project's digest, and the command shows the old path if the store still keeps it. The count is of the memories
-  stored, also those that you rejected. It asks the daemon of the shell's own data home: for a harness that has another
+  stored, also those that you rejected. A memory that the agent archived is counted apart, as `archived, text kept`, until
+  you erase it. It asks the daemon of the shell's own data home: for a harness that has another
   `XDG_DATA_HOME`, set the same one, and a daemon that `host.connection_file` names is asked only where that daemon has
   this data home. What waits in projects that are not shown is not told. Of what waits, the count holds what waits under
   every name and under none, and a session reads only what waits under its own.

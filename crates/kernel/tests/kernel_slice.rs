@@ -399,6 +399,63 @@ fn count_of(
     read.map(|(_, count)| (count.live, count.kept_for_one_principal))
 }
 
+/// The live decisions of the project and, beside them, those that a retirement ended with no successor and whose text
+/// the store still keeps, with whether the project is among those that hold a decision of the domain.
+fn stored_of(store: &KernelStore, project: &kernel::ProjectScope) -> (i64, i64, bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let read = store.preview(deadline, |preview| {
+        let count = preview.count_project_decisions(project, "domain")?;
+        let listed = preview.projects_with_decisions("domain")?;
+        Ok((
+            count,
+            listed.iter().any(|digest| digest == project.digest()),
+        ))
+    });
+    let (_, (count, listed)) = read.unwrap();
+    (count.live, count.retired_with_text, listed)
+}
+
+/// A retirement with no successor, as an agent's archive is, ends a decision and leaves its text in the store: the count
+/// names it beside the live ones until an operator's rewrite takes the text, and the project stays among those that hold
+/// a decision for as long. A correction's earlier row has a successor and is no decision of its own.
+///
+/// Rejects a count that takes every ended row for a stored text, by which the corrected row and the erased one count,
+/// and a list of projects that drops the one whose only decision was retired with its text.
+#[test]
+fn a_retired_decision_with_its_text_is_counted_beside_the_live_ones_until_an_erase() {
+    let directory = tempfile::tempdir().unwrap();
+    let domains = ["domain".to_string(), "domain".to_string()];
+    let (store, project) = project_store(directory.path(), &domains);
+    assert_eq!(stored_of(&store, &project), (2, 0, true));
+    let retire = store.commit(intent("retire", 'b'), |envelope| {
+        envelope.retire_decision("decision-object-0")?;
+        Ok(String::new())
+    });
+    retire.unwrap();
+    assert_eq!(stored_of(&store, &project), (1, 1, true));
+    let correct = store.commit(intent("correct", 'c'), |envelope| {
+        envelope.correct_decision(
+            "decision-object-1",
+            DecisionSpec {
+                scope_id: Some("scope-own".to_string()),
+                ..decision(7)
+            },
+        )?;
+        Ok(String::new())
+    });
+    correct.unwrap();
+    assert_eq!(stored_of(&store, &project), (1, 1, true));
+    let end = store.commit(intent("retire-the-last", 'd'), |envelope| {
+        envelope.retire_decision("decision-object-7")?;
+        Ok(String::new())
+    });
+    end.unwrap();
+    // No live decision is left: the two that were retired with their text keep the project among those that hold one.
+    assert_eq!(stored_of(&store, &project), (0, 2, true));
+    remediate(&store, "erase", &["decision-object-0", "decision-object-7"]).unwrap();
+    assert_eq!(stored_of(&store, &project), (0, 0, false));
+}
+
 /// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
 /// that counted it as taken would be followed by another for ever. The count of the project refuses it too, whichever
 /// table holds it as retired.

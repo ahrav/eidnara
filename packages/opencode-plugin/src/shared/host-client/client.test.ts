@@ -846,6 +846,9 @@ describe("HostClient", () => {
         expect(await answered(list)).toStrictEqual(list as never);
         const further = [{ ...project, principal: "made up" }, unplaced];
         expect(await answered({ ...list, projects: further })).toStrictEqual(list as never);
+        // A project with memories that were retired with their text has their count, and one without has no such member.
+        const archived = { ...list, projects: [{ ...unplaced, memories: 0, retired: 2 }] };
+        expect(await answered(archived)).toStrictEqual(archived as never);
         expect(await answered({ state: "unavailable" })).toEqual({ state: "unavailable" });
 
         const broken: unknown[] = [
@@ -861,6 +864,8 @@ describe("HostClient", () => {
                 { ...project, directory: undefined },
                 { ...project, directory: "gone" },
                 { ...project, memories: 1.5 },
+                { ...project, retired: 0 },
+                { ...project, retired: "1" },
                 { ...project, waiting: [] },
                 { ...project, waiting: null },
                 { ...project, waiting: { pi: "1" } },

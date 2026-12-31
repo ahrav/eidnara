@@ -20,8 +20,15 @@ pub struct StoredProject {
     pub directory: Option<&'static str>,
     /// The stored memories, never below zero.
     pub memories: i64,
+    /// The memories that a retirement ended with no successor and whose text the store still keeps; absent at zero.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub retired: i64,
     /// The pending capture sources by their harness.
     pub waiting: BTreeMap<String, i64>,
+}
+
+fn is_zero(count: &i64) -> bool {
+    *count == 0
 }
 
 /// The projects of the data root in the order of their digests, and how many are left out behind them.

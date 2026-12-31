@@ -721,6 +721,8 @@ impl Envelope<'_> {
     /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
     /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
     /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.
+    /// `retired_with_text` counts beside them the decisions that a retirement ended with no successor and whose text no
+    /// operator's rewrite has replaced: no read serves one, and the store keeps its text until an erase.
     /// The join starts at the project's rows: a store without statistics starts a plain one at the domain's, which every
     /// project of the store fills.
     ///
@@ -740,20 +742,28 @@ impl Envelope<'_> {
                 "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
                         COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
                      SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
-                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
+                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq),
+                        COUNT(*) FILTER (WHERE {})
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
-                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2",
+                retired_with_text_sql("?3")
             )
         });
+        let marker = operator_marker()?;
         let (count, torn) = self
             .tx
-            .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
-                let count = ProjectDecisionCount {
-                    live: row.get(0)?,
-                    kept_for_one_principal: row.get(1)?,
-                };
-                Ok((count, row.get::<_, i64>(2)?))
-            })
+            .query_row_cached(
+                SQL.as_str(),
+                rusqlite::params![project.digest(), domain_id, marker],
+                |row| {
+                    let count = ProjectDecisionCount {
+                        live: row.get(0)?,
+                        kept_for_one_principal: row.get(1)?,
+                        retired_with_text: row.get(3)?,
+                    };
+                    Ok((count, row.get::<_, i64>(2)?))
+                },
+            )
             .map_err(map_sqlite)?;
         if torn > 0 {
             return Err(KernelError::CorruptCanonicalRow);
@@ -762,20 +772,29 @@ impl Envelope<'_> {
     }
 
     /// The digest of each project of which [`Self::count_project_decisions`] counts a decision of the domain `domain_id`,
-    /// or refuses one that one table holds as live alone. That count checks the scopes, and this read does not. A term of
-    /// another form than a digest, which no route writes, names no project.
+    /// live or retired with its text, or refuses one that one table holds as live alone. That count checks the scopes,
+    /// and this read does not. A term of another form than a digest, which no route writes, names no project.
     pub fn projects_with_decisions(&self, domain_id: &str) -> Result<Vec<String>, KernelError> {
-        self.tx
-            .prepare_cached(
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
                 "SELECT DISTINCT t.exact_value FROM scope_term t
                  WHERE t.dimension='project' AND t.operator='exact'
                    AND length(t.exact_value)=64 AND t.exact_value NOT GLOB '*[^0-9a-f]*'
                    AND EXISTS(
                      SELECT 1 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
                      WHERE d.scope_id=t.scope_id AND o.domain_id=?1
-                       AND (o.invalidated_commit_seq IS NULL OR d.invalidated_commit_seq IS NULL))",
+                       AND (o.invalidated_commit_seq IS NULL OR d.invalidated_commit_seq IS NULL OR {}))",
+                retired_with_text_sql("?2")
             )
-            .and_then(|mut statement| statement.query_map([domain_id], |row| row.get(0))?.collect())
+        });
+        let marker = operator_marker()?;
+        self.tx
+            .prepare_cached(SQL.as_str())
+            .and_then(|mut statement| {
+                statement
+                    .query_map(rusqlite::params![domain_id, marker], |row| row.get(0))?
+                    .collect()
+            })
             .map_err(map_sqlite)
     }
 
@@ -2722,12 +2741,24 @@ pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_
 const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
      WHERE dimension='project' AND operator='exact' AND exact_value=?1";
 
+/// The condition of a decision that a retirement ended with no successor, as an agent's archive does, and whose text no
+/// operator's rewrite has replaced, for a statement that names the tables `d` and `o` and has the operator's marker at the
+/// place `marker`. A correction's and a merge's earlier rows have a successor and are no memory of their own.
+fn retired_with_text_sql(marker: &str) -> String {
+    format!(
+        "o.invalidated_commit_seq IS NOT NULL AND d.invalidated_commit_seq IS NOT NULL
+         AND o.superseded_by IS NULL AND d.decision_payload IS NOT {marker}"
+    )
+}
+
 /// What [`Envelope::count_project_decisions`] counts of one project and one domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProjectDecisionCount {
     pub live: i64,
     /// Those of `live` that are kept for one principal, whichever it is.
     pub kept_for_one_principal: i64,
+    /// The retired decisions with no successor whose text the store still keeps, beside `live`.
+    pub retired_with_text: i64,
 }
 
 /// A row of [`Envelope::project_revisions`].

@@ -1864,8 +1864,12 @@ const isCount = (value: unknown): value is number =>
 
 function isStoredProject(value: unknown): value is StoredProject {
     if (typeof value !== "object" || value === null) return false;
-    const { digest, path, directory, memories, waiting } = value as Record<string, unknown>;
+    const { digest, path, directory, memories, retired, waiting } = value as Record<
+        string,
+        unknown
+    >;
     if (typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest)) return false;
+    if (retired !== undefined && !(isCount(retired) && retired > 0)) return false;
     const isPlaced =
         path === undefined
             ? directory === undefined
@@ -1877,9 +1881,9 @@ function isStoredProject(value: unknown): value is StoredProject {
 
 /** The declared members alone: a further one is not for this client's callers to show. */
 function declaredMembers(project: StoredProject): StoredProject {
-    const { digest, path, directory, memories, waiting } = project;
+    const { digest, path, directory, memories, retired, waiting } = project;
     const placed = path === undefined ? {} : { path, directory };
-    return { digest, ...placed, memories, waiting };
+    return { digest, ...placed, memories, ...(retired !== undefined && { retired }), waiting };
 }
 
 function parseHostProjectsResponse(parsed: Record<string, unknown>): HostProjectsSnapshot {

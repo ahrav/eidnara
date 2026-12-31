@@ -191,8 +191,8 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
     std::fs::remove_dir(base.join("old")).unwrap();
     std::os::unix::fs::symlink(base.join("new"), base.join("old")).unwrap();
     std::fs::write(base.join("gone"), "made up").unwrap();
-    // Of the two memories of `busy` one is rejected and one quarantined. A retired one goes, alice keeps two of her own
-    // and boris one.
+    // Of the two memories of `busy` one is rejected and one quarantined. A retired one goes from the stored count and is
+    // counted apart, with its text, as `retired`; alice keeps two of her own and boris one.
     let busy = base.join("busy");
     open(&daemon, &busy, "made-up-session-1", "pi", None).await;
     let mark =
@@ -222,6 +222,7 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
     commit(&daemon, &busy, "of-boris", "his", own("his", 1)).await;
     let waiting = json!({"cli": 1, "opencode": 1, "pi": 5});
     expected[1] = at_path(&busy, "present", 5, waiting);
+    expected[1]["retired"] = json!(1);
     // A session elsewhere is the only one that is open.
     open(&daemon, &base.join("plain"), SESSION, "pi", None).await;
 
@@ -258,7 +259,9 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
 
 /// A root whose session row an earlier build's open pruned, one that only a tool's route wrote to, which never had a
 /// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root
-/// whose one memory was retired and which holds a row of another domain is no project of the list.
+/// whose one memory was retired, as an agent's archive retires it, and which holds a row of another domain, is a project
+/// of the list for as long as the store keeps the retired memory's text: it is counted apart, as `retired`, and no
+/// longer once an erase has taken the text.
 ///
 /// An earlier build pruned an idle session's row by the times alone and kept the session's state. This build's open keeps
 /// the row beside that state, so the test takes the row out as that build left the store.
@@ -266,7 +269,9 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
 /// No session is open behind the restart. What was typed in OpenCode beside the stored memories, a correction of one as it
 /// can be, is still counted for its harness.
 ///
-/// Rejects a join from the session roots, which loses the first four, and a list of the scopes, which shows the last.
+/// Rejects a join from the session roots, which loses the first four, a list of the scopes, which shows the erased
+/// one, a count that takes the retired memory for a stored one of `memories`, and a list without the project whose
+/// only memory an archive retired, whose text the store still holds.
 #[tokio::test]
 async fn a_project_without_a_path_is_named_by_its_digest() {
     let daemon = KernelDaemon::start().await;
@@ -325,6 +330,16 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
         without_path(&queued, 0, json!({"opencode": 2})),
         at_path(&recent, "present", 0, json!({})),
     ];
+    let retired = json!({"digest": digest(&ended), "memories": 0, "retired": 1, "waiting": {}});
+    let with_retired = [expected.clone(), vec![retired]].concat();
+    assert_eq!(
+        listed(&daemon).await,
+        Some((in_digest_order(with_retired), 0))
+    );
+    // The operator's erase takes the text, and with it the project's place in the list.
+    open(&daemon, &ended, "ended", "cli", None).await;
+    let erase = json!({"op": "erase_decision", "object_id": "ended", "operator_id": "made-up"});
+    commit(&daemon, &ended, "ended", "erase", vec![erase]).await;
     assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
     daemon.shutdown().await;
 }
@@ -656,12 +671,14 @@ async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
         open(&daemon, &base.join(name), name, "cli", None).await;
         commit(&daemon, &base.join(name), name, name, memories(name, 1)).await;
     }
-    let list = |names: &[&str]| {
-        let object =
-            |name| json!({"digest": digest(&base.join(name)), "memories": 1, "waiting": {}});
-        Some((in_digest_order(names.iter().map(object).collect()), 0))
+    // The projects of `names` hold their one memory live, and those of `ended` hold it retired with its text.
+    let list = |names: &[&str], ended: &[&str]| {
+        let live = |name| json!({"digest": digest(&base.join(name)), "memories": 1, "waiting": {}});
+        let retired = |name| json!({"digest": digest(&base.join(name)), "memories": 0, "retired": 1, "waiting": {}});
+        let objects = names.iter().map(live).chain(ended.iter().map(retired));
+        Some((in_digest_order(objects.collect()), 0))
     };
-    assert_eq!(listed(&daemon).await, list(&["one", "two", "three"]));
+    assert_eq!(listed(&daemon).await, list(&["one", "two", "three"], &[]));
     let raw = Connection::open(daemon.store().db_path_for_test()).unwrap();
     let row = |sql: &str| assert_eq!(raw.execute(sql, []), Ok(1), "{sql}");
 
@@ -676,12 +693,18 @@ async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
     // A term of another form than a digest, which no route writes, names no project of the list.
     row("UPDATE scope_term SET exact_value='another'
          WHERE scope_id=(SELECT scope_id FROM decisions WHERE object_id='three-0')");
-    assert_eq!(listed(&daemon).await, list(&["one", "two"]));
+    assert_eq!(listed(&daemon).await, list(&["one", "two"], &[]));
     // A decision that one of its two tables alone holds as ended is neither counted nor passed over. It is ended once
-    // both hold it so.
-    for (name, first, then, left) in [
-        ("one", "decisions", "object_registry", &["two"][..]),
-        ("two", "object_registry", "decisions", &[]),
+    // both hold it so, and is counted as retired from then on: the row has no successor and still holds its text.
+    for (name, first, then, left, ended) in [
+        (
+            "one",
+            "decisions",
+            "object_registry",
+            &["two"][..],
+            &["one"][..],
+        ),
+        ("two", "object_registry", "decisions", &[], &["one", "two"]),
     ] {
         let end = |table: &str| {
             row(&format!(
@@ -692,7 +715,7 @@ async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
         end(first);
         assert_eq!(listed(&daemon).await, None, "{first}");
         end(then);
-        assert_eq!(listed(&daemon).await, list(left));
+        assert_eq!(listed(&daemon).await, list(left, ended));
     }
     // A statement of the Memory Store that fails, well ahead of the deadline.
     let renamed = Connection::open(memory_path(&daemon))

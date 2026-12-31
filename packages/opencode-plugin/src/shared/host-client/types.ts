@@ -94,6 +94,8 @@ export interface StoredProject {
     directory?: "present" | "absent";
     /** What is stored: neither what a session's list shows nor what a block can read. */
     memories: number;
+    /** The memories that a retirement ended with no successor, as an agent's archive does, and whose text the store still keeps. Absent where there is none. */
+    retired?: number;
     waiting: Readonly<Record<string, number>>;
 }
 

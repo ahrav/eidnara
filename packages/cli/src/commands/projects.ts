@@ -43,7 +43,7 @@ const FOUND =
     "found by its digest: the store holds no session of Pi or OpenCode for it, and so no path";
 
 function projectLines(project: StoredProject, asked?: string): string[] {
-    const { digest, path, directory, memories, waiting } = project;
+    const { digest, path, directory, memories, retired, waiting } = project;
     const waits = [...new Set([...HARNESSES.keys(), ...Object.keys(waiting)])]
         .filter((name) => Object.hasOwn(waiting, name))
         .map((name) => `${waiting[name]} (${HARNESSES.get(name) ?? name})`);
@@ -53,9 +53,11 @@ function projectLines(project: StoredProject, asked?: string): string[] {
             : asked === undefined
               ? `project:${digest}  (no path is kept for it)`
               : `${asked}  (${FOUND})`;
-    const counts = `memories stored: ${memories}  waiting: ${waits.join(", ") || "none"}`;
+    // An agent's archive hides a memory from every read and leaves its text in the store until an erase.
+    const archived = retired === undefined ? "" : `  archived, text kept: ${retired}`;
+    const counts = `memories stored: ${memories}${archived}  waiting: ${waits.join(", ") || "none"}`;
     const lines = [escapeControls(`${named}  ${counts}`)];
-    if (directory === "absent" && memories + waits.length > 0) lines.push(GONE);
+    if (directory === "absent" && memories + (retired ?? 0) + waits.length > 0) lines.push(GONE);
     const drop = waiting.pi || waiting.opencode ? DROP : "";
     if (directory === "absent" && waits.length > 0) lines.push(GONE_WAITING + drop);
     return lines;

@@ -91,6 +91,8 @@ fn read_stores(
             let scope = ProjectScope::new(&digest)?;
             let count = preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID)?;
             project.memories = count.live;
+            // No read serves these, and the store keeps their text until an erase: an agent's archive leaves one.
+            project.retired = count.retired_with_text;
             project.digest = digest;
             projects.push(project);
         }
