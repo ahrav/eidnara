@@ -66,7 +66,7 @@ export interface EidnaraMemoryArgs extends ImitatedReducedArgs {
     reason?: string;
     /** What showed a finding; stored as the rationale, ahead of `reason`. */
     evidence?: string;
-    /** Whether a `create` on a route that names a person is for the whole project; no other call reads it. */
+    /** Whether a `create`, or a change of a memory of the project, is for the whole project; read on a route that names a person. */
     forProject?: boolean;
 }
 

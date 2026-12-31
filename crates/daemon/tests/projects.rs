@@ -256,9 +256,12 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
     daemon.shutdown().await;
 }
 
-/// A root whose session row the store pruned at its next open, one that only a tool's route wrote to, which never had a
+/// A root whose session row an earlier build's open pruned, one that only a tool's route wrote to, which never had a
 /// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root
 /// whose one memory was retired and which holds a row of another domain is no project of the list.
+///
+/// An earlier build pruned an idle session's row by the times alone and kept the session's state. This build's open keeps
+/// the row beside that state, so the test takes the row out as that build left the store.
 ///
 /// No session is open behind the restart. What was typed in OpenCode beside the stored memories, a correction of one as it
 /// can be, is still counted for its harness.
@@ -305,17 +308,13 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     open(&daemon, &recent, "recent", "pi", None).await;
     pass(&daemon, "recent").await;
     let store = daemon.memory_store().unwrap();
-    let aged = store.with_fenced_conn_for_test(|conn| {
+    let pruned_rows = store.with_fenced_conn_for_test(|conn| {
         conn.execute(
-            "UPDATE cache_state SET last_activity_at=0 WHERE session_id='old'",
-            [],
-        )?;
-        conn.execute(
-            "UPDATE transform_session_roots SET observed_at=0 WHERE session_id='old'",
+            "DELETE FROM transform_session_roots WHERE session_id='old'",
             [],
         )
     });
-    assert_eq!(aged.unwrap(), 1);
+    assert_eq!(pruned_rows.unwrap(), 1);
     drop(store);
     let daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
     let without_path = |root: &Path, memories: usize, waiting: Value| json!({"digest": digest(root), "memories": memories, "waiting": waiting});

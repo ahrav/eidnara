@@ -318,6 +318,11 @@ impl ScopeFilter {
         }
     }
 
+    /// The project the filter answers for.
+    pub(crate) fn project(&self) -> &ProjectScope {
+        &self.project
+    }
+
     /// [`ProjectBinding::scope_id`] of the filter's project.
     pub(crate) fn scope_id(&self) -> String {
         scope_id_of(self.project.digest())

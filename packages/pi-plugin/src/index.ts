@@ -22,6 +22,7 @@ import type {
 import {
     contextResearcherOffText,
     isCompactionEnabled,
+    isReduceOffered,
 } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -80,6 +81,7 @@ import {
     foldsNothing,
     unservedByAnswer,
 } from "@eidnara/opencode/shared/credential-notice";
+import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -736,6 +738,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
+    const reduceOff = !PI_TRANSFORM_AVAILABLE || !isReduceOffered(config);
     // Pi configures child-runner extensions once at boot because the allowlist is user-tier only.
     // The returned merged config strips project-level subagent extension settings.
     configurePiSubagentExtensions(config.pi?.subagent_extensions);
@@ -787,6 +790,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff: compactionOffText(foldAuthorityOf(loaded)),
+        foldAuthority: pluginFoldAuthority(projectDir, loaded, () => {}),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
         foldsNothing: () => isUnfolded,
@@ -798,6 +802,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
+        withholdsResults: boolean;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -819,7 +824,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission, unreadTransientTools }: LoadPiConfigResult,
+        { config: cfg, admission, unreadTransientTools, withholdsResults }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
@@ -827,6 +832,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             config: cfg,
             admission,
             unreadTransientTools,
+            withholdsResults,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -892,11 +898,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         isLoading: true,
         todowriteEnabled,
         todowriteCommandEnabled: true,
-        compactionOff,
+        compactionOff: reduceOff,
+        editsAlone: daemonSessionDeps.foldAuthority?.editsAlone,
         foldsIn: (projectRoot) =>
             PI_TRANSFORM_AVAILABLE &&
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
+        withholdsResults: (projectRoot) => resolveProjectDepsForDir(projectRoot).withholdsResults,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
         // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
@@ -907,7 +915,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         namesPerson: loaded.person !== undefined,
     });
     info(
-        compactionOff
+        reduceOff
             ? todowriteEnabled
                 ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
                 : "registered tools: eidnara_search, eidnara_memory, eidnara_note (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)"
@@ -922,7 +930,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
         const isStart = event.type === "session_start";
         try {
-            const names = giveBackTools(pi, ctx, { isStart, compactionOff }).join(", ");
+            const names = giveBackTools(pi, ctx, { isStart, compactionOff: reduceOff }).join(", ");
             if (names === "") return;
             info(`gave back tools: ${names} (they were off in this session)`);
             const shown = globalThis as Record<symbol, unknown>;
@@ -1093,6 +1101,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typing.silenced = Math.max(0, typing.silenced - marked(typing.waiting) + marked(kept));
         typing.waiting = kept;
     }
+    /**
+     * Aborts as the session ends, ahead of all that its end waits for. It ends the researcher's call of `/eidnara-aug`,
+     * and the call of a turn's checkpoint, which holds the lane that the last checkpoint needs.
+     */
+    const turnsOver = new AbortController();
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
@@ -1104,6 +1117,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             own.push({ text, given });
             if (own.length > MAX_OWN_SENDS) own.shift();
         },
+        turnsOver.signal,
     );
     info(
         bootProjectDeps.context_researcherConfig
@@ -1337,7 +1351,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
-            if (!eidnaraFolds && !deps.projectIdentity) {
+            if (!isReduceOffered(deps.config) && !deps.projectIdentity) {
                 showPass(ctx, sessionId, false);
                 return undefined;
             }
@@ -1407,7 +1421,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         providerId: model?.provider ?? null,
                         modelKey,
                         systemPromptHash,
-                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
+                        reduceRegistered: !reduceOff && hostKeepsTool(pi, "eidnara_reduce"),
                         todowriteRegistered: keepsOwnTodowrite(pi),
                         messages,
                         completedAtMs,
@@ -1562,8 +1576,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const sendCapture = createMemoryCaptureCheckpoint(captureClient);
     const captureCheckpoint: typeof sendCapture = (input) =>
         sendCapture({ signal: endOverdue.signal, ...input });
-    /** Ends the call of a turn's checkpoint as the session ends. It holds the lane that the last checkpoint needs. */
-    const turnsOver = new AbortController();
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
@@ -2705,7 +2717,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
 
     const servesTags = (ctx: unknown): boolean => {
-        if (compactionOff) return false;
+        if (reduceOff) return false;
         const sessionId = sessionIdFromContext(ctx);
         return sessionId !== undefined && taggedSessions.has(sessionId);
     };

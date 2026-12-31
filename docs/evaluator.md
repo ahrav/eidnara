@@ -1836,7 +1836,7 @@ quantities `gen/gen-statistics-golden.ts` pins.
 | `pairs[].task`, `pairs[].question`, `pairs[].key` | The task id (`stale-<i>`), the question the pair asks, and the claim key the arms name. |
 | `pairs[].stale_value`, `pairs[].live_value` | The two values the grader reads. |
 | `pairs[].restating_ordinal`, `pairs[].restatement` | The restatement's ordinal in the harness session, the `N` of every marker, and where the request serves it (`m0`, `m1`, `raw`, `absent`). |
-| `pairs[].stale_tier`, `pairs[].stale_block` | `1..=4`: the first stored tier (`p1` to `p4`) of the stale segment whose served form (escaped and heading-guarded as the renderer serves it) is the rendered body, `0` when none matches; and whether that segment is in `m0` or `m1`. |
+| `pairs[].stale_tier`, `pairs[].stale_block` | `1..=4`: the first stored tier (`p1` to `p4`) of the stale segment whose served form is the rendered body, `0` when none matches (the form as this build's renderer serves it: `(` for the `[` of `[corrected @`, `[retracted @` and `[corrections: `, escaped, and a `## ` line indented behind each of seven line ends; a capture of an earlier build that holds one of these can read `0`); and whether that segment is in `m0` or `m1`. |
 | `pairs[].delivery`, `pairs[].stale_elsewhere` | `StaleDelivery` over every text part of the request (history, raw tail, and hint), and whether the stale value is served outside the stale segment's body. |
 | `pairs[].history`, `pairs[].stale_spans` | The part holding the stale segment (`messages[message].content[part]`) and the value's UTF-8 byte spans in its body. |
 | `pairs[].request` | The provider request as the harness sent it: arm (a). |

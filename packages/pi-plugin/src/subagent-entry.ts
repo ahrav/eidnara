@@ -67,6 +67,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 config: cfg,
                 person,
                 registrationPromptSurface,
+                withholdsResults,
             } = loadPiConfig({
                 cwd: resolveProjectRootDirectory(process.cwd()),
             });
@@ -86,6 +87,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 todowriteEnabled: cfg.todowrite.enabled !== false,
                 todowriteCommandEnabled: false,
                 promptSurface: registrationPromptSurface,
+                withholdsResults: () => withholdsResults,
             });
 
             log(
