@@ -970,7 +970,9 @@ What a fresh install does:
 `release/contract-release.json` is the manifest of release 1 of the [portable contract](docs/portable-contract.md),
 the Bind, Find and Read that a host or a client of your own speaks with a daemon of this product. It names the
 contract, its case files, the reference client, the conformance suite and one pinned build, all in this repository.
-The build holds the daemon's binary and the reference client, and needs no coding agent and no model.
+The build holds the daemon's binary and the reference client, and needs no coding agent and no model. The manifest's
+`build.contract_versions` lists the versions of the contract that this build binds, which is version 1 alone, and
+`build.program_sha256` is the SHA-256 of its `eidnara-host`.
 
 It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a process file system at `/proc` from whose
 `/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and that `/proc/self/fd` is there
@@ -1284,8 +1286,15 @@ it to a provider which records a bounded scan reads; the cases with a scan bound
 correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
-`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
-names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
+`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
+release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
+commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
+`eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
+start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
+`build`. Take the case files from a checkout of the release's tag. The second line that
+`package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
+result where that program is the launcher. The suite's own test runs version 2's cases on its scripted provider that lists
+every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, nor the source
 `host_references`, so its report names each case that needs one, or that source, as not served, and which leaves the
