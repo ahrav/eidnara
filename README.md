@@ -1954,8 +1954,9 @@ In OpenCode, what you typed behind a command's name is read later only where the
 run that command; where its list answered and it has done neither, the session says so once.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 `memory.enabled` at `false` in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has
-no line on saving to memory. The tool goes by your file as the harness read it when it loaded the plugin: OpenCode once at
-its process's start, Pi at each new session; the guidance goes by the daemon's read of its own user file each time a
+no line on saving to memory. The tool goes by your file as the harness read it when it loaded the plugin: an OpenCode
+server when it opened the session's directory, Pi at each new session; the guidance goes by the daemon's read of its own
+user file each time a
 session's route opens. Where the two read different files, or until both have read an edit, the tool and the guidance can
 differ. With memory off in a project's file alone `eidnara_memory` is offered and refuses. In both, `eidnara_search` has
 the summaries alone; in OpenCode the tool goes, of a project's files, by the one at the checkout's root alone, wherever the
