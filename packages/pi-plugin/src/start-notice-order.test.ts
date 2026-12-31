@@ -343,6 +343,20 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(2)).toEqual([
                 [expect.stringContaining("This session could not write one"), "warning"],
             ]);
+
+            // One client serves the sessions of other projects as well, whose files this run has not loaded.
+            const off = { cause: "switch", tier: "project", unread: false } as const;
+            for (const [shownPath, root] of [
+                ["other.jsonc", "/"],
+                ["eidnara.jsonc", process.cwd()],
+            ] as const) {
+                const memoryOff = { ...off, shownPath };
+                answered({ memoryOff }, Uint8Array.of(3), undefined, root);
+                module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            }
+            expect(notify.mock.calls.slice(3)).toEqual([
+                [expect.stringContaining("the project's file eidnara.jsonc"), "warning"],
+            ]);
         } finally {
             leftOutSpy.mockRestore();
             clientSpy.mockRestore();

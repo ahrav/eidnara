@@ -42,6 +42,7 @@ import {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
+import { readRouteAnswer } from "../../shared/host-client/route-answer";
 import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
@@ -3020,6 +3021,34 @@ describe("transient route-open rejections retry inside the deadline", () => {
 });
 
 describe("what the host answers about a route", () => {
+    test("names the file that turned memory off to the listener, also where no addresses are known, and by session and root", async () => {
+        const off = readRouteAnswer({
+            memory_off: { cause: "switch", tier: "user", file: "eidnara.jsonc" },
+        });
+        for (const current of [() => ({}), () => undefined]) {
+            const heard: unknown[] = [];
+            const transport = new HostModuleTransport({
+                connectionFile: join(tmpdir(), "unused-eidnara-host.json"),
+                addresses: { current } as AddressSource,
+                onRouteAnswer: ({ memoryOff }, _daemon, _addresses, root) =>
+                    void heard.push([memoryOff, root]),
+            });
+            const client = {
+                ...ownBuild,
+                routeOpen: async () => new RouteHandle(1, 1, off),
+            } as unknown as HostClient;
+            const inside = internals(transport);
+            inside.client = client;
+            inside.ensureConnected = async () => over(inside, client);
+            expect(transport.memoryOffOf("s", "/tmp")).toBeUndefined();
+            await inside.ensureRoute("s", "/tmp", Deadline.start(5_000));
+            expect(heard).toEqual([[off.memoryOff, "/tmp"]]);
+            expect(transport.memoryOffOf("s", "/tmp")).toEqual(off.memoryOff);
+            expect(transport.memoryOffOf("other", "/tmp")).toBeUndefined();
+            expect(transport.memoryOffOf("s", "/")).toBeUndefined();
+        }
+    });
+
     test("reaches the listener once for each route, and a listener that throws costs no route", async () => {
         const heard: unknown[] = [];
         const daemonId = Uint8Array.of(7);

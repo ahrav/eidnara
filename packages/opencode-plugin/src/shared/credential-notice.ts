@@ -11,6 +11,7 @@ import type {
     ModelExecutionProvider,
 } from "./host-client/types";
 import { type ConnectionOrigin, resolveConnectionOrigin } from "./host-lifecycle/ownership";
+import { memoryOffSentence } from "./kernel-client/state";
 import { memoryAutoCaptureEnabled } from "./memory-capture";
 import {
     credentialName,
@@ -246,7 +247,7 @@ export function unservedByAnswer(
     return () => (named() === undefined ? unserved : keyless);
 }
 
-type Subject = ModelExecutionProvider | "runner";
+type Subject = ModelExecutionProvider | "runner" | "memory";
 
 interface Notice {
     readonly cause: string;
@@ -305,7 +306,8 @@ function noticeParts(notices: Iterable<Notice>): NoticePart[] {
 /**
  * Notices about what a session goes without at the daemon that this process is connected to: one for each provider whose
  * credentials or address differ, and one where the daemon has no runner for this harness. Each is given once for a daemon, and one
- * about a provider once for a daemon and a list of summarizer models, since the list decides what is lost. A notice
+ * about a provider once for a daemon and a list of summarizer models, since the list decides what is lost. One says which file
+ * the daemon reads the memory as off by, in a session whose plugin reads it as on. A notice
  * waits until it has been shown to the user. Until then each answer to a route updates it. An answer of another daemon
  * removes it, and so does one that has no such reason, or by which the session loses nothing. `withheldRunner` says why
  * this process has no runner to offer, where it has none, and `runnerLeftOut` why the daemon took none from its start.
@@ -337,6 +339,7 @@ export function createRouteNotices(
             answer: RouteAnswer,
             daemonId: Uint8Array | undefined,
             addresses: MovedAddresses = {},
+            isOfProject = true,
         ): string | undefined {
             const { credentialDifferences, harnessUnavailable } = answer;
             const answering = Buffer.from(daemonId ?? []).toString("hex");
@@ -383,6 +386,12 @@ export function createRouteNotices(
                 const why = { withheld: withheldRunner(harness), leftOut, key: ofKey };
                 wait("runner", { ...runnerNotice(harness, jobs, why, origin), keyOf: joined });
             }
+            // A plugin that reads memory as off itself has said so, with its own file. `config` is that of one project.
+            const off = config.memory?.enabled === false ? undefined : answer.memoryOff;
+            if (off && isOfProject) {
+                const remedy = "Change or repair the file, and start a new session.";
+                wait("memory", { cause: memoryOffSentence([off]), remedy, isOfInstance: true });
+            } else if (isOfProject) waiting.delete("memory");
             if (credentialDifferences === undefined) return told();
             for (const provider of MODEL_EXECUTION_PROVIDERS) {
                 const difference = differenceFor(provider, answer);

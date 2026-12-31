@@ -14,8 +14,15 @@ import {
     contestMemoryId,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { Deadline } from "./host-client";
+import { readMemoryOff } from "./host-client/memory-off";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
+import {
+    ANSWERED_PROJECT,
+    overAnsweredRoute,
+    SWITCHED_OFF_PROJECT,
+    UNREAD_PROJECT_FILE,
+} from "./kernel-client-testing/answered-route";
 import {
     FakeKernel,
     FakeKernelTransport,
@@ -1994,6 +2001,85 @@ describe("renderMemoryList", () => {
         expect(await h.list("list tabs")).toBe(
             'The newest rows of /repo/project hold no memory with "tabs". Older rows were not read, so there may be one.',
         );
+    });
+
+    for (const [answer, says] of [
+        [UNREAD_PROJECT_FILE, "that the project's file is unread"],
+        [SWITCHED_OFF_PROJECT, "that the project's file turns it off"],
+    ] as const)
+        test(`names the file that holds memory off where the route's open answered ${says}`, async () => {
+            const list = (stored: boolean) =>
+                overAnsweredRoute(answer, async (client, kernel) => {
+                    const object_id = id(1);
+                    if (stored)
+                        kernel.seedDecision({
+                            object_id,
+                            decision_kind: "PROJECT_RULES",
+                            summary: "User stated: Always run clippy.",
+                        });
+                    const request = { words: [], page: 1 };
+                    const memoryNotice = MEMORY_EXTRACTION_WAITS_NOTICE;
+                    const asked = { projectRoot: ANSWERED_PROJECT, request, memoryNotice };
+                    return renderMemoryList({ client, ...asked });
+                });
+            for (const stored of [false, true]) {
+                const [first, ...page] = (await list(stored))?.text.split("\n") ?? [];
+                expect(first).toContain("the project's file eidnara.jsonc");
+                expect(first).toContain("a new session reads the file again");
+                expect(first?.includes("1 memory listed here is given to no session")).toBe(stored);
+                expect(page.includes(`- ${id(1)}`)).toBe(stored);
+                if (!stored) expect(page[0]).toStartWith("/repo/project has no memory to list.");
+                // The page says of the block and of the daemon's reading what is so with memory on.
+                for (const line of [
+                    DAEMON_MAY_READ_OFF,
+                    CANNOT_TELL,
+                    MEMORY_EXTRACTION_WAITS_NOTICE,
+                ])
+                    expect(page).not.toContain(line);
+            }
+        });
+
+    // Each answer of the daemon goes by the route of its time. Rejects a first line by the route ahead of the read, in either
+    // direction, and one that is lost with the connection.
+    test("says that memory is off by the route that its rows were read on, also behind a lost connection", async () => {
+        const off = readMemoryOff({ cause: "switch", tier: "user", file: "eidnara.jsonc" });
+        const says =
+            "Memory is off for this project: memory.enabled counts as false in your own file";
+        for (const [before, after, moves] of [
+            [off, undefined, false],
+            [undefined, off, false],
+            [off, off, true],
+            // The route alone goes, at the page's last question, on the marks of the memory that contests the listed one.
+            [off, off, "route"],
+        ] as const) {
+            const h = harness();
+            h.capture(1, "Assistant reported: The limit is 500.", true);
+            h.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            h.kernel.readRowCap = 1;
+            let [route, daemon]: [typeof off, number] = [before, 1];
+            const call = h.transport.call.bind(h.transport);
+            Object.assign(h.transport, {
+                memoryOffOf: () => route,
+                connectionIdentity: () => String(daemon),
+                call: async (request: Parameters<typeof call>[0]) => {
+                    route = after;
+                    h.kernel.memoryOff = after !== undefined;
+                    const reply = await call(request);
+                    if (moves === "route" && request.method === "kernel.chain") route = undefined;
+                    // The connection is lost once, behind the first answer, and takes the route along.
+                    if (moves === true && daemon === 1) {
+                        daemon = 2;
+                        queueMicrotask(() => (route = undefined));
+                    }
+                    return reply;
+                },
+            });
+            const page = await h.list();
+            expect(page).toContain(`- ${id(2)}`);
+            expect(page.startsWith(says)).toBe(after !== undefined);
+        }
     });
 
     test("answers with the state when the daemon is away, also where memory is off", async () => {

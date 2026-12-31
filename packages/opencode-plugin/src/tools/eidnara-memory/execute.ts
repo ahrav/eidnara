@@ -1072,7 +1072,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
             if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
-            if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
+            const isOff = ["invalid:admission_policy", "disabled"].includes(refusal);
+            if (isOff || probe.state.kind === "unavailable") {
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger. A store that is busy or not open looks for no receipt either, and a probe that got no answer read none or lost it. So none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }

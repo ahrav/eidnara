@@ -1,6 +1,7 @@
 import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
+import { readMemoryOff } from "../../shared/host-client/memory-off";
 import {
     ConnectionIdentityChangedError,
     KernelClient,
@@ -502,6 +503,19 @@ describe("executeEidnaraMemory", () => {
             );
             expect<unknown>([lose, kernel.nextCommitState]).toEqual([false, null]);
         }
+        // The same where the check opened the route anew, and the daemon named the file that turned memory off by then.
+        const named = readMemoryOff({ cause: "switch", tier: "user", file: "eidnara.jsonc" });
+        let off: typeof named;
+        const call: typeof send = async (args) => {
+            off = args.method === "kernel.commit" ? named : undefined;
+            return send(args);
+        };
+        const opened = Object.assign(transport, { call, memoryOffOf: () => off });
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        expect(await archive("mem_a", "call-archive")).toEndWith(
+            "was archived by an earlier delivery of this call (disabled).",
+        );
+        Object.assign(opened, { call: send, memoryOffOf: () => undefined });
         // With the check answered the same delivery replays, and a memory that never was is missing.
         expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
             outcome: "already applied",

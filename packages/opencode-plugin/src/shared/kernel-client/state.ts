@@ -10,6 +10,7 @@
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
+import type { RouteMemoryOff } from "../host-client/memory-off";
 import { buildRefusalAdvice, UNCONFIRMED_CAUSE } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
@@ -76,8 +77,14 @@ export type MemoryState =
     | { kind: "invalid"; reason: Exclude<InvalidReason, "unsupported_retention"> }
     /** `path` names the daemon's path that refused. */
     | { kind: "invalid"; reason: "unsupported_retention"; path?: "memory_write" }
-    | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
+    | { kind: "disabled"; sources?: readonly OffSource[] }
     | { kind: "cancelled" };
+
+/** A file that turns memory off: one that the plugin's own load read, or the one that the daemon named at the route's open. */
+export type OffSource = MemoryOffSource | RouteMemoryOff;
+
+const namedAtOpen = (sources: readonly OffSource[] = []) => sources.find((from) => "cause" in from);
+const OWNER = { user: "your own", project: "the project's", checkout_root: "the checkout root's" };
 
 /** `kind` for members without a reason, `kind:reason` for members with one. */
 export type StateKey = MemoryState extends infer S
@@ -100,31 +107,36 @@ export interface Guidance {
 /**
  * The switch, with each file in which the plugin's own load read its `false`. Of a file that it could not read it says that
  * instead, since nobody wrote the switch there. `sources` are the files that turned the switch at `key` off. With none it
- * names the switch alone, so it is asked only where that one is known to be off.
+ * names the switch alone, so it is asked only where that one is known to be off. Of a file that the daemon named it says also
+ * what brings the memory back, and claims no more than that where the daemon's cause is one that this client does not know.
  */
 export function memoryOffCause(
-    sources: readonly MemoryOffSource[] = [],
+    sources: readonly OffSource[] = [],
     key: "memory.enabled" | "memory.auto_capture" = "memory.enabled",
 ): string {
     const files = (isUnread: boolean) =>
         sources
             .filter(({ unread = false }) => unread === isUnread)
-            .map(
-                ({ tier, shownPath }) =>
-                    `${tier === "user" ? "your own file" : "the project's file"} ${shownPath}`,
-            );
+            .map(({ tier, shownPath }) => `${tier ? OWNER[tier] : "the"} file ${shownPath}`);
+    const opened = namedAtOpen(sources);
     const [unread, off] = [files(true), files(false)];
     const causes =
         unread.length > 0
             ? [`Eidnara cannot read ${unread.join(" and ")}; \`eidnara doctor\` says why`]
             : [];
+    const isOther = opened?.cause === "other";
+    const says = isOther ? "memory is off" : `${key} ${opened ? "counts as" : "="} false`;
     if (off.length > 0 || causes.length === 0)
-        causes.push(`${key} = false${off.map((file) => ` in ${file}`).join(" and")}`);
+        causes.push(`${says}${off.map((file) => ` in ${file}`).join(" and")}`);
+    if (opened) causes.push("a new session reads the file again");
     return causes.join(", and ");
 }
 
-function memoryOffSentence(sources?: readonly MemoryOffSource[]): string {
-    return `Memory is disabled by configuration (${memoryOffCause(sources)}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+export function memoryOffSentence(sources?: readonly OffSource[]): string {
+    const since = namedAtOpen(sources)
+        ? "The daemon read this when it opened this session's route, and it holds from this session's start."
+        : "The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.";
+    return `Memory is disabled by configuration (${memoryOffCause(sources)}). ${since}`;
 }
 
 export const MEMORY_STATE_GUIDANCE = {
@@ -262,6 +274,12 @@ export function guidanceFor(state: MemoryState): Guidance {
     return MEMORY_STATE_GUIDANCE[stateKey(state)];
 }
 
+/** The word of a status in the place of a count, where the daemon named a file for memory that is off. */
+export function memoryOffWord(state: MemoryState): string | undefined {
+    if (state.kind !== "disabled" || !namedAtOpen(state.sources)) return undefined;
+    return `off: ${memoryOffCause(state.sources)}`;
+}
+
 export const ALL_STATE_KEYS = Object.keys(MEMORY_STATE_GUIDANCE) as StateKey[];
 
 export const available = (): MemoryState => ({ kind: "available" });
@@ -271,7 +289,7 @@ export const unavailable = (reason: UnavailableReason): MemoryState => ({
 });
 export const conflict = (reason: ConflictReason): MemoryState => ({ kind: "conflict", reason });
 export const invalid = (reason: InvalidReason): MemoryState => ({ kind: "invalid", reason });
-export const disabled = (sources?: readonly MemoryOffSource[]): MemoryState => ({
+export const disabled = (sources?: readonly OffSource[]): MemoryState => ({
     kind: "disabled",
     sources,
 });

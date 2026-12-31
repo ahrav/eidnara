@@ -61,6 +61,7 @@ import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/
 import {
     disabled,
     type KernelMemorySnapshot,
+    memoryOffWord,
     readSearchMemorySnapshot,
     stateKey,
 } from "../shared/kernel-client";
@@ -654,6 +655,7 @@ export function buildSidebarSnapshot(
             ...memoryCounts,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
+            memoryOffWord: memory && memoryOffWord(memory.state),
             ...(memory && memory.state.kind !== "disabled"
                 ? shownMemoryRoots(directory, memory)
                 : {}),

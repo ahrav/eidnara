@@ -64,6 +64,7 @@ export {
     leavesCanonicalRows,
     MEMORY_STATE_GUIDANCE,
     type MemoryState,
+    memoryOffWord,
     type StateKey,
     stateKey,
     UNAVAILABLE_REASONS,

@@ -2,6 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { buildSidebarSnapshot } from "../plugin/rpc-handlers";
 import { KernelClient, readSearchMemorySnapshot } from "../shared/kernel-client";
+import {
+    overAnsweredRoute,
+    SWITCHED_OFF_PROJECT,
+    UNREAD_PROJECT_FILE,
+} from "../shared/kernel-client-testing/answered-route";
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { NO_KEY } from "../shared/moved-address";
 import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
@@ -66,6 +71,22 @@ describe("the sidebar's values", () => {
         expect(sidebarValues(stale).memories).toBe("4+ (stale)");
         expect(sidebarValues(cut).memories).toBe("4+");
     });
+
+    for (const [answer, says] of [
+        [UNREAD_PROJECT_FILE, "that the project's file is unread"],
+        [SWITCHED_OFF_PROJECT, "that the project's file turns it off"],
+    ] as const)
+        test(`name the file that holds memory off where the route's open answered ${says}`, async () => {
+            const memory = await overAnsweredRoute(answer, (client) =>
+                readSearchMemorySnapshot(client),
+            );
+            const answered = buildSidebarSnapshot("ses-answered", process.cwd(), undefined, memory);
+            // The terminal gets the snapshot as JSON.
+            const { memories } = sidebarValues(JSON.parse(JSON.stringify(answered)));
+            expect(memories).toStartWith("off: ");
+            expect(memories).toContain("the project's file eidnara.jsonc");
+            expect(memories).toContain("a new session reads the file again");
+        });
 
     test("say of which root the count is, and of which one the block where that is another", () => {
         const read = snapshot({});

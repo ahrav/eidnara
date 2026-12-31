@@ -5,10 +5,16 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { setHarness } from "@eidnara/opencode/shared/harness";
+import { readSearchMemorySnapshot } from "@eidnara/opencode/shared/kernel-client";
 import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
+import {
+    overAnsweredRoute,
+    SWITCHED_OFF_PROJECT,
+    UNREAD_PROJECT_FILE,
+} from "@eidnara/opencode/shared/kernel-client-testing/answered-route";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
@@ -19,7 +25,12 @@ import {
 } from "@eidnara/opencode/testing/checkout-tree";
 import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
+import {
+    buildPiStatusDetail,
+    memoryCountText,
+    type StatusDialogDeps,
+    showStatusDialog,
+} from "./status-dialog";
 
 // As the extension does when Pi loads it.
 setHarness("pi");
@@ -116,6 +127,18 @@ function daemonSource(initial: RustSessionStatus, read = async () => initial) {
 }
 
 describe("Pi status dialog", () => {
+    it("names the file by which the daemon reads memory as off in the place of the count", async () => {
+        for (const answer of [UNREAD_PROJECT_FILE, SWITCHED_OFF_PROJECT]) {
+            const memory = await overAnsweredRoute(answer, (client) =>
+                readSearchMemorySnapshot(client),
+            );
+            const text = memoryCountText(memory, { beginsWithMemories: true });
+            expect(text).toStartWith("off: ");
+            expect(text).toContain("the project's file eidnara.jsonc");
+            expect(text).toContain("a new session reads the file again");
+        }
+    });
+
     it("displays live usage against the output-reserved safe window without a daemon status", () => {
         const sessionId = "ses-status-reserved-window";
         const detail = buildPiStatusDetail(

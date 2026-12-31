@@ -11,6 +11,11 @@ import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { createToolRegistry } from "../../plugin/tool-registry";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-client";
+import {
+    overAnsweredRoute,
+    SWITCHED_OFF_PROJECT,
+    UNREAD_PROJECT_FILE,
+} from "../../shared/kernel-client-testing/answered-route";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
@@ -165,6 +170,26 @@ describe("eidnara_memory without a daemon", () => {
         expect(await tool.execute(createArgs("x"), "call-disabled")).toBe(
             "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
         );
+    });
+
+    // The daemon refuses the write as its admission policy does, and serves the read and no row.
+    test("a write and a read over a route whose open named a file for memory that is off name the file", async () => {
+        for (const answer of [UNREAD_PROJECT_FILE, SWITCHED_OFF_PROJECT]) {
+            await overAnsweredRoute(answer, async (client, kernel) => {
+                const { eidnara_memory } = createEidnaraMemoryTools({
+                    kernelClient: () => client,
+                    resolveProjectPath: () => PROJECT,
+                });
+                for (const args of [createArgs("x"), { action: "get", objectIds: ["mem_a"] }]) {
+                    const context = { sessionID: SESSION, directory: ROOT, callID: args.action };
+                    const text = await eidnara_memory.execute(args as never, context as never);
+                    expect(text).toStartWith("Error: Memory is disabled by configuration (");
+                    expect(text).toContain("the project's file eidnara.jsonc");
+                    expect(text).toContain("it holds from this session's start");
+                }
+                expect(kernel.receipts.size).toBe(0);
+            });
+        }
     });
 
     test("an aborted tool call answers the cancelled text without committing", async () => {

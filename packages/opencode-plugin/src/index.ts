@@ -67,6 +67,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
+import { isOfLoadedProject } from "./shared/memory-capture";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
@@ -346,7 +347,7 @@ const server: Plugin = async (ctx) => {
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
-        (answer, daemonId, moved) => {
+        (answer, daemonId, moved, root) => {
             liveSessionState.unservedAddresses = unservedByAnswer(
                 pluginConfig,
                 answer,
@@ -359,7 +360,8 @@ const server: Plugin = async (ctx) => {
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             // The hook is made with this client, whose first answer cannot come ahead of it.
             void eidnara?.checkpointWaitingSessions();
-            const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
+            const isOwn = isOfLoadedProject(root, ctx.directory);
+            const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved, isOwn);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             tellRoutes(showLong);
         },

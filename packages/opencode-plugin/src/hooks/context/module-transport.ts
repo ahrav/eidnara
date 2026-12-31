@@ -31,6 +31,7 @@ import {
     processAwsSource,
     type RouteAnswer,
     type RouteHandle,
+    type RouteMemoryOff,
     type RouteTarget,
     SocketClosedError,
     SocketTimeoutError,
@@ -168,12 +169,13 @@ export interface HostModuleTransportOptions {
 /**
  * Receives what the host answered about each route that opens, beside the handle, and the addresses that the route
  * claimed. A route that opens before these are known has none, and no comparison of credentials, but it has that of what it
- * stated.
+ * stated. `projectRoot` is the root that the route was opened with, since one client serves sessions of other projects too.
  */
 export type RouteAnswerListener = (
     answer: RouteAnswer,
     daemonId: Uint8Array | undefined,
     addresses: MovedAddresses | undefined,
+    projectRoot: string,
 ) => void;
 
 export interface LazyManagedDemandStartOptions {
@@ -947,11 +949,14 @@ export class HostModuleTransport {
         client: HostClient,
         route: RouteHandle,
         addresses: MovedAddresses | undefined,
+        projectRoot: string,
     ): void {
         try {
-            const { harnessUnavailable, addressDifferences } = route;
-            const answer = addresses ? route : { harnessUnavailable, addressDifferences };
-            this.onRouteAnswer?.(answer, client.authenticated?.daemonId, addresses);
+            const { harnessUnavailable, addressDifferences, memoryOff } = route;
+            const answer = addresses
+                ? route
+                : { harnessUnavailable, addressDifferences, memoryOff };
+            this.onRouteAnswer?.(answer, client.authenticated?.daemonId, addresses, projectRoot);
         } catch (error) {
             log("[eidnara] notice about a route's answer failed:", error);
         }
@@ -1437,6 +1442,12 @@ export class HostModuleTransport {
         return route ? route.person : configuredPerson;
     }
 
+    /** The file that turned memory off at the open of the session's route, by the host's answer. */
+    memoryOffOf(sessionId: string, projectRoot: string): RouteMemoryOff | undefined {
+        const key = `${sessionId}\0${this.canonicalRoot(projectRoot)}`;
+        return this.routes.get(key)?.route.memoryOff;
+    }
+
     closeSession(sessionId: string): void {
         const connection = this.client && this.connectionOver(this.client);
         const prefix = `${sessionId}\0`;
@@ -1690,7 +1701,7 @@ export class HostModuleTransport {
                 credentialSourceVersion: bindVersion,
                 person,
             });
-            this.reportAnswer(client, route, shown.addresses);
+            this.reportAnswer(client, route, shown.addresses, projectRoot);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);

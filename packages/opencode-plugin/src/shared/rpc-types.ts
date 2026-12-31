@@ -54,6 +54,8 @@ export interface SidebarSnapshot {
     memoryMarkedStale?: { count: number; atLeast: boolean } | null;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
+    /** What `memoryOffWord` of the kernel client says where the daemon named a file for memory that is off. It stands in the place of the count. */
+    memoryOffWord?: string | undefined;
     /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
     memoryRoot?: string;
     /** When `memoryRoots` returns a checkout and the block root is known, `blockRoot` shows the session path suffix and `memoryRoot` shows the checkout path suffix. */
@@ -138,8 +140,10 @@ export function formatMemoryStatus(
         | "memoryMarkedStale"
         | "memoryTruncated"
         | "memoryState"
+        | "memoryOffWord"
     >,
 ): string {
+    if (snapshot.memoryOffWord !== undefined) return snapshot.memoryOffWord;
     const { memoryState: state, memoryCount, memoryMarkedStale, memoryTruncated } = snapshot;
     if (!state) return "unknown";
     const count = formatMemoryCount(snapshot);

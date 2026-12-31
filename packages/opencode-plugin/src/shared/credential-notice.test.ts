@@ -55,6 +55,45 @@ function credentialNotices() {
 const told = (config: Config, differences: CredentialDifferences) =>
     routeNotices().answered(config, { credentialDifferences: differences }, DAEMON);
 
+// Rejects a notice for each route, one in a session whose plugin has named its own file, one that outlives its cause, one
+// that goes by the route of another project, and one that another instance of the process has taken along.
+test("the file by which the daemon reads memory as off is told once in each instance, where the plugin reads it as on", () => {
+    const on = readRouteAnswer({});
+    for (const [cause, says] of [
+        ["switch", "(memory.enabled counts as false in the checkout root's file eidnara.jsonc"],
+        ["unread_file", "(Eidnara cannot read the checkout root's file eidnara.jsonc"],
+        ["a_later_cause", "(memory is off in the checkout root's file eidnara.jsonc"],
+    ] as const) {
+        const off = readRouteAnswer({
+            memory_off: { cause, tier: "checkout_root", file: "eidnara.jsonc" },
+        });
+        const shownByProcess = new Set<string>();
+        for (const _instance of [1, 2]) {
+            const notices = createRouteNotices(() => undefined, undefined, shownByProcess);
+            const answered = (config: Config, answer: RouteAnswer, isOfProject = true) =>
+                notices.answered(config, answer, DAEMON, {}, isOfProject);
+            const shown: string[] = [];
+            const show = (text: string) => shown.push(text) > 0;
+            expect(answered({ memory: { enabled: false } }, off)).toBeUndefined();
+            expect(answered({}, off, false)).toBeUndefined();
+            expect(answered({}, off)).toContain(says);
+            expect(answered({}, on)).toBeUndefined();
+            expect(notices.deliver(show)).toBe(false);
+
+            answered({}, off);
+            // A route of another project takes nothing back.
+            answered({}, on, false);
+            for (const _ of [1, 2]) {
+                notices.deliver(show);
+                answered({}, off);
+            }
+            expect(shown).toHaveLength(1);
+            for (const part of [says, "it holds from this session's start", "start a new session"])
+                expect(shown[0]).toContain(part);
+        }
+    }
+});
+
 describe("credential notices", () => {
     beforeEach(_resetHarnessForTesting);
     afterEach(_resetHarnessForTesting);

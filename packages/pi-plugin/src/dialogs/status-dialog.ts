@@ -27,6 +27,7 @@ import {
 import {
     type KernelClientResolver,
     type KernelMemorySnapshot,
+    memoryOffWord,
     readSearchMemorySnapshot,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
@@ -270,6 +271,7 @@ function memoryCounts(
         ...countMemories(memory, now, beginsWithMemories),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
+        memoryOffWord: memoryOffWord(memory.state),
     };
 }
 

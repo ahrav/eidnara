@@ -528,7 +528,7 @@ export function unreadList(state: Parameters<typeof renderToolStateText>[0]): Me
     return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
 }
 
-/** The first line where the plugin reads memory as off. `count` is the number of rows that stand behind it. */
+/** The first line where the plugin reads memory as off, or the daemon named a file for it. `count` is the number of rows that stand behind it. */
 function memoryOffLine(cause: string, count: number): string {
     const memories = count === 1 ? "memory listed here is" : "memories listed here are";
     const given = count === 0 ? "" : ` The ${count} ${memories} given to no session.`;
@@ -554,11 +554,17 @@ export async function renderMemoryList(
         ...(input.signal ? { signal: input.signal } : {}),
     });
     if (input.signal?.aborted) return undefined;
+    // The read can have opened the route, whose answer says anew whether memory is off. A second read goes by that, in the
+    // user's name also where the route has gone again, since the next one can be off as well.
+    if (client.memoryOffCause !== cause && !isAgain)
+        return renderMemoryList({ ...asked, client: cause ? input.client : client }, true);
     if (!isAvailable(read)) return unreadList(read.state);
+    // By the route that the rows were read on, which can be another than the one ahead of them, and can go behind them.
+    const off = client.memoryOffCause;
     const page = await renderPage(input, read);
     if (page === undefined) return undefined;
     const { text: body, shown } = typeof page === "string" ? { text: page, shown: 0 } : page;
-    const text = cause === undefined ? body : `${memoryOffLine(cause, shown)}\n${body}`;
+    const text = off === undefined ? body : `${memoryOffLine(off, shown)}\n${body}`;
     if (input.client.connectionIdentity() === connection) return { title: MEMORY_LIST_TITLE, text };
     // Another daemon can have answered a part of the page, so it is read once more, from the one that is there now.
     return isAgain ? unreadList(unavailable("snapshot_diverged")) : renderMemoryList(input, true);
@@ -627,7 +633,7 @@ async function renderPage(
     if (stored.length === 0) {
         const status = await input.readStatus?.().catch(() => undefined);
         const waiting = waitingMessagesText(status);
-        const notice = noticeBeside(status, input.memoryNotice);
+        const notice = noticeBeside(status, isOff ? undefined : input.memoryNotice);
         if (input.signal?.aborted) return undefined;
         // A read of a route whose memory is off gives no row of any kind, as an empty store does, and stands at no snapshot
         // and tells no room. So does a store with nothing in it yet where the block is off, of which this says nothing. The

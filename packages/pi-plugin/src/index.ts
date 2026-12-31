@@ -102,6 +102,7 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
+    isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
@@ -774,11 +775,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
-        (answer, daemonId, moved) => {
+        (answer, daemonId, moved, root) => {
             unserved = unservedByAnswer(config, answer, moved, named);
             // Without the addresses the daemon calls no model for the session.
             isUnfolded = moved === undefined || foldsNothing(config, answer);
-            const notice = routeNotices.answered(config, answer, daemonId, moved);
+            const isOwn = isOfLoadedProject(root, projectDir);
+            const notice = routeNotices.answered(config, answer, daemonId, moved, isOwn);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             // A daemon serves this process, so what waits and says that it gets none is over.
             pendingStartNotices = pendingStartNotices.filter(({ saysNoDaemon }) => !saysNoDaemon);

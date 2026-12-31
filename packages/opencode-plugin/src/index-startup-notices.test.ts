@@ -811,6 +811,19 @@ describe("automatic startup notices", () => {
                 message: expect.stringContaining("This session could not write one"),
             };
             expect(toasts(second.notifications)).toMatchObject([missing, unwritten]);
+
+            // One client serves the sessions of other projects as well, whose files this instance has not loaded.
+            const off = { cause: "switch", tier: "project", unread: false } as const;
+            for (const [shownPath, root] of [
+                ["other.jsonc", "/"],
+                ["eidnara.jsonc", directory],
+            ] as const) {
+                const memoryOff = { ...off, shownPath };
+                answered({ memoryOff }, Uint8Array.of(4), undefined, root);
+            }
+            await receivedEverySentFrame(second);
+            const named = { message: expect.stringContaining("the project's file eidnara.jsonc") };
+            expect(toasts(second.notifications)).toMatchObject([missing, unwritten, named]);
         } finally {
             leftOutSpy.mockRestore();
             clientSpy.mockRestore();

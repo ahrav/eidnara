@@ -2,6 +2,11 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { KernelClient, MAX_READ_OBJECT_IDS } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
+import {
+    overAnsweredRoute,
+    SWITCHED_OFF_PROJECT,
+    UNREAD_PROJECT_FILE,
+} from "../../shared/kernel-client-testing/answered-route";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
 import { checkoutTree } from "../../testing/checkout-tree";
@@ -601,6 +606,23 @@ describe("createEidnaraSearchTools", () => {
         );
         expect(harness.transport.calls).toHaveLength(0);
     });
+
+    for (const [answer, says] of [
+        [UNREAD_PROJECT_FILE, "that the project's file is unread"],
+        [SWITCHED_OFF_PROJECT, "that the project's file turns it off"],
+    ] as const)
+        it(`names the file that holds memory off where the route's open answered ${says}`, async () => {
+            const text = await overAnsweredRoute(answer, async (client) => {
+                const deps = { ...kernelHarness().deps, kernelClient: () => client };
+                const { eidnara_search } = createEidnaraSearchTools(deps);
+                return String(await eidnara_search.execute({ query: "anything" }, toolContext()));
+            });
+            expect(text).toStartWith("Error: ");
+            expect(text).toContain("the project's file eidnara.jsonc");
+            expect(text).toContain("a new session reads the file again");
+            expect(text).toContain("it holds from this session's start");
+            expect(text).not.toContain("No results found");
+        });
 
     it("answers unavailable without a daemon", async () => {
         const harness = kernelHarness();

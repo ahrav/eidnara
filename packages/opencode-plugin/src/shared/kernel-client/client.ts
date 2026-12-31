@@ -9,6 +9,7 @@ import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
 import { caughtField } from "../guarded-read";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
+import type { RouteMemoryOff } from "../host-client/memory-off";
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
@@ -20,6 +21,7 @@ import {
     invalid,
     type MemoryState,
     memoryOffCause,
+    type OffSource,
     stateKey,
     unavailable,
 } from "./state";
@@ -72,6 +74,8 @@ export interface KernelTransport {
     connectionIdentity?(): string;
     /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
     personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
+    /** The file that turned memory off at the open of the session's route to `projectRoot`; without a route, none. */
+    memoryOffOf?(sessionId: string, projectRoot: string): RouteMemoryOff | undefined;
     /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
@@ -464,19 +468,27 @@ export class KernelClient {
         this.options = { ...options, tokens: this.tokens };
     }
 
-    /** What turned memory off, where the plugin reads it as off. */
+    /** The file that the daemon named as it opened the session's route. It is asked only where the plugin itself reads memory as on. */
+    private routeOff(): readonly OffSource[] | undefined {
+        const off = this.transport.memoryOffOf?.(this.sessionId, this.projectRoot);
+        return off && [off];
+    }
+
+    /** What turned memory off, where the plugin reads it as off or the daemon said so as it opened the session's route. */
     get memoryOffCause(): string | undefined {
-        return this.enabled ? undefined : memoryOffCause(this.memoryOffSources);
+        const sources = this.enabled ? this.routeOff() : (this.memoryOffSources ?? []);
+        return sources && memoryOffCause(sources);
     }
 
     /**
-     * The client for the list that a user asks for, and for the memory that a mark's question shows. Where the plugin reads
-     * memory as off, its reads go out and carry `user_list`, by which the daemon serves them there; every call that is
+     * The client for the list that a user asks for, and for the memory that a mark's question shows. Where {@link memoryOffCause}
+     * names a cause, its reads go out and carry `user_list`, by which the daemon serves them there; every call that is
      * neither such a read nor one of the marks still ends at the gate. No tool of a model and nothing that feeds one may
      * take it.
      */
     forUserList(): KernelClient {
-        return this.enabled ? this : new KernelClient({ ...this.options, userList: true });
+        if (this.memoryOffCause === undefined) return this;
+        return new KernelClient({ ...this.options, userList: true });
     }
 
     private wireBody(method: string, fields: Record<string, unknown>): Record<string, unknown> {
@@ -650,6 +662,10 @@ export class KernelClient {
             invoked.connectionIdentity === undefined
                 ? {}
                 : { connectionIdentity: invoked.connectionIdentity };
+        // The call can have opened the route. A read finds nothing over one whose memory is off, as in an empty store.
+        const off = options.ifOff ? undefined : this.routeOff();
+        if (off && !options.mutating)
+            return { result: { state: nonAvailable(disabled(off)) }, ...identity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
             // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for four answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup, and so does one with a transient result that waits (`unsupported_retention`). Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
@@ -665,7 +681,9 @@ export class KernelClient {
             if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
-            return { result: { state: nonAvailable(parsed.state) }, ...identity };
+            const isForOff = off && stateKey(parsed.state) === "invalid:admission_policy";
+            const state = isForOff ? disabled(off) : parsed.state;
+            return { result: { state: nonAvailable(state) }, ...identity };
         }
         return { result: { state: parsed.state, ...parsed.payload }, ...identity };
     }
