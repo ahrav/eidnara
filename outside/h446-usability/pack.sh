@@ -12,7 +12,7 @@ for d in "$RUNS"/pi-* "$RUNS"/oc-* "$RUNS"/void-*; do
     mkdir -p "$here/runs/$name"
     for f in "$d"/timeline.txt "$d"/meter.jsonl "$d"/meter.tsv "$d"/own.tsv "$d"/where.json "$d"/control.json \
         "$d"/rpc.jsonl "$d"/notices.txt "$d"/toasts.txt "$d"/session-errors.txt "$d"/stats-*.json "$d"/status-*.txt \
-        "$d"/books-* "$d"/ledger-*.json "$d"/sessions.json "$d"/host-end.log; do
+        "$d"/books-* "$d"/ledger-*.json "$d"/sessions.json "$d"/host-end.log "$d"/screen-*.txt; do
         [ -f "$f" ] && cp "$f" "$here/runs/$name/"
     done
 done

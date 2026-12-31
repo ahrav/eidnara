@@ -29,7 +29,8 @@ for d in "$here"/runs/*/; do
         function s(t,  a) { split(t, a, ":"); return a[1] * 3600 + a[2] * 60 + a[3] }
         $2 == main { if (first == "") { first = $3; t0 = s($7) } else if ($3 != first && got == "") { got = sprintf("%.1f (%s)", s($7) - t0, $3) } }
         END { print (got == "" ? "none" : got) }' "$d/own.srt")
-    acct=$(tr -d '\r' < "$d/status-end.txt" 2> /dev/null | sed 's/\\n/\n/g' | grep -E '^- (Summaries|Sorting|Reading|Hosted)' | sed -e 's/^- //' -e 's/, as reported by harnesses, for the whole project//' -e 's/, for the whole project//' -e 's/ of this session//' -e 's/, with the model.s reasoning//' -e 's/Reading of messages for memory/Reading/' -e 's/Sorting of memories/Sorting/' -e 's/, [0-9,]* tokens read, [0-9,]* output tokens//' -e 's/\.$//' | tr '\n' ';' | sed 's/;$//; s/;/; /g')
+    acct=$( (tr -d '\r' < "$d/status-end.txt") 2> /dev/null | sed 's/\\n/\n/g' | grep -E '^- (Summaries|Sorting|Reading|Hosted)' | sed -e 's/^- //' -e 's/, as reported by harnesses, for the whole project//' -e 's/, for the whole project//' -e 's/ of this session//' -e 's/, with the model.s reasoning//' -e 's/Reading of messages for memory/Reading/' -e 's/Sorting of memories/Sorting/' -e 's/, [0-9,]* tokens read, [0-9,]* output tokens//' -e 's/\.$//' | tr '\n' ';' | sed 's/;$//; s/;/; /g')
     [ -z "$acct" ] && acct="no row"
+    [ -f "$d/status-end.txt" ] || acct="not read"
     echo "| \`$c\` | ${runs:-none} | $gap | $acct |"
 done
