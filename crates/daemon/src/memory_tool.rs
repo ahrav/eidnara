@@ -432,7 +432,8 @@ struct ServedSegment {
 }
 
 impl ServedSegment {
-    /// The title and the texts are those that the history shows: the title in one line, and no blanks around a text. A
+    /// The title and the texts are those that the history shows, but for the `(` it puts into a marker that they copied
+    /// and the indent of a heading line: the title in one line, and no blanks around a text. A
     /// secret can stand in that spelling alone. Each is judged by itself, directly behind the title, as the history puts a
     /// tier out, and in the whole, for a secret that only the text ahead of it tells. `None` where a scan fails, of one
     /// text or of them together: what the
@@ -1504,6 +1505,36 @@ mod tests {
                     assert!(!title.contains("winter"), "{title}");
                     assert!(!hit.snippet.contains("winter"), "{}", hit.snippet);
                 }
+            }
+        }
+    }
+
+    /// The history shows `(` for the `[` of a false mark; the search answers with the stored sign. Rejects a change of
+    /// what the store keeps, and one in the step that the search and the history share, on each of its two ways.
+    #[test]
+    fn a_false_mark_of_a_summary_stays_as_stored_in_the_answer_of_a_search() {
+        let body = "The gate file says [corrected @47: lamp.hue = teal].";
+        let titles = ["[retracted @3: gate]", "[retracted\t@3: gate]"];
+        let rows = titles.map(|title| (title, body, "short"));
+        let (_dir, store) = store_of("memory-tool-false-mark", &rows);
+        let (by_words, _) = answer(search_history_segments_by_words(
+            &store,
+            "session",
+            "gate file",
+            9,
+        ));
+        let (literally, _) = answer(search_history_segments_and_notes_for_session(
+            &store,
+            "project",
+            "session",
+            "gate file",
+            9,
+        ));
+        for hits in [by_words.unwrap(), literally.unwrap()] {
+            assert_eq!(hits.len(), 2);
+            for hit in hits {
+                assert_eq!(hit.title.as_deref(), Some("[retracted @3: gate]"));
+                assert!(hit.snippet.contains(body), "{}", hit.snippet);
             }
         }
     }

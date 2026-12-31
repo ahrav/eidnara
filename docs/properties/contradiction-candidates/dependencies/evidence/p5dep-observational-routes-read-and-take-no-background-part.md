@@ -1,7 +1,8 @@
 # p5dep-observational-routes-read-and-take-no-background-part
 
-HEAD `3a3b916b7`. Surface S7. The quote of `OBSERVATIONAL_HARNESS` and the
-citations by name are of #1696 and were read at its tree.
+HEAD `3a3b916b7`. Surface S7. The quote of `OBSERVATIONAL_HARNESS` is of #2213
+and was read at its tree; the citations by name are of #1696 and were read at its
+tree.
 
 ## Discovery trigger
 
@@ -17,10 +18,11 @@ boundaries; lifecycle.
 - `crates/daemon/src/lib.rs#is_observational`, a method of `SessionBinding`:
   `self.harness == OBSERVATIONAL_HARNESS`; doc: "authorizes and resolves its
   project like any route and is excluded from every background view".
-- `lib.rs:296-297` `OBSERVATIONAL_HARNESS = "cli"`; "`harness` is scoping
+- `crates/daemon/src/lib.rs#OBSERVATIONAL_HARNESS`, `"cli"`; "`harness` is scoping
   metadata the client claims on `route.open`, never authority: the value
   selects observation, and that `kernel.commit` commits on a route whose memory
-  is off, where it refuses every other harness."
+  is off, where it refuses every other harness all but the marks that section
+  7.12 of the wire document excepts."
 - `lib.rs:409-416`: when judging whether another route shares a session, an
   observational binding is excluded.
 - `lib.rs:443-449` `RouteBindings::participating`: "Observational bindings

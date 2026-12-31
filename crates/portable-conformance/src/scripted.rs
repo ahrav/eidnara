@@ -125,6 +125,8 @@ struct Binding {
     /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
     /// binding.
     request: BindRequest,
+    /// Whether the store has restarted since the Bind: from there on it is unavailable to the binding.
+    lost: bool,
 }
 
 #[derive(Debug, Default)]
@@ -271,6 +273,11 @@ impl ScriptedProvider {
     fn takes(&self, source: &str) -> bool {
         (self.capabilities.iter())
             .any(|capability| capability.candidates && capability.source == source)
+    }
+
+    /// Whether the store is lost to the binding: unavailable to every one, or restarted since this one's Bind.
+    fn is_lost_to(&self, binding: &Binding) -> bool {
+        self.store.unavailable || binding.lost
     }
 
     /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
@@ -501,6 +508,10 @@ impl ScriptedProvider {
             let (directory, mapped) = (entry.directory.as_ref(), entry.existing_project);
             let owner = (self.resolved(&entry.workspace, directory, mapped))
                 .map_err(|refusal| ReachBody::Refused { refusal })?;
+            if binding.lost {
+                let refusal = Refusal::DaemonUnreachable;
+                return Err(ReachBody::Refused { refusal });
+            }
             if owner == binding.owner || aliases.values().any(|other| *other == owner) {
                 let refusal = Refusal::MalformedRequest;
                 return Err(ReachBody::Refused { refusal });
@@ -540,7 +551,7 @@ impl ScriptedProvider {
         } else {
             Freshness::Current
         };
-        if self.store.unavailable {
+        if self.is_lost_to(binding) {
             return (Coverage::Unavailable, Vec::new());
         }
         // A copy behind its records still never returns a record hidden since it was taken.
@@ -834,7 +845,9 @@ impl Provider for ScriptedProvider {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
             StoreState::Restarted => {
-                self.store.gateways.clear();
+                self.store.unavailable = false;
+                let bindings = self.store.gateways.values_mut().flatten();
+                bindings.for_each(|binding| binding.lost = true);
                 self.store.leases.clear();
             }
             StoreState::Behind { source }
@@ -899,6 +912,7 @@ impl Provider for ScriptedProvider {
             owner,
             aliases: HashMap::new(),
             request,
+            lost: false,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
         // A binding of version 1 names no retention class.
@@ -987,7 +1001,7 @@ impl Provider for ScriptedProvider {
         let request_id = Some(request.request_id.clone());
         let outcome = match binding {
             None => WriteOutcome::Denied,
-            Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
+            Some(binding) if self.is_lost_to(binding) => WriteOutcome::Unavailable,
             Some(binding) => {
                 let owner = binding.owner.clone();
                 let author = binding.request.principal.clone();
@@ -1054,7 +1068,7 @@ impl Provider for ScriptedProvider {
         };
         let outcome = match self.capturing(gateway, &request) {
             None => CaptureOutcome::Denied,
-            Some(_) if self.store.unavailable => CaptureOutcome::Unavailable,
+            Some(binding) if self.is_lost_to(binding) => CaptureOutcome::Unavailable,
             Some(binding) => {
                 let bind = &binding.request;
                 let of = [&bind.workspace, &bind.principal, &bind.host_session].map(String::clone);
@@ -1215,7 +1229,7 @@ impl Provider for ScriptedProvider {
             .filter(|binding| self.serves(binding, &request.source, Operation::Read));
         let outcome = match binding {
             None => ReadOutcome::Denied,
-            Some(_) if self.store.unavailable => ReadOutcome::Unavailable,
+            Some(binding) if self.is_lost_to(binding) => ReadOutcome::Unavailable,
             Some(binding) => match self.head(binding, &request.source, &request.key) {
                 None => ReadOutcome::Missing,
                 Some(row) if row.revision == request.revision => ReadOutcome::Content {
@@ -1497,28 +1511,28 @@ mod tests {
 
         let restarted = provider.set_store(&StoreState::Restarted);
         restarted.expect("a state");
-        let own = bound(&mut provider, "g", ["w", "p", "s"], words);
-        let late = returns(&mut provider, "g", &own, &first.work_id, output);
+        let own = bound(&mut provider, "back", ["w", "p", "s"], words);
+        let late = returns(&mut provider, "back", &own, &first.work_id, output);
         assert_eq!(late, EXPIRED);
-        let second = asked(&mut provider, "g", &own).expect("the piece again");
+        let second = asked(&mut provider, "back", &own).expect("the piece again");
         assert_eq!(second.prompt, first.prompt);
         assert_ne!(second.work_id, first.work_id);
         let lamp = [["l", "user", "lamp"]];
-        assert_eq!(offered(&mut provider, "g", &own, &lamp), ACCEPTED);
+        assert_eq!(offered(&mut provider, "back", &own, &lamp), ACCEPTED);
         // Each output quotes a part of its own piece and one that stands in another piece.
         let both = r#"[{"id":"k","quote":"kite","speaker":"user"},{"id":"l","quote":"lamp","speaker":"user"}]"#;
-        let answer = returns(&mut provider, "g", &own, &second.work_id, both);
+        let answer = returns(&mut provider, "back", &own, &second.work_id, both);
         assert_eq!(answer, TAKEN);
         assert_eq!(summaries(&provider), ["User stated: kite"]);
         // The statement's author is the binding's principal.
         assert_eq!(provider.store.rows[0].memory.author.as_deref(), Some("p"));
-        let third = asked(&mut provider, "g", &own).expect("the later part's");
+        let third = asked(&mut provider, "back", &own).expect("the later part's");
         assert!(third.prompt.contains("lamp") && !third.prompt.contains("kite"));
         provider.store.unavailable = true;
-        let lost = returns(&mut provider, "g", &own, &third.work_id, both);
+        let lost = returns(&mut provider, "back", &own, &third.work_id, both);
         assert_eq!(lost, CaptureBody::Answered(CaptureOutcome::Unavailable));
         provider.store.unavailable = false;
-        let answer = returns(&mut provider, "g", &own, &third.work_id, both);
+        let answer = returns(&mut provider, "back", &own, &third.work_id, both);
         assert_eq!(answer, TAKEN);
         let stated = ["User stated: kite", "User stated: lamp"];
         assert_eq!(summaries(&provider), stated);
@@ -1813,11 +1827,14 @@ mod tests {
         provider
             .set_store(&StoreState::Unavailable)
             .expect("a state");
-        let lost = offered(&mut provider, "g", &handle, &kite);
-        assert_eq!(lost, CaptureBody::Answered(CaptureOutcome::Unavailable));
+        let lost = CaptureBody::Answered(CaptureOutcome::Unavailable);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), lost);
         assert_eq!(held(&provider), kept);
-        provider.store.unavailable = false;
-        assert_eq!(offered(&mut provider, "g", &handle, &kite), ACCEPTED);
+        provider.set_store(&StoreState::Restarted).expect("a state");
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), lost);
+        assert_eq!(held(&provider), kept);
+        let handle = bound(&mut provider, "new", own, "capture infer");
+        assert_eq!(offered(&mut provider, "new", &handle, &kite), ACCEPTED);
         assert_eq!(
             held(&provider),
             HashSet::from(["w p s e user lamp", "w p s k user kite"].map(str::to_owned))

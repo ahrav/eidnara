@@ -15,7 +15,7 @@ table, and latency-audit B4. No new implementation or exercise is implied.
    key, content hash, kind, tokens, U tokens, tag metadata, and protection.
    `TailHygieneBaseline` stored those parts and a content signature. Since `1d2cd55a0` the row holds the totals and the
    signature, and the parts stand in the daemon's memory.
-2. `crates/memory-store/src/lib.rs#ModuleMeta` stores that baseline in
+2. `crates/memory-store/src/lib.rs#ModuleMeta` stores that baseline, in its field
    `tail_hygiene_baseline`; it is not the in-process `TailHygieneMemo`.
 3. `crates/daemon/src/tail_hygiene.rs#part_measurement` hashes kind name, NUL, and
    content. Excluded parts use `excluded` and zero tokens, but still hash.

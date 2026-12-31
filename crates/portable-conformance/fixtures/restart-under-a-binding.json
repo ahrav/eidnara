@@ -1,0 +1,27 @@
+{
+  "name": "a restart of the store leaves it unavailable to each gateway that stays bound across it, and a gateway bound behind it is answered as one was ahead of it",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "trellis", "rationale": "a memory that a restart of the store leaves as it is", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "finds", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "reads", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "finds", "name": "found", "query": "trellis", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "reads", "name": "held", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "new", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "new", "query": "trellis", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"equal_to": "found"}}},
+    {"find": {"gateway": "finds", "query": "trellis", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "unavailable"}]
+    }}},
+    {"close": {"gateway": "finds"}},
+    {"read": {"gateway": "reads", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "unavailable"}}},
+    {"close": {"gateway": "reads"}},
+    {"read": {"gateway": "new", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "held"}}}
+  ]
+}

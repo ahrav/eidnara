@@ -212,7 +212,7 @@ const PRINCIPAL_TERM: &str = "principal:";
 
 /// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
-fn principal_term(name: &str) -> String {
+pub(super) fn principal_term(name: &str) -> String {
     let mut digest = Sha256::new();
     digest.update(b"eidnara.principal.v1");
     digest.update((name.len() as u64).to_be_bytes());
@@ -311,6 +311,11 @@ impl ScopeFilter {
             project: project.scope.clone(),
             verdicts: HashMap::new(),
         }
+    }
+
+    /// The project the filter answers for.
+    pub(crate) fn project(&self) -> &ProjectScope {
+        &self.project
     }
 
     /// [`ProjectBinding::scope_id`] of the filter's project.

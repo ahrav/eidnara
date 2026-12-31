@@ -8,8 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use kernel::{
     ArtifactDestination, ArtifactEgressFacts, ArtifactEligibility, ArtifactErrorKind,
     ArtifactHandle, ArtifactIngestFault, ArtifactIngestRequest, CommitIntent, DomainSpec,
-    EligibilityDeniedReason, KernelError, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress,
-    RepositoryProvenance, Sensitivity, is_forgotten_address,
+    EligibilityDeniedReason, KernelError, KernelStore, MAX_PAYLOAD_BYTES, ProjectScope,
+    ProviderEgress, RepositoryProvenance, Sensitivity, is_forgotten_address,
 };
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
@@ -638,6 +638,746 @@ fn egress_facts_carry_the_eligibility_verdict_and_the_stored_class() {
             .eligibility,
         ArtifactEligibility::Denied(EligibilityDeniedReason::UnknownSensitive)
     );
+}
+
+/// The scopes of three projects: W, X and Y.
+fn three_projects() -> [ProjectScope; 3] {
+    ["a", "b", "c"].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap())
+}
+
+/// [`request`] under the operation key that a route of `holder` gives the store.
+fn held(holder: &ProjectScope, key: &str, payload: &[u8]) -> ArtifactIngestRequest {
+    let mut ingest = request(key, payload.to_vec());
+    ingest.intent.operation_key = format!("{}:artifact_ingest:{key}", holder.digest());
+    ingest
+}
+
+type Facts = (ArtifactEligibility, Option<(Sensitivity, ProviderEgress)>);
+
+/// What `project` reads of `handle`'s bytes for each destination: the verdict and the stored class.
+fn read_by(store: &KernelStore, project: &ProjectScope, handle: &ArtifactHandle) -> [Facts; 3] {
+    [
+        ArtifactDestination::Local,
+        ArtifactDestination::Remote,
+        ArtifactDestination::ConfiguredModel,
+    ]
+    .map(|destination| {
+        let facts = store.artifact_egress_facts_for(project, handle, destination);
+        let facts = facts.unwrap();
+        (facts.eligibility, facts.stored_class)
+    })
+}
+
+const UNKNOWN: Facts = (
+    ArtifactEligibility::Denied(EligibilityDeniedReason::UnknownSensitive),
+    None,
+);
+
+/// The answer for bytes that nobody holds, for the three destinations of [`read_by`].
+const NOBODYS: [Facts; 3] = [(ArtifactEligibility::Allowed, None), UNKNOWN, UNKNOWN];
+
+const TOMBSTONED: [Facts; 3] = [(
+    ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
+    None,
+); 3];
+
+fn purge(store: &KernelStore, handle: &ArtifactHandle) {
+    let purged = store.delete_artifact(kernel::ArtifactDeletionRequest {
+        intent: intent(&format!("purge-{}", handle.evidence_id), b"purge"),
+        identity: kernel::ArtifactDeletionIdentity::Digest(handle.digest.clone()),
+        kind: kernel::ArtifactDeletionKind::Purge,
+        operator_id: Some("operator".to_string()),
+        target_locator: Some("incident://made-up".to_string()),
+        reason: Some("purged".to_string()),
+        deleted_at: 1,
+    });
+    purged.unwrap();
+}
+
+/// A purge is told to a project that held the bytes, also where its reference had ended ahead of the purge, and to no
+/// other: that one reads what it reads of bytes nobody holds. A reader that names a principal of the project reads as
+/// the project does. It rejects a tombstone read by the digest alone, one that is hidden from every project or from one
+/// whose reference ended first, and a holder compared with the reader's whole scope.
+#[test]
+fn tombstoned_is_told_to_a_project_that_held_the_bytes_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, y] = three_projects();
+    let bytes = b"made-up bytes that two projects hold";
+    let handle = store.ingest_artifact(held(&w, "w", bytes)).unwrap();
+    store.ingest_artifact(held(&x, "x", bytes)).unwrap();
+    retire(&store, "evidence-object-x");
+    let ahead_of_it = read_by(&store, &y, &handle);
+    purge(&store, &handle);
+    let behind_it = read_by(&store, &y, &handle);
+    assert_eq!([ahead_of_it, behind_it], [NOBODYS, NOBODYS]);
+    assert_eq!(read_by(&store, &w, &handle), TOMBSTONED);
+    assert_eq!(read_by(&store, &x, &handle), TOMBSTONED);
+    let hers = w.with_entity("principal:hers");
+    assert_eq!(read_by(&store, &hers, &handle), TOMBSTONED);
+}
+
+/// A project whose one reference to purged bytes had its address overwritten since reads them as bytes that nobody held, for
+/// each destination: the store no longer says that the project had them. It rejects a purge that is told by anything but
+/// the rows that name the bytes.
+#[test]
+fn a_purge_is_told_to_no_project_whose_address_was_overwritten() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, _, _] = three_projects();
+    let handle = hold(
+        &store,
+        &w,
+        "w",
+        b"made-up bytes purged and overwritten",
+        OPEN,
+    );
+    purge(&store, &handle);
+    assert_eq!(read_by(&store, &w, &handle), TOMBSTONED);
+    assert_eq!(forget(&store, "forget", "evidence-object-w"), Ok(true));
+    assert_eq!(read_by(&store, &w, &handle), NOBODYS);
+}
+
+/// A purge is told by a reference that still names the bytes: a project whose one ended reference had its address
+/// overwritten ahead of the purge reads what it reads of bytes nobody holds, and the project whose reference stands is
+/// told. It rejects a reader that finds a project's past reference by anything but the address.
+#[test]
+fn a_purge_is_told_by_no_reference_whose_address_was_overwritten() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes that one project had erased";
+    let handle = store.ingest_artifact(held(&w, "w", bytes)).unwrap();
+    store.ingest_artifact(held(&x, "x", bytes)).unwrap();
+    retire(&store, "evidence-object-x");
+    let forgot = forget(&store, "forget-x", "evidence-object-x");
+    assert_eq!(forgot, Ok(true));
+    purge(&store, &handle);
+    assert_eq!(read_by(&store, &w, &handle), TOMBSTONED);
+    assert_eq!(read_by(&store, &x, &handle), NOBODYS);
+}
+
+/// What a reference gave the project's other references to the bytes while it counted stays with them once its address
+/// is overwritten, on either axis. It rejects an overwrite that gives the rows beside it their own classes back.
+#[test]
+fn an_overwritten_reference_leaves_its_class_on_the_references_beside_it() {
+    let both = (Sensitivity::Secret, ProviderEgress::LocalOnly);
+    for class in [LOCAL_ONLY, both] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, _, _] = three_projects();
+        let bytes = b"made-up bytes beside an overwritten reference";
+        hold(&store, &w, "first", bytes, class);
+        let handle = hold(&store, &w, "beside", bytes, OPEN);
+        retire(&store, "evidence-object-first");
+        let forgot = forget(&store, "forget", "evidence-object-first");
+        assert_eq!(forgot, Ok(true));
+        let [local, remote, _] = read_by(&store, &w, &handle);
+        let denied = ArtifactEligibility::Denied;
+        let expected = if class == both {
+            [denied(EligibilityDeniedReason::Secret); 2]
+        } else {
+            let restricted = denied(EligibilityDeniedReason::ProviderRestricted);
+            [ArtifactEligibility::Allowed, restricted]
+        };
+        assert_eq!(
+            [local, remote],
+            expected.map(|verdict| (verdict, Some(class)))
+        );
+    }
+}
+
+/// A class that is no text, as damage leaves one, is the strictest to the project whose row carries it, live or behind
+/// a purge, and nothing to another. It rejects a read that decodes a row's class as text ahead of the holder.
+#[test]
+fn a_damaged_class_is_the_strictest_to_its_holder_and_nothing_to_another() {
+    const DAMAGED: &str = "CAST(x'ff' AS TEXT)";
+    for column in ["sensitivity_class", "provider_egress_class"] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, x, _] = three_projects();
+        let handle = store.ingest_artifact(held(&x, "x", b"made-up bytes under a damaged class"));
+        let handle = handle.unwrap();
+        let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let lay = |class: &str| {
+            let lay = format!("UPDATE evidence_meta SET {column}={class}");
+            assert_eq!(db.execute(&lay, []).unwrap(), 1);
+        };
+        // An evidence id that is no text fails the read that has to know whose the row is, live or behind a purge.
+        let lay_id = |id: &str| {
+            let lay = format!("UPDATE evidence_meta SET evidence_id={id}");
+            assert_eq!(db.execute(&lay, []).unwrap(), 1);
+        };
+        let unread = || {
+            lay_id(DAMAGED);
+            let unread = store.artifact_egress_facts_for(&w, &handle, ArtifactDestination::Remote);
+            lay_id("'evidence-x'");
+            unread.unwrap_err().kind()
+        };
+        assert_eq!(unread(), ArtifactErrorKind::ReferenceUnavailable);
+        lay(DAMAGED);
+        let reason = if column == "sensitivity_class" {
+            EligibilityDeniedReason::Secret
+        } else {
+            EligibilityDeniedReason::ProviderRestricted
+        };
+        let [_, remote, _] = read_by(&store, &x, &handle);
+        assert_eq!(remote.0, ArtifactEligibility::Denied(reason));
+        assert_eq!(read_by(&store, &w, &handle), NOBODYS, "{column}");
+        // No purge runs over a damaged class, so the damage comes behind it.
+        lay("''");
+        purge(&store, &handle);
+        assert_eq!(unread(), ArtifactErrorKind::ReferenceUnavailable);
+        lay(DAMAGED);
+        assert_eq!(read_by(&store, &x, &handle), TOMBSTONED, "{column}");
+        assert_eq!(read_by(&store, &w, &handle), NOBODYS, "{column}");
+    }
+}
+
+/// A class that is no text, as damage leaves one, enters no fold of another project's ingest and fails none, and the
+/// holder's own next reference takes it as the strictest. It rejects a fold that decodes the classes of every row as
+/// text, and one that passes over the damaged row.
+#[test]
+fn a_damaged_class_governs_its_holders_next_reference_alone() {
+    for (column, strictest) in [
+        ("sensitivity_class", SECRET_CLASS),
+        ("provider_egress_class", LOCAL_ONLY),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, x, _] = three_projects();
+        let bytes = b"made-up bytes under a damaged class";
+        hold(&store, &x, "x", bytes, OPEN);
+        let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let lay = format!("UPDATE evidence_meta SET {column}=CAST(x'ff' AS TEXT)");
+        assert_eq!(db.execute(&lay, []).unwrap(), 1);
+        for (holder, key, class) in [(&w, "w", OPEN), (&x, "x-next", strictest)] {
+            hold(&store, holder, key, bytes, OPEN);
+            assert_eq!(class_of(root.path(), key), stored(class), "{column}, {key}");
+        }
+    }
+}
+
+/// A project's ended reference that was the stricter, on either axis, governs what it reads where the one live row of the
+/// bytes names no holder: that row was not written by the project's ingest. Another project reads the row's own class. It
+/// rejects a reader that rests on live rows alone.
+#[test]
+fn an_ended_reference_governs_a_live_row_of_no_readable_holder() {
+    for class in [SECRET_CLASS, LOCAL_ONLY] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, x, _] = three_projects();
+        let bytes = b"made-up bytes behind an ended reference";
+        let handle = store.ingest_artifact(request("unnamed", bytes.to_vec()));
+        let handle = handle.unwrap();
+        hold(&store, &w, "w", bytes, class);
+        let governed = read_by(&store, &w, &handle);
+        retire(&store, "evidence-object-w");
+        assert_eq!(class_of(root.path(), "unnamed"), stored(OPEN));
+        let open = (ArtifactEligibility::Allowed, Some(OPEN));
+        assert_eq!(read_by(&store, &x, &handle), [open; 3]);
+        // A reader that names no project is answered by every row's class.
+        let of_all = store.artifact_egress_facts(&handle, ArtifactDestination::Remote);
+        assert_eq!(of_all.unwrap().stored_class, Some(class));
+        let behind_it = read_by(&store, &w, &handle);
+        assert_eq!(behind_it, governed);
+        assert_eq!(behind_it[0].1, Some(class));
+        assert_ne!(behind_it[1].0, ArtifactEligibility::Allowed);
+    }
+}
+
+/// A repeat with a stricter class stands for the row of its own holder: with another project as its holder it is refused
+/// and writes nothing. Sent again with no holder it tightens every row, also where an equal class was committed for one
+/// holder's rows before, and where a looser row came behind that. It rejects a receipt that answers for rows it never
+/// tightened.
+#[test]
+fn a_repeat_tightens_the_rows_it_is_asked_about() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, y] = three_projects();
+    let bytes = b"made-up bytes of a repeated request";
+    hold(&store, &w, "w", bytes, OPEN);
+    hold(&store, &x, "x", bytes, OPEN);
+    let repeat = declared(&w, "w", bytes, SECRET_CLASS);
+    let tip = store.tip().unwrap();
+    let of_another = store.ingest_artifact_held_by(repeat.clone(), &x);
+    let refused = of_another.unwrap_err().kind();
+    assert_eq!(refused, ArtifactErrorKind::ReferenceCommit);
+    assert_eq!(store.tip().unwrap(), tip);
+    store.ingest_artifact_held_by(repeat.clone(), &w).unwrap();
+    let class = |key| class_of(root.path(), key);
+    assert_eq!(
+        (class("w"), class("x")),
+        (stored(SECRET_CLASS), stored(OPEN))
+    );
+    store.ingest_artifact(repeat.clone()).unwrap();
+    assert_eq!(class("x"), stored(SECRET_CLASS));
+    hold(&store, &y, "y", bytes, OPEN);
+    assert_eq!(class_of(root.path(), "y"), stored(OPEN));
+    store.ingest_artifact(repeat).unwrap();
+    assert_eq!(class_of(root.path(), "y"), stored(SECRET_CLASS));
+}
+
+/// A project whose every reference has ended reads what it reads of bytes nobody holds, whatever the live reference of
+/// another project says. The later ingest writes its class onto the ended row too, so a fold over ended rows reads
+/// `secret` here as a fold over the other project's live row does.
+#[test]
+fn a_project_whose_references_are_all_ended_reads_no_live_reference() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes that one project let go of";
+    let handle = store.ingest_artifact(held(&w, "w", bytes)).unwrap();
+    let open = Some((Sensitivity::Normal, ProviderEgress::RemoteAllowed));
+    let allowed = [(ArtifactEligibility::Allowed, open); 3];
+    assert_eq!(read_by(&store, &w, &handle), allowed);
+    retire(&store, "evidence-object-w");
+    let mut theirs = held(&x, "x", bytes);
+    theirs.asserted_sensitivity = Sensitivity::Secret;
+    store.ingest_artifact(theirs).unwrap();
+    assert_eq!(read_by(&store, &w, &handle), NOBODYS);
+    let secret = Some((Sensitivity::Secret, ProviderEgress::RemoteAllowed));
+    let denied = ArtifactEligibility::Denied(EligibilityDeniedReason::Secret);
+    assert_eq!(read_by(&store, &x, &handle), [(denied, secret); 3]);
+}
+
+/// The strictest of the project's own rows on each axis is what it reads, whichever row the store lists first, and
+/// another project's stricter row beside them adds nothing. An ingest writes one class onto every row of its holder,
+/// so the classes are laid by hand. It rejects a fold that ends at the first row it counts, or that passes over a row
+/// which tightens one axis alone, and one that keeps another project's sensitivity out and lets its provider
+/// restriction in.
+#[test]
+fn a_projects_own_rows_fold_to_the_strictest_on_each_axis() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes under differing classes";
+    let handle = store.ingest_artifact(held(&w, "1", bytes)).unwrap();
+    store.ingest_artifact(held(&x, "2", bytes)).unwrap();
+    store.ingest_artifact(held(&w, "3", bytes)).unwrap();
+    let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    let lay = |classes: [[&str; 2]; 3]| {
+        for (id, [sensitivity, egress]) in ["evidence-1", "evidence-2", "evidence-3"]
+            .into_iter()
+            .zip(classes)
+        {
+            let laid = db.execute(
+                "UPDATE evidence_meta SET sensitivity_class=?1,provider_egress_class=?2 WHERE evidence_id=?3",
+                [sensitivity, egress, id],
+            );
+            assert_eq!(laid.unwrap(), 1);
+        }
+    };
+    let (sensitive, local_only) = (["sensitive", "remote_allowed"], ["normal", "local_only"]);
+    for [first, last] in [[sensitive, local_only], [local_only, sensitive]] {
+        lay([first, ["secret", "local_only"], last]);
+        let class = Some((Sensitivity::Sensitive, ProviderEgress::LocalOnly));
+        let remote = ArtifactEligibility::Denied(EligibilityDeniedReason::SensitiveRemote);
+        let folded = [
+            (ArtifactEligibility::Allowed, class),
+            (remote, class),
+            (ArtifactEligibility::Allowed, class),
+        ];
+        assert_eq!(read_by(&store, &w, &handle), folded, "{first:?} first");
+    }
+    let normal = ["normal", "remote_allowed"];
+    lay([normal, local_only, normal]);
+    let open = Some((Sensitivity::Normal, ProviderEgress::RemoteAllowed));
+    let allowed = [(ArtifactEligibility::Allowed, open); 3];
+    assert_eq!(read_by(&store, &w, &handle), allowed);
+    let restricted = ArtifactEligibility::Denied(EligibilityDeniedReason::ProviderRestricted);
+    assert_eq!(read_by(&store, &x, &handle)[1].0, restricted);
+}
+
+/// A live reference whose row names no holder keeps its class for each project, and its purge is told to each: the
+/// store cannot say whose it is, so it is hidden from nobody. It rejects a read that skips such a row, and a fold that
+/// leaves one out once it has ended or writes a project's class onto it.
+#[test]
+fn a_reference_with_no_readable_holder_is_read_by_every_project() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, y] = three_projects();
+    let none_of_its_own = ProjectScope::new(&"9".repeat(64)).unwrap();
+    let mut unnamed = request("unnamed", b"made-up bytes of no named holder".to_vec());
+    unnamed.asserted_sensitivity = Sensitivity::Sensitive;
+    let handle = store.ingest_artifact(unnamed).unwrap();
+    let class = Some((Sensitivity::Sensitive, ProviderEgress::RemoteAllowed));
+    let remote = ArtifactEligibility::Denied(EligibilityDeniedReason::SensitiveRemote);
+    let sensitive = [
+        (ArtifactEligibility::Allowed, class),
+        (remote, class),
+        (ArtifactEligibility::Allowed, class),
+    ];
+    for project in [&w, &x] {
+        assert_eq!(read_by(&store, project, &handle), sensitive);
+    }
+    // The fold reads it ahead of this project's rows, by its id, and their stricter class governs as well.
+    let bytes = b"made-up bytes of no named holder";
+    hold(&store, &y, "y-local", bytes, LOCAL_ONLY);
+    hold(&store, &y, "y-next", bytes, OPEN);
+    let both = (Sensitivity::Sensitive, ProviderEgress::LocalOnly);
+    assert_eq!(class_of(root.path(), "y-next"), stored(both));
+    // Ended, it still governs a project's next reference, and nobody's ingest writes it.
+    retire(&store, "evidence-object-unnamed");
+    hold(&store, &w, "after", bytes, OPEN);
+    let kept = (Sensitivity::Sensitive, ProviderEgress::RemoteAllowed);
+    assert_eq!(class_of(root.path(), "after"), stored(kept));
+    hold(&store, &x, "stricter", bytes, SECRET_CLASS);
+    assert_eq!(class_of(root.path(), "unnamed"), stored(kept));
+    purge(&store, &handle);
+    for project in [&w, &x, &none_of_its_own] {
+        assert_eq!(read_by(&store, project, &handle), TOMBSTONED);
+    }
+}
+
+/// A sensitivity and a provider permission.
+type Class = (Sensitivity, ProviderEgress);
+
+const OPEN: Class = (Sensitivity::Normal, ProviderEgress::RemoteAllowed);
+const SECRET_CLASS: Class = (Sensitivity::Secret, ProviderEgress::RemoteAllowed);
+const LOCAL_ONLY: Class = (Sensitivity::Normal, ProviderEgress::LocalOnly);
+
+/// [`held`] declared at `class`.
+fn declared(
+    holder: &ProjectScope,
+    key: &str,
+    payload: &[u8],
+    class: Class,
+) -> ArtifactIngestRequest {
+    ArtifactIngestRequest {
+        asserted_sensitivity: class.0,
+        provider_egress: class.1,
+        ..held(holder, key, payload)
+    }
+}
+
+/// Ingests `payload` for `holder`, as its route does, declared at `class`.
+fn hold(
+    store: &KernelStore,
+    holder: &ProjectScope,
+    key: &str,
+    payload: &[u8],
+    class: Class,
+) -> ArtifactHandle {
+    let ingested = store.ingest_artifact_held_by(declared(holder, key, payload, class), holder);
+    ingested.unwrap()
+}
+
+/// The class stored in the evidence row of `key`.
+fn class_of(root: &std::path::Path, key: &str) -> (String, String) {
+    let db = Connection::open(root.join("kernel.sqlite")).unwrap();
+    db.query_row(
+        "SELECT sensitivity_class,provider_egress_class FROM evidence_meta WHERE evidence_id=?1",
+        [format!("evidence-{key}")],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .unwrap()
+}
+
+/// `class` as a row stores it.
+fn stored((sensitivity, egress): Class) -> (String, String) {
+    let egress = match egress {
+        ProviderEgress::RemoteAllowed => "remote_allowed",
+        ProviderEgress::LocalOnly => "local_only",
+    };
+    (sensitivity.as_str().to_owned(), egress.to_owned())
+}
+
+/// The object, the kind and the audited class of a change.
+type Change = (String, String, Option<(String, String)>);
+
+/// Each change that the outbox holds, which it then lets go of.
+fn changes(store: &KernelStore) -> Vec<Change> {
+    let pending = store.pending_outbox(64).unwrap();
+    if let Some(last) = pending.last() {
+        assert!(last.commit_boundary);
+        store
+            .mark_outbox_published_through(last.outbox_position, 1)
+            .unwrap();
+    }
+    pending
+        .iter()
+        .map(|entry| {
+            let change: serde_json::Value = serde_json::from_slice(&entry.payload).unwrap();
+            let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
+            let audit = &change["audit"];
+            let class = text(&audit["sensitivity"]).zip(text(&audit["provider_egress"]));
+            let kind = text(&change["change_kind"]).unwrap();
+            (entry.object_id.clone(), kind, class)
+        })
+        .collect()
+}
+
+/// A project's class for its bytes stands behind each road by which it could be lowered: a laxer reference, one that
+/// another principal of the project writes, a replay of the stricter ingest with a laxer class, the retirement, the
+/// deletion and the expiry of the stricter reference, and a reopen. The project's next reference is born under it. It
+/// rejects a fold over live rows alone, one that ends with the stricter reference, and one by the writer's whole scope.
+#[test]
+fn a_holder_cannot_lower_its_own_class() {
+    let [w, _, _] = three_projects();
+    let hers = w.clone().with_entity("principal:hers");
+    let bytes = b"made-up bytes that one project declared strictly";
+    for class in [SECRET_CLASS, LOCAL_ONLY] {
+        for road in [
+            "a laxer reference",
+            "another principal's",
+            "a replay",
+            "a retirement",
+            "a deletion",
+            "an expiry",
+            "a reopen",
+        ] {
+            let case = format!("{road} behind {class:?}");
+            let root = tempfile::tempdir().unwrap();
+            let mut store = KernelStore::open(root.path()).unwrap();
+            seed_domain(&store);
+            let mut strict = declared(&w, "strict", bytes, class);
+            let until = i64::MAX - 1;
+            strict.retention_class = "harness_capture".to_owned();
+            strict.retain_until = Some(until);
+            store.ingest_artifact_held_by(strict.clone(), &w).unwrap();
+            let mut writer = &w;
+            match road {
+                "a laxer reference" => {}
+                "another principal's" => writer = &hers,
+                "a replay" => {
+                    (strict.asserted_sensitivity, strict.provider_egress) = OPEN;
+                    store.ingest_artifact_held_by(strict, &w).unwrap();
+                }
+                "a retirement" => retire(&store, "evidence-object-strict"),
+                "a deletion" => {
+                    let deleted = store.delete_artifact(kernel::ArtifactDeletionRequest {
+                        intent: intent("delete", b"delete"),
+                        identity: kernel::ArtifactDeletionIdentity::EvidenceId(
+                            "evidence-strict".to_owned(),
+                        ),
+                        kind: kernel::ArtifactDeletionKind::Delete,
+                        operator_id: None,
+                        target_locator: None,
+                        reason: None,
+                        deleted_at: 1,
+                    });
+                    deleted.unwrap();
+                }
+                "an expiry" => {
+                    assert_eq!(store.expire_harness_captures(until).unwrap().retired, 1);
+                }
+                "a reopen" => {
+                    drop(store);
+                    store = KernelStore::open(root.path()).unwrap();
+                }
+                _ => unreachable!("{road}"),
+            }
+            let later = hold(&store, writer, "later", bytes, OPEN);
+            for key in ["strict", "later"] {
+                assert_eq!(class_of(root.path(), key), stored(class), "{case}, {key}");
+            }
+            let answers = read_by(&store, &w, &later);
+            assert_eq!(answers.map(|(_, read)| read), [Some(class); 3], "{case}");
+        }
+    }
+}
+
+/// Another project's reference to the same bytes, stricter on either axis, writes no change of this project's object:
+/// the outbox holds that reference's own insert alone, this project's rows keep their class, live and ended, and it is
+/// answered as before, also behind the retirement of the other's. Its next reference is born under its own class. The
+/// project's own stricter reference is the control: each live row of its own is reclassified, and none of the other's.
+/// It rejects a fold by holder whose write is by digest, and a fold by digest whose write is the holder's.
+#[test]
+fn another_holders_reference_changes_no_answer_and_writes_no_change() {
+    let insert = |key: &str| (format!("evidence-object-{key}"), "insert".to_owned(), None);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes that two projects hold under two classes";
+    for class in [
+        (Sensitivity::Sensitive, ProviderEgress::RemoteAllowed),
+        SECRET_CLASS,
+        LOCAL_ONLY,
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        hold(&store, &w, "ended", bytes, OPEN);
+        retire(&store, "evidence-object-ended");
+        let handle = hold(&store, &w, "w", bytes, OPEN);
+        changes(&store);
+        let holds = |state: &str| {
+            for key in ["ended", "w"] {
+                let row = class_of(root.path(), key);
+                assert_eq!(row, stored(OPEN), "{class:?}, {state}, {key}");
+            }
+            let allowed = [(ArtifactEligibility::Allowed, Some(OPEN)); 3];
+            assert_eq!(read_by(&store, &w, &handle), allowed, "{class:?}, {state}");
+        };
+
+        hold(&store, &x, "x", bytes, class);
+        assert_eq!(changes(&store), [insert("x")], "{class:?}");
+        holds("the other holds them");
+        assert_eq!(class_of(root.path(), "x"), stored(class));
+        retire(&store, "evidence-object-x");
+        changes(&store);
+        holds("the other's reference ended");
+        hold(&store, &w, "again", bytes, OPEN);
+        assert_eq!(changes(&store), [insert("again")], "{class:?}");
+        holds("declared again");
+        assert_eq!(class_of(root.path(), "again"), stored(OPEN));
+
+        hold(&store, &x, "x-lax", bytes, OPEN);
+        changes(&store);
+        let strictest = (Sensitivity::Secret, ProviderEgress::LocalOnly);
+        hold(&store, &w, "strict", bytes, strictest);
+        let classify = |key: &str| {
+            let object = format!("evidence-object-{key}");
+            (object, "classify".to_owned(), Some(stored(strictest)))
+        };
+        let own = [classify("again"), classify("w"), insert("strict")];
+        assert_eq!(changes(&store), own, "{class:?}");
+        assert_eq!(class_of(root.path(), "ended"), stored(strictest));
+        for key in ["x", "x-lax"] {
+            assert_eq!(class_of(root.path(), key), stored(class), "{key}");
+        }
+    }
+}
+
+/// A secret that a scan finds in one project's ingest makes that project's rows secret and no other's: in a payload,
+/// whose redacted form another project holds, and in a media type beside bytes that are clean. The replay of a commit of
+/// the build before finds one in bytes that stand stored, and those are secret for each holder, for a reference that
+/// names none and for one that has ended. What else it declares stays with its own project, as the class of a replay
+/// under the committed digest does, and a repeat of it writes nothing. It rejects a detected class that is written by
+/// digest at each ingest, and a replay that tightens its own project's rows alone or gives the others its whole class.
+#[test]
+fn only_a_secret_found_in_stored_bytes_crosses_holders() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, y] = three_projects();
+    let token = short_token();
+
+    let text = format!("made-up text with {token} in it").into_bytes();
+    let theirs = hold(&store, &x, "x-text", &text, OPEN);
+    assert_eq!(class_of(root.path(), "x-text"), stored(SECRET_CLASS));
+    let redacted = store.read_artifact(&theirs).unwrap();
+    assert_ne!(redacted, text);
+    let own = hold(&store, &w, "w-text", &redacted, OPEN);
+    assert_eq!(own.digest, theirs.digest);
+    assert_eq!(class_of(root.path(), "w-text"), stored(OPEN));
+
+    let clean = b"made-up clean bytes";
+    hold(&store, &w, "w-clean", clean, OPEN);
+    let mut typed = declared(&x, "x-clean", clean, OPEN);
+    typed.media_type = format!("text/{token}");
+    store.ingest_artifact_held_by(typed, &x).unwrap();
+    assert_eq!(class_of(root.path(), "x-clean"), stored(SECRET_CLASS));
+    assert_eq!(class_of(root.path(), "w-clean"), stored(OPEN));
+
+    let raw = format!("upload with {token}, please").into_bytes();
+    let earlier = |holder: Option<&ProjectScope>, key: &str| {
+        let bytes = vec![b'x'; raw.len()];
+        let first = match holder {
+            Some(holder) => hold(&store, holder, key, &bytes, OPEN),
+            None => store.ingest_artifact(request(key, bytes)).unwrap(),
+        };
+        committed_by_the_build_before(root.path(), &first, &raw)
+    };
+    let digest = earlier(Some(&x), "x-old");
+    earlier(None, "unnamed-old");
+    let y_old = hold(&store, &y, "y-old", &vec![b'x'; raw.len()], LOCAL_ONLY);
+    committed_by_the_build_before(root.path(), &y_old, &raw);
+    retire(&store, "evidence-object-y-old");
+    earlier(Some(&w), "w-old");
+    changes(&store);
+    let replayed = ArtifactIngestRequest {
+        intent: declared(&x, "x-old", &vec![b'x'; raw.len()], OPEN).intent,
+        ..declared(&x, "x-old", &raw, LOCAL_ONLY)
+    };
+    let again = store.ingest_artifact_held_by(replayed.clone(), &x).unwrap();
+    assert_eq!(again.digest, digest);
+    let tip = store.tip().unwrap();
+    let of_another = store.ingest_artifact_held_by(replayed.clone(), &w);
+    let refused = of_another.unwrap_err().kind();
+    assert_eq!(refused, ArtifactErrorKind::ReferenceCommit);
+    assert_eq!(store.tip().unwrap(), tip);
+    let both = (Sensitivity::Secret, ProviderEgress::LocalOnly);
+    let expected = [
+        ("unnamed-old", SECRET_CLASS),
+        ("w-old", SECRET_CLASS),
+        ("x-old", both),
+    ];
+    let classify = expected.map(|(key, class)| {
+        let object = format!("evidence-object-{key}");
+        (object, "classify".to_owned(), Some(stored(class)))
+    });
+    assert_eq!(changes(&store), classify);
+    for (key, class) in expected.into_iter().chain([("y-old", both)]) {
+        assert_eq!(class_of(root.path(), key), stored(class), "{key}");
+    }
+    let tip = store.tip().unwrap();
+    store.ingest_artifact_held_by(replayed.clone(), &x).unwrap();
+    assert_eq!(store.tip().unwrap(), tip);
+    // A row that comes behind the repeat is not of its receipt: the next one writes it, and it alone.
+    earlier(Some(&w), "w-late");
+    assert_eq!(class_of(root.path(), "w-late"), stored(OPEN));
+    changes(&store);
+    store.ingest_artifact_held_by(replayed.clone(), &x).unwrap();
+    let object = "evidence-object-w-late".to_owned();
+    let late = (object, "classify".to_owned(), Some(stored(SECRET_CLASS)));
+    assert_eq!(changes(&store), [late]);
+    // Sent with no holder, the same repeat owes each row its provider permission as well.
+    store.ingest_artifact(replayed).unwrap();
+    for (key, _) in expected {
+        assert_eq!(class_of(root.path(), key), stored(both), "{key}");
+    }
+
+    // The digests agree here, so nothing was found in stored bytes.
+    let shared = b"made-up bytes that a replay declares secret";
+    hold(&store, &w, "w-shared", shared, OPEN);
+    hold(&store, &x, "x-shared", shared, OPEN);
+    hold(&store, &x, "x-shared", shared, SECRET_CLASS);
+    assert_eq!(class_of(root.path(), "x-shared"), stored(SECRET_CLASS));
+    assert_eq!(class_of(root.path(), "w-shared"), stored(OPEN));
+}
+
+/// A row that an earlier build's fold left stricter than its project declared, laid here by hand, keeps that class, and
+/// the project's next reference is born under it. Another project's row and its next reference are untouched. It rejects
+/// a fold that leaves such rows out.
+#[test]
+fn old_rows_govern_their_own_workspaces_new_references() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes under an earlier build's class";
+    hold(&store, &w, "w-old", bytes, OPEN);
+    hold(&store, &x, "x-old", bytes, OPEN);
+    let left = (Sensitivity::Secret, ProviderEgress::LocalOnly);
+    let (sensitivity, egress) = stored(left);
+    let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    let laid = db.execute(
+        "UPDATE evidence_meta SET sensitivity_class=?1,provider_egress_class=?2
+         WHERE evidence_id='evidence-w-old'",
+        [sensitivity, egress],
+    );
+    assert_eq!(laid.unwrap(), 1);
+    hold(&store, &w, "w-new", bytes, OPEN);
+    hold(&store, &x, "x-new", bytes, OPEN);
+    for (key, class) in [
+        ("w-old", left),
+        ("w-new", left),
+        ("x-old", OPEN),
+        ("x-new", OPEN),
+    ] {
+        assert_eq!(class_of(root.path(), key), stored(class), "{key}");
+    }
 }
 
 /// The configured model is the destination a user chose for memory work. It
@@ -2080,7 +2820,8 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
         connection.query_row(sql, [key], |row| row.get(0)).unwrap()
     };
     let classified = format!("classify:{}:secret:remote_allowed", first.digest);
-    assert_eq!(result("%#classify:secret:remote_allowed"), classified);
+    let key = "%#classify:secret:remote_allowed:evidence-object-first";
+    assert_eq!(result(key), classified);
     store
         .mark_outbox_published_through(classify[0].outbox_position, 2)
         .unwrap();
@@ -2277,8 +3018,8 @@ fn a_caller_cannot_reach_the_classification_receipt_namespace() {
     // occupies nothing the tightening consults.
     let mut lookalike = first.intent.clone();
     lookalike.operation_key = format!(
-        "{}#{}#classify:secret:remote_allowed",
-        first.intent.producer, first.intent.operation_key
+        "{}#{}#classify:secret:remote_allowed:{}",
+        first.intent.producer, first.intent.operation_key, first.object_id
     );
     let expected_result = format!("classify:{}:secret:remote_allowed", handle.digest);
     store.commit(lookalike, |_| Ok(expected_result)).unwrap();

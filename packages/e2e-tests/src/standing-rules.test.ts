@@ -128,6 +128,17 @@ describe("standing rules", () => {
         expect(talk.typed.join("\n")).not.toContain("zq17");
     });
 
+    it("takes no request of an earlier session of the same peer for its own", async () => {
+        const talk = fakeTalk(14);
+        const { requests } = await laterSession(talk);
+        const asked = talk.typed.length;
+        expect(requests).toEqual([...talk.peer.requests]);
+        const next = await laterSession(talk);
+        expect(next.requests).toEqual(talk.peer.requests.slice(asked));
+        const silent = { ...talk, prompt: async () => undefined };
+        await expect(laterSession(silent)).rejects.toThrow("the provider got no request for");
+    });
+
     it("is no pass where no request used a fold", async () => {
         await expect(laterSession(fakeTalk(99))).rejects.toThrow("NOT READ: 0 of two");
     });
@@ -363,7 +374,12 @@ describe("storedAndLeftOut", () => {
                     changedBy: { effect: "replaced", memory: "memreview-decision-c" },
                 },
                 { ...memory, content: "Work.", work: { state: "ended", endedBy: "mem_d" } },
-                { ...memory, content: "A finding.", evidence: "What shows it." },
+                {
+                    ...memory,
+                    category: "FINDING",
+                    content: "A finding.",
+                    rationale: "What shows it.",
+                },
                 {
                     source: "anti_memory",
                     score: 0.5,
@@ -452,10 +468,14 @@ describe("storedAndLeftOut", () => {
         };
         const { lead: _, ...plain } = record;
         const long = (word: string, times = 190) => `User stated: ${`${word} `.repeat(times)}end.`;
+        const end = "… [truncated] (eidnara_memory get mem_a reads more of it)";
+        const cut = (text: string) => text.slice(0, 1024 - Buffer.byteLength(end)).trim();
         // The product cuts a text at 1024 bytes: here behind a line that is no record's, and here in a text with none.
-        const parts = `User stated: Its parts are\n{"retries":\n30111} ${"part ".repeat(200)}`;
+        // Each line end of a text counts three bytes in an answer, so with these lines ahead of it a text that was cut is of the bound's length also without the words at its end.
+        const steps = "of it\n".repeat(30);
+        const parts = `User stated: Its parts are\n${steps}{"retries":\n30111} ${"part ".repeat(200)}`;
         const own = `User stated: Send ${"w".repeat(966)}\n{"retries":30111} to the ledger.`;
-        const payload = `User stated: Send this payload:\n{"retries":30111,"note":"${"n".repeat(1100)}"}`;
+        const payload = `User stated: Send this payload:\n${steps}{"retries":30111,"note":"${"n".repeat(1100)}"}`;
         const reviewed = {
             lifetime: "lasting",
             message: "msg_invented",
@@ -465,9 +485,9 @@ describe("storedAndLeftOut", () => {
             source: "memory_capture",
         };
         const escaped = JSON.stringify({ ...record, lead: 'For "tabs":' });
-        const anchors = `User stated: Send\n{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
+        const anchors = `User stated: Send\n${steps}{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
         const begun = `User stated: A record begins ${"w".repeat(948)}\n{"anchor":"head_unavailable","citation":`;
-        const two = `User stated: The record was\n{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
+        const two = `User stated: The record was\n${steps}{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
         const lines = ["User stated: one", "two", "three", "four", "w".repeat(757)];
         // A session review can put one of three members ahead of the others in a record that it rewrites.
         const rewritten = ["changed_by", "contested_by", "ended_by"].map(
@@ -527,13 +547,13 @@ describe("storedAndLeftOut", () => {
             // This text is whole, of 1017 bytes, and the answer shows it with the bound's 1024.
             [captured(own, ""), own],
             // A memory's own line of JSON that runs past the bound is no record of capture, and stays as it is shown.
-            [captured(payload, ""), payload.slice(0, 1024)],
-            [captured(anchors, ""), anchors.slice(0, 1024)],
+            [captured(payload, ""), cut(payload)],
+            [captured(anchors, ""), cut(anchors)],
             // So does a line that opens as a record does: in a whole text of 1018 bytes, and ahead of another line.
             [captured(begun, ""), begun],
-            [captured(two, ""), two.slice(0, 1024)],
-            [captured(parts, ""), parts.slice(0, 1024).trim()],
-            [captured(long("plain"), ""), long("plain").slice(0, 1024).trim()],
+            [captured(two, ""), cut(two)],
+            [captured(parts, ""), cut(parts)],
+            [captured(long("plain"), ""), cut(long("plain"))],
             // A line's own spaces stay behind the two that the product puts ahead of it.
             [captured("User stated: Run\n    make  test", ""), "User stated: Run\n    make  test"],
             // The daemon writes a record with no space in it, so a line that begins otherwise is none.
