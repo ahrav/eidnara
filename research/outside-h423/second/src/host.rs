@@ -74,6 +74,9 @@ pub struct Host {
     sent: u64,
     /// The most Finds that one question sends where the host asks again behind its retires: the host's own bound.
     pub most_finds: u64,
+    /// Whether the host hands a record in again where a Find names it at another revision than the record's: the second
+    /// of the seat's candidate sentences, read alone. No landed sentence says so.
+    pub hand_in_at_find: bool,
 }
 
 impl Host {
@@ -88,6 +91,7 @@ impl Host {
             notes: Vec::new(),
             sent: 0,
             most_finds: 16,
+            hand_in_at_find: false,
         }
     }
 
@@ -246,6 +250,14 @@ impl Host {
                     Fetched::Deleted | Fetched::Closed | Fetched::Unknown => {
                         dead.push((key, revision))
                     }
+                }
+            }
+            if self.hand_in_at_find {
+                let behind: Vec<String> = (asked.other_revision.iter())
+                    .map(|(key, _, _)| key.clone())
+                    .collect();
+                for key in behind {
+                    self.refer(bridge, principal, &key);
                 }
             }
             for (key, revision) in &dead {

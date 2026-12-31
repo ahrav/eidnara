@@ -211,8 +211,9 @@ impl Day {
     }
 }
 
-fn run(careful: bool, end_first: bool) -> Day {
+fn run(careful: bool, end_first: bool, at_find: bool) -> Day {
     let mut day = Day::new(careful);
+    day.host.hand_in_at_find = at_find;
     for principal in TEAM {
         day.host.bind(&mut day.bridge, principal);
     }
@@ -377,7 +378,11 @@ fn main() {
     let out = std::env::args()
         .nth(2)
         .expect("a directory for the records");
-    let mut day = run(reading == "careful", reading == "end-first");
+    let mut day = run(
+        reading == "careful",
+        reading == "end-first",
+        reading == "at-find",
+    );
     let (asked, missing) = day.remembered();
     let head = "step\tbinds\trefers\tretires\tfinds\tgateways\tfields that stand and hold\tfields that stand and no longer hold\tpointers that stand for no reader\tpresent fields that do not stand\talice asks harbor\tbob asks harbor\tcarol asks harbor\tfurther questions\tbinds of the questions\trefers\tretires\tfinds\tgateways\twhich stale\twhich dead\twhich absent";
     let table = format!("{head}\n{}\n", day.rows.join("\n"));

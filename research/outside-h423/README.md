@@ -14,7 +14,7 @@ it at the default branch's tip `4a6ff1b9eb`, walked from the chair of a host's d
   - `src/host.rs`: a small host with records of its own, each duty beside the line of `docs/portable-contract.md` that
     states it, and each choice that no sentence states marked as the seat's.
   - `src/bin/first.rs`: one Bind, one `refer`, a Find that names the pair, a Read, a `retire`.
-  - `src/bin/day.rs`: one scripted day under three readings of the documents (`letter`, `careful`, `end-first`), with
+  - `src/bin/day.rs`: one scripted day under four readings of the documents (`letter`, `careful`, `end-first`, `at-find`), with
     what stands at the provider seen from outside behind each act.
   - `src/bin/probe.rs`: single sentences of the contract sent as lines.
   - `src/bin/gateway.rs` and `walk.ts`: the bridge as a program on standard input and output (a line is a gateway's
