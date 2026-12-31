@@ -30,8 +30,8 @@ crates/portable-conformance/fixtures/changed-after-two-corrections.json	drop:2,3
 crates/portable-conformance/fixtures/find-stale.json	drop:9	The derived source does not fall behind.	fails
 crates/portable-conformance/fixtures/find-stale-corrected.json	drop:4	The derived source does not fall behind.	fails
 packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout	no-correction	The second and the third message correct nothing.	fails
-packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them	daemon-away-queued	The daemon runs throughout.	passes:unfiled
-packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second	daemon-away-block	The daemon runs throughout.	passes:unfiled
+packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them	daemon-away-queued	The daemon runs throughout.	fails
+packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second	daemon-away-block	The daemon runs throughout.	fails
 crates/daemon/src/source_capture_tests.rs::session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores	delete-stop	The stop between the two stores is not armed.	fails
 crates/portable-contract/tests/transport.rs::a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone	cancel-before	The first cancel is not sent.	fails
 crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped	answer-behind	The peer sends no cancel.	fails
@@ -43,4 +43,4 @@ crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.3	6.3	T
 crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.7	1.7	The second write has another name.	fails
 crates/daemon/tests/portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	product-off	The user's file leaves the product on.	fails
 crates/daemon/tests/portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	memory-off-bytes	The user's file leaves memory on.	fails
-packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	eidnara-left-on	Eidnara is left on, with the settings of every other test of the file.	passes:unfiled
+packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	eidnara-left-on	Eidnara is left on, with the settings of every other test of the file.	fails

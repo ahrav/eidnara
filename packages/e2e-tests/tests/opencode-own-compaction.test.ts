@@ -269,6 +269,11 @@ describe.skipIf(!rustPrereqs.ok)(
                 { fold: false, ownSummary: true, statement: true },
                 { fold: false, ownSummary: true, statement: true },
             ]);
+            // The fault itself: with the plugin disabled, no request of the session offers a tool of Eidnara's.
+            const offered = (h.mock.requests() as Request[]).flatMap(({ body }) =>
+                ((body.tools ?? []) as Array<{ name?: string }>).map(({ name }) => name ?? ""),
+            );
+            expect(offered.filter((name) => name.startsWith("eidnara"))).toEqual([]);
         }, 600_000);
 
         it("with Eidnara folding, keeps the fold and the statement where OpenCode's tail starts at the rendered boundary", async () => {
