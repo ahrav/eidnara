@@ -91,6 +91,20 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// Outside seat h427, a prototype: the rules that the answers of two cases broke between them, under `run_asking`
+    /// alone, each with both cases. Any of them fails the run. Absent from the report's JSON where it is empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub across_cases: Vec<AcrossCases>,
+}
+
+/// A rule that holds between the answers of two cases of a run, and the two cases whose answers broke it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AcrossCases {
+    /// The case whose answer the run held first.
+    pub first: String,
+    /// The case whose answer is not as the first's.
+    pub later: String,
+    pub rule: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -191,10 +205,12 @@ fn report(
         shown: BTreeSet::new(),
         passed_by: BTreeSet::new(),
         versions_listed: false,
-        issued_handles: HashSet::new(),
-        issued_work: HashSet::from([unleased().work_id]),
+        issued_handles: HashMap::new(),
+        issued_work: HashMap::from([(unleased().work_id, usize::MAX)]),
         classes: HashMap::new(),
         further: None,
+        asks,
+        across: Vec::new(),
     };
     let mut reports: Vec<CaseReport> = cases
         .iter()
@@ -247,7 +263,15 @@ fn report(
         .filter(|(_, lacking)| lacking.iter().any(|needed| run.listed.contains(needed)))
         .map(|(case, _)| case.clone())
         .collect();
+    let across_cases: Vec<AcrossCases> = (run.across.iter())
+        .map(|(first, later, rule)| AcrossCases {
+            first: cases[*first].name.clone(),
+            later: cases[*later].name.clone(),
+            rule: rule.clone(),
+        })
+        .collect();
     let passed = listed_but_not_served.is_empty()
+        && across_cases.is_empty()
         && cases.iter().any(|case| case.result == CaseResult::Pass)
         && !cases
             .iter()
@@ -262,6 +286,7 @@ fn report(
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
+        across_cases,
     }
 }
 
@@ -286,17 +311,23 @@ struct Run<'p> {
     passed_by: BTreeSet<u32>,
     /// Whether a refusal listed the versions served, so that the build serves no other.
     versions_listed: bool,
-    /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
-    issued_handles: HashSet<String>,
+    /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again, with the
+    /// number of the case that drew it.
+    issued_handles: HashMap<String, usize>,
     /// Every `work_id` that a `work` of the run was answered, which no later one, of any case, is answered again, and that
-    /// of [`unleased`].
-    issued_work: HashSet<String>,
+    /// of [`unleased`], each with the number of its case.
+    issued_work: HashMap<String, usize>,
     /// The retention class that the run's first capability of a source under version 2 names, or that it names none: a
-    /// constant of the build, which every later one names alike.
-    classes: HashMap<String, Option<Retention>>,
+    /// constant of the build, which every later one names alike. With the number of the case that named it.
+    classes: HashMap<String, (Option<Retention>, usize)>,
     /// The operations beside Find and Read that `memory` lists in the run's first bound answer, which each later one of
-    /// either version lists alike.
-    further: Option<HashSet<Operation>>,
+    /// either version lists alike, with the number of that answer's case.
+    further: Option<(HashSet<Operation>, usize)>,
+    /// Outside seat h427, a prototype behind `run_asking`: whether a rule that two cases' answers break between them is
+    /// the run's finding, which fails the run and names both cases, and no failure of the later case.
+    asks: bool,
+    /// Those findings, each once: the numbers of the first case and of the later one, and the rule.
+    across: Vec<(usize, usize, String)>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -712,7 +743,30 @@ impl Run<'_> {
     }
 }
 
+/// The operations of a set as `{Capture, Write}`, in the order of their words, so that two runs write one reason.
+fn in_one_order(operations: &HashSet<Operation>) -> String {
+    let mut words: Vec<String> = (operations.iter())
+        .map(|operation| format!("{operation:?}"))
+        .collect();
+    words.sort();
+    format!("{{{}}}", words.join(", "))
+}
+
 impl Run<'_> {
+    /// A rule that holds between two answers of a run, which the later one broke. It fails the later answer's case. Under
+    /// `run_asking` (outside seat h427, a prototype) an answer that breaks it against the answer of another case fails
+    /// the run and no case: the report names both cases, and the later case goes on, judged by its own answers.
+    fn between(&mut self, first: usize, later: usize, rule: String) -> Result<(), String> {
+        if !self.asks || first == later || first == usize::MAX {
+            return Err(rule);
+        }
+        let found = (first, later, rule);
+        if !self.across.contains(&found) {
+            self.across.push(found);
+        }
+        Ok(())
+    }
+
     /// Keeps what the answer to a Bind that came to the choice of the version tells of those served, whatever the case
     /// expects of it. A bound answer tells of the higher ones only where its words, its handle and its scope pass the
     /// checks that [`Run::bind`] makes of them behind this one.
@@ -728,7 +782,7 @@ impl Run<'_> {
                 let is_whole = encodes(body).is_ok()
                     && (HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len())
                     && handle != NO_BINDING
-                    && !self.issued_handles.contains(handle)
+                    && !self.issued_handles.contains_key(handle)
                     && (&scope.workspace, &scope.principal) == (&sent.workspace, &sent.principal);
                 (self.passed_by).extend(sent.versions.iter().filter(|v| is_whole && *v > version));
             }
@@ -881,10 +935,13 @@ impl Run<'_> {
                             .into(),
                     );
                 }
-                if !self.issued_handles.insert(handle.clone()) {
-                    return Err(
-                        "the binding's handle is one an earlier Bind of the run issued".into(),
-                    );
+                let earlier = self.issued_handles.get(&handle).copied();
+                self.issued_handles
+                    .entry(handle.clone())
+                    .or_insert(state.number);
+                if let Some(first) = earlier {
+                    let rule = "the binding's handle is one an earlier Bind of the run issued";
+                    self.between(first, state.number, rule.into())?;
                 }
                 let (fewest, most) = NAME_BYTES;
                 let names = [&scope.workspace, &scope.principal];
@@ -930,12 +987,15 @@ impl Run<'_> {
                             "the capability of {source:?} with the retention class {retention:?} is none that the contract gives under version {bound}"
                         ));
                     }
-                    if bound == CONTRACT_VERSION_2
-                        && *self.classes.entry(source.clone()).or_insert(*retention) != *retention
-                    {
-                        return Err(format!(
-                            "a retention class is a constant of the build, and the capability of {source:?} names another than the run's first"
-                        ));
+                    if bound == CONTRACT_VERSION_2 {
+                        let (class, first) = *(self.classes.entry(source.clone()))
+                            .or_insert((*retention, state.number));
+                        if class != *retention {
+                            let rule = format!(
+                                "a retention class is a constant of the build, and the capability of {source:?} names another than the run's first"
+                            );
+                            self.between(first, state.number, rule)?;
+                        }
                     }
                 }
                 let is_listed = |operation: Operation| {
@@ -947,11 +1007,16 @@ impl Run<'_> {
                     .map(|needed| needed.operation)
                     .filter(|operation| !matches!(operation, Operation::Find | Operation::Read))
                     .collect();
-                let first = self.further.get_or_insert_with(|| further.clone());
+                let (first, drew) =
+                    (self.further).get_or_insert_with(|| (further.clone(), state.number));
                 if *first != further {
-                    return Err(format!(
-                        "a build lists each further operation of `memory` for every binding of either version, and this one lists {further:?}, not the run's first {first:?}"
-                    ));
+                    let rule = format!(
+                        "a build lists each further operation of `memory` for every binding of either version, and this one lists {}, not the run's first {}",
+                        in_one_order(&further),
+                        in_one_order(first),
+                    );
+                    let drew = *drew;
+                    self.between(drew, state.number, rule)?;
                 }
                 // Ahead of the needs: a build that does not serve the case is held to this all the same.
                 let expected: Vec<_> = (stated.iter().copied())
@@ -1315,9 +1380,11 @@ impl Run<'_> {
                 state.offered.extend(texts);
             }
             (CaptureCallForm::Work { piece }, CaptureOutcome::Work(work)) => {
-                if !self.issued_work.insert(work.work_id.clone()) {
-                    let reason = "the `work_id` names an earlier lease of the run, or none of it";
-                    return Err(reason.into());
+                let earlier = self.issued_work.get(&work.work_id).copied();
+                (self.issued_work.entry(work.work_id.clone())).or_insert(state.number);
+                if let Some(first) = earlier {
+                    let rule = "the `work_id` names an earlier lease of the run, or none of it";
+                    self.between(first, state.number, rule.into())?;
                 }
                 state.holds_its_own_parts(gateway, &work)?;
                 state.pieces.extend(piece.clone().map(|of| (of, work)));

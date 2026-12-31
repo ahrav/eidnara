@@ -915,6 +915,7 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         listed_but_not_served: Vec::new(),
         passed: true,
         passed_over: Vec::new(),
+        across_cases: Vec::new(),
     }
 }
 
