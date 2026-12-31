@@ -605,6 +605,19 @@ fn rationale(session: &str, used_ms: i64) -> String {
     json!({"source": SOURCE_ID, "session": session, "used_ms": used_ms}).to_string()
 }
 
+/// Prototype of the outside seat h384, behind `EIDNARA_H384_NAMED` alone; this branch lands nowhere. The project
+/// that a record of the binding's session is kept under. On the default branch it is `kernel_project`, the
+/// project with no person, so the record stands under the scope that every route of the project reads. With the
+/// variable it is the project as the route reads it ([`SessionBinding::reader`]), and [`record_as`] then writes the
+/// record of a route that names a person as that person's own.
+pub(crate) fn recording_project(binding: &SessionBinding) -> ProjectBinding {
+    if std::env::var_os("EIDNARA_H384_NAMED").is_some() {
+        binding.reader()
+    } else {
+        binding.kernel_project.clone()
+    }
+}
+
 /// Writes the record that `session` used `path`. The record's id derives
 /// from the project, the session, and the path, so a session's second use
 /// of a path replays the first commit and leaves the first record as it is.
@@ -933,10 +946,12 @@ impl HandlerCore {
         observed: &Observed,
         used_ms: i64,
     ) {
-        let Some(record) =
-            self.named_files
-                .keep(&binding.kernel_project, &binding.session, observed, used_ms)
-        else {
+        let Some(record) = self.named_files.keep(
+            &recording_project(binding),
+            &binding.session,
+            observed,
+            used_ms,
+        ) else {
             return;
         };
         let kernel = Arc::clone(&self.kernel);

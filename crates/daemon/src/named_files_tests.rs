@@ -2669,9 +2669,12 @@ async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_n
 }
 
 /// Outside seat h384 (explore, fields), for no pull request: the writer of the named files beside the audience. A Pi
-/// session whose route names alice names a file in a typed message and the agent reads it. The test prints, and
-/// asserts nothing of, the scope that the record stands under and the `NAMED_FILES` element that a later session is
-/// delivered under bob's name, under no name and under alice's.
+/// session whose route names alice names a file in a typed message and the agent reads it. The bindings are built as
+/// a route's is: `kernel_project` is the project with no person, and `principal` holds the route's name
+/// ([`SessionBinding::reader`] joins the two). The record is kept under [`named_files::recording_project`], as
+/// `keep_named_files` keeps it, and a later session's block is read through its binding's reader, as a pass reads
+/// it. The test prints, and asserts nothing of, the scope that the record stands under and the `NAMED_FILES`
+/// element that a later session is delivered under bob's name, under no name and under alice's.
 #[tokio::test]
 async fn outside_h384_a_file_named_under_one_name_and_the_block_under_another() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
@@ -2683,23 +2686,40 @@ async fn outside_h384_a_file_named_under_one_name_and_the_block_under_another() 
     ];
     let named = |session: &str, principal: Option<&str>| {
         let mut binding = session_binding(&project, session);
-        binding.kernel_project = binding.kernel_project.clone().read_by(principal);
+        binding.principal = principal.map(str::to_owned);
         binding
     };
+    // One admitted pass of the binding's session, kept as the handler's `keep_named_files` keeps it.
+    let pass_of = |binding: &SessionBinding, request: &TransformRequest| {
+        handler
+            .observe_named_files(binding, request)
+            .and_then(|observed| {
+                let under = named_files::recording_project(binding);
+                handler
+                    .named_files
+                    .keep(&under, &binding.session, &observed, now_ms())
+            })
+            .map_or(0, |record| write(&handler, record))
+    };
     let alice = named("s-alice", Some("alice"));
+    assert!(alice.kernel_project.principal().is_none());
     let mut messages = vec![ck("s-alice-u1", 1, &said)];
-    let first = pass(&handler, &alice, &window("s-alice", &messages));
+    let first = pass_of(&alice, &window("s-alice", &messages));
     messages.extend(calls);
-    let recorded = pass(&handler, &alice, &window("s-alice", &messages));
+    let recorded = pass_of(&alice, &window("s-alice", &messages));
     println!(
         "H384N|alice, a Pi session whose route names her|typed: {said}|files recorded: {first} then {recorded}"
     );
     let digest = alice.kernel_project.digest().to_owned();
     let store = handler.kernel.kernel_store().unwrap();
-    for (reader, principal) in [("no name", None), ("alice", Some("alice"))] {
+    for (reader, principal) in [
+        ("no name", None),
+        ("bob", Some("bob")),
+        ("alice", Some("alice")),
+    ] {
         let read = kernel_routes::read::read_visible_within(
             &store,
-            &named("reader", principal).kernel_project,
+            &named("reader", principal).reader(),
             kernel::Surface::ExplicitSearch,
             Some(store.tip().unwrap()),
             kernel_routes::read::RowSelection::DomainDecisions("named-files"),
@@ -2733,7 +2753,7 @@ async fn outside_h384_a_file_named_under_one_name_and_the_block_under_another() 
         let binding = named(&session, principal);
         let read = canonical_memory::read_project_memory(
             &handler.kernel,
-            &binding.kernel_project,
+            &binding.reader(),
             &session,
             binding.config.memory_budget_tokens,
         );
