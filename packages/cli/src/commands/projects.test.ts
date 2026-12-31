@@ -127,9 +127,9 @@ describe("eidnara projects", () => {
         expect(out).toEqual([
             [
                 "/work/moved-from  directory: gone  memories stored: 12  waiting: none",
-                "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.",
+                "An empty directory at that path, with no link on the way to it, reaches these memories again; where a directory above it holds a `.git`, put an empty `.git` into the new one. Making it can need rights that you do not have, as under another person's home.",
                 "/work/moved-from/queue  directory: gone  memories stored: 1  waiting: 3 (Pi)",
-                "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.",
+                "An empty directory at that path, with no link on the way to it, reaches these memories again; where a directory above it holds a `.git`, put an empty `.git` into the new one. Making it can need rights that you do not have, as under another person's home.",
                 "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.",
                 "/work/repo  directory: here  memories stored: 4  waiting: none",
                 "/work/repo/folder  directory: here  memories stored: 1  waiting: none",
@@ -175,7 +175,7 @@ describe("eidnara projects", () => {
     // and OpenCode has the command that drops what waits.
     test("advises under a gone directory what the project's own counts call for", async () => {
         const again =
-            "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.";
+            "An empty directory at that path, with no link on the way to it, reaches these memories again; where a directory above it holds a `.git`, put an empty `.git` into the new one. Making it can need rights that you do not have, as under another person's home.";
         const waits =
             "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
         const drop =
