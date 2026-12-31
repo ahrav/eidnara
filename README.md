@@ -2330,6 +2330,9 @@ cargo test --locked -p daemon                        # the daemon's suite
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 ```
 
+On a machine with more than 16 processors add `-- --test-threads=16` to the line of the daemon's suite, and run the lines one
+at a time: the tests' time limits are measured on a machine that does nothing else.
+
 `.github/workflows/ci.yml` is the source of truth for required checks. `AGENTS.md` and `REVIEW.md` state how
 changes are made and reviewed. `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/ROADMAP.md` are the project's records.
 
