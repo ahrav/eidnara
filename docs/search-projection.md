@@ -505,7 +505,8 @@ The operator drives these through `eidnara-host search`, which sends the
 A rebuild answers `not_current` over every record but a current one and an
 operator's rebuild that is already recorded; a disabled one is reopened by
 `search recover`. A disable keeps the selected family's file, with its text,
-until a recovery builds a new one, and an erase stays `pending` until then.
+until a recovery builds a new one, and an erase made since that file was built
+stays `pending` until then.
 
 A consumer a commit left behind its tip stays registered after a disable. The
 audited abandonment is the operator action that releases it.
