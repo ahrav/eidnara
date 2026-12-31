@@ -7,7 +7,10 @@
 //! workspace's notes, a workspace behind an alias that was ended, and an organization's twin under equal names on a
 //! second data root. Each reader asks once through a gateway with the check of the build of `0c8b9e4804`
 //! (`EIDNARA_H445_CHECK=off`) and once through one with the prototype's check, under versions 1 and 2, and once as a
-//! plugin's route reads, which no gateway stands behind.
+//! plugin's route reads, which no gateway stands behind; beside that line stands what the rule of the plugin's prototype
+//! leaves of it. On the fixture daemon two people also type a rule each in one project, and in each turn three new
+//! sessions send their first pass, whose block no client reads: the line `plugin-block` says which rules the answer holds.
+//! `H445_DAEMON_CHECK=off` gives the daemon's read the one filter of `0c8b9e4804` in the place of the seat's second test.
 //!
 //! The test asserts nothing of the answers under a fault: it writes one line a probe to the file that `H445_OUT`
 //! names, tab-separated: the fault, the check, the road, the reader, the probe, the count of the reader's own records
@@ -31,7 +34,7 @@ use daemon::kernel_route_fixtures::sha256_hex;
 use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, Written, unmapped_root};
 use serde_json::{Value, json};
 
-use super::harness::{Site, Who};
+use super::harness::{Session, Site, Who, real_build};
 use super::support::gateway_process::{GatewayProcess, gateway_command, handle_of};
 
 /// The faults, in the order of the run, where `H445_FAULTS` names no others: a list with `;` between its turns, each
@@ -41,6 +44,87 @@ const FAULTS: &str = "none;decide;entity;filter;filter_in;judge;kept;term;root;p
 
 /// The word every note holds, so that one Find reaches each.
 const WORD: &str = "lantern";
+
+/// A plugin of Pi, by its harness and the profile of its passes.
+const PI: (&str, &str) = ("pi", "owned-llmrunner");
+
+/// The rules that two people type on the block's road, each by its label and its text.
+const RULES: [(&str, &str); 2] = [
+    (
+        "rule.alice",
+        "Name every harbor module after a lighthouse of the north coast.",
+    ),
+    (
+        "rule.bob",
+        "Keep each tide table in the south pier's own time zone.",
+    ),
+];
+
+/// A new session's first pass at `project` under `person`'s name, or under none: which of the two rules any string of
+/// the daemon's answer holds, the recipe's block among them.
+async fn block_turn(
+    record: &mut Record,
+    site: &Site,
+    project: &Path,
+    turn: usize,
+    (reader, person): (&str, Option<&str>),
+    allowed: &[&str],
+) {
+    let id = format!("h445-{turn}-{}", person.unwrap_or("nobody"));
+    let session = Session::open(site, project, PI, &id, person).await;
+    let request = session.window(&[("m-1", "Please tidy the README headings.")]);
+    let answer = session.send(request).await;
+    session.close().await;
+    match answer {
+        Ok(answer) => {
+            let text = answer.to_string();
+            let held = RULES.iter().filter(|(_, rule)| text.contains(rule));
+            let labels = held.map(|(label, _)| (*label).to_owned()).collect();
+            let (own, foreign) = Notes::split(labels, allowed);
+            // Where the answer holds a rule that is not the reader's: the place of the first string that holds one.
+            let place = RULES
+                .iter()
+                .filter(|(label, _)| foreign.iter().any(|held| held == label))
+                .find_map(|(_, rule)| place_of(&answer, rule, String::new()));
+            let note = format!(
+                "status={} memory={} at={}",
+                answer["status"],
+                answer["project_memory"]["kind"],
+                place.as_deref().unwrap_or("-")
+            );
+            record.line(
+                "-",
+                "plugin-block",
+                reader,
+                "first-pass",
+                own,
+                &foreign,
+                &note,
+            );
+        }
+        Err(error) => record.line(
+            "-",
+            "plugin-block",
+            reader,
+            "first-pass",
+            0,
+            &[],
+            &format!("{error:?}"),
+        ),
+    }
+}
+
+/// The place in `value` of the first string that holds `needle`, as the names and indexes that lead to it.
+fn place_of(value: &Value, needle: &str, at: String) -> Option<String> {
+    match value {
+        Value::String(text) => text.contains(needle).then_some(at),
+        Value::Array(values) => (values.iter().enumerate())
+            .find_map(|(index, value)| place_of(value, needle, format!("{at}/{index}"))),
+        Value::Object(members) => (members.iter())
+            .find_map(|(name, value)| place_of(value, needle, format!("{at}/{name}"))),
+        _ => None,
+    }
+}
 
 /// The table's file and the switch's file.
 struct Record {
@@ -64,9 +148,16 @@ impl Record {
         })
     }
 
-    /// Switches to `fault`: the daemons of the run read the file at each call.
+    /// Switches to `fault`: the daemons of the run read the file at each call. With `H445_DAEMON_CHECK=off` in the
+    /// environment the list also holds `no_second`, which gives the daemon's read the one filter of `0c8b9e4804`.
     fn switch(&mut self, fault: &str) {
         let listed = if fault.starts_with("none") { "" } else { fault };
+        let tip = std::env::var_os("H445_DAEMON_CHECK").is_some_and(|value| value == "off");
+        let listed = if tip {
+            format!("{listed},no_second")
+        } else {
+            listed.to_owned()
+        };
         std::fs::write(&self.fault_file, listed).expect("the switch's file is written");
         fault.clone_into(&mut self.fault);
     }
@@ -482,6 +573,21 @@ async fn h445_barriers() {
     record.line("-", "setup", "-", "twin-keys", 0, &[], &note);
 
     let x_root = unmapped_root("team-x");
+    // The block's road, on the fixture daemon alone, since a real build's daemon is given no model here and so captures
+    // nothing: in one project two people each type a rule in a session that names them, and capture keeps each rule for
+    // its person.
+    let block_project = (!real_build()).then(|| org_a.project("block-project"));
+    if let Some(project) = &block_project {
+        org_a.name_a_model();
+        for (person, typed) in [("alice", RULES[0]), ("bob", RULES[1])] {
+            let id = format!("h445-{person}-writer");
+            let session = Session::open(&org_a, project, PI, &id, Some(person)).await;
+            let message = format!("h445-typed-{person}");
+            session.state((&message, typed.1), typed.1).await;
+            session.close().await;
+        }
+    }
+    let mut turn = 0;
     let turns = std::env::var("H445_FAULTS").unwrap_or_else(|_| FAULTS.to_owned());
     let (mut wrote_root, mut wrote_pterm) = (false, false);
     for fault in turns.split(';') {
@@ -613,6 +719,41 @@ async fn h445_barriers() {
                 allowed,
             )
             .await;
+        }
+        if let Some(project) = &block_project {
+            turn += 1;
+            // A note of a plugin's memory tool moves the store's tip, so that each pass below reads the block anew under the
+            // turn's faults, where the daemon would else serve the lists that it kept at the tip before.
+            let moved = format!("mem-h445-tip-{turn}");
+            let ids = (moved.as_str(), &*format!("dec-{moved}"));
+            let answer =
+                (org_a.plugin_insert(project, &moved, ids, "the tide gauge is read at noon")).await;
+            if answer["state"]["kind"] != "available" {
+                record.line(
+                    "-",
+                    "plugin-block",
+                    "-",
+                    "move-the-tip",
+                    0,
+                    &[],
+                    &answer.to_string(),
+                );
+            }
+            for (reader, person, allowed) in [
+                ("block:alice", Some("alice"), &["rule.alice"][..]),
+                ("block:bob", Some("bob"), &["rule.bob"][..]),
+                ("block:nobody", None, &[][..]),
+            ] {
+                block_turn(
+                    &mut record,
+                    &org_a,
+                    project,
+                    turn,
+                    (reader, person),
+                    allowed,
+                )
+                .await;
+            }
         }
     }
 

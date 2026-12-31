@@ -582,7 +582,7 @@ impl Session<'_> {
     }
 
     /// Types the message `typed`, and submits it as [`Self::submit_text`] says.
-    async fn state(&self, typed: (&str, &str), content: &str) {
+    pub(super) async fn state(&self, typed: (&str, &str), content: &str) {
         self.taken(typed).await;
         self.submit_text(typed.1, content).await;
     }

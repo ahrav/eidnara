@@ -1,0 +1,37 @@
+OUTSIDE explore: result table, part 1 of 2: the barriers between one fault and a disclosure, by road and hazard, at the tip and with three prototypes
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead.
+
+## What I have
+
+Seat h445 (explore, fields; statement O2.7), 4 hours from 15:04 UTC on 31 December 2026, host x86_64 (`uname -m`, 96 cores), default branch read at `0c8b9e4804b92669dc511758c4ad47831fb3e77d`, debug builds, branch `eid-outside/eid-1/outside-h445-fields` (no pull request). The findings stand in `OUTSIDE-explore-gateway-second-barrier`, `OUTSIDE-explore-plugin-route-one-barrier` and `OUTSIDE-explore-block-one-barrier`; this request holds the tables behind them.
+
+**How the tables were made.** Nine switches of the seat's own turn one access filter off each (`kernel::h445_fault`, read from a file at each call): `decide`, `entity`, `judge`, `kept`, `filter`, `filter_in`, `term`, and two faults of derivation, `root` (every root digests to one value) and `pterm` (every principal gets one term). A turn is one fault or several at once. The module `crates/daemon/tests/portable_isolation/outside_h445.rs` writes a small world with no fault standing and then, in each turn, asks as each reader on each road and writes one line a probe with the count of records delivered that the reader may not have ("foreign"). 36 turns on the fixture daemon (none, seven single filters, their 21 pairs, three triples, six at once, `root`, `pterm`, none again) and 17 of them on a real build's daemon (`PORTABLE_ISOLATION_DAEMON=build`); each set once with the daemon's read as the tip has it (`H445_DAEMON_CHECK=off`) and once with the seat's second test in it. The command stands in the module's head; the tables are `outside/h445/runs/table9` to `table12` on the branch.
+
+The roads: a session's **block** (the daemon renders the project's memory into the answer to a pass; no client reads its rows), a plugin's **page** (`kernel.read` of a surface, where the plugin is the last hop), the **gateway** under versions 1 and 2 (Find, Read by key, and a `reach` alias), the **second data root** (an organization's twin under equal names), and the alias behind its **`end`**. The hazards, by the cases of the isolation set: a second person's own record (cases 1 and 4), another workspace's record on the same data root (case 2), a record behind a membership that was taken back (case 5), another organization's record under equal names (cases 3 and 6).
+
+**Table 1. The fewest faults at once that disclosed, of the turns run.** "none" means that no turn of the 36 disclosed on that road.
+
+| road | hazard | at the tip | with the prototypes |
+|---|---|---|---|
+| a session's block | a second person's rule | **1** (`decide`, `entity` or `filter`) | none, with the daemon's second test |
+| a plugin's page | a second person's own note | **1** (`decide`, `entity`, `filter`; `pterm`) | 1 (`pterm` alone) with the daemon's second test; none with the plugin's rule beside it |
+| a plugin's page | another workspace's note | **1** (`root`); 2 among the filters (`term` with `decide` or `filter`) | 1 (`root` alone) with the daemon's second test; the plugin's rule reads the person's part alone |
+| gateway, version 1 | a second person's own note | 2 (`filter_in` with `decide`, `entity` or, for a Read, `filter`) | none with the gateway's check, and none with the daemon's second test alone |
+| gateway, version 1 | another workspace's note | **1** (`root`) | none with the gateway's check; 1 (`root`) with the daemon's second test alone |
+| gateway, version 2 and its alias | a second person's own note | **1** (`pterm`); 2 as under version 1 | none with the gateway's check; 1 (`pterm`) with the daemon's second test alone |
+| gateway, version 2 | another workspace's note | none (under `root` it answers `unavailable`) | none |
+| the second data root | the other organization's record | none: 0 of 216 probes, and 0 of 102 on the real build | none |
+| behind `end` of an alias | the workspace taken back | none: `denied` in 72 of 72, and in 34 of 34 | none |
+
+With no fault (`none` and `none-again`) every road gave each reader its own records and no other, on both daemons and with every prototype: 0 foreign records in 2 turns of 31 probes and 3 passes each.
+
+**The three prototypes, and what each is a barrier against.**
+
+1. The daemon's second test (commit `465abd8c78`): `ProjectBinding::reads_scope_id` holds a served row's `scope_id` to the route's two scope ids by the id alone, in the three places that `ScopeFilter::matches` decides a page's rows; it reads no scope term and asks no function that the filter asks. It stands against a fault of a filter on every road, the block among them, and not against a fault of derivation, since the daemon derives both sides.
+2. The gateway's check (commits `50c361ac15`, `74a52a351e`): the gateway derives the two scope ids itself, in another process, and takes no page with a row under another. It stands against a fault of a filter and against a fault of derivation, on the gateway's road alone.
+3. The plugin's rule (commit `f9445a950e`): a plugin's client derives the term of the person it reads for and hands on no other person's row. It stands against a fault of a filter and of a person's term, for the rows of `kernel.read` alone; the block passes no client.
+
+What no prototype reaches: a fault of the root's derivation on a plugin's page and in a block (the block was not driven under `root` or `pterm` with rules written under them), and another workspace's rows on a plugin's page under two filters, where the daemon's second test is the one barrier that was added.
