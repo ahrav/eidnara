@@ -1,0 +1,7 @@
+/data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-depot--/:
+2026-12-31T17-28-17-869Z_01a2cd25-36cc-7498-99dc-e403132f15c0.jsonl
+2026-12-31T17-29-51-938Z_01a2cd26-a641-749d-9033-40403447d61e.jsonl
+
+/data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-shop--/:
+2026-12-31T17-27-38-428Z_01a2cd24-9cbb-74de-a8b9-b356e324ddcf.jsonl
+2026-12-31T17-32-29-918Z_01a2cd29-0f5d-7434-8984-53b3203da908.jsonl

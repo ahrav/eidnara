@@ -1,0 +1,758 @@
+
+## p01 the first session's record (walk.ts talk talk-a, typed at 17:27 to 17:28 UTC) stands in out/rec/p1/talk-a.jsonl; memories mem_a9822a8dd9fe5c56154568ce7dd93de1 (qvx01zed) and mem_c89f8e3cff70cb070343792497e0be4e (qvx02zed)
+
+## p02 a second project, the same sentence typed there (session talk-b)  [17:28:29 UTC]
+$ /usr/bin/bun walk.ts talk talk-b /data/tsw/tmp/h457.uzp8jB/p1/work/depot In\ this\ project\ we\ always\ run\ the\ linter\ with\ the\ qvx01zed\ profile\ before\ a\ merge.
+--- stdout
+{"opened":"/data/tsw/tmp/h457.uzp8jB/p1/work/depot","file":"/data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-depot--/2026-12-31T17-28-17-869Z_01a2cd25-36cc-7498-99dc-e403132f15c0.jsonl","id":"01a2cd25-36cc-7498-99dc-e403132f15c0","toldAtOpen":[]}
+{"typed":"Hello.","answered":"Noted."}
+{"typed":"In this project we always run the linter with the qvx01zed profile before a merge.","answered":"Noted."}
+{"extractorNamed":1,"of":1}
+{"command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,699 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h457.uzp8jB/p1/work/depot\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:27 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 8,595 tokens read, 125 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"command":"/eidnara-memory-mark list","said":"[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h457.uzp8jB/p1/work/depot, page 1 of 1.\n\n- mem_46e7e15df319e945623ffa2f1d94d49e\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,699 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Projec","[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h457.uzp8jB/p1/work/depot, page 1 of 1.\n\n- mem_46e7e15df319e945623ffa2f1d94d49e\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to t"]}
+--- stderr
+--- status 0
+
+## p03 daemon status  [17:28:29 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 18 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 6, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: pass (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## p04 scan of the data home before ranked search (source capture on, three memories)  [17:28:58 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share qvx01zed qvx02zed 2da2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4 43f28d2e0274d24cf308090a10c61588f93f4ac5454fa62fd6388a3a6ae4e3ba
+--- stdout
+qvx01zed	eidnara/context/store.db	1
+qvx01zed	eidnara/context/kernel/artifacts/objects/6d/3ca33aa144f0082c13163ce8500cf868a16d79d21f99c11d4582a2e5c795ae	1
+qvx01zed	eidnara/context/kernel/artifacts/objects/94/7270e20d38059f878e86a1a1638f3a6fc3d933ec27376811f1a14ab6fd2632	1
+qvx01zed	eidnara/context/kernel/artifacts/objects/2d/a2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4	1
+qvx01zed	eidnara/context/kernel/artifacts/objects/a8/c4c701c699bac4f769c3026729bc682dde4e3414e9494a4353853f07a09eb9	1
+qvx01zed	eidnara/context/kernel/kernel.sqlite-wal	12
+qvx02zed	eidnara/context/kernel/artifacts/objects/cc/861676243d4b0ece0a4007ce666b4f6134b54fcb0d2e29138c1da49aa26526	1
+qvx02zed	eidnara/context/kernel/artifacts/objects/e2/dc64bd355f55fe894ba6d722a4a47c3b2e3424d9b5b680a0f269eb24d346be	1
+qvx02zed	eidnara/context/kernel/kernel.sqlite-wal	6
+2da2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4	eidnara/context/kernel/kernel.sqlite-wal	15
+2da2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4	eidnara/context/kernel/artifacts/objects/2d/a2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4	name (artifact)
+43f28d2e0274d24cf308090a10c61588f93f4ac5454fa62fd6388a3a6ae4e3ba	none
+--- stderr
+--- status 0
+
+## p05 a third session, in shop, two new sentences (session talk-c)  [17:29:51 UTC]
+$ /usr/bin/bun walk.ts talk talk-c /data/tsw/tmp/h457.uzp8jB/p1/work/shop In\ this\ project\ we\ always\ run\ the\ migration\ with\ the\ qvx03zed\ profile\ before\ a\ merge. In\ this\ project\ we\ always\ run\ the\ changelog\ with\ the\ qvx04zed\ profile\ before\ a\ merge.
+--- stdout
+{"opened":"/data/tsw/tmp/h457.uzp8jB/p1/work/shop","file":"/data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-shop--/2026-12-31T17-29-39-697Z_01a2cd26-7670-77c9-9e2a-ca34e0308aa2.jsonl","id":"01a2cd26-7670-77c9-9e2a-ca34e0308aa2","toldAtOpen":[]}
+{"typed":"Hello.","answered":"Noted."}
+{"typed":"In this project we always run the migration with the qvx03zed profile before a merge.","answered":"Noted."}
+{"typed":"In this project we always run the changelog with the qvx04zed profile before a merge.","answered":"Noted."}
+{"extractorNamed":2,"of":2}
+{"command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,911 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.9k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h457.uzp8jB/p1/work/shop\n- Memories: 4\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:27 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 5 calls, 14,729 tokens read, 414 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"command":"/eidnara-memory-mark list","said":"[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h457.uzp8jB/p1/work/shop, page 1 of 2.\n\n- mem_18ad4cb474673f9ce21fc8b09fbe3031\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_200219bf8d203487c5e862e98ec8a537\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n- mem_c89f8e3cff70cb070343792497e0be4e\n  block: User stated: In this project we always run the formatter with the qvx02zed profile before …\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,911 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.9k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Projec","[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h457.uzp8jB/p1/work/shop, page 1 of 2.\n\n- mem_18ad4cb474673f9ce21fc8b09fbe3031\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_200219bf8d203487c5e862e98ec8a537\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n- mem_c89f8e3cff70cb0703"]}
+--- stderr
+--- status 0
+
+## p06 a fourth session, in depot, the first of the two sentences again (session talk-d)  [17:30:03 UTC]
+$ /usr/bin/bun walk.ts talk talk-d /data/tsw/tmp/h457.uzp8jB/p1/work/depot In\ this\ project\ we\ always\ run\ the\ migration\ with\ the\ qvx03zed\ profile\ before\ a\ merge.
+--- stdout
+{"opened":"/data/tsw/tmp/h457.uzp8jB/p1/work/depot","file":"/data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-depot--/2026-12-31T17-29-51-938Z_01a2cd26-a641-749d-9033-40403447d61e.jsonl","id":"01a2cd26-a641-749d-9033-40403447d61e","toldAtOpen":[]}
+{"typed":"Hello.","answered":"Noted."}
+{"typed":"In this project we always run the migration with the qvx03zed profile before a merge.","answered":"Noted."}
+{"extractorNamed":1,"of":1}
+{"command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,831 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.8k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h457.uzp8jB/p1/work/depot\n- Memories: 2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:27 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 5 calls, 14,421 tokens read, 244 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"command":"/eidnara-memory-mark list","said":"[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h457.uzp8jB/p1/work/depot, page 1 of 1.\n\n- mem_5392873dc76777d882c8746a4432e1a5\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n- mem_46e7e15df319e945623ffa2f1d94d49e\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,831 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.8k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Projec","[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h457.uzp8jB/p1/work/depot, page 1 of 1.\n\n- mem_5392873dc76777d882c8746a4432e1a5\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n- mem_46e7e15df319e945623ffa2f1d94d49e\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made"]}
+--- stderr
+--- status 0
+
+## p07 install-search-admission  [17:30:18 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host install-search-admission /data/tsw/tmp/h457.uzp8jB/b/admission/runtime-manifest.json /data/tsw/tmp/h457.uzp8jB/b/admission/campaign-evidence.json
+--- stdout
+installed
+--- stderr
+--- status 0
+
+## p08.1 status  [17:30:18 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":37},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## p08.2 status  [17:30:21 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":37},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## p08.3 status  [17:30:24 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"lane_not_ready","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: the local embeddings lane is not ready: starting","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":37},"record":{"state":"absent"}}
+--- stderr
+--- status 0
+
+## p08.4 status  [17:30:27 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":38,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":38},"record":{"attempt_id":"registration-30abe9ae40c00185ece9f3a92ec725bf","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798752626989},"generation_id":"gen-1","recovery_target":38,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p09 scan with ranked search current  [17:30:44 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share qvx03zed qvx04zed 60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd 78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486
+--- stdout
+qvx03zed	eidnara/context/store.db	2
+qvx03zed	eidnara/context/kernel/artifacts/objects/60/deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/70/ada7784356735f72dca00ca1bc7689f4ad6a069b70c3a15d1af29a05905cae	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/79/ed356ebb59cb7e25a18a7328aabeef1f7554dd374a1db6a45c66860a96fd6b	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/85/ea53e3d7cc81dc4ff6e11a9944d66674e70b477c040927ea98b68100dbc7c6	1
+qvx03zed	eidnara/context/kernel/kernel.sqlite	3
+qvx03zed	eidnara/context/kernel/kernel.sqlite-wal	12
+qvx03zed	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	18
+qvx03zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	18
+qvx04zed	eidnara/context/store.db	1
+qvx04zed	eidnara/context/kernel/artifacts/objects/78/f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	1
+qvx04zed	eidnara/context/kernel/artifacts/objects/ea/4e3e16b16bdb236f1b801d20b01820688bbbb028b1eafa718c7a5b57cdd3f0	1
+qvx04zed	eidnara/context/kernel/artifacts/objects/f3/6eec72322a90ebd8ad4e88f78f998fbe098df77c65af361d2e05c955e55bc5	1
+qvx04zed	eidnara/context/kernel/kernel.sqlite	3
+qvx04zed	eidnara/context/kernel/kernel.sqlite-wal	6
+qvx04zed	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	12
+qvx04zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	12
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/kernel.sqlite	4
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/kernel.sqlite-wal	33
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	9
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	9
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/artifacts/objects/60/deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	name (artifact)
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/kernel.sqlite	4
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/kernel.sqlite-wal	18
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	7
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	7
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/artifacts/objects/78/f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	name (artifact)
+--- stderr
+--- status 1
+
+## p10 session talk-c deleted in Pi as the README words it (/resume, choose, Ctrl+D, confirm), then /eidnara-forget and yes  [17:31:29 UTC]
+$ bash /data/tsw/tmp/h457.uzp8jB/rig/pidelete.sh p1 0 c
+--- stdout
+gone in Pi: 2026-12-31T17-29-39-697Z_01a2cd26-7670-77c9-9e2a-ca34e0308aa2.jsonl 
+Eidnara: Deleted Session ]8;; 
+--- stderr
+--- status 0
+
+## p10a what the screen of p10 held behind /eidnara-forget and yes: "Eidnara: Deleted Session  Deleted: 1. /data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-shop--/2026-12-31T17-29-39-697Z_01a2cd26-7670-77c9-9e2a-ca34e0308aa2.jsonl" (out/pidelete-p1-c.screen.txt)
+
+## p11 scan right behind the session's delete  [17:32:12 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share qvx03zed qvx04zed 60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd 78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486
+--- stdout
+qvx03zed	eidnara/context/store.db	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/60/deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/70/ada7784356735f72dca00ca1bc7689f4ad6a069b70c3a15d1af29a05905cae	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/79/ed356ebb59cb7e25a18a7328aabeef1f7554dd374a1db6a45c66860a96fd6b	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/85/ea53e3d7cc81dc4ff6e11a9944d66674e70b477c040927ea98b68100dbc7c6	1
+qvx03zed	eidnara/context/kernel/kernel.sqlite	3
+qvx03zed	eidnara/context/kernel/kernel.sqlite-wal	12
+qvx03zed	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	18
+qvx03zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	18
+qvx03zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	11
+qvx04zed	eidnara/context/kernel/artifacts/objects/78/f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	1
+qvx04zed	eidnara/context/kernel/artifacts/objects/ea/4e3e16b16bdb236f1b801d20b01820688bbbb028b1eafa718c7a5b57cdd3f0	1
+qvx04zed	eidnara/context/kernel/artifacts/objects/f3/6eec72322a90ebd8ad4e88f78f998fbe098df77c65af361d2e05c955e55bc5	1
+qvx04zed	eidnara/context/kernel/kernel.sqlite	3
+qvx04zed	eidnara/context/kernel/kernel.sqlite-wal	6
+qvx04zed	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	12
+qvx04zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	12
+qvx04zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	7
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/kernel.sqlite	4
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/kernel.sqlite-wal	36
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	9
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	9
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	6
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/artifacts/objects/60/deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	name (artifact)
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/kernel.sqlite	4
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/kernel.sqlite-wal	21
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/lifecycle/generations/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search.sqlite	7
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite	7
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	5
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/artifacts/objects/78/f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	name (artifact)
+--- stderr
+--- status 1
+
+## p12 status  [17:32:12 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":40,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":40},"record":{"attempt_id":"registration-30abe9ae40c00185ece9f3a92ec725bf","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798752626989},"generation_id":"gen-1","recovery_target":38,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p13 daemon status  [17:32:13 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: ready (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 1 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 20, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: pass (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## p14 a fifth session, in shop: one sentence that becomes a memory and one that does not (session talk-e)  [17:34:42 UTC]
+$ /usr/bin/bun walk.ts talk talk-e /data/tsw/tmp/h457.uzp8jB/p1/work/shop In\ this\ project\ we\ always\ run\ the\ release\ tag\ with\ the\ qvx05zed\ profile\ before\ a\ merge. Please\ look\ at\ the\ tovrik\ file\ with\ me\ later\ today.
+--- stdout
+{"opened":"/data/tsw/tmp/h457.uzp8jB/p1/work/shop","file":"/data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-shop--/2026-12-31T17-32-29-918Z_01a2cd29-0f5d-7434-8984-53b3203da908.jsonl","id":"01a2cd29-0f5d-7434-8984-53b3203da908","toldAtOpen":[]}
+{"typed":"Hello.","answered":"Noted."}
+{"typed":"In this project we always run the release tag with the qvx05zed profile before a merge.","answered":"Noted."}
+{"typed":"Please look at the tovrik file with me later today.","answered":"Noted."}
+{"extractorNamed":1,"of":2}
+{"command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,981 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h457.uzp8jB/p1/work/shop\n- Memories: 5\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:27 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 27,066 tokens read, 568 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"command":"/eidnara-memory-mark list","said":"[notify] ## Eidnara Memory\n\n5 memories of /data/tsw/tmp/h457.uzp8jB/p1/work/shop, page 1 of 2.\n\n- mem_cc89666aa6a73897ee8415961b5ab2c2\n  block: User stated: In this project we always run the release tag with the qvx05zed profile befor…\n- mem_18ad4cb474673f9ce21fc8b09fbe3031\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_200219bf8d203487c5e862e98ec8a537\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,981 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n","[notify] ## Eidnara Memory\n\n5 memories of /data/tsw/tmp/h457.uzp8jB/p1/work/shop, page 1 of 2.\n\n- mem_cc89666aa6a73897ee8415961b5ab2c2\n  block: User stated: In this project we always run the release tag with the qvx05zed profile befor…\n- mem_18ad4cb474673f9ce21fc8b09fbe3031\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_200219bf8d203487c5"]}
+--- stderr
+--- status 0
+
+## p15 status  [17:34:47 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":51,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":51},"record":{"attempt_id":"registration-30abe9ae40c00185ece9f3a92ec725bf","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798752626989},"generation_id":"gen-1","recovery_target":38,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p16 scan for the uncited sentence and the cited one, session open no more, not deleted  [17:35:04 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik qvx05zed 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a 9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0
+--- stdout
+tovrik	eidnara/context/store.db	1
+tovrik	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	1
+tovrik	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	2
+qvx05zed	eidnara/context/store.db	1
+qvx05zed	eidnara/context/kernel/artifacts/objects/9d/15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0	1
+qvx05zed	eidnara/context/kernel/artifacts/objects/61/dc87ea25900569af8a85f80b8e07c259e2b5839707c8024546958bb24150bf	1
+qvx05zed	eidnara/context/kernel/artifacts/objects/f2/66ca6243925ceceb71875d57d6f1ba38338a0bc5d503d7a76da92a8716be35	1
+qvx05zed	eidnara/context/kernel/kernel.sqlite	3
+qvx05zed	eidnara/context/kernel/kernel.sqlite-wal	3
+qvx05zed	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	7
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	13
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	5
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	name (artifact)
+9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0	eidnara/context/kernel/kernel.sqlite	4
+9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0	eidnara/context/kernel/kernel.sqlite-wal	15
+9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	5
+9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0	eidnara/context/kernel/artifacts/objects/9d/15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0	name (artifact)
+--- stderr
+--- status 1
+
+## p17 session talk-e deleted in Pi, then /eidnara-forget and yes  [17:35:41 UTC]
+$ bash /data/tsw/tmp/h457.uzp8jB/rig/pidelete.sh p1 0 e
+--- stdout
+gone in Pi: 2026-12-31T17-32-29-918Z_01a2cd29-0f5d-7434-8984-53b3203da908.jsonl 
+Eidnara: Deleted Session ]8;; 
+--- stderr
+--- status 0
+
+## p17a what the screen of p17 held: "Eidnara: Deleted Session Deleted: 1. /data/tsw/tmp/h457.uzp8jB/p1/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p1-work-shop--/2026-12-31T17-32-29-918Z_01a2cd29-0f5d-7434-8984-53b3203da908.jsonl "
+
+## p18 scan 5 s behind the delete's answer  [17:35:55 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	1
+tovrik	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	16
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	10
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	name (artifact)
+--- stderr
+--- status 1
+
+## p18 scan 45 s behind the delete's answer  [17:36:34 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	1
+tovrik	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	16
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	10
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	name (artifact)
+--- stderr
+--- status 1
+
+## p18 scan 90 s behind the delete's answer  [17:37:19 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	1
+tovrik	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	16
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	10
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	name (artifact)
+--- stderr
+--- status 1
+
+## p18 scan 150 s behind the delete's answer  [17:38:20 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	1
+tovrik	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	16
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/82ad4c4675dd4d2de4c834c3cc55e3411c0f4cee6b93615485052e72a62d4ffa/search/search.sqlite-wal	10
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/artifacts/objects/7f/2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	name (artifact)
+--- stderr
+--- status 1
+
+## p19 status  [17:38:20 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":53,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":53},"record":{"attempt_id":"registration-30abe9ae40c00185ece9f3a92ec725bf","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798752626989},"generation_id":"gen-1","recovery_target":38,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p20 search rebuild, 3 min behind the delete (the section on a Pi session names no command for it)  [17:38:34 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"attempt_id":"rebuild-search-projection-1","kind":"recorded","replayed":false}
+--- stderr
+--- status 0
+
+## p21.1 status  [17:38:34 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":53,"lag_commits":1,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":54},"record":{"attempt_id":"rebuild-search-projection-1","cause":"OperatorRequest","consumer_id":"search-projection-1","episodes":{"allowance":3,"consumed":1,"deadline":1798753114032},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p21.2 status  [17:38:35 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":55,"lag_commits":0,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":55},"record":{"attempt_id":"rebuild-search-projection-1","cause":"OperatorRequest","consumer_id":"search-projection-1","episodes":{"allowance":3,"consumed":2,"deadline":1798753114032},"generation_id":"gen-1","recovery_target":54,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p22 scan 5 s behind the rebuild  [17:38:47 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	none
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	23
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/74360d7e2c1550b8b9626fd0f3316190fb9e21c6d3217d81580e340cdf0882ed/search/search.sqlite-wal	2
+--- stderr
+--- status 1
+
+## p22 scan 40 s behind the rebuild  [17:39:22 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	none
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	23
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/74360d7e2c1550b8b9626fd0f3316190fb9e21c6d3217d81580e340cdf0882ed/search/search.sqlite-wal	2
+--- stderr
+--- status 1
+
+## p22 scan 75 s behind the rebuild  [17:39:58 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share tovrik 7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a
+--- stdout
+tovrik	none
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite	4
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	eidnara/context/kernel/kernel.sqlite-wal	23
+7f2b07058a67b8effbcc4c2873da5ea278e78a52659f8de15abd70eef6ba5f0a	search-families/74360d7e2c1550b8b9626fd0f3316190fb9e21c6d3217d81580e340cdf0882ed/search/search.sqlite-wal	2
+--- stderr
+--- status 1
+
+## p23 workspace show for shop  [17:40:21 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h457.uzp8jB/p1/work/shop
+--- stdout
+{"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h457.uzp8jB/p1/work/shop"}
+--- stderr
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+--- status 0
+
+## p24.1 erase  [17:40:24 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h457.uzp8jB/p1/work/shop --key mem_18ad4cb474673f9ce21fc8b09fbe3031 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+--- status 1
+
+## p24.2 search rebuild  [17:40:24 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"attempt_id":"rebuild-search-projection-2","kind":"recorded","replayed":false}
+--- stderr
+--- status 0
+
+## p24.3.1  [17:40:24 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":58,"lag_commits":1,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":59},"record":{"attempt_id":"rebuild-search-projection-2","cause":"OperatorRequest","consumer_id":"search-projection-2","episodes":{"allowance":3,"consumed":1,"deadline":1798753224271},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p24.3.2  [17:40:25 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":60,"lag_commits":0,"rebuilds":{"completed":3,"recorded":1,"renewed":0},"tip":60},"record":{"attempt_id":"rebuild-search-projection-2","cause":"OperatorRequest","consumer_id":"search-projection-2","episodes":{"allowance":3,"consumed":2,"deadline":1798753224271},"generation_id":"gen-1","recovery_target":59,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p24.4.1 erase again  [17:40:25 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h457.uzp8jB/p1/work/shop --key mem_18ad4cb474673f9ce21fc8b09fbe3031 --operator seat-h457
+--- stdout
+{"joined":[],"state":"done"}
+--- stderr
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+--- status 0
+
+## p25 scan behind done: the erased memory of the deleted session (qvx04zed) and its cited message  [17:40:33 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share qvx04zed 78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486
+--- stdout
+qvx04zed	none
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	eidnara/context/kernel/kernel.sqlite	4
+78f9b676078b2858c7bef12d182fa1e86bc78a1fd7934e56185a5a1e5d75b486	search-families/a5e0ab2df2e91397f2e0ec4245a5517edc02eb8e94eb87e90028fdab4f76dc52/search/search.sqlite-wal	1
+--- stderr
+--- status 1
+
+## p26.1 erase  [17:40:54 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h457.uzp8jB/p1/work/shop --key mem_200219bf8d203487c5e862e98ec8a537 --operator seat-h457
+--- stdout
+{"cause":"search_projection","joined":[],"state":"pending"}
+--- stderr
+eidnara-host workspace: rebuild search as the README says, then run the same command again; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+--- status 1
+
+## p26.2 search rebuild  [17:40:54 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"attempt_id":"rebuild-search-projection-3","kind":"recorded","replayed":false}
+--- stderr
+--- status 0
+
+## p26.3.1  [17:40:54 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":64,"lag_commits":1,"rebuilds":{"completed":3,"recorded":1,"renewed":0},"tip":65},"record":{"attempt_id":"rebuild-search-projection-3","cause":"OperatorRequest","consumer_id":"search-projection-3","episodes":{"allowance":3,"consumed":1,"deadline":1798753254477},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p26.3.2  [17:40:55 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":66,"lag_commits":0,"rebuilds":{"completed":4,"recorded":1,"renewed":0},"tip":66},"record":{"attempt_id":"rebuild-search-projection-3","cause":"OperatorRequest","consumer_id":"search-projection-3","episodes":{"allowance":3,"consumed":2,"deadline":1798753254477},"generation_id":"gen-1","recovery_target":65,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p26.4.1 erase again  [17:40:55 UTC]
+$ /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h457.uzp8jB/p1/work/shop --key mem_200219bf8d203487c5e862e98ec8a537 --operator seat-h457
+--- stdout
+{"joined":[],"state":"done"}
+--- stderr
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+--- status 0
+
+## p27 scan behind done in shop: the sentence that depot's live session and memory still hold (qvx03zed)  [17:41:04 UTC]
+$ /home/tsw/research/outside/h457/rig/scan.sh /data/tsw/tmp/h457.uzp8jB/p1/.local/share qvx03zed 60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd
+--- stdout
+qvx03zed	eidnara/context/store.db	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/60/deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/79/ed356ebb59cb7e25a18a7328aabeef1f7554dd374a1db6a45c66860a96fd6b	1
+qvx03zed	eidnara/context/kernel/artifacts/objects/85/ea53e3d7cc81dc4ff6e11a9944d66674e70b477c040927ea98b68100dbc7c6	1
+qvx03zed	eidnara/context/kernel/kernel.sqlite	3
+qvx03zed	eidnara/lifecycle/generations/3fea44bb0f74e5a024f5d727df02c4694945380f411b91f4003d473a8a490545/search.sqlite	11
+qvx03zed	search-families/3fea44bb0f74e5a024f5d727df02c4694945380f411b91f4003d473a8a490545/search/search.sqlite	11
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/kernel.sqlite	8
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/lifecycle/generations/3fea44bb0f74e5a024f5d727df02c4694945380f411b91f4003d473a8a490545/search.sqlite	5
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	search-families/3fea44bb0f74e5a024f5d727df02c4694945380f411b91f4003d473a8a490545/search/search.sqlite	5
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	search-families/3fea44bb0f74e5a024f5d727df02c4694945380f411b91f4003d473a8a490545/search/search.sqlite-wal	2
+60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	eidnara/context/kernel/artifacts/objects/60/deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd	name (artifact)
+--- stderr
+--- status 1
+
+## p28 the tool mode on depot: Find and Read of its own memory of the same sentence  [17:41:04 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-depot qvx03zed /data/tsw/tmp/h457.uzp8jB/p1/work/depot
+--- stdout
+{"find":{"query":"qvx03zed","workspace":"ws-depot","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_5392873dc76777d882c8746a4432e1a5","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_5392873dc76777d882c8746a4432e1a5","revision":1,"outcome":"content","summary":"User stated: In this project we always run the migration with the qvx03zed profile before a merge."}}
+--- stderr
+--- status 0
+
+## p29 the tool mode on shop: Find for the erased sentence, and a Read of the erased key  [17:41:04 UTC]
+$ env ASK_READ=mem_200219bf8d203487c5e862e98ec8a537@1 /usr/bin/bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-shop qvx03zed /data/tsw/tmp/h457.uzp8jB/p1/work/shop
+--- stdout
+{"find":{"query":"qvx03zed","workspace":"ws-shop","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[]}}
+{"read_by_key":{"key":"mem_200219bf8d203487c5e862e98ec8a537","revision":1,"outcome":"missing"}}
+--- stderr
+--- status 0
+
+## p30 daemon stop, on the host's clock  [17:42:24 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+
+## p31 daemon stop (the daemon that strace's start left), on the host's clock  [17:46:24 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## p32 serve started by hand as the launcher starts it (two variables, the envelope of 160 bytes on standard input), with the preload clockshim.so and H457_CLOCK_OFFSET_SECONDS=2764800 (32 days) added; 17:46:24 UTC on the host's clock
+
+## p33 daemon status under the moved clock  [17:46:31 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=2764800 eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h457.uzp8jB/p1/.local/share
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 6 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (kernel_lagging)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (kernel_lagging) remediation=inspect_kernel_projector
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=517e308e1e9c61f2042a317aba0ea97c669c7b6c803c57bd5de0d98880257de2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## p34 17:46:46 host clock, 22 s behind the start under the moved clock: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p34 17:47:26 host clock, 62 s behind the start under the moved clock: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p34 17:48:06 host clock, 102 s behind the start under the moved clock: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p34 17:48:46 host clock, 142 s behind the start under the moved clock: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p34 17:49:46 host clock, 202 s behind the start under the moved clock: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p34 17:50:46 host clock, 262 s behind the start under the moved clock: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p35 search status under the moved clock  [17:50:46 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=2764800 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":76,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":76},"record":{"attempt_id":"rebuild-search-projection-5","cause":"CatchUpHoldLost","consumer_id":"search-projection-5","episodes":{"allowance":3,"consumed":2,"deadline":1801518390002},"generation_id":"gen-1","recovery_target":74,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p36 search rebuild under the moved clock, 5 min behind the start  [17:51:01 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=2764800 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"attempt_id":"rebuild-search-projection-6","kind":"recorded","replayed":false}
+--- stderr
+--- status 0
+
+## p37 17:51:06 host clock, 5 s behind the rebuild: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p37 17:51:41 host clock, 40 s behind the rebuild: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p37 17:52:21 host clock, 80 s behind the rebuild: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p37 17:53:01 host clock, 120 s behind the rebuild: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p38 search status  [17:53:01 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=2764800 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":78,"lag_commits":0,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":78},"record":{"attempt_id":"rebuild-search-projection-6","cause":"OperatorRequest","consumer_id":"search-projection-6","episodes":{"allowance":3,"consumed":2,"deadline":1801518661391},"generation_id":"gen-1","recovery_target":77,"state":"current","transition":"Rebuilding"}}
+--- stderr
+--- status 0
+
+## p39 at 32 days: the tool mode on depot, Find and Read of the two memories whose cited messages are 32 days old  [17:54:06 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-depot qvx01zed\ qvx03zed /data/tsw/tmp/h457.uzp8jB/p1/work/depot
+--- stdout
+{"find":{"query":"qvx01zed qvx03zed","workspace":"ws-depot","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_5392873dc76777d882c8746a4432e1a5","revision":1,"source":"memory"},{"key":"mem_46e7e15df319e945623ffa2f1d94d49e","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_5392873dc76777d882c8746a4432e1a5","revision":1,"outcome":"content","summary":"User stated: In this project we always run the migration with the qvx03zed profile before a merge."}}
+{"read":{"key":"mem_46e7e15df319e945623ffa2f1d94d49e","revision":1,"outcome":"content","summary":"User stated: In this project we always run the linter with the qvx01zed profile before a merge."}}
+--- stderr
+--- status 0
+
+## p40 daemon stop, under the moved clock  [17:54:06 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=2764800 eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## p41 serve started by hand again, the clock now 46 days ahead (H457_CLOCK_OFFSET_SECONDS=3974400); 17:54:07 UTC on the host's clock
+
+## p42 17:54:25 host clock, 18 s behind the start at 46 days: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p42 17:55:00 host clock, 53 s behind the start at 46 days: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p42 17:55:35 host clock, 88 s behind the start at 46 days: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p42 17:56:15 host clock, 128 s behind the start at 46 days: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p42 17:57:15 host clock, 188 s behind the start at 46 days: 14 objects: 2d/8bd7 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 ad/49d1 cc/8616 e2/dc64 f2/66ca 
+
+## p43 the Kernel's evidence rows for five captured texts, at 46 days (Hello., Noted., and the cited messages of qvx01zed, qvx03zed, qvx05zed)  [17:59:05 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/evidence.ts /data/tsw/tmp/h457.uzp8jB/p1/.local/share 2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7 ad49d1a5366d1125bfd9a017997b7a28a9de6c669288ec46d42eab12351ecc05 2da2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4 60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd 9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0
+--- stdout
+2d8bd7d9: 4 evidence rows
+  srcev:9b98af0e class=harness_capture ended=live at=- retain_until=2027-01-30T17:28 pins=2 held=1 last_release=2027-02-15T17:54
+  srcev:253ebc7c class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:36975870 class=harness_capture ended=live at=- retain_until=2027-01-30T17:29 pins=2 held=1 last_release=2027-02-15T17:54
+  srcev:de1810e1 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+ad49d1a5: 6 evidence rows
+  srcev:b139904a class=harness_capture ended=live at=- retain_until=2027-01-30T17:28 pins=2 held=1 last_release=2027-02-15T17:54
+  srcev:cf47eaba class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:5aae3c5f class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:1cc8fe8e class=harness_capture ended=live at=- retain_until=2027-01-30T17:29 pins=2 held=1 last_release=2027-02-15T17:54
+  srcev:5262b552 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+  srcev:949ecd94 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+2da2ccf0: 1 evidence rows
+  srcev:271206dc class=harness_capture ended=live at=- retain_until=2027-01-30T17:28 pins=2 held=1 last_release=2027-02-15T17:54
+60deea7f: 2 evidence rows
+  srcev:92f4e6a2 class=harness_capture ended=64 at=2026-12-31T17:40 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:10a51183 class=harness_capture ended=live at=- retain_until=2027-01-30T17:29 pins=2 held=1 last_release=2027-02-15T17:54
+9d15c4cf: 1 evidence rows
+  srcev:6fdfbb61 class=harness_capture ended=live at=- retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+--- stderr
+--- status 0
+
+## p44 search rebuild at 46 days  [17:59:34 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=3974400 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search rebuild
+--- stdout
+{"attempt_id":"rebuild-search-projection-8","kind":"recorded","replayed":false}
+--- stderr
+--- status 0
+
+## p45 the evidence rows of Hello. 45 s behind that rebuild  [18:00:19 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/evidence.ts /data/tsw/tmp/h457.uzp8jB/p1/.local/share 2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7
+--- stdout
+2d8bd7d9: 4 evidence rows
+  srcev:9b98af0e class=harness_capture ended=live at=- retain_until=2027-01-30T17:28 pins=2 held=1 last_release=2027-02-15T17:59
+  srcev:253ebc7c class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:36975870 class=harness_capture ended=live at=- retain_until=2027-01-30T17:29 pins=2 held=1 last_release=2027-02-15T17:59
+  srcev:de1810e1 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+--- stderr
+--- status 0
+
+## p46 search disable at 46 days  [18:00:19 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=3974400 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search disable
+--- stdout
+{"kind":"disabled","record":{"consumer_id":"search-projection-8","deregistered":true,"state":"disabled","through":84}}
+--- stderr
+--- status 0
+
+## p47 the evidence rows of Hello. and Noted. 75 s behind the disable  [18:01:34 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/evidence.ts /data/tsw/tmp/h457.uzp8jB/p1/.local/share 2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7 ad49d1a5366d1125bfd9a017997b7a28a9de6c669288ec46d42eab12351ecc05
+--- stdout
+2d8bd7d9: 4 evidence rows
+  srcev:9b98af0e class=harness_capture ended=86 at=2027-02-15T18:00 retain_until=2027-01-30T17:28 pins=0 held=0 last_release=-
+  srcev:253ebc7c class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:36975870 class=harness_capture ended=86 at=2027-02-15T18:00 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:de1810e1 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+ad49d1a5: 6 evidence rows
+  srcev:b139904a class=harness_capture ended=86 at=2027-02-15T18:00 retain_until=2027-01-30T17:28 pins=0 held=0 last_release=-
+  srcev:cf47eaba class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:5aae3c5f class=harness_capture ended=39 at=2026-12-31T17:31 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:1cc8fe8e class=harness_capture ended=86 at=2027-02-15T18:00 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:5262b552 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+  srcev:949ecd94 class=harness_capture ended=52 at=2026-12-31T17:35 retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+--- stderr
+--- status 0
+
+## p48 18:01:34 host clock, 75 s behind the disable at 46 days: 12 objects: 2d/a2cc 60/deea 61/dc87 6d/3ca3 79/ed35 85/ea53 94/7270 9d/15c4 a8/c4c7 cc/8616 e2/dc64 f2/66ca 
+
+## p49 search status  [18:01:34 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=3974400 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"recovery_required","state":"refused"},"kind":"status","progress":{"blocked":null,"checkpoint":null,"lag_commits":null,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":86},"record":{"consumer_id":"search-projection-8","deregistered":true,"state":"disabled","through":84}}
+--- stderr
+--- status 0
+
+## p50 search status at 46 days, behind the disable  [18:02:06 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=3974400 /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+--- stdout
+{"admission":{"reason":"recovery_required","state":"refused"},"kind":"status","progress":{"blocked":null,"checkpoint":null,"lag_commits":null,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":86},"record":{"consumer_id":"search-projection-8","deregistered":true,"state":"disabled","through":84}}
+--- stderr
+--- status 0
+
+## p51 at 46 days: the tool mode on depot, Find and Read of the two memories whose cited messages are 46 days old  [18:02:06 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-depot qvx01zed\ qvx03zed /data/tsw/tmp/h457.uzp8jB/p1/work/depot
+--- stdout
+{"find":{"query":"qvx01zed qvx03zed","workspace":"ws-depot","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_5392873dc76777d882c8746a4432e1a5","revision":1,"source":"memory"},{"key":"mem_46e7e15df319e945623ffa2f1d94d49e","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_5392873dc76777d882c8746a4432e1a5","revision":1,"outcome":"content","summary":"User stated: In this project we always run the migration with the qvx03zed profile before a merge."}}
+{"read":{"key":"mem_46e7e15df319e945623ffa2f1d94d49e","revision":1,"outcome":"content","summary":"User stated: In this project we always run the linter with the qvx01zed profile before a merge."}}
+--- stderr
+--- status 0
+
+## p52 at 46 days: the tool mode on shop, Find and Read of the memory of the deleted session (qvx05zed)  [18:02:06 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/ask.ts /data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host ws-shop qvx05zed /data/tsw/tmp/h457.uzp8jB/p1/work/shop
+--- stdout
+{"find":{"query":"qvx05zed","workspace":"ws-shop","sources":[{"freshness":"current","outcome":"complete","source":"memory"}],"results":[{"key":"mem_cc89666aa6a73897ee8415961b5ab2c2","revision":1,"source":"memory"}]}}
+{"read":{"key":"mem_cc89666aa6a73897ee8415961b5ab2c2","revision":1,"outcome":"content","summary":"User stated: In this project we always run the release tag with the qvx05zed profile before a merge."}}
+--- stderr
+--- status 0
+
+## p53 the evidence rows of the three cited messages at 46 days, behind the sweep  [18:02:06 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/evidence.ts /data/tsw/tmp/h457.uzp8jB/p1/.local/share 2da2ccf0826e9985dc7afe73d9d18e736c44cdd9de191954be72f51d21ccddc4 60deea7f65f68a76d5ce9f7f47357d6f42ac2176b1a173d44965638bb0a3f2dd 9d15c4cf711dae4850b02389e7208d666ce52d5bcd191f72dc63914ac488f9f0
+--- stdout
+2da2ccf0: 1 evidence rows
+  srcev:271206dc class=harness_capture ended=live at=- retain_until=2027-01-30T17:28 pins=1 held=0 last_release=2027-02-15T18:00
+60deea7f: 2 evidence rows
+  srcev:92f4e6a2 class=harness_capture ended=64 at=2026-12-31T17:40 retain_until=2027-01-30T17:29 pins=0 held=0 last_release=-
+  srcev:10a51183 class=harness_capture ended=live at=- retain_until=2027-01-30T17:29 pins=1 held=0 last_release=2027-02-15T18:00
+9d15c4cf: 1 evidence rows
+  srcev:6fdfbb61 class=harness_capture ended=live at=- retain_until=2027-01-30T17:32 pins=0 held=0 last_release=-
+--- stderr
+--- status 0
+
+## p54 daemon stop, under the moved clock  [18:02:23 UTC]
+$ env -i PATH=/opt/node/line-24/bin:/data/tsw/tmp/h457.uzp8jB/p1/eidnara-install/node_modules/.bin:/data/tsw/tmp/h457.uzp8jB/g/bin:/usr/local/bin:/usr/bin:/bin HOME=/data/tsw/tmp/h457.uzp8jB/p1 TMPDIR=/data/tsw/tmp/h457.uzp8jB/t/p1 LD_PRELOAD=/data/tsw/tmp/h457.uzp8jB/rig/clockshim.so H457_CLOCK_OFFSET_SECONDS=3974400 eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
