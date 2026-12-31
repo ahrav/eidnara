@@ -787,14 +787,17 @@ fn permitted_sets(provider: BuildProvider, place: &Place) {
 /// that its own check of an answer's records empties: both by sending the Find again without some candidates.
 #[test]
 fn a_host_lists_past_the_limit_and_refills_a_place_that_its_own_check_empties() {
+    let build = Build::new();
+    listed_and_refilled(build.provider(), &Place::of(&build));
+}
+
+/// The body of the test above, over the build that `provider` starts and whose gateways start at `place`.
+fn listed_and_refilled(provider: BuildProvider, place: &Place) {
     const LISTED: &str = "listed to the end, 32 a Find";
     const REFILLED: &str = "every third result gone at the host's check, asked again";
     let words = vocabulary();
-    let build = Build::new();
     let mut draw = Draw(4750);
-    let place = Place::of(&build);
-    let (mut provider, mut host, _) =
-        hosted(build.provider(), &place, "ws-list", 0, &mut draw, &words);
+    let (mut provider, mut host, _) = hosted(provider, place, "ws-list", 0, &mut draw, &words);
     let mut table = Table::default();
     for count in [200, MAX_CANDIDATES] {
         let owned = records(&mut draw, count, &words, false);
@@ -845,12 +848,15 @@ fn a_host_lists_past_the_limit_and_refills_a_place_that_its_own_check_empties() 
 /// with the longest deadline. Then the line bound: fields of 4,096 bytes that JSON writes as six bytes each.
 #[test]
 fn a_find_at_the_bounds_of_one_request_is_timed() {
-    let words = vocabulary();
     let build = Build::new();
+    at_the_bounds(build.provider(), &Place::of(&build));
+}
+
+/// The body of the test above, over the build that `provider` starts and whose gateways start at `place`.
+fn at_the_bounds(provider: BuildProvider, place: &Place) {
+    let words = vocabulary();
     let mut draw = Draw(47500);
-    let place = Place::of(&build);
-    let (mut provider, mut host, _) =
-        hosted(build.provider(), &place, "ws-bounds", 0, &mut draw, &words);
+    let (mut provider, mut host, _) = hosted(provider, place, "ws-bounds", 0, &mut draw, &words);
     let owned = records(&mut draw, MAX_CANDIDATES, &words, true);
     let set: Vec<&Record> = owned.iter().collect();
     let mut table = Table::default();
@@ -1050,18 +1056,16 @@ fn another_principals_own_record_takes_no_place_among_the_hosts_records_on_a_rea
 /// sorted by its reports and its form, and one that fits no form fails the test.
 #[test]
 fn under_a_short_deadline_the_hosts_records_are_answered_whole_or_not_at_all() {
-    let words = vocabulary();
     let build = Build::new();
+    short_deadlines(build.provider(), &Place::of(&build));
+}
+
+/// The body of the test above, over the build that `provider` starts and whose gateways start at `place`.
+fn short_deadlines(provider: BuildProvider, place: &Place) {
+    let words = vocabulary();
     let mut draw = Draw(475_475);
-    let place = Place::of(&build);
-    let (mut provider, mut host, memories) = hosted(
-        build.provider(),
-        &place,
-        "ws-deadline",
-        48,
-        &mut draw,
-        &words,
-    );
+    let (mut provider, mut host, memories) =
+        hosted(provider, place, "ws-deadline", 48, &mut draw, &words);
     let light = records(&mut draw, MAX_CANDIDATES, &words, false);
     let heavy = records(&mut draw, MAX_CANDIDATES, &words, true);
     let mut forms: BTreeMap<(String, &'static str, String, &'static str), Vec<u32>> =
@@ -1148,7 +1152,8 @@ fn under_a_short_deadline_the_hosts_records_are_answered_whole_or_not_at_all() {
 }
 
 /// The lanes above on the shipped binary of a release, each under a data root of its own: the conformance crate's lane
-/// and the seat's case file through the build provider, the lane with no oracle, and the sizes of `OUTSIDE_H475_SIZES`.
+/// and the seat's case file through the build provider, the lane with no oracle, the sizes of `OUTSIDE_H475_SIZES`, the
+/// listing and the refill, the Finds at the bounds of one request and the Finds under a short deadline.
 /// The test runs where `OUTSIDE_H475_SHIPPED` names the release's unpacked package and says so where it does not.
 #[test]
 fn the_shipped_binary_of_a_release_keeps_the_law() {
@@ -1165,6 +1170,12 @@ fn the_shipped_binary_of_a_release_keeps_the_law() {
     small_batches(shipped.provider(), &shipped.place());
     let shipped = Shipped::named().expect("the package named above");
     permitted_sets(shipped.provider(), &shipped.place());
+    let shipped = Shipped::named().expect("the package named above");
+    listed_and_refilled(shipped.provider(), &shipped.place());
+    let shipped = Shipped::named().expect("the package named above");
+    at_the_bounds(shipped.provider(), &shipped.place());
+    let shipped = Shipped::named().expect("the package named above");
+    short_deadlines(shipped.provider(), &shipped.place());
 }
 
 /// The document's second exception, counted on a real build beside a host's records: a memory among the results of the
