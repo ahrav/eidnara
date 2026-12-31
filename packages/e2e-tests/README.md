@@ -616,6 +616,9 @@ a harness file of another release than the pinned one, and with labels, threshol
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
 Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+The isolation test set runs the six cases on a real build's daemon, the `eidnara-host` that cargo builds for it, and the
+cases with a probe that this daemon did not run on the fixture daemon, which is the fixture that the manifest states. Each
+record states the program of its daemon and the contract versions that its Binds bound, and the report prints them.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
