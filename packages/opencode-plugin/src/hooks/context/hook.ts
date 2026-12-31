@@ -23,6 +23,7 @@ import {
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { newNameText } from "../../shared/changed-name";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
@@ -56,6 +57,7 @@ import {
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
+    noticeNewName,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -1687,6 +1689,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
+    /** Tells the user of `sessionId`, once in the process, that the user's file names another person than the session goes by.
+     * Nobody types in a subagent's session. The words are of the moment in which they are shown: where a route was opened
+     * anew, or the file changed again, while they waited, the next message tells what holds then. */
+    const tellNewName = async (sessionId: string): Promise<void> => {
+        const root = await sessionDirectoryFor(sessionId);
+        if (subagentSessions.has(sessionId)) return;
+        const person = () => moduleClient.personOf?.(sessionId, root);
+        const text = () => newNameText(person(), () => captureDisabled(sessionId));
+        noticeNewName(text(), (message) => {
+            const holds = () => !isUnattended() && text() === message;
+            return showCaptureWarning(() => message, holds, 20_000);
+        });
+    };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
         if (subagentSessions.has(sessionId)) return;
         void showHostToast(deps.client, {
@@ -2118,6 +2133,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (servesEditor()) markEditorAttachments(parts);
             }
             if (input.sessionID) await meetSession(input.sessionID, true);
+            // A message goes on whatever becomes of its notice, whose read of the session comes behind a hold.
+            if (input.sessionID) void tellNewName(input.sessionID).catch(() => undefined);
             return chatMessage(input, output);
         },
         event: eventHook,

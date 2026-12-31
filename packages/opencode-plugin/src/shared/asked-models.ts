@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { loadUserTierConfigDetailed } from "../config";
-import { resolveEidnaraUserConfigPath } from "../config/config-paths";
+import { homeFault, resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     emptyChainCause,
     literalChainModel,
@@ -64,7 +64,7 @@ export function userFileMark(): string {
     return "none";
 }
 
-let counted = { mark: "", names: "" };
+let counted: { mark: string; names: string; principal?: string | null } = { mark: "", names: "" };
 
 /**
  * What the user's file has the daemon ask, as it stands: each model that it names, and those of the reviewer by their place,
@@ -75,9 +75,19 @@ let counted = { mark: "", names: "" };
 export function namesInUserFile(): string {
     const mark = userFileMark();
     if (mark === counted.mark) return counted.names;
-    const { config } = loadUserTierConfigDetailed(resolveEidnaraUserConfigPath());
-    counted = { mark, names: JSON.stringify([askedModels(config), activeReviewer(config)]) };
-    return counted.names;
+    const path = homeFault() ? undefined : resolveEidnaraUserConfigPath();
+    const { config, principal } = loadUserTierConfigDetailed(path);
+    const names = JSON.stringify([askedModels(config), activeReviewer(config)]);
+    counted = { mark, names, principal };
+    return names;
+}
+
+/**
+ * The `principal` of the user's file as it stands, as a `UserTierLoad` gives it and by the same read. No route goes by it.
+ */
+export function principalInUserFile(): string | null | undefined {
+    namesInUserFile();
+    return counted.principal;
 }
 
 /**
@@ -91,6 +101,9 @@ export function namedForDaemon(
     config: AskedModelsConfig,
     read: string,
 ): () => readonly string[] | undefined {
+    // Each start of a harness comes here with what it has just read. A name that a `{file:}` gives changes without the mark, so
+    // the next look reads the file as newly.
+    counted.mark = "";
     const { host } = config;
     const reviewer = activeReviewer(config);
     const origin = resolveConnectionOrigin({ connectionFile: host?.connection_file });

@@ -28,6 +28,7 @@ import {
     markOpenCodeCommandParts,
     memoryOffBeside,
     memoryStatusText,
+    newNameLine,
     type sessionMemoryOff,
     statusOfRoot,
     TYPED_AT,
@@ -966,10 +967,11 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const client = named
                     ? deps.kernelClient?.({ sessionId, projectRoot: named })
                     : undefined;
-                lines.push("", sessionNameLines(person, client));
-                lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
+                const changed = newNameLine(person, rustStatus, !isSubagent && offers);
+                lines.push("", sessionNameLines(person, client) + changed);
+                lines.push("", ...statusProjectLines(projectRoot));
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const isRootKnown = named === projectRoot;
@@ -980,7 +982,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const memory = [
                     unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers === true),
+                    captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
                     memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);

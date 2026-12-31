@@ -34,6 +34,7 @@ import {
     captureStatusText,
     memoryOffBeside,
     memoryStatusText,
+    newNameLine,
 } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
@@ -693,8 +694,11 @@ export function buildPiStatusDetail(
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
-    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
+    const person = deps.person?.(root);
+    const { offersCapture } = deps;
+    const changed = newNameLine(person, daemonStatus, offersCapture);
+    const captureText = captureStatusText(daemonStatus, !!offersCapture, !person && !changed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);
 
@@ -708,7 +712,7 @@ export function buildPiStatusDetail(
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
-        personLine: personLine(deps.person?.(root)),
+        personLine: personLine(person) + changed,
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

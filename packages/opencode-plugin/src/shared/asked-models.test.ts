@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,8 +8,11 @@ import {
     askedModels,
     namedForDaemon as namedBehind,
     namesInUserFile,
+    principalInUserFile,
     userFileMark,
 } from "./asked-models";
+import { newNameText } from "./changed-name";
+import * as regularFile from "./regular-file";
 
 const CHAIN = { model: "anthropic/one", fallback_models: ["openai/two"] };
 const reviewer = (more: AskedModelsConfig["memory_reviewer"]) => ({
@@ -120,5 +123,35 @@ describe("the models that the daemon can be asked for", () => {
         rmSync(file);
         expect([none, ...each]).not.toContain("");
         expect(namesInUserFile()).toBe(none);
+    });
+
+    // Rejects a name from a file that the start of a harness does not read, since the path to it goes up from a directory that
+    // is not there.
+    it("tell no name where the home is no path to the operating system", () => {
+        writeFileSync(file, '{ "principal": "alice" }');
+        expect(principalInUserFile()).toBe("alice");
+        writeFileSync(file, '{ "principal": "caroline" }');
+        process.env.XDG_CONFIG_HOME = `${home}/gone/..`;
+        expect(principalInUserFile()).toBeUndefined();
+    });
+
+    // Rejects a read of the file at each look, and one for each of the two that are told by it.
+    it("and the name that the file holds are told by one read of each file", () => {
+        const reads = spyOn(regularFile, "readRegularFileBytesSync");
+        try {
+            for (const principal of ["alice", undefined, "bob"]) {
+                writeFileSync(file, JSON.stringify({ history_summarizer: CHAIN, principal }));
+                reads.mockClear();
+                for (let look = 0; look < 3; look += 1) {
+                    expect(principalInUserFile()).toBe(principal ?? null);
+                    const text = newNameText(undefined, () => false);
+                    expect(text !== undefined).toBe(principal !== undefined);
+                    expect(namesInUserFile()).toContain("anthropic/one");
+                }
+                expect(reads.mock.calls.filter(([path]) => path === file)).toHaveLength(1);
+            }
+        } finally {
+            reads.mockRestore();
+        }
     });
 });

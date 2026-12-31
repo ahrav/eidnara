@@ -75,6 +75,7 @@ import {
     userFileMark,
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
+import { newNameText } from "@eidnara/opencode/shared/changed-name";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import {
     createRouteNotices,
@@ -113,6 +114,7 @@ import {
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
+    noticeNewName,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -1211,6 +1213,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             });
         } catch (error) {
             warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
+        }
+    });
+    pi.on("input", ({ source }, ctx) => {
+        try {
+            const sessionId = sessionIdFromContext(ctx);
+            if (!sessionId || !ctx.hasUI || source === "extension") return;
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return;
+            const isOff = () => !deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config);
+            const root = resolveProjectRootDirectory(ctx.cwd);
+            const person = moduleClient.personOf?.(sessionId, root);
+            noticeNewName(newNameText(person, isOff), (text) => {
+                ctx.ui.notify(text, "warning");
+                return true;
+            });
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "changed name notice not shown:", error);
         }
     });
     info("registered eidnara status line");

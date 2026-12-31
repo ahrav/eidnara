@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
@@ -495,6 +496,85 @@ describe("Pi /eidnara-status", () => {
         expect([entries.length, opened()]).toEqual([0, 0]);
     });
 
+    // Rejects a dialog without the sentence, and an entry or a log that keeps the name that the user's file holds now.
+    it("says in the dialog and in the entry as it is shown that the user's file names another person, and keeps it nowhere", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-status-name-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = root;
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            mkdirSync(join(root, "eidnara"));
+            const settingsFile = join(root, "eidnara", "eidnara.jsonc");
+            writeFileSync(settingsFile, '{ "principal": "caroline" }');
+            const says =
+                'Your file now names "caroline". This session was opened as "alice" and goes on so: what you state is kept under "alice". Run /reload and start a new session for the new name.';
+            const { pi, run } = harness();
+            const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+            const settings = (offersCapture: boolean) => () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                offersCapture,
+            });
+            const deps = statusDeps({ ...module.client, personOf: () => ALICE });
+            registerCtxStatusCommand(pi, { ...deps, resolveProjectSettings: settings(true) });
+            const drawn: string[] = [];
+            const { ui } = dialogUi(async (dialog) => void drawn.push(...dialog.render(400)));
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const at = drawn.findIndex((line) => evenBlanks(line).includes(ALICE_LINE));
+            expect(drawn[at + 1]).toContain(says);
+            // Where nothing that is said is taken, by the plugin's settings or by the daemon, nothing is kept.
+            for (const [offersCapture, capture] of [
+                [false, "on"],
+                [true, "refused"],
+            ] as const) {
+                const off = harness();
+                const { client } = fakeModuleClient(() => ({
+                    result: { ...DAEMON_STATUS, capture },
+                }));
+                registerCtxStatusCommand(off.pi, {
+                    ...statusDeps({ ...client, personOf: () => ALICE }),
+                    resolveProjectSettings: settings(offersCapture),
+                });
+                drawn.length = 0;
+                await off.run("eidnara-status", "", { hasUI: true, ui });
+                expect(drawn[at + 1]).toContain('opened as "alice" and goes on so. Run /reload');
+            }
+            // None says that no name is set beside the word of a name in the file, nor in a session with a name.
+            for (const [person, inFile, isUnnamed] of [
+                [undefined, undefined, true],
+                [ALICE, "alice", false],
+                [undefined, "caroline", false],
+                [ALICE, "caroline", false],
+            ] as const) {
+                writeFileSync(settingsFile, JSON.stringify({ principal: inFile }));
+                const on = harness();
+                const result = { ...DAEMON_STATUS, capture: "on" };
+                const { client } = fakeModuleClient(() => ({ result }));
+                registerCtxStatusCommand(on.pi, {
+                    ...statusDeps({ ...client, personOf: () => person }),
+                    resolveProjectSettings: settings(true),
+                });
+                drawn.length = 0;
+                await on.run("eidnara-status", "", { hasUI: true, ui });
+                expect(drawn.join("\n")).toContain("Capture is on: ");
+                expect(drawn.join("\n").includes("No name is set")).toBe(isUnnamed);
+            }
+            const [entry] = await run("eidnara-status", "", { mode: "tui" });
+            expect(evenBlanks(shownEntryText(entry as CtxStatusEntryData))).toContain(
+                `\n\n${ALICE_LINE}\n${says}\n\n### Memory Project\n`,
+            );
+            expect(evenBlanks(entry?.text ?? "")).toContain(
+                `\n\n${ALICE_LINE}\n\n### Memory Project\n`,
+            );
+            expect(JSON.stringify([entry, log.mock.calls])).not.toContain("caroline");
+        } finally {
+            log.mockRestore();
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     // Rejects a status that names whom the user file names now, and a log that keeps the text as it is shown.
     it("says the name that the session's route was opened with, in the entry, over RPC and in the dialog, and logs none", async () => {
         configurePrincipal({ ...ALICE, name: "mallory" });
@@ -690,7 +770,7 @@ describe("Pi /eidnara-status", () => {
         });
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain(
-            "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait",
+            "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is set, so it is kept for the project, and any session of the project can be given it. 2 messages wait",
         );
     });
 

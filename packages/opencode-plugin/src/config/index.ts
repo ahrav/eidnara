@@ -806,6 +806,11 @@ function parseRefusedTier(
 export interface UserTierLoad {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     admission: ConfigAdmission;
+    /**
+     * The name that the file gives, and `null` where it names nobody. `undefined` where there is no file, where it gives no
+     * object, and where it writes a name that no route takes.
+     */
+    principal: string | null | undefined;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {
@@ -873,5 +878,7 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
-    return { config, admission };
+    const namesNobody =
+        loaded !== null && !optOutTiers[0]?.unread && loaded.config.principal === undefined;
+    return { config, admission, principal: config.principal ?? (namesNobody ? null : undefined) };
 }

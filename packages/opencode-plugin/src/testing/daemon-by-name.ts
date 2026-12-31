@@ -1,0 +1,41 @@
+import type { BindIdentity } from "../shared/host-client";
+import { RouteHandle } from "../shared/host-client";
+
+/** A daemon that takes in what a session hands it, and keeps each text for whom the route of that session names. */
+export function daemonByName() {
+    const daemonId = Uint8Array.of(1);
+    const names = new Map<number, string | undefined>();
+    const kept: { text: string; name: string | undefined }[] = [];
+    const status: { capture?: string } = { capture: "on" };
+    const client = {
+        isClosed: false,
+        authenticated: { daemonId },
+        closeAsync: async () => {},
+        closeRoute: async () => {},
+        routeOpen: async (_target: unknown, { principal }: BindIdentity) => {
+            const route = new RouteHandle(names.size + 7, 1);
+            names.set(route.channel, principal);
+            return route;
+        },
+        request: async (route: RouteHandle, body: Record<string, unknown>) => {
+            if (body.method === "session.status") return { ...status };
+            if (body.method !== "memory.capture") return { state: "ready" };
+            const messages = body.messages as { role: string; text: string }[];
+            for (const { role, text } of messages)
+                if (role === "user") kept.push({ text, name: names.get(route.channel) });
+            return { state: "accepted" };
+        },
+    };
+    const demandStart = async () => ({
+        result: { ok: true, reason: "started", checks: [] },
+        storage: "ready",
+        authenticatedDaemonId: daemonId,
+    });
+    return {
+        kept,
+        /** What it answers to `session.status`. */
+        status,
+        client,
+        policy: { hasLaunchTarget: true, obstacle: () => undefined, demandStart },
+    };
+}
