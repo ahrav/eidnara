@@ -7,13 +7,18 @@ use std::any::Any;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use daemon::kernel_route_fixtures::{
+    commit_request, egress_request, eligibility_request, ingest_begin_request,
+    ingest_finish_request, ingest_page_request, read_request, route_identity, route_request,
+    sha256_hex,
+};
 use eval_core::{
     IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
 };
@@ -108,7 +113,7 @@ async fn open_route(
     let mut identity = route_identity(root, harness, session);
     identity.principal = person.map(str::to_owned);
     let route = client.open_route(target, identity).await;
-    route.expect("route opens")
+    route.unwrap_or_else(|error| panic!("{session}: no route opens: {error}"))
 }
 
 /// The values of a session's rows, by their table.
@@ -142,11 +147,17 @@ impl<'a> Session<'a> {
         }
     }
 
+    /// Closes the session's route, as a plugin does at its end.
+    pub async fn close(self) {
+        let closed = self.site.client.close_route(self.route).await;
+        closed.unwrap_or_else(|error| panic!("{}: no route closes: {error}", self.id));
+    }
+
     /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
     pub async fn send(&self, body: Value) -> Result<Value, CallError> {
         let answer = try_request_json(&self.site.client, self.route, body).await;
         if let Err(error) = &answer {
-            assert!(error.code().starts_with("host."), "{error}");
+            assert!(error.code().starts_with("host."), "{}: {error}", self.id);
         }
         answer
     }
@@ -156,6 +167,71 @@ impl<'a> Session<'a> {
         body["method"] = json!(method);
         body["session_id"] = json!(self.id);
         self.send(body).await
+    }
+
+    /// The daemon's answer to the message `text` that this session's user typed, offered to capture under the id `id`.
+    pub async fn offer(&self, id: &str, text: &str) -> Value {
+        let mut capture = route_request("memory.capture", &self.id, self.project);
+        capture["messages"] = json!([{"id": id, "role": "user", "text": text}]);
+        let answer = self.send(capture).await;
+        answer.unwrap_or_else(|error| panic!("{}: an offer was refused: {error}", self.id))
+    }
+
+    /// [`Self::offer`] of a message that the daemon takes as one job, and its answer.
+    pub async fn taken(&self, (id, text): (&str, &str)) -> Value {
+        let answer = self.offer(id, text).await;
+        let jobs = answer["jobs"].as_array().map(Vec::len);
+        assert_eq!(
+            (&answer["state"], jobs),
+            (&json!("accepted"), Some(1)),
+            "{}: {id}: {answer}",
+            self.id
+        );
+        answer
+    }
+
+    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
+    pub async fn next_work(&self) -> Value {
+        let next = route_request("memory.capture.next", &self.id, self.project);
+        let answer = self.send(next).await;
+        answer.unwrap_or_else(|error| panic!("{}: no answer on work: {error}", self.id))
+    }
+
+    /// The messages that `work`, an answer of [`Self::next_work`], offers a model.
+    pub fn offered(&self, work: &Value) -> Vec<Value> {
+        assert_eq!(work["state"], "work", "{}: {work}", self.id);
+        let prompt = work["prompt"].as_str().unwrap_or_default();
+        let prompt: Value = serde_json::from_str(prompt)
+            .unwrap_or_else(|error| panic!("{}: no work, {error}: {work}", self.id));
+        let messages = prompt["messages"].as_array();
+        messages
+            .unwrap_or_else(|| panic!("{}: no messages: {prompt}", self.id))
+            .clone()
+    }
+
+    /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
+    /// and the text of each, in their order.
+    pub fn queued(&self) -> Vec<(String, String)> {
+        self.queued_under(None)
+    }
+
+    /// [`Self::queued`] of this session's project alone, on a route that names no person.
+    pub fn queued_here(&self) -> Vec<(String, String)> {
+        let root = self.project.as_os_str().as_bytes();
+        self.queued_under(Some(&sha256_hex(root)))
+    }
+
+    fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = "SELECT message_id, text FROM memory_capture_jobs \
+                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
+            let mut statement = store.prepare(sql)?;
+            let rows =
+                statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the queue is not read: {error}", self.id))
     }
 
     /// A pass's request, in the form that the session's profile reads. Its window is one user message for each of
@@ -215,41 +291,50 @@ impl<'a> Session<'a> {
 
     /// [`Self::rows`] of the store `file`.
     fn rows_in(&self, file: &str) -> SessionRows {
+        let store = self.site.store(file);
+        let (tables, held) = (self.read_rows(&store))
+            .unwrap_or_else(|error| panic!("{}: the rows are not read: {error}", self.id));
+        assert!(
+            tables.contains("cache_state"),
+            "{}: no store of sessions: {tables:?}",
+            self.id
+        );
+        held
+    }
+
+    /// The tables of `store` that have a column `session_id`, and the session's rows of each that has some.
+    fn read_rows(
+        &self,
+        store: &rusqlite::Connection,
+    ) -> rusqlite::Result<(BTreeSet<String>, SessionRows)> {
         const SETTLED: [&str; 3] = [
             "last_received_at_ms",
             "last_completed_at_ms",
             "receive_count",
         ];
-        let store = self.site.store(file);
         let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
                    ON c.name = 'session_id' WHERE m.type = 'table'";
-        let mut tables = store.prepare(sql).expect("a query of the schema");
-        let tables = tables.query_map([], |row| row.get::<_, String>(0));
-        let tables: rusqlite::Result<BTreeSet<_>> = tables.expect("the tables").collect();
-        let tables = tables.expect("the tables' names");
-        assert!(
-            tables.contains("cache_state"),
-            "no store of sessions: {tables:?}"
-        );
+        let mut statement = store.prepare(sql)?;
+        let tables = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let tables = tables.collect::<rusqlite::Result<BTreeSet<_>>>()?;
         let mut held = SessionRows::new();
-        for table in tables {
+        for table in &tables {
             let quoted = table.replace('"', "\"\"");
             let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
-            let mut statement = store.prepare(&sql).expect("a query of the session's rows");
+            let mut statement = store.prepare(&sql)?;
             let mut columns = statement.column_names();
             columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
             let columns: Vec<String> = columns.into_iter().map(str::to_owned).collect();
             let rows = statement.query_map([&self.id], |row| {
                 let values = columns.iter().map(|column| row.get(column.as_str()));
                 values.collect::<rusqlite::Result<Vec<_>>>()
-            });
-            let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
-            let rows = rows.expect("the session's rows");
+            })?;
+            let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             if !rows.is_empty() {
-                held.insert(table, rows);
+                held.insert(table.clone(), rows);
             }
         }
-        held
+        Ok((tables, held))
     }
 }
 
@@ -266,6 +351,22 @@ pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
 
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
+/// The session that a plugin's calls name where a probe has none of its own.
+const PLUGIN_SESSION: &str = "plugin-session";
+
+/// The operation of a plugin's commit that inserts one memory, by its object id and its decision id.
+fn insert_decision((object_id, decision_id): (&str, &str), summary: &str) -> Value {
+    json!({"op": "insert_decision", "spec": {
+        "decision_id": decision_id,
+        "object_id": object_id,
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }})
+}
 
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
@@ -485,7 +586,10 @@ impl Site {
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
         let ids = (object_id, &*format!("dec-{object_id}"));
         let answer = self.plugin_insert(root, object_id, ids, summary).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_eq!(
+            answer["state"]["kind"], "available",
+            "{object_id}: {answer}"
+        );
     }
 
     /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
@@ -497,16 +601,35 @@ impl Site {
         (object_id, decision_id): (&str, &str),
         summary: &str,
     ) -> Value {
-        let operations = vec![json!({"op": "insert_decision", "spec": {
-            "decision_id": decision_id,
-            "object_id": object_id,
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": summary, "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": 1,
-        }})];
+        let operations = vec![insert_decision((object_id, decision_id), summary)];
         self.plugin_commit(root, key, operations, None).await
+    }
+
+    /// Writes the memory `record` through a route at `root`, which cites the evidence `evidence_id`.
+    pub async fn plugin_cite(&self, root: &Path, record: &str, evidence_id: &str, summary: &str) {
+        let mut insert = insert_decision((record, &format!("dec-{record}")), summary);
+        insert["spec"]["evidence_id"] = json!(evidence_id);
+        let answer = self.plugin_commit(root, record, vec![insert], None).await;
+        assert_eq!(answer["state"]["kind"], "available", "{record}: {answer}");
+    }
+
+    /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
+    /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record.
+    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) {
+        let erase =
+            json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
+        let limit = Instant::now() + Duration::from_secs(60);
+        let erased = loop {
+            let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
+            let erased = sent.await;
+            if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+                break erased;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        };
+        let done = json!({"state": "done", "joined": []});
+        assert_eq!(erased["erase"], done, "{key}: {erased}");
     }
 
     /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
@@ -518,17 +641,113 @@ impl Site {
         operations: Vec<Value>,
         deadline_ms: Option<u64>,
     ) -> Value {
-        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
+        let mut request = commit_request(root, PLUGIN_SESSION, key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
         if let Some(deadline_ms) = deadline_ms {
             request["deadline_ms"] = json!(deadline_ms);
         }
-        let answer = request_json(&self.client, route, request).await;
-        self.client.close_route(route).await.expect("route closes");
+        let [answer] = self.plugin_calls(root, [request]).await;
         answer
+    }
+
+    /// The daemon's answers to `requests`, all of one session, in their order on one route at `root` with the harness
+    /// `opencode`.
+    async fn plugin_calls<const N: usize>(&self, root: &Path, requests: [Value; N]) -> [Value; N] {
+        let session = requests[0]["session_id"]
+            .as_str()
+            .expect("a session")
+            .to_owned();
+        let route = open_route(&self.client, root, "opencode", &session, None).await;
+        let mut answers = [const { Value::Null }; N];
+        for (answer, request) in answers.iter_mut().zip(requests) {
+            *answer = request_json(&self.client, route, request).await;
+        }
+        self.client.close_route(route).await.expect("route closes");
+        answers
+    }
+
+    /// The daemon's answer to a plugin's ingest at `root` of `text` under the evidence id `evidence_id`, declared at the
+    /// sensitivity `class`. The upload's id `upload` names its operation and its object.
+    pub async fn plugin_ingest(
+        &self,
+        root: &Path,
+        (upload, evidence_id): (&str, &str),
+        text: &str,
+        class: &str,
+    ) -> Value {
+        let bytes = text.as_bytes();
+        let mut begin = ingest_begin_request(root, PLUGIN_SESSION, upload, bytes, 1);
+        begin["request"]["evidence_id"] = json!(evidence_id);
+        begin["request"]["domain_id"] = json!("memory");
+        begin["request"]["asserted_sensitivity"] = json!(class);
+        let page = ingest_page_request(root, PLUGIN_SESSION, upload, 0, bytes);
+        let finish = ingest_finish_request(root, PLUGIN_SESSION, upload);
+        let [begun, staged, finished] = self.plugin_calls(root, [begin, page, finish]).await;
+        let state = json!({"kind": "available"});
+        let fresh = json!({"state": state, "upload_id": upload, "page_bytes_max": 16_777_216});
+        assert_eq!(begun, fresh, "{upload}: the begin");
+        let whole = json!({
+            "state": state, "upload_id": upload, "received_pages": 1, "received_bytes": bytes.len(),
+        });
+        assert_eq!(staged, whole, "{upload}: the page");
+        finished
+    }
+
+    /// What a plugin's route at `root` is answered of the bytes `text` under the memory `owner`: the egress decision and
+    /// the batch's verdict for `local`, then the two for `remote`. The decision is asked for at `normal`, which each
+    /// stricter class that the daemon has for the bytes refuses.
+    pub async fn plugin_asks(&self, root: &Path, owner: &str, text: &str) -> Value {
+        let digest = sha256_hex(text.as_bytes());
+        let mut answers = Vec::new();
+        for to in ["local", "remote"] {
+            let candidate =
+                json!({"object_id": owner, "source_revision": 1, "artifact_digest": digest});
+            let decide = egress_request(root, PLUGIN_SESSION, &digest, to, "normal", owner);
+            let judge = eligibility_request(root, PLUGIN_SESSION, to, vec![candidate]);
+            let [decided, judged] = self.plugin_calls(root, [decide, judge]).await;
+            for answer in [&decided, &judged] {
+                assert_eq!(answer["state"]["kind"], "available", "{owner}: {answer}");
+            }
+            answers.push(decided["decision"].clone());
+            let verdict = match judged["verdicts"].as_array().map(Vec::as_slice) {
+                Some([verdict]) if verdict["object_id"] == owner => &verdict["verdict"],
+                _ => panic!("{owner}: not its verdict alone: {judged}"),
+            };
+            answers.push(verdict.clone());
+        }
+        Value::Array(answers)
+    }
+
+    /// The sensitivity, the visibility and the label's flag of the memory `object_id`, or `null` where it is not served, in
+    /// a plugin's read of it by its id at `root` on each surface: on explicit search and then on the two automatic ones.
+    pub async fn plugin_rows(&self, root: &Path, object_id: &str) -> Value {
+        let requests = ["explicit_search", "auto_search", "auto_inject"].map(|surface| {
+            let mut request = read_request(root, PLUGIN_SESSION, surface, None);
+            request["object_ids"] = json!([object_id]);
+            request
+        });
+        let reads = self.plugin_calls(root, requests).await;
+        let rows = reads.iter().map(|read| {
+            assert_eq!(
+                (&read["state"]["kind"], &read["truncated"]),
+                (&json!("available"), &json!(false)),
+                "{object_id}: {read}"
+            );
+            match read["rows"].as_array().map(Vec::as_slice) {
+                Some([]) => Value::Null,
+                Some([row]) if row["object"]["object_id"] == object_id => {
+                    json!([
+                        row["object"]["sensitivity"],
+                        row["visibility"],
+                        row["labeled"]
+                    ])
+                }
+                _ => panic!("{object_id}: not its row alone: {read}"),
+            }
+        });
+        rows.collect()
     }
 
     /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
@@ -537,10 +756,22 @@ impl Site {
     /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
     /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
-        let route = open_route(&self.client, root, "opencode", "reader", None).await;
+        let read = self.plugin_page(root).await;
+        let mut copied = read.copied.iter();
+        assert!(
+            copied.all(|memory| read.memories.contains_key(memory)),
+            "a copy of a memory that is not served: {:?} beside {:?}",
+            read.copied,
+            read.memories
+        );
+        read
+    }
+
+    /// [`Self::plugin_read`], also where the page holds the copy of a memory that is not served. A real build's daemon
+    /// leaves it there once a later class of the project's own hides the memory.
+    pub async fn plugin_page(&self, root: &Path) -> PluginRead {
         let request = read_request(root, "reader", "explicit_search", None);
-        let read = request_json(&self.client, route, request).await;
-        self.client.close_route(route).await.expect("route closes");
+        let [read] = self.plugin_calls(root, [request]).await;
         assert_eq!(
             (&read["state"]["kind"], &read["truncated"]),
             (&json!("available"), &json!(false)),
@@ -567,10 +798,7 @@ impl Site {
             .map(|row| {
                 assert_eq!(row.get("decision"), Some(&Value::Null), "{row}");
                 let memory = copies.get(&text(&row["object"]["object_id"]));
-                let memory = memory.filter(|memory| memories.contains_key(*memory));
-                memory.unwrap_or_else(|| {
-                    panic!("a row that is no memory and no copy of one served: {row}")
-                })
+                memory.unwrap_or_else(|| panic!("a row that is no memory and no copy: {row}"))
             })
             .cloned()
             .collect();
@@ -731,6 +959,16 @@ impl Site {
         let ids = statement.query_map([], |row| row.get(0));
         let ids: rusqlite::Result<_> = ids.expect("the memories").collect();
         ids.expect("the memories' ids")
+    }
+
+    /// The project that each note with the text `content` is stored under.
+    pub fn note_projects(&self, content: &str) -> Vec<String> {
+        let store = self.store(MEMORY_STORE);
+        let sql = "SELECT project_path FROM notes WHERE content = ?1";
+        let mut statement = store.prepare(sql).expect("a query of the notes");
+        let projects = statement.query_map([content], |row| row.get(0));
+        let projects: rusqlite::Result<_> = projects.expect("the notes").collect();
+        projects.expect("the notes' projects")
     }
 
     /// The commits of the gateway library's `seed` that the kernel's store holds.
@@ -1889,6 +2127,29 @@ fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
         (&json!(id), &json!("content"), &json!(revision), &stated),
         "{answer}"
     );
+}
+
+/// The keys that a Find of `query` answers, held as [`found`] holds them, and the whole answers to it and to a Read of the
+/// first revision of `key`, each less its request's id.
+pub fn replies(
+    process: &mut Process,
+    handle: &str,
+    query: &str,
+    key: &str,
+) -> (BTreeSet<String>, [Value; 2]) {
+    let find = searched(process, handle, &["memory"], query);
+    let listed = keys(&find);
+    let id = fresh_id();
+    let read = process.exchange(&read(&id, handle, key, 1));
+    assert_eq!(read["request_id"], id, "{key}: {read}");
+    let answers = [find, read].map(|mut answer| {
+        answer
+            .as_object_mut()
+            .expect("an answer")
+            .remove("request_id");
+        answer
+    });
+    (listed, answers)
 }
 
 pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {

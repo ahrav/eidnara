@@ -424,6 +424,14 @@ fn untyped_mark(part: &Value) -> bool {
     }
 }
 
+/// Whether the plugin's record on the part that `block` was decoded from is `false`, as on what an `opencode run` was
+/// started with: nobody typed it at a terminal. A run writes that record over a command's too, so the body of a command
+/// that a run was started with has it as well.
+pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
+    let metadata = crate::chunk_text::opencode_metadata(block);
+    metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
+}
+
 /// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
 pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
     let marked = |part| own_text(part) && untyped_mark(part);
@@ -1860,6 +1868,14 @@ fn publish_prepared(
                     replayed: false,
                     admission,
                 });
+            }
+            // A document's replaced text ends with the revision that replaces it. Judged behind the batch's last row, for units of one text share their evidence.
+            let documents = (pending.iter().zip(&published)).filter(|(index, _)| {
+                units[**index].1.class == OccurrenceClass::RepositoryDocuments
+            });
+            for replaced in documents.filter_map(|(_, unit)| unit.replaced_object_id.as_deref()) {
+                let cited = envelope.source_descriptor_evidence(replaced)?;
+                retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
             }
             Ok(main_result.expect("the batch commits a write or a unit"))
         })

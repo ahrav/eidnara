@@ -78,7 +78,9 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
             steps: case.steps,
             unmasked: sequences::Unmasked::default(),
         };
-        let mut scripted = ScriptedProvider::both_versions().with_capture();
+        let mut scripted = ScriptedProvider::both_versions()
+            .with_capture()
+            .with_write();
         if let Err(difference) = sequences::run(seed, &sequence, &mut scripted, &mut real) {
             panic!("{}\n{difference}", case.name);
         }

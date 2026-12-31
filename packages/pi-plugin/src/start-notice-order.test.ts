@@ -208,7 +208,12 @@ describe("Pi start notice delivery order", () => {
         const callSpy = spyOn(
             moduleTransport.HostModuleTransport.prototype,
             "call",
-        ).mockImplementation(async () => ({ history_summarizer }));
+        ).mockImplementation(async () => ({
+            history_summarizer,
+            capture: "off",
+            summary: "fold authority eidnara; user config none; session ses: idle",
+        }));
+        const still = "A long session is still summarized by the summarizer model";
         const statusText = async () => {
             shown.length = 0;
             const sessionManager = { getSessionId: () => "ses-pi-moved", ...branchReader([]) };
@@ -219,6 +224,12 @@ describe("Pi start notice delivery order", () => {
             const differs = { credentialDifferences: { anthropic: "differs" } } as const;
             answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
             expect(await statusText()).toContain("sends the calls to anthropic to gateway.example");
+            expect(await statusText()).toContain(still);
+            // Without the addresses the daemon calls no model for the session.
+            answered?.({ credentialDifferences: {} }, Uint8Array.of(1), undefined);
+            const unaddressed = await statusText();
+            expect(unaddressed).toContain("it gets no summaries");
+            expect(unaddressed).not.toContain(still);
             // Also what no try has shown yet.
             history_summarizer = {};
             const keyless = "Eidnara's daemon has no OPENAI_API_KEY, this session shows none";
@@ -226,6 +237,14 @@ describe("Pi start notice delivery order", () => {
             const answer = { credentialDifferences: {}, keyless: ["openai"] } as const;
             answered?.(answer, Uint8Array.of(1), {});
             expect(await statusText()).toContain(keyless);
+            // A missing key for the first model ends the chain, so no summary can come.
+            expect(await statusText()).not.toContain(still);
+            // The latest route counts, so a word on an earlier one does not stay.
+            answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
+            const asked = await statusText();
+            expect(asked).toContain(still);
+            expect(asked).not.toContain(keyless);
+            answered?.(answer, Uint8Array.of(1), {});
             // Another list, by which the daemon goes at once, and no route opens for it.
             writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');
             expect(await statusText()).not.toContain(keyless);

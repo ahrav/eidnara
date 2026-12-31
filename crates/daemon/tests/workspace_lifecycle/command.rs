@@ -37,7 +37,7 @@ const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that 
 /// standard error.
 fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) {
     let args = [workspace, &["--key", key, "--operator", OPERATOR]].concat();
-    let (status, stdout, stderr) = ended(erase_command(root, &args));
+    let (status, stdout, stderr) = ended_under(root, erase_command(root, &args));
     (status, printed(&stdout), stderr)
 }
 
@@ -726,7 +726,7 @@ async fn a_directory_alone_names_the_project() {
             ],
         );
         command.args(["--operator", OPERATOR]).env("HOME", home);
-        let (status, stdout, stderr) = ended(command);
+        let (status, stdout, stderr) = ended_under(&root, command);
         (status, printed(&stdout), stderr)
     };
     let refused =
@@ -863,7 +863,6 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
             let answer = json!({"lease": work["lease"], "model": work["model"], "output": output});
             call("memory.capture.submit", "processed", answer).await;
         }
-        client.close().await.expect("the client closes");
         // The two revisions, oldest first: the second replaced the first.
         let ids: Vec<(String, Option<String>)> = {
             let store = kernel(&root);
@@ -890,6 +889,13 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
         assert_eq!(count(&root, live), 2);
 
+        // The read that the list of memories makes.
+        let listed = async || {
+            let request = read_request(&project, "typed", "explicit_search", None);
+            request_json(&client, route, request).await["rows"].to_string()
+        };
+        assert!(listed().await.contains(CORRECTED));
+
         if principal.is_some() {
             let refused = (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned());
             assert_eq!(erase_in(&root, &args, &ids[erased].0), refused);
@@ -906,6 +912,8 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         assert_eq!(answer, applied(0, done()));
         assert_eq!(rows_holding(&kernel(&root), "4321zq"), []);
         assert_eq!(count(&root, live), 0);
+        assert_eq!(listed().await, "[]", "no rule comes back");
+        client.close().await.expect("the client closes");
         daemon.shutdown();
     }
 }
@@ -1019,6 +1027,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
+        assert!(!stderr.contains("data root: "), "{args:?}: {stderr}");
     }
     let made = std::fs::read_dir(root.path()).unwrap().count();
     assert_eq!(made, 0, "a usage error lays nothing under the data root");
@@ -1042,17 +1051,21 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let (status, _, stderr) = run(&marked(name, &value));
         let refused =
             format!("eidnara-host workspace: erase refused with {word}; nothing was written\n");
-        assert_eq!((status, stderr), (1, refused), "{name}");
+        let line = without_root(root.path(), &stderr);
+        assert_eq!((status, line), (1, refused), "{name}");
     }
 }
 
 /// A host in the daemon's place that answers each request with `answer` and keeps the requests and the harness of each
-/// route it opened.
+/// route it opened. The read that the gateway sends behind each route's open, `kernel.project.show`, it answers as a
+/// daemon that resolved the root as its caller did, and keeps it out of the requests: `unshown` counts the routes whose
+/// open that read has not followed yet.
 #[derive(Clone)]
 pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
+    pub unshown: Arc<Mutex<usize>>,
 }
 
 impl Scripted {
@@ -1109,15 +1122,26 @@ impl HostHandler for Scripted {
 
     async fn bind(&self, _: RouteHandle, _: RouteTarget, identity: RouteIdentity) -> BindOutcome {
         self.routes.lock().unwrap().push(identity.harness);
+        *self.unshown.lock().unwrap() += 1;
         BindOutcome::Accept
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
-        let request = serde_json::from_slice(&ctx.body).unwrap();
-        self.requests.lock().unwrap().push(request);
-        let answer = match &*self.answer.lock().unwrap() {
-            Ok(answer) => answer.to_string(),
-            Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
+        let request: Value = serde_json::from_slice(&ctx.body).unwrap();
+        let follows_an_open = {
+            let mut unshown = self.unshown.lock().unwrap();
+            let follows = *unshown > 0 && request["method"] == "kernel.project.show";
+            *unshown -= usize::from(follows);
+            follows
+        };
+        let answer = if follows_an_open {
+            json!({"state": {"kind": "available"}}).to_string()
+        } else {
+            self.requests.lock().unwrap().push(request);
+            match &*self.answer.lock().unwrap() {
+                Ok(answer) => answer.to_string(),
+                Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
+            }
         };
         let mut body = ctx.reserve_output(answer.len()).await.unwrap();
         body.extend_from_slice(answer.as_bytes()).unwrap();
@@ -1139,7 +1163,7 @@ impl HostHandler for Scripted {
 /// Each answer that a daemon can give, and each end ahead of the request, has its one line on standard error with the
 /// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the
 /// text of an error or a reason holds one. An applied erase is printed as the daemon sent it, with a cause and a
-/// member that this build does not know. Each run opens one route with the harness `cli` and sends one request, the one the ticket states; its digest and its
+/// member that this build does not know. Each run opens one route with the harness `cli` and sends, behind the read that follows the route's open, one request, the one the ticket states; its digest and its
 /// session are worked by `sha256sum`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_without_a_line_says_whether_anything_was_written() {
@@ -1151,23 +1175,28 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "erase outcome unknown ({words}); the erase may be applied, so run the same command again"
         )
     };
-    let check = |command, line: &str| {
-        let (status, stdout, stderr) = ended(command);
+    let check = |under: Option<&Path>, command, line: &str| {
+        let (status, stdout, stderr) = match under {
+            Some(root) => ended_under(root, command),
+            None => ended(command),
+        };
         let line = format!("eidnara-host workspace: {line}\n");
         assert_eq!((status, stdout.as_str(), stderr), (1, "", line));
     };
     let args = marked("", "");
     check(
+        Some(&root),
         erase_command(&root, &args),
         &nothing("erase refused with daemon_unreachable"),
     );
     check(
+        Some(&root),
         erase_command(&root, &MARKED),
         &nothing("erase refused with directory_unresolved"),
     );
     let mut rootless = erase_command(&root, &args);
     rootless.env("XDG_DATA_HOME", "relative");
-    check(rootless, &nothing("no data directory"));
+    check(None, rootless, &nothing("no data directory"));
     // A line feed in the root's own name leaves the refusal one line.
     let open = tempfile::Builder::new().prefix("a\nb").tempdir().unwrap();
     let open = std::fs::canonicalize(open.path()).unwrap();
@@ -1176,7 +1205,8 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         "refusing insecure managed directory ancestor at {}: wrong type, owner, mode, or link count",
         open.display().to_string().replace('\n', "?")
     );
-    check(erase_command(&open, &args), &nothing(&insecure));
+    // That refusal names the root already.
+    check(None, erase_command(&open, &args), &nothing(&insecure));
     // What lies beneath an accepted root is the daemon's to judge. A runtime directory that others can read is a fault
     // there, which the look at the root's namespace reports; the command goes on and finds no daemon.
     let lower = tempfile::tempdir().unwrap();
@@ -1192,6 +1222,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         "{fault:?}"
     );
     check(
+        Some(&lower),
         erase_command(&lower, &args),
         &nothing("erase refused with daemon_unreachable"),
     );
@@ -1200,6 +1231,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         answer: Arc::new(Mutex::new(Ok(Value::Null))),
         requests: Arc::default(),
         routes: Arc::default(),
+        unshown: Arc::default(),
     };
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
@@ -1217,6 +1249,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             host_runtime::refuse_host_status_for_test(published.daemon_id);
         }
         check(
+            Some(&root),
             erase_command(&root, &args),
             &nothing(&format!("erase refused with {word}")),
         );
@@ -1245,7 +1278,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         *host.answer.lock().unwrap() = answer;
         host.requests.lock().unwrap().clear();
         host.routes.lock().unwrap().clear();
-        check(erase_command(&root, args), line);
+        check(Some(&root), erase_command(&root, args), line);
         assert_eq!(host.requests.lock().unwrap().len(), 1);
         assert_eq!(*host.routes.lock().unwrap(), ["cli"]);
     };
@@ -1395,7 +1428,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (pending("claim_artifacts"), SOON),
     ] {
         *host.answer.lock().unwrap() = applied(erase.clone());
-        let (status, stdout, stderr) = ended(erase_command(&root, &args));
+        let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));
         let line = format!("eidnara-host workspace: {step}; {PENDING}");
         assert_eq!((status, printed(&stdout), stderr), (1, erase, line));
     }
@@ -1405,7 +1438,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     drop(reader);
     let output = erase_command(&root, &args).stdout(writer).output().unwrap();
     let line = "eidnara-host workspace: the erase was applied, and its line was not printed: broken pipe\n";
-    let stderr = String::from_utf8(output.stderr).unwrap();
+    let stderr = without_root(&root, &String::from_utf8(output.stderr).unwrap());
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     // The last run ahead of the applied ones, and those three.

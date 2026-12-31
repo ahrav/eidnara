@@ -2,6 +2,8 @@
  * A rule that the user typed in one OpenCode session, in the requests of a later one: in the first, and in those
  * behind a fold. It goes the way of OpenCode's own plugin from the typed message on. No recorded session of the
  * replay runs in OpenCode, so a rule that is lost there alone changes no count of it.
+ *
+ * One more session runs with `eidnara_reduce` turned off in OpenCode's configuration, which leaves the tags.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -19,14 +21,24 @@ import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runn
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    CORRECTED,
+    CORRECTION,
+    changedRules,
+    correctedSession,
+    correctionLine,
+    dropsIn,
+    EIDNARA_REDUCE,
+    foldHeading,
     type LaterSession,
     laterSession,
     memoryBlock,
     RULE,
     RULES,
+    requestsFor,
     shownAs,
     standingRules,
     state,
+    type Talk,
 } from "../src/standing-rules";
 
 const sources = detectHarnessRuntimeSources();
@@ -39,12 +51,12 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
     let opencode: SpawnedOpencode | undefined;
     let stored: Map<string, unknown>;
     let later: LaterSession;
+    let corrected: Awaited<ReturnType<typeof correctedSession>>;
 
-    // What fails here was not read, and says nothing of the rule.
-    beforeAll(async () => {
-        product = await startBedrockProduct();
-        env = createIsolatedEnv();
-        host = await product.startHost(env.dataDir, await buildDirectHostFixture());
+    /** Starts OpenCode anew, with `openCodeConfigExtra` in its own configuration. */
+    async function start(openCodeConfigExtra: Record<string, unknown> = {}): Promise<Talk> {
+        if (!product || !env || !host) throw new Error("no daemon runs");
+        await opencode?.kill();
         const { live, sentinel } = product.peers;
         opencode = await spawnOpencode({
             mockProviderURL: sentinel.http1Url,
@@ -64,10 +76,20 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
                 memory: { auto_capture: true, auto_search: { enabled: false } },
             },
             extraEnv: AWS_ENV,
+            openCodeConfigExtra,
         });
-        const talk = await opencodeTalk(product.peers, env, host, opencode);
+        return opencodeTalk(product.peers, env, host, opencode);
+    }
+
+    // What fails here was not read, and says nothing of the rule.
+    beforeAll(async () => {
+        product = await startBedrockProduct();
+        env = createIsolatedEnv();
+        host = await product.startHost(env.dataDir, await buildDirectHostFixture());
+        const talk = await start();
         stored = await state(talk, RULES);
         later = await laterSession(talk);
+        corrected = await correctedSession(talk);
     }, 1_500_000);
 
     afterAll(async () => {
@@ -90,6 +112,35 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         for (const request of later.behindFold)
             expect(standingRules(request)).toContain(shownAs(RULE));
     });
+
+    it("is told of a correction that was made in another session, behind the fold that took the rule's message", () => {
+        const { folded, told } = corrected;
+        expect(standingRules(folded)).toContain(shownAs(CORRECTED));
+        expect(changedRules(folded)).toEqual([]);
+        for (const request of told) {
+            expect(foldHeading(request)).toBeDefined();
+            expect(standingRules(request)).not.toContain(shownAs(CORRECTED));
+            expect(standingRules(request)).toContain(shownAs(CORRECTION));
+            const line = correctionLine(folded, request);
+            expect(line).toMatch(/^(mem_\w+): replaced by (?!\1;)mem_\w+;/);
+            expect(changedRules(request)).toEqual([line]);
+        }
+    });
+
+    // A gap and no wanted result: in the user's own session the plugin goes by the tools of the first prompt, which hold
+    // no such entry. A subagent's rules hold it.
+    it("keeps the tags in each request where OpenCode's configuration turns the reduce tool off", async () => {
+        expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
+        const talk = await start({ tools: { [EIDNARA_REDUCE]: false } });
+        await talk.open();
+        for (const text of ["What is open?", "What is behind that?", "What is last?"]) {
+            await talk.prompt(text);
+            const requests = requestsFor(talk.peer, text);
+            expect(requests).toHaveLength(1);
+            expect(dropsIn(requests)).toEqual({ tool: false, tag: true });
+            expect(requests[0]?.toolNames).toContain("eidnara_search");
+        }
+    }, 600_000);
 });
 
 describe.skipIf(active || !REQUIRED)("standing rules in OpenCode: prerequisites", () => {

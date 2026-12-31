@@ -1,7 +1,7 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
 //! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
-//! through `kernel.chain` and the three steps of the capture queue, and nothing else; and [`Wire`], the seam over the
-//! internal client.
+//! through `kernel.chain`, the `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else;
+//! and [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
 //! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
@@ -21,9 +21,10 @@ use portable_contract::Refusal;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::GatewayConfig;
 use crate::find::Met;
 use crate::identity::Identity;
+use crate::seed::{Intent, body_of};
+use crate::{AVAILABLE, GatewayConfig};
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
@@ -56,6 +57,9 @@ pub enum Unreachable {
     /// or not, or the daemon did not open the route, which the internal client retries itself and whose last error
     /// does not show whether the cause passes by itself. No attempt follows.
     Down(Cause),
+    /// The route opened, and the daemon resolved its root to another project than the root names: a read behind the open
+    /// asks the daemon, which holds its own resolution since the open. The route is closed, and no attempt follows.
+    Moved,
 }
 
 /// Why an attempt ended [`Unreachable::Down`], as the gateway's log names it behind `daemon_unreachable`: the step that
@@ -80,7 +84,9 @@ pub enum Cause {
     ConnectionRetired,
     /// The connect failed with a code the gateway does not know.
     ConnectFailed,
-    /// The connect succeeded, and `host.status` or `route.open` failed.
+    /// The connect succeeded, and `host.status` or `route.open` failed, or both succeeded and the read behind the open,
+    /// `kernel.project.show`, failed, ran past its limit or answered no state that the gateway knows: the daemon had
+    /// admitted the route then, and the gateway closed it.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
     /// none. No route was asked for.
@@ -131,7 +137,7 @@ fn connect_failed(code: &str) -> Unreachable {
     Unreachable::Down(cause)
 }
 
-/// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
+/// A call that gave no answer. The variant says what became of the connection, which is what Find
 /// needs to know: `RouteEnded` where the route alone ended, as far as the code tells, `Unanswered` where the connection
 /// ended, and any other where both stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,6 +302,22 @@ impl Rows<'_> {
     }
 }
 
+/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again.
+pub struct Commit<'a> {
+    /// Its actor is the principal of the binding.
+    pub intent: Intent<'a>,
+    /// Over the members of the request alone, and nothing that was read from the store.
+    pub request_digest: &'a str,
+    /// The memory tool's, but for a `correct` of a head that was read, which keeps the head's.
+    pub source_kind: &'a str,
+    /// One operation of `kernel.commit`, as its body holds it.
+    pub operation: Value,
+    /// Whether it asks for the receipt alone. Its one token, at snapshot 0, then names the empty id, which neither a
+    /// decision nor an observation can have, so the daemon refuses such a commit ahead of its operation with
+    /// `invalid:not_found`, whatever the store holds, and answers it only where its key is spent.
+    pub is_look_up: bool,
+}
+
 /// A step of the daemon's capture queue on one route.
 #[derive(Clone, Copy)]
 pub enum CaptureStep<'a> {
@@ -347,6 +369,14 @@ pub trait Daemon: Sync {
         async { panic!("{} opens no further route", std::any::type_name::<Self>()) }
     }
 
+    /// Asks the daemon, for `route`, which [`Daemon::open_beside`] gave, whether the root it resolved is the root the
+    /// route was opened at, as [`Daemon::open`] asks for its own route ahead of its answer. An error refuses the route
+    /// and leaves it open, for its holder to close. The default, for an implementation that resolves no root, holds
+    /// every route.
+    fn held(&self, _route: &Self::Route) -> impl Future<Output = Result<(), Unreachable>> + Send {
+        async { Ok(()) }
+    }
+
     /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
     /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
     /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default, for an
@@ -373,6 +403,18 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. An error leaves open
+    /// whether the commit took effect. The default, for an
+    /// implementation whose callers send no `write` that their binding allows, panics.
+    fn commit(
+        &self,
+        _route: &Self::Route,
+        _commit: Commit<'_>,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { panic!("{} commits nothing", std::any::type_name::<Self>()) }
+    }
 
     /// Takes `step` on `route`, as a caller whose user sees no notice. The default, for an implementation whose callers
     /// send no `capture`, panics.
@@ -437,6 +479,13 @@ impl Daemon for Wire {
         opened.map_err(|failed| if is_live { failed } else { ended })
     }
 
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        let held = route.held().await;
+        let ended = Unreachable::Down(Cause::ConnectionRetired);
+        let is_live = route.client.is_live();
+        held.map_err(|failed| if is_live { failed } else { ended })
+    }
+
     async fn close_beside(&self, route: &Route) -> bool {
         let _ = route.client.close_route(route.route).await;
         route.client.is_live()
@@ -487,6 +536,22 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn commit(
+        &self,
+        route: &Route,
+        commit: Commit<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let (intent, digest, kind) = (&commit.intent, commit.request_digest, commit.source_kind);
+        let operations = Value::Array(vec![commit.operation]);
+        let mut body = body_of(route, intent, digest, kind, operations);
+        body["deadline_ms"] = json!(limit.as_millis() as u64);
+        if commit.is_look_up {
+            body["tokens"] = json!([{"object_id": "", "known_as_of": 0}]);
+        }
         route.call(&body, limit).await
     }
 
@@ -549,7 +614,8 @@ pub struct Route {
 /// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
 /// refused where it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for
 /// a mapped one where its directory no longer resolves to the root the route was opened with. A change that comes
-/// and goes between the two resolutions is the residual the crate's documentation names.
+/// and goes between the two resolutions is told by the daemon's own resolution, which [`Unreachable::Moved`] reports
+/// and which is refused with the same word; what remains is the residual the crate's documentation names.
 pub(crate) async fn open<D: Daemon>(
     daemon: &D,
     config: &GatewayConfig,
@@ -580,7 +646,8 @@ pub(crate) async fn open_with<R>(
 /// Opens a route for each of `entries`, an identity and the root it resolved to, on the connection of `first` and in
 /// their order, each held to its root behind its open as [`open`] holds Bind's. The routes stand all together or not at
 /// all: the first entry that fails answers its refusal, once each route this call opened is closed. `routes` holds them,
-/// so where the caller drops this future they stay there, and the next call closes them ahead of its first open. A
+/// each from its open on and so ahead of the read that holds it to its root, so where the caller drops this future they
+/// stay there, and the next call closes them ahead of its first open. A
 /// connection that an open or a close finds ended marks `met` lost.
 pub(crate) async fn open_all_beside<D: Daemon>(
     daemon: &D,
@@ -596,10 +663,15 @@ pub(crate) async fn open_all_beside<D: Daemon>(
             daemon.open_beside(first, root, session, principal).await
         };
         let opened = open_at(project_root, identity, open_route).await;
-        let stands = opened.and_then(|route| {
-            routes.push(route);
-            still_at(config, identity, project_root)
-        });
+        let stands = match opened.map(|route| routes.push(route)) {
+            Ok(()) => match daemon.held(&routes[routes.len() - 1]).await {
+                Ok(()) => still_at(config, identity, project_root),
+                Err(Unreachable::Down(cause)) => Err((Refusal::DaemonUnreachable, Some(cause))),
+                Err(Unreachable::Moved) => Err((identity.moved(), None)),
+                Err(Unreachable::Busy) => Err((Refusal::DaemonBusy, None)),
+            },
+            Err(refused) => Err(refused),
+        };
         if let Err(refused) = stands {
             let has_ended = refused.1 == Some(Cause::ConnectionRetired);
             met.lost.fetch_or(has_ended, Ordering::Relaxed);
@@ -637,6 +709,7 @@ async fn open_at<R>(
             Err(Unreachable::Down(cause)) => {
                 return Err((Refusal::DaemonUnreachable, Some(cause)));
             }
+            Err(Unreachable::Moved) => return Err((identity.moved(), None)),
             Err(Unreachable::Busy) => {
                 let paused = tokio::time::Instant::now() + PAUSE;
                 tokio::time::sleep_until(paused.min(started + BUSY_WINDOW)).await;
@@ -677,7 +750,8 @@ impl Route {
             let down = |cause| Err(Unreachable::Down(cause));
             match client.host_status().await {
                 Ok(status) if is_own_wire(status.wire_digest.as_deref()) => {
-                    Self::on(&client, root, session, principal).await
+                    let route = Self::on(&client, root, session, principal).await?;
+                    route.held().await.map(|()| route)
                 }
                 Ok(_) => down(Cause::AnotherBuild),
                 Err(_) => down(Cause::RouteNotOpened),
@@ -693,7 +767,8 @@ impl Route {
     }
 
     /// A route on the connection `client` at `root` with `session`; the connection stays as it is where the route does
-    /// not open. Its daemon is of this build, as [`Route::opened`] found it.
+    /// not open. Its daemon is of this build, as [`Route::opened`] found it. The route is not yet [`Route::held`] to its
+    /// root.
     async fn on(
         client: &Arc<Client>,
         root: &Path,
@@ -727,6 +802,26 @@ impl Route {
         }
     }
 
+    /// Behind the open, one `kernel.project.show` asks the daemon whether the root it resolved is the route's, byte for
+    /// byte: the daemon holds that resolution for as long as the route stands and reads the file system for no later
+    /// request, so a route that passes is the named project's for every read and write on it. The answer
+    /// `project_mismatch` refuses the route as one that [`Unreachable::Moved`]. An `unavailable` state, as of a store that
+    /// is not open, which the daemon answers ahead of the comparison, leaves the route standing and unchecked, since the
+    /// contract says that Bind binds such a daemon. Every other end of that read, a call that failed and an answer of no
+    /// such shape among them, refuses the route as one that did not open. A refused route is closed by its holder: Bind's
+    /// with its connection, and one of a `reach` from the list that holds it since its open, so the route of a `reach`
+    /// that its caller drops during this read is closed by the next one.
+    async fn held(&self) -> Result<(), Unreachable> {
+        let shown = self.request(&self.body("kernel.project.show")).await;
+        let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
+        let moved = json!({"kind": "invalid", "reason": "project_mismatch"});
+        match state["kind"].as_str() {
+            Some(AVAILABLE | "unavailable") => Ok(()),
+            _ if *state == moved => Err(Unreachable::Moved),
+            _ => Err(Unreachable::Down(Cause::RouteNotOpened)),
+        }
+    }
+
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root
@@ -742,15 +837,19 @@ impl Route {
     }
 
     /// Sends one request body with `limit` as the total budget of the call. A failure names the client's code and
-    /// whether the request may have taken effect.
+    /// whether the request may have taken effect. The time that encoding the body takes is taken from `limit`, and a
+    /// call whose limit is spent by then is not sent. That narrows what can begin behind a deadline and does not end
+    /// it: the daemon counts its own bound from its receipt, and a pause can fall behind this check.
     async fn send(&self, body: &Value, limit: Duration) -> Result<Vec<u8>, Failure> {
+        let entered = tokio::time::Instant::now();
+        let bytes = body.to_string().into_bytes();
         let options = RequestOptions {
-            timeout: limit,
+            timeout: limit.saturating_sub(entered.elapsed()),
             ..RequestOptions::default()
         };
         let response = self
             .client
-            .request(self.route, body.to_string().into_bytes(), options)
+            .request(self.route, bytes, options)
             .await
             .map_err(|error| failure_of(error.outcome(), error.code()))?;
         Ok(response.body)
@@ -810,6 +909,7 @@ mod tests {
         let read = |code| match connect_failed(code) {
             Unreachable::Busy => None,
             Unreachable::Down(cause) => Some(serde_json::to_value(cause).unwrap()),
+            Unreachable::Moved => unreachable!("a connect opens no route"),
         };
         let cases = [
             ("setup_failed", None),
@@ -1035,6 +1135,9 @@ mod tests {
             (Refusing::new([Busy, Busy]), Ok(()), vec![0, 5, 10], 10),
             (Refusing::new([Busy, Down(dial), Busy]), unreachable(dial), vec![0, 5], 5),
             (Refusing::new([Down(Cause::RouteNotOpened)]), unreachable(Cause::RouteNotOpened), vec![0], 0),
+            // A root that the daemon resolved elsewhere is refused at once, for a workspace of its own identity with the
+            // word of the reserved path.
+            (Refusing::new([Busy, Unreachable::Moved, Busy]), Err((Refusal::ReservedPathPresent, None)), vec![0, 5], 5),
             (Refusing::new([Busy; 1000]), busy, always_busy, 60),
             (Refusing::timed([(ms(25), Err(Busy)); 10]), busy, vec![0, 30], 60),
             (Refusing::timed([(ms(27), Err(Busy)), (ms(25), Err(Busy))]), busy, vec![0, 32], 60),

@@ -89,7 +89,7 @@ function isWithinDirectory(dir: string, candidate: string): boolean {
     return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-function realPathOrSelf(path: string): string {
+export function realPathOrSelf(path: string): string {
     try {
         return realpathSync.native(path);
     } catch {

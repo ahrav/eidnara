@@ -36,7 +36,7 @@
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -370,10 +370,11 @@ impl<'a> DeleteFence<'a> {
         }
     }
 
-    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number`.
-    pub(crate) fn session_deleted(&mut self, number: u64) {
+    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number` for
+    /// `projects`.
+    pub(crate) fn session_deleted(&mut self, number: u64, projects: BTreeSet<String>) {
         if let Some(deleted) = &mut self.gate {
-            deleted.insert(self.session, number);
+            deleted.insert(self.session, number, projects);
         }
     }
 }
@@ -1265,7 +1266,7 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// Session deletion removes the session's memo entry under the capture
 /// publication gate. The task judges each result under the same gate while
 /// its pinned entry is current, so a result handed off before a delete
-/// writes nothing after it.
+/// that raises its fence writes nothing after it.
 pub(crate) struct FailureCheckpoint {
     consent: UserConsent<CaptureWord>,
     last_restore: LastRestore,

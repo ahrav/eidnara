@@ -4,8 +4,8 @@
 use portable_contract::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest,
     FindRequest, Malformed, MemoryContent, OfferForm, Operation, Part, PutForm, ReachRequest,
-    ReachSource, ReadRequest, Request, ResultForm, RetireForm, WorkForm, WriteForm, WriteRequest,
-    decode_request, decode_request_or_fault, request_fault,
+    ReachSource, ReadRequest, ReferForm, Request, ResultForm, RetireForm, WorkForm, WriteForm,
+    WriteRequest, decode_request, decode_request_or_fault, request_fault,
 };
 use serde_json::{Value, json};
 
@@ -107,11 +107,12 @@ fn write(form: &str) -> String {
 }
 
 /// Each form of a `write`: its member on the line.
-fn write_forms() -> [String; 3] {
+fn write_forms() -> [String; 4] {
     [
         format!(r#""put":{{"content":{CONTENT}}}"#),
         format!(r#""correct":{{"key":"k","revision":0,"content":{CONTENT}}}"#),
         r#""retire":{"key":"k","revision":0}"#.to_owned(),
+        r#""refer":{"key":"k","revision":0,"order":0,"fields":["f",""]}"#.to_owned(),
     ]
 }
 
@@ -359,7 +360,16 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
             revision,
             content: content(),
         }),
-        WriteForm::Retire(RetireForm { key, revision }),
+        WriteForm::Retire(RetireForm {
+            key: key.clone(),
+            revision,
+        }),
+        WriteForm::Refer(ReferForm {
+            key,
+            revision,
+            order: 0,
+            fields: vec!["f".to_owned(), String::new()],
+        }),
     ];
     for (form, expected) in write_forms().iter().zip(expected) {
         let request = Request::Write(WriteRequest {
@@ -373,12 +383,14 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
         let line = write(form);
         assert_eq!(decoded(&line), request, "{line}");
     }
-    let [put, _, retire] = write_forms();
+    let [put, _, retire, refer] = write_forms();
     let no_rationale = put.replace(r#","rationale":"""#, "");
     for form in [
         no_rationale,
         retire.replace(r#","revision":0"#, ""),
         r#""put":{}"#.to_owned(),
+        refer.replace(r#","order":0"#, ""),
+        refer.replace(r#","fields":["f",""]"#, ""),
     ] {
         refused_with_id(&write(&form));
     }
@@ -397,13 +409,30 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
                 faults(&two, "out_of_range", None);
             }
         }
-        let other = &forms[(at + 1) % 3];
+        let other = &forms[(at + 1) % forms.len()];
         let (name, _) = other.split_once(':').unwrap();
         refused_with_id(&write(&format!("{one},{name}:null")));
     }
     refused_with_id(&write(&forms.join(",")));
     let none = write("").replace(r#""deadline_ms":10,"#, r#""deadline_ms":10"#);
     faults(&none, "out_of_range", None);
+}
+
+/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` has no `order`.
+#[test]
+fn a_write_of_a_reference_names_its_write_id_and_a_retire_no_order() {
+    let [.., retire, refer] = write_forms();
+    let of_references = |form: &str| write(form).replace(r#""memory""#, r#""host_references""#);
+    for form in [&retire, &refer] {
+        let line = of_references(form);
+        assert!(decode_request(line.as_bytes()).is_ok(), "{line}");
+        let without = line.replace(r#""write_id":"w","#, "");
+        refused_with_id(&without);
+        faults(&without, "missing_member", Some("write_id"));
+    }
+    let ordered = of_references(&retire.replace(r#""revision":0"#, r#""revision":0,"order":1"#));
+    refused_with_id(&ordered);
+    faults(&ordered, "unknown_member", None);
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
@@ -434,7 +463,7 @@ fn a_write_holds_no_member_that_names_an_authority() {
 /// The tests check each `write` limit at the largest allowed byte length and one byte beyond, using the decoded text.
 #[test]
 fn each_value_of_a_write_is_held_to_its_bound() {
-    let [put, correct, retire] = write_forms();
+    let [put, correct, retire, refer] = write_forms();
     let holds = |line: String, is_inside: bool| {
         assert_eq!(decode_request(line.as_bytes()).is_ok(), is_inside);
     };
@@ -456,7 +485,7 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         let line = write(&put).replace(r#""deadline_ms":10"#, &deadline);
         holds(line, is_inside);
     }
-    for form in [&correct, &retire] {
+    for form in [&correct, &retire, &refer] {
         for (bytes, is_inside) in [(0, false), (1, true), (512, true), (513, false)] {
             let key = format!(r#""key":"{}""#, text(bytes));
             holds(write(&form.replace(r#""key":"k""#, &key)), is_inside);
@@ -465,6 +494,31 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             let form = form.replace(r#""revision":0"#, &format!(r#""revision":{revision}"#));
             holds(write(&form), is_inside);
         }
+    }
+    for (order, is_inside) in [("9007199254740991", true), ("9007199254740992", false)] {
+        let form = refer.replace(r#""order":0"#, &format!(r#""order":{order}"#));
+        holds(write(&form), is_inside);
+    }
+    for (count, bytes, is_inside) in [
+        (0, 0, true),
+        (1, 512, true),
+        (1, 513, false),
+        (16, 512, true),
+        (16, 513, false),
+        (17, 0, false),
+    ] {
+        let mut fields = vec![String::new(); count];
+        // Spread over two fields where there are two, so the sum alone passes the bound.
+        if let [.., other, last] = &mut fields[..] {
+            (*other, *last) = (text(bytes / 2), text(bytes - bytes / 2));
+        } else if let Some(last) = fields.last_mut() {
+            *last = text(bytes);
+        }
+        let fields = format!(r#""fields":{}"#, json!(fields));
+        holds(
+            write(&refer.replace(r#""fields":["f",""]"#, &fields)),
+            is_inside,
+        );
     }
     for form in [&put, &correct] {
         let with = |category: usize, summary: usize, rationale: usize| {
@@ -490,6 +544,18 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             (1, 1, 131_071, false),
         ] {
             holds(with(category, summary, rationale), is_inside);
+        }
+        for (category, is_inside) in [
+            (" ", false),
+            (r"\t\n", false),
+            ("\u{3000}", false),
+            // It is no `White_Space` of Unicode, though JavaScript trims it.
+            ("\u{feff}", true),
+            (" x ", true),
+        ] {
+            let named = format!(r#""category":"{category}""#);
+            let form = form.replace(r#""category":"DECISION""#, &named);
+            holds(write(&form), is_inside);
         }
     }
 }
@@ -535,6 +601,7 @@ fn a_request_that_names_a_retention_class_is_refused() {
         (&writes[0], r#""request_id":"r-1""#),
         (&writes[1], r#""request_id":"r-1""#),
         (&writes[2], r#""request_id":"r-1""#),
+        (&writes[3], r#""key":"k""#),
         (&capture, r#""request_id":"r-1""#),
         (&capture, r#""by":"user""#),
         (&work, r#""request_id":"r-1""#),
@@ -656,7 +723,7 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
         refused_with_id(&END.replace("team", word));
         refused_with_id(&write(&write_forms()[2]).replace("memory", word));
     }
-    // A `write` names any source of the form, and the provider denies every one but `memory`.
+    // A `write` names any source of the form, and the provider denies every one but `memory` and `host_references`.
     for source in ["host_records", "team", &"s".repeat(64)] {
         decoded(&write(&write_forms()[2]).replace("memory", source));
     }
@@ -1893,8 +1960,10 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         faults(&reach(entry), what, member);
     }
     let list = r#""correct":{"key":"k","revision":4,"content":["c","s",""]}"#;
-    let [put, correct, _] = write_forms().map(|form| form.replace("DECISION", ""));
+    let [put, correct, ..] = write_forms().map(|form| form.replace("DECISION", ""));
     let twice = r#""retire":{"key":"k","key":"k","revision":4}"#;
+    let long = "f".repeat(512);
+    let long = format!(r#""refer":{{"key":"k","revision":4,"order":1,"fields":["{long}","f"]}}"#);
     for (form, what, member) in [
         (r#""put":{"content":7}"#, "wrong_type", Some("put")),
         (r#""retire":["k",4]"#, "wrong_type", Some("retire")),
@@ -1903,6 +1972,8 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (&*correct, "out_of_range", Some("correct")),
         (r#""retire":{"key":"k"}"#, "missing_member", None),
         (twice, "repeated_member", None),
+        (r#""refer":["k",4,1,[]]"#, "wrong_type", Some("refer")),
+        (&*long, "out_of_range", Some("refer")),
     ] {
         faults(&write(form), what, member);
     }

@@ -178,7 +178,7 @@ At `3a3b916b7` no opencode test invoked the tool with `agent:
 CONTEXT_RESEARCHER_AGENT` (`"context-researcher"`,
 `packages/opencode-plugin/src/agents/context-researcher.ts:1`); since #1161
 the dispute test (`tools.test.ts:1472`) observes the in-tool refusal at
-`tools.ts:147-149` for `dispute`. No test asserts `isEidnaraMemoryMutation`
+`packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool` for `dispute`. No test asserts `isEidnaraMemoryMutation`
 directly; it is exercised through the tool-call-identity error path
 (`tools.test.ts:1471`). None found: no test calls `get` without a tool-call
 id.

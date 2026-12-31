@@ -53,7 +53,7 @@ struct Principal {
 impl ProjectBinding {
     pub(crate) fn new(root: &Path) -> Self {
         let root = canonical_root(root);
-        let digest = format!("{:x}", Sha256::digest(identity_bytes(&root)));
+        let digest = root_digest(&root);
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
         let named = memory_store::lineage_root(&root);
         Self {
@@ -227,6 +227,11 @@ fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
     }
 }
 
+/// The digest that names the project of `root`, which the caller has made canonical.
+pub(crate) fn root_digest(root: &Path) -> String {
+    format!("{:x}", Sha256::digest(identity_bytes(root)))
+}
+
 /// The bytes a root is hashed over. The digest is persisted in scope ids, so
 /// it is taken over the platform's own path representation, which is stable
 /// across Rust releases, rather than `OsStr::as_encoded_bytes`, whose
@@ -311,6 +316,11 @@ impl ScopeFilter {
             project: project.scope.clone(),
             verdicts: HashMap::new(),
         }
+    }
+
+    /// The project the filter answers for.
+    pub(crate) fn project(&self) -> &ProjectScope {
+        &self.project
     }
 
     /// [`ProjectBinding::scope_id`] of the filter's project.

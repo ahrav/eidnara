@@ -124,7 +124,9 @@ obligations to those records. WP-E10 shares FA-E03's durable-text guard.
 - `default-production` - reached by a default install. An empty summarizer
   chain is the default, so native authority is the default path.
 - `explicit-config-only` - reached only with an admitted, non-empty
-  summarizer chain, so the session's stored authority is Eidnara folding.
+  summarizer chain or, since #2431, an admitted `compaction.edits`
+  (`crates/daemon/src/config.rs#serves_edits`), so the session's stored
+  authority is Eidnara's.
 - `test-only` - reached only by a test seam.
 
 Each record states the evidence for its label.
@@ -274,7 +276,9 @@ chain clause of FA-N01 (`bd592e4a0`), and its merged history withdraws
 folding on an unresolved admission (`f5b10fefe`,
 `packages/opencode-plugin/src/config/fold-authority.ts:197-206`). The clauses
 "off omits `eidnara_reduce`" and "fold commands refuse while their
-definitions stay registered" survive unchanged. #900 and #904 consume the
+definitions stay registered" survive unchanged, the first until #2431, since when
+the user tier's `compaction.edits` set to `true` keeps the tool
+(`packages/opencode-plugin/src/config/agent-disable.ts#isReduceOffered`). #900 and #904 consume the
 predicate through `foldAuthorityOf` and do not change it.
 Exercised: yes - the `bun run check:repo` gates of #898 through #904 ran the
 updated predicate test, the tool-registry tests (including an empty chain
@@ -292,10 +296,12 @@ Guarantee: At `265df096`, TypeScript compaction mode depended only on the raw
 registered.
 Check: `always` - the predicate equals `compaction?.enabled !== false` and a
 non-empty normalized chain; when it is false the registry omits exactly
-`eidnara_reduce`, the commands stay registered with the "Unavailable"
+`eidnara_reduce` (since #2431 only where
+`packages/opencode-plugin/src/config/agent-disable.ts#isReduceOffered` is false
+too), the commands stay registered with the "Unavailable"
 description, and flush, recomp, and wrapup refuse without a daemon call; on
-Pi the registration set omits `eidnara_reduce` and the fold commands refuse
-without a daemon call. `always` because the boot latch is resolved once per
+Pi the registration set omits `eidnara_reduce` under the same condition and the
+fold commands refuse without a daemon call. `always` because the boot latch is resolved once per
 startup on every configuration. Pi's off-mode eviction, tag-strip, and
 compaction-answer clauses are KD-P04's check.
 Fault/timing angle: An empty chain with an absent or true compaction
@@ -590,7 +596,8 @@ Reachability: explicit-config-only - corrected from `default-production`.
 At `265df096` the folding path ran whenever `compaction_enabled` held
 (default true). Since `8b1e04944` (#903) it runs only when the stored
 authority folds (`crates/daemon/src/transform.rs:3217-3218`), which needs a
-non-empty user-tier chain (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
+non-empty user-tier chain (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`)
+or, since #2431, `compaction.edits` (`crates/daemon/src/config.rs#serves_edits`).
 Status: active
 Exercised: yes - #906's recorded workspace gate runs
 `durable_scalars_join_retained_parts_by_generation`, which evaluates
@@ -1409,14 +1416,20 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 `newest_live_block_id` and `last_usage` follow ingress. `always` because
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
-Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
-session has the `block_identities` rows of its transient answers and of the
-results of their to-do and `question` calls, and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+Update, 2026-12-29 (#2073): where the user lists a transient tool, a pass of a native
+session writes the `block_identities` rows of its transient answers, of the
+results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
+and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
+`crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
-answer once the harness's compaction has taken its result. A reset of the folds
-keeps the rows that hold the word, in a session of either authority, and deletes the others.
+answer once the harness's compaction has taken its result. Whether a shell line is
+withheld goes by the list alone, not by the word in its row
+(`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
+These are the rows that a native pass writes: of the plain result of a listed tool it writes none. One that stands stays once the tool has left the list, or the list is empty, so the
+table is sure to be empty only in a session in which no pass, of either authority, had a transient block. A reset of the folds
+keeps the rows that hold the word, in a session of either authority, and deletes the others, so a session that Eidnara folded before can hold the row of such a result.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
-reads the rows. Without a listed tool the guarantee stands as written, and so
+reads the rows. Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.
@@ -1602,7 +1615,9 @@ derived state. `apply_once` returns through `apply_additive_only` unless the
 session's stored authority folds (`crates/daemon/src/transform.rs:3217-3218`),
 the additive result carries `derived: None` (`:3162`), and a session adopts
 Eidnara folds only from a configuration with a non-empty user-tier chain
-(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
+(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:181-185` at `0ff62b29a`)
+or, since #2431, with `compaction.edits` set to `true`
+(`crates/daemon/src/config.rs#serves_edits`).
 Status: active
 Exercised: yes - #906's recorded `cargo test --workspace --all-features
 --locked` gate runs the promotion family:
@@ -2052,7 +2067,7 @@ that must fail, including a string that grows only in escaping cost);
 `every_metadata_field_has_a_recorded_bound_within_the_headroom` (every
 `ModuleMeta` field listed by exhaustive destructuring, each with a finite
 bound, the sum under 128 KiB, and the sum plus the selection budget at most
-384 KiB); `every_history_summarizer_field_has_an_enforced_bound`; the
+384 KiB, and 129 and 385 KiB since the member `carried_message`); `every_history_summarizer_field_has_an_enforced_bound`; the
 per-field cap tests at the bound and one past it; the store-shaping tests
 `a_secret_bearing_summarizer_detail_is_stored_within_its_bound_with_its_detection_recorded`,
 `a_committed_last_recut_is_stored_within_its_bound`, and
@@ -2083,8 +2098,8 @@ Guarantee: Admitted metadata has a fixed serialized bound independent of N
 and W, below the 512 KiB guard; every field is scalar or independently
 byte-capped.
 Check: `always` - at durable-write admission, the serialized `meta` of every
-accepted commit stays under the sum of recorded field bounds (under 128 KiB)
-plus the 256 KiB selected-identity budget, at most 384 KiB and below
+accepted commit stays under the sum of recorded field bounds (under 129 KiB)
+plus the 256 KiB selected-identity budget, at most 385 KiB and below
 524,288 bytes; covered system messages are rows of `covered_system_messages`
 outside `meta`. The `(N, W)` matrix detects regressions but does not prove
 the bound. `always` because every commit writes the record. Falsifier:
@@ -2496,7 +2511,9 @@ protections stay, and so do the dates in history headings. A pass whose
 request once. A changed `todo_tool_present` starts no rebuild.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`,
-`packages/pi-plugin/src/index.ts:527`, `:867`) and in Pi's registry
+`packages/pi-plugin/src/index.ts:527`, `:867`; since #2431 `!reduceOff` in
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`: `compaction.edits`
+set to `true` keeps the tool registered) and in Pi's registry
 (`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
 `todo_tool_present` equals the same of todowrite
 (`packages/pi-plugin/src/index.ts:868`), compared with the registration set,
@@ -2670,10 +2687,12 @@ Guarantee: Pi attempts a pass for every `context` event with a session id
 whose project identity is admitted or whose configuration lets Eidnara
 fold, in compaction-on, explicit compaction-off, and empty-chain modes; a
 compaction-off event for a session with no admitted project identity
-returns before the pipeline.
+returns before the pipeline, unless, since #2431, the user tier sets
+`compaction.edits` to `true`.
 Check: `always` - at context handling, an event with a session id enters the
 pass pipeline (`piTransform.run`, `index.ts:578`) unless
-`!eidnaraFolds && !deps.projectIdentity` (`index.ts:572`), the one return
+`!eidnaraFolds && !deps.projectIdentity` (`index.ts:572`; since #2431
+`!isReduceOffered(deps.config)` in the place of `!eidnaraFolds`), the one return
 before it. Falsifier: an off-mode event with an admitted project identity
 returns before the pipeline. Legal witness: the pipeline runs and the
 budget declines; a home-directory session without `allow_home_project`
@@ -2746,14 +2765,15 @@ Guarantee: Every Pi pass reports `tool_present` equal to whether
 both equal the registration alone.
 Check: `always` - at dispatch, `tool_present` is `!compactionOff` and
 `hostKeepsTool` of `eidnara_reduce`
-(`packages/pi-plugin/src/index.ts:867`), and `todo_tool_present` is
+(`packages/pi-plugin/src/index.ts:867`; since #2431 `!reduceOff`, as KD-E04 says), and `todo_tool_present` is
 `todowriteEnabled` and `hostKeepsTool` of todowrite
 (`packages/pi-plugin/src/index.ts:868`); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
 Falsifier: `tool_present` `true` where `eidnara_reduce` is not registered, or
 where Pi's registry holds other tools and not this one; `todo_tool_present` `true`
 with todowrite disabled, or missing from the registry in the same way.
-Legal witness: off mode sends `false` while `todo_tool_present` stays `true`.
+Legal witness: off mode without `compaction.edits` sends `false` while
+`todo_tool_present` stays `true`; with it, both are `true`.
 Fault/timing angle: None.
 Required faults and enabling state: Both modes; todowrite enabled and
 disabled.
@@ -2785,7 +2805,9 @@ Check: `always` - at each relevant event return: the eviction scheduler
 returns before any branch sync (`packages/pi-plugin/src/index.ts:920`), the
 compaction gate passes the latch (`:996-999`) to
 `handlePiSessionBeforeCompact`, which returns `undefined` (`:154-157`), and
-the tag strip is skipped (`:987`). Falsifier: an additive success schedules
+the tag strip is skipped (`:987`). Since #2431 the strip goes by `reduceOff`
+(`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`): with `compaction.edits` set
+to `true` it runs in this mode too, behind a pass that is not additive. Falsifier: an additive success schedules
 `ctx.compact`.
 Fault/timing angle: An `agent_end` after an additive success whose reply
 names a boundary.
@@ -2975,7 +2997,8 @@ Check: `always` - at context handling, the unresolved project's events
 submit passes and Pi's compaction proceeds while `deps.projectIdentity` is
 non-empty; the one return before the pipeline is
 `!eidnaraFolds && !deps.projectIdentity` (`packages/pi-plugin/src/index.ts:581`),
-and an unresolved configuration makes `eidnaraFolds` false. Falsifier: an
+and an unresolved configuration makes `eidnaraFolds` false, as it does
+`isReduceOffered`, which that return reads since #2431. Falsifier: an
 unresolved project with an admitted identity returns before the pipeline.
 Fault/timing angle: None.
 Required faults and enabling state: A malformed project file at the boot cwd
@@ -3141,7 +3164,7 @@ Open questions:
 - Shared mechanism, the durable-text guard: FA-E03 and WP-E10
   (`docs/properties/window-protocol/`) share `ensure_durable_text_bound`,
   which also scans the covered-system rows #859 PR B moved out of `meta`;
-  FA-N14 bounds every `meta` field under 128 KiB, and under 384 KiB with the
+  FA-N14 bounds every `meta` field under 129 KiB, and under 385 KiB with the
   selected identities, which keeps the guard a recoverable refusal.
 - Canonical records elsewhere: the window protocol's WP-E04 (the identity
   table), WP-P06 (the withdrawal record), WP-E10 (the guard), and the summary
