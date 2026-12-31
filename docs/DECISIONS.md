@@ -393,12 +393,17 @@ repository.
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that pull
   request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision.
   Where the target is stored as the user's statement and a capture queue of the project still holds the row of its
-  message, the acceptance compares that row with the row of the message under extraction, by their order of arrival, and
-  takes no replacement of a statement that arrived later. Where the two statements share a content word, the earlier one
+  message, the acceptance asks which of the two messages the user typed later, by the time that the harness gave each
+  where the daemon holds both, they are of two sessions and of different seconds, and no clock was set back between
+  them; an edit of the rule's message that arrived behind the other statement keeps the rule the later one, and by their
+  order of arrival in every other case, and takes no replacement of a later statement. Where the two statements share a
+  content word, the earlier one
   is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
   they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
-  swept), the ordinary replacement checks apply. A plan that waits with this record is refused by an earlier build, as
-  one with `beside` is (D81). Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
+  swept), the time in the rule's record decides where it has one and no other row shows a clock set back, and the
+  ordinary replacement checks apply in every other case. A waiting plan that names such a rule under `typed_before`
+  is refused by an earlier build, as one with `beside` is (D81). Points (b) and (c) read as they were changed on
+  2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
   holds behind a lead as well.
@@ -921,7 +926,9 @@ repository.
   or `promptAsync` was answered with a client error, which OpenCode gives ahead of taking it. After any other failure
   it is not confirmed, since a user who sends it again can run the turn twice. Of both OpenCode's toast tells at once
   and in every case, also behind an acknowledgement: another terminal of the session can have given that, while the
-  one that asked has cleared its input. The toast points to the prompt history and quotes nothing. A prompt that is
+  one that asked has cleared its input. The toast points to the prompt history and quotes nothing. Since ticket
+  #2388 this does not hold for a prompt that the user took back: the user asked for that, so its answer has the ordinary
+  toast alone, where no terminal shows it. A prompt that is
   sent takes back the reply that gave the same prompt back before.
 - Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
   which makes an undo that still waits final and discards the undone messages. The request does not say which client
@@ -1540,7 +1547,11 @@ repository.
 ### D78. A message that the model had before stays in the request, or under a summary
 
 - State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
-- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
+- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." The
+  message that the user typed last is in the request as well where a summary covers it, unless it is a command or a
+  template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the
+  summarizer keeps, or holds a tool's result, or is followed by a message of the user's that holds a file or a picture
+  and no text, or stands ahead of the window and its text, as it is now, is not stored whole with its tags. So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
@@ -1555,7 +1566,8 @@ repository.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen. It is in use from the first answer of the daemon that holds it, also where that answer was
+  use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in
+  use from the first answer of the daemon that holds it, also where that answer was
   lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
   taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
   last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the
@@ -1640,6 +1652,7 @@ repository.
   `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
   For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state
   of the stored summaries against each kind of request.
+  `crates/daemon/src/transform/latest_words.rs` holds the rule on the message typed last.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
@@ -1665,7 +1678,9 @@ repository.
   with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
-  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds.
+  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
+  that start is the first under its data root and still copies the daemon's files, the quit waits up to three seconds
+  more, and in a terminal one, since Pi ends its process five seconds behind a lost terminal.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
@@ -1844,8 +1859,8 @@ repository.
   says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
   seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
   as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
-  look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
-  for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
+  look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise, and each try
+  asks for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
   summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
   fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as
@@ -2743,9 +2758,10 @@ exception and no precedent.
 
 - State: in force with the pull request that adds this entry.
 - Choice: a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a
-  summary, it asks the Kernel once which lasting statements of this session come from a message that the request does
-  not send behind that summary. Those have a line in the block. The pass knows the answer at that moment and at no
-  other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it.
+  summary, it asks the Kernel once which lasting statements of this session come from a message that does not stand in
+  the window behind the message that the summary ends on. Those have a line in the block. The pass knows the answer at
+  that moment and at no other: the end of the summaries that go into this very m0 is in hand, and so are the messages
+  that go out behind it.
 - Reason: every other session of the project was shown the rule, and the one in which it was said was not. There it
   was gone with its message, unless the summary happened to repeat it. And the summarizer is asked to leave standing
   rules out of a summary.

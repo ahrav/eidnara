@@ -17,6 +17,8 @@ export interface SocketNotification {
     type: string;
     payload: Record<string, unknown>;
     sessionId?: string;
+    /** The server that this came from. */
+    instanceId?: string;
 }
 
 interface NotificationSocketOptions {
@@ -27,6 +29,8 @@ interface NotificationSocketOptions {
     onNotification: (notification: SocketNotification) => boolean | Promise<boolean>;
     /** True while a dialog is open. An answer is not shown then, since it would take the place of what the user is at. */
     isDialogOpen?: () => boolean;
+    /** The wait whose dialog is open. Each hello names it, since its end can have come while no socket was open. */
+    getShownWait?: () => string | undefined;
     /** Runs on every socket open, so RPC-backed preferences can be (re)loaded once the server is reachable.
      * Notifications from that connection, the hello backlog included, are handled only after the returned promise settles. */
     onConnected?: () => void | Promise<void>;
@@ -246,6 +250,7 @@ function sendHello(ws: WebSocket, token: string | null): void {
             instanceId: activeInstanceId,
             token: token ?? "",
             sessionId,
+            shownWait: opts?.getShownWait?.(),
             // Older servers read scoped cursors; protocol 2 servers rely only on exact acknowledgements.
             // Protocol 2 servers do not prune notifications from scoped cursors.
             lastReceivedId: cursorForKey(cursorKeyForSession(sessionId)),
@@ -362,6 +367,7 @@ async function handleNotification(
     const startedAt = stops;
     let consumed = false;
     try {
+        notification.instanceId = deliveryInstanceId;
         consumed = await Promise.resolve(opts?.onNotification(notification) ?? false);
     } catch {
         consumed = false;

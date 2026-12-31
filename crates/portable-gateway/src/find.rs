@@ -791,11 +791,11 @@ fn coverage(gap: Option<Gap>, spent: bool) -> Coverage {
 }
 
 /// What a Find answers: its results, the coverage of each source of memory it searched, in their order, and the coverage
-/// of the candidates, `None` where the Find did not search them.
+/// of the candidates, `unavailable` where the Find did not search them.
 pub(crate) struct Searched {
     pub(crate) results: Vec<FindResult>,
     pub(crate) coverages: Vec<Coverage>,
-    pub(crate) of_candidates: Option<Coverage>,
+    pub(crate) of_candidates: Coverage,
 }
 
 /// Searches `sources`, each a source of memory the binding reaches, for `query`, and the candidates that the request
@@ -843,15 +843,14 @@ pub(crate) async fn search<D: Daemon>(
     let unavailable = || Searched {
         results: Vec::new(),
         coverages: vec![Coverage::Unavailable; sources.len()],
-        of_candidates: has_candidates.then_some(Coverage::Unavailable),
+        of_candidates: Coverage::Unavailable,
     };
     let deadline_ms = query.request.deadline_ms;
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
         return unavailable();
     };
     let candidates = has_candidates.then(|| candidates(query, &budget)).flatten();
-    let ranked = (candidates.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
-    let of_candidates = has_candidates.then_some(ranked);
+    let of_candidates = (candidates.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
     let Ok((memories, mut reports, snapshot)) =
         memories(daemon, sources, &budget, query, scan_bound).await

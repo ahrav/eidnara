@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::config::HostInit;
+use crate::projects::ProjectList;
 
 ///
 /// The host retains `provides` as raw JSON so `catalog.list` returns it without lossy rewriting.
@@ -863,6 +864,15 @@ pub trait HostHandler: Send + Sync + 'static {
     fn route_gone(&self, route: RouteHandle) -> impl Future<Output = ()> + Send;
 
     fn health(&self) -> impl Future<Output = HealthReport> + Send;
+
+    /// The projects for `host.projects`, `None` where they cannot be listed. The host drops this future at `deadline`.
+    /// What the handler has at work on another thread outlives it, and the handler bounds how much of that can stand.
+    fn projects(
+        &self,
+        _deadline: std::time::Instant,
+    ) -> impl Future<Output = Option<ProjectList>> + Send {
+        async { None }
+    }
 
     /// `shutdown` drains handler-owned work and releases handler-owned resources.
     /// The host awaits `shutdown` before releasing the single-instance fence.

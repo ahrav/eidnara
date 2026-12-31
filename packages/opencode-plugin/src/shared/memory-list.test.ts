@@ -21,7 +21,7 @@ import {
     FakeKernelTransport,
     fakeProjectScopeId,
 } from "./kernel-client-testing/fake-kernel";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
+import { MEMORY_EXTRACTION_WAITS_NOTICE, memoryExtractionNotice } from "./memory-capture";
 import {
     BLOCK_CATEGORIES,
     countMemories,
@@ -1900,6 +1900,46 @@ describe("renderMemoryList", () => {
             expect(await h.list(args, undefined, { readStatus })).not.toContain("wait");
         expect(await harness(false).list("", undefined, { readStatus })).not.toContain("wait");
         expect(readStatus).not.toHaveBeenCalled();
+    });
+
+    test("tells a refused session with no memory no word that what is said still waits", async () => {
+        // Fails where the list keeps the notice that the status of the session leaves out.
+        const chain = { history_summarizer: { model: "provider/model", disable: true } };
+        const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
+        const listed = async (capture: string | undefined, notice = turnedOff) =>
+            await harness().list("", notice, { readStatus: async () => ({ capture }) });
+        for (const capture of [undefined, "on"])
+            expect(await listed(capture)).toContain("What you say still waits");
+        const refused = await listed("refused");
+        expect(refused).toContain("has no memory to list.");
+        expect(refused).toContain("no memory is taken from new messages");
+        expect(refused).not.toContain("still waits");
+        const unset = MEMORY_EXTRACTION_WAITS_NOTICE;
+        expect(await listed("refused", unset)).toContain(unset);
+    });
+
+    test("tells a refused session with no memory that its messages are refused, and not to state a rule", async () => {
+        // Fails where a person is told to state a rule that is then not queued, and where a process that hands nothing in
+        // speaks of the refusal.
+        const refusal =
+            "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
+        for (const [capture, offersCapture, isTold] of [
+            ["refused", true, true],
+            ["refused", false, false],
+            ["refused", undefined, false],
+            ["on", true, false],
+            [undefined, true, false],
+        ] as const) {
+            const readStatus = async () => ({ capture });
+            const text = await harness().list("", undefined, { readStatus, offersCapture });
+            const lines = text.split("\n");
+            expect([capture, offersCapture, lines.includes(refusal)]).toEqual([
+                capture,
+                offersCapture,
+                isTold,
+            ]);
+            expect(text.includes("To store a rule, state it")).toBe(!isTold);
+        }
     });
 
     // The daemon fixes the switch for each route as it opens, and the status goes over another one than the rows. Rejects a

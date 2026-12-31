@@ -14,6 +14,7 @@ import {
     type MemoryChange,
     memoryResultFromRow,
     resolveContests,
+    typedStatementSeq,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
 import type { Deadline } from "./host-client";
@@ -33,7 +34,12 @@ import {
     unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { saysCaptureOff, waitingMessagesText } from "./memory-capture";
+import {
+    captureRefusalText,
+    noticeBeside,
+    saysCaptureOff,
+    waitingMessagesText,
+} from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -235,7 +241,7 @@ async function laterRuleOf(
     if (typeof named !== "string" || !isPlainContestId(named)) return undefined;
     const served = async (id: string) =>
         rows.find(({ object }) => object.object_id === id) ??
-        (await readMemoryRow(client, id, signal, deadline.remainingMs())).row;
+        (await readMemoryRow(client, id, signal, { deadlineMs: deadline.remainingMs() })).row;
     let rule = await served(named);
     if (rule === undefined) {
         const asked = { signal, deadlineMs: deadline.remainingMs() };
@@ -340,9 +346,15 @@ export async function readMemoryRow(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
-    deadlineMs?: number,
-    /** The time that a row's expiry is held against. */
-    now = Date.now(),
+    /**
+     * `now` is the time that a row's expiry is held against. `asOf` is the commit to read at, and the tip where it is left
+     * out. A store whose tip is behind that commit is read at its tip: `read.known_as_of` says which.
+     */
+    {
+        deadlineMs,
+        now = Date.now(),
+        asOf,
+    }: { deadlineMs?: number; now?: number; asOf?: number } = {},
 ): Promise<{ read: ReadResult; row?: ReadRow }> {
     // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
     const quiet = { cacheTokens: false, signal, deadlineMs } as const;
@@ -350,6 +362,7 @@ export async function readMemoryRow(
         surface: "explicit_search",
         gated: false,
         objectIds: [objectId],
+        ...(asOf === undefined ? {} : { asOf }),
         ...quiet,
     });
     if (!isAvailable(read)) return { read };
@@ -422,7 +435,7 @@ export async function projectMemoryReach(
     signal?: AbortSignal,
 ): Promise<string | undefined> {
     if (client.person() === undefined) return undefined;
-    const { row } = await readMemoryRow(client.forUserList(), objectId, signal, undefined, 0);
+    const { row } = await readMemoryRow(client.forUserList(), objectId, signal, { now: 0 });
     // The read can have opened the route anew, under the name of now.
     const person = client.person();
     if (row === undefined || person === undefined || keptFor(row) !== "project") return undefined;
@@ -455,8 +468,31 @@ export async function listedNewest(
 }
 
 /**
+ * Whether a person's typed statement, `newest`, replaced the memory `objectId`. Where capture wrote the statement anew,
+ * that id can be the statement's own, so a read as of the commit ahead of the statement has to serve the memory. It
+ * serves no id from further back in the chain. Without its answer nothing is known to be replaced. `undefined` where the
+ * store's tip lies behind the commit of `newest`, as that of a store that was put back does until it has grown again.
+ */
+async function isReplaced(
+    client: KernelClient,
+    objectId: string,
+    newest: ReadRow,
+    signal?: AbortSignal,
+): Promise<boolean | undefined> {
+    const seq = typedStatementSeq(newest);
+    if (seq === undefined) return false;
+    if (seq === newest.object.created_commit_seq) return true;
+    const { read, row } = await readMemoryRow(client, objectId, signal, { now: 0, asOf: seq - 1 });
+    if (!isAvailable(read)) return false;
+    if (read.tip < newest.object.created_commit_seq) return undefined;
+    return read.known_as_of === seq - 1 && row !== undefined;
+}
+
+/**
  * The answer to a user's mark. One that was refused because its id is an earlier version's names the newest version and
  * the line that marks it: the user confirms the id that they mark, so nothing is previewed or written under it here.
+ * Where that version is known to be a person's later statement, the answer says that the old id needs no mark, since the
+ * line would take that statement out.
  *
  * `stored` is set where the answer names a newest version: it leaves that memory's text out, for a session that is
  * exported and shared.
@@ -478,13 +514,23 @@ export async function memoryMarkAnswer({
         // An earlier send of the mark can have been applied, which its own answer says.
         outcome.open === undefined &&
         stateKey(outcome.state) === "invalid:not_found";
+    const reader = client.connectionIdentity();
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
-    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
-    const { newestId, sentence } = newest;
+    const replaced = newest && (await isReplaced(client, args.objectId, newest.row, signal));
+    // A row that one reader or store served is not shown behind the answer of another.
+    if (newest === undefined || replaced === undefined || client.connectionIdentity() !== reader)
+        return { text: formatMemoryMarkOutcome(outcome, args) };
+    const { newestId } = newest;
+    const [sentence, purpose] = replaced
+        ? [
+              `${args.objectId} was replaced by a later statement, ${markableId(newestId)}. No new session is given the old one, so it needs no mark.`,
+              "take the later statement out as well",
+          ]
+        : [newest.sentence, "mark the newest version"];
     const listed = withContest(newest);
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
-    const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
+    const rest = `Nothing was written. To ${purpose}, run:\n${line}`;
     return { text: `${head}\n${listed}\n\n${rest}`, stored: `${head}\n\n${rest}` };
 }
 
@@ -494,6 +540,8 @@ interface MemoryListInput {
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /** Whether this process hands in what is said in the session, as its status has it. */
+    offersCapture?: boolean;
     /**
      * Reads `session.status` on the session's route, for how many messages wait. Only an empty list asks, and a read that
      * fails says nothing. The caller bounds its time, ends it with `signal` and sends no `looks`, which can write.
@@ -620,13 +668,14 @@ async function renderPage(
     if (stored.length === 0) {
         const status = await input.readStatus?.().catch(() => undefined);
         const waiting = waitingMessagesText(status);
+        const notice = noticeBeside(status, input.memoryNotice);
         if (input.signal?.aborted) return undefined;
         // A read of a route whose memory is off gives no row of any kind, as an empty store does, and stands at no snapshot
         // and tells no room. So does a store with nothing in it yet where the block is off, of which this says nothing. The
         // status goes over a route of its own, which can have been opened under another word.
         const isRouteOff =
             read.known_as_of === 0 && leftOut === undefined && input.autoInject !== false;
-        // A status without a look says `off` or nothing, so the list speaks of it where it says that, or where there is none.
+        // A status without a look says `off`, `refused` or nothing, so the list speaks of it where it says the first, or where there is none.
         const mayBeOff = isRouteOff || status === undefined || saysCaptureOff(status);
         const first =
             waiting === undefined
@@ -636,8 +685,10 @@ async function renderPage(
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
             // Not in the list of a plugin that reads memory as off too, whose first line names the file.
             ...(!isOff && mayBeOff && read.rows.length === 0 ? [DAEMON_MAY_READ_OFF] : []),
-            ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
-            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
+            ...(notice === undefined ? [] : [notice]),
+            // A rule that is stated in a refused session is not queued, so it is told that in the place of how to store one.
+            captureRefusalText(status, input.offersCapture === true) ??
+                'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
             ...reader,
         ].join("\n");
     }
