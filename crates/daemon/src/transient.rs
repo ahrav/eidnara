@@ -655,6 +655,6 @@ fn is_admissible(entry: &str) -> bool {
 /// read of the file (`takeUnreadTransientTools` in `config/transient-tools.ts`).
 pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {
     format!(
-        "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+        "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept"
     )
 }
