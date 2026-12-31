@@ -465,6 +465,7 @@ fn parse_opencode_transcript(
     let mut terminal: Option<BackendTerminal> = None;
     // An accepted step can have no report. A repeated filter stop cannot replace that first result.
     let mut step_report = None;
+    let mut was_reached = false;
     for (index, line) in stdout.split(|byte| *byte == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -491,6 +492,7 @@ fn parse_opencode_transcript(
                         "step_start event after the terminal at line {line_no}"
                     ));
                 }
+                was_reached = true;
             }
             // A tool invocation violates the zero-tool contract, so the transform must not publish its text.
             "tool_use" => {
@@ -564,6 +566,7 @@ fn parse_opencode_transcript(
                 if terminal.as_ref() == Some(&content_filter_stop())
                     && (failure == content_filter_stop() || is_connection_lost(&failure))
                 {
+                    was_reached = true;
                     terminal = Some(failure);
                     continue;
                 }
@@ -583,9 +586,16 @@ fn parse_opencode_transcript(
             _ => return Err(format!("unknown event type at line {line_no}")),
         }
     }
-    let Some(terminal) = terminal else {
+    let Some(mut terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
+    // OpenCode writes a step's start once the provider's answer begins, so a model that began a step or wrote text was reached, and so was a provider whose filter stopped the answer. The connection was lost behind that.
+    if (was_reached || !events.is_empty())
+        && let BackendTerminal::Failed(error) = &mut terminal
+        && backend::is_provider_unreached(&error.message)
+    {
+        error.message = subprocess::connection_lost(Harness::OpenCode, "");
+    }
     // A filter stop admits no answer. If a different failure won, it cannot take that step's tally.
     if terminal == content_filter_stop() {
         events.clear();
@@ -965,17 +975,26 @@ mod tests {
                 "a later step must not supply or replace the first step's tally"
             );
         }
-        for (cause, message) in [
-            ("read ECONNRESET", "connection to the provider failed"),
-            (
-                "connect ECONNREFUSED 127.0.0.1:9",
-                "could not reach the provider",
-            ),
+        // The model began a step or wrote, or the provider's filter stopped it, ahead of the lost connection. So it was reached whatever the cause says.
+        let cause = |cause| error("UnknownError", cause);
+        let refused = "connect ECONNREFUSED 127.0.0.1:9";
+        for lost in [
+            vec![text(), step("content-filter"), cause("read ECONNRESET")],
+            vec![text(), step("content-filter"), cause(refused)],
+            vec![step("content-filter"), cause(refused)],
+            vec![text(), cause(refused)],
+            vec![serde_json::json!({"type": "step_start"}), cause(refused)],
+            vec![filtered(), cause(refused)],
+            vec![filtered(), cause(refused), cause(refused)],
         ] {
-            let lost = [text(), step("content-filter"), error("UnknownError", cause)];
             let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
             assert!(!backend::is_provider_stop(&told.message), "{told:?}");
-            assert!(told.message.contains(message), "{told:?}");
+            assert_eq!(
+                told.message,
+                "opencode connection to the provider failed or broke off before it exited with status 1",
+                "{lost:?}"
+            );
+            assert!(!backend::is_provider_unreached(&told.message), "{lost:?}");
         }
         for lines in [
             vec![step("other")],
@@ -1056,6 +1075,44 @@ mod tests {
         assert_eq!(unreached.message, "opencode could not reach the provider");
         assert!(backend::is_provider_unreached(&unreached.message));
         assert!(!backend::is_provider_answer(&unreached.message));
+    }
+
+    /// Rejects a match that stops at the ending, one that takes any text behind the message, and an ending taken off for every message.
+    #[test]
+    fn a_run_that_reached_nobody_is_known_behind_its_exit() {
+        const FIXED: &str = "opencode could not reach the provider";
+        const EXIT: &str = " before it exited with status 1";
+        const CLEANUP: &str = "; additionally cleanup failed";
+        let told = |message: &str| {
+            let line = serde_json::json!({
+                "type": "error",
+                "error": {"name": "UnknownError", "data": {"message": message}},
+            });
+            let end = ended(subprocess::SubprocessEnd::Exited(1), &[line]);
+            end.expect("the error is told").message
+        };
+        let unreached = told("Unable to connect. Is the computer able to access the url?");
+        assert_eq!(unreached, format!("{FIXED}{EXIT}"));
+        let broke_off = told("Connection reset by server");
+        assert_eq!(
+            broke_off,
+            format!("opencode connection to the provider failed or broke off{EXIT}")
+        );
+        for (message, expected) in [
+            (FIXED.to_owned(), true),
+            (format!("{FIXED}{CLEANUP}"), true),
+            (format!("{unreached}{CLEANUP}"), true),
+            (unreached.clone(), true),
+            (format!("{FIXED} at the host"), false),
+            (format!("{unreached} at the host"), false),
+            (broke_off, false),
+        ] {
+            assert_eq!(
+                backend::is_provider_unreached(&message),
+                expected,
+                "{message}"
+            );
+        }
     }
 
     #[test]
