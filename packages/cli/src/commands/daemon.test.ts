@@ -164,7 +164,7 @@ describe("daemon command contract", () => {
         });
     });
 
-    test("status alone names the data root it used, on the line behind its first, and its JSON object names none", async () => {
+    test("each action names the data root it used, on the line behind its first, and a JSON object names none", async () => {
         const stopped = { ok: false, state: "stopped", reason: "not_running" } as const;
         const ends = { running: result("status"), stopped: result("status", stopped) };
         const shown = async (env: Record<string, string>, args: string[], end = ends.running) => {
@@ -200,8 +200,14 @@ describe("daemon command contract", () => {
         }
         const json = await shown(given, ["status", "--json"]);
         expect(JSON.parse(json)).toEqual(ends.running);
+        // A stop, a start and a restart act on the daemon of the root, and two roots answer them alike: an action that
+        // left the root out, as `status` alone once named it, fails here.
         for (const action of ["start", "stop", "restart", "doctor"]) {
-            expect(await shown(given, [action])).not.toContain("Data root");
+            const lines = (await shown(given, [action])).split("\n");
+            expect(lines[0]).toStartWith(`Daemon ${action}: `);
+            expect(lines[1]).toBe(`Data root: ${scratch}/b`);
+            expect(lines.filter((line) => line.includes("Data root"))).toHaveLength(1);
+            expect(await shown(given, [action, "--json"])).not.toContain(scratch);
         }
         // Where no root resolves there is none to name.
         for (const env of [{ HOME: "relative" }, spelled("a/../b")]) {
@@ -850,13 +856,15 @@ describe("daemon command contract", () => {
 
         h.dependencies.createPolicy = refusing("harness_unavailable");
         expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
-        expect((h.stdout.pop() ?? "").split("\n").slice(0, 2)).toEqual([
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
             "Daemon start: unavailable (harness_unavailable)",
+            "Data root: /srv/data",
             cause,
         ]);
         expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(1);
-        expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 4)).toEqual([
             "Daemon restart: unavailable (harness_unavailable)",
+            "Data root: /srv/data",
             cause,
             "Effects: stop_committed=false start_committed=false",
         ]);
@@ -867,8 +875,9 @@ describe("daemon command contract", () => {
 
         h.dependencies.createPolicy = refusing("native_payload_missing");
         expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
-        expect((h.stdout.pop() ?? "").split("\n").slice(0, 2)).toEqual([
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
             "Daemon start: unavailable (native_payload_missing)",
+            "Data root: /srv/data",
             "Remediation: install_native_payload",
         ]);
 

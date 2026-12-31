@@ -454,10 +454,10 @@ export async function runDaemonCommand(
                 ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
                 : undefined;
         // For a person at this terminal, who has to tell one root from another: the path in full, where `redactResult` masks
-        // it. It stands wherever a root resolves, also one that a later check refuses, and is no part of the result.
-        const root =
-            parsed.action === "status" ? resolveLifecycleDataRoot(dependencies.env) : undefined;
-        const dataRoot = root?.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
+        // it. It stands wherever a root resolves, also one that a later check refuses, and is no part of the result. Every
+        // action names it: a stop, a start and a restart act on the daemon of that root, and two roots answer them alike.
+        const root = resolveLifecycleDataRoot(dependencies.env);
+        const dataRoot = root.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
         const lines = [renderDaemonHuman(redacted, obstacle, dataRoot)];
         if (kept) {
             lines.push(
