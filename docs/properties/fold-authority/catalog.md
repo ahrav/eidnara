@@ -9,10 +9,10 @@ carries the 28 records of the specification: FA-E01 to FA-E14 (existing
 behavior at `265df096` that the milestones preserve or deliberately
 invalidate) from #834's first comment, and FA-N01 to FA-N14 (new
 obligations, each with a falsifier) from the specification body. It also
-carries the 16 knowledge-delivery records of
+carries the 17 knowledge-delivery records of
 [#1060](https://github.com/ahrav/eidnara/issues/1060), KD-E01 to KD-E04 and
-KD-P01 to KD-P12, and KD-E05, the native project-memory epoch hold that
-succeeds KD-E02, under "Knowledge delivery records (#1060)". The record
+KD-P01 to KD-P13, and KD-E05, the project-memory epoch hold that succeeds KD-E02,
+under "Knowledge delivery records (#1060)". The record
 text follows the specification; `Reachability`, `Exercised`, `Confidence`,
 and `Existing check` are re-derived here against the landed code and the
 recorded PR runs.
@@ -167,7 +167,7 @@ Each record states the evidence for its label.
 | KD-E02 | [`kd-e02-native-memory-epoch-hard`](#kd-e02-native-memory-epoch-hard) | safety | `always` | daemon, store | invalidated | yes | #1068 (#1061); #1071 (#1064) end to end; KD-E05 succeeds it |
 | KD-E03 | [`kd-e03-native-cold-import-prefix-omission`](#kd-e03-native-cold-import-prefix-omission) | safety | `always` | plugin, pi | invalidated | yes | #1069 (#1062), #1070 (#1063) |
 | KD-E04 | [`kd-e04-pi-tool-present-reflects-registration`](#kd-e04-pi-tool-present-reflects-registration) | safety | `always` | pi | active | yes | #1069 (#1062) |
-| KD-E05 | [`kd-e05-native-memory-epoch-hold`](#kd-e05-native-memory-epoch-hold) | safety | `always` | daemon, store | active | yes | the change that adds it; succeeds KD-E02 |
+| KD-E05 | [`kd-e05-native-memory-epoch-hold`](#kd-e05-native-memory-epoch-hold) | safety | `always` | daemon, store | active | yes | the change that adds it, #1993 (the folding path); succeeds KD-E02 |
 | KD-P01 | [`kd-p01-every-mode-submission`](#kd-p01-every-mode-submission) | safety | `always` | pi | active | yes | #1069 (#1062) |
 | KD-P02 | [`kd-p02-daemon-only-authority`](#kd-p02-daemon-only-authority) | safety | `always` | plugin, pi | active | yes | #1069 (#1062), #1070 (#1063) |
 | KD-P03 | [`kd-p03-truthful-capabilities`](#kd-p03-truthful-capabilities) | safety | `always` | pi | active | yes | #1069 (#1062) |
@@ -180,21 +180,22 @@ Each record states the evidence for its label.
 | KD-P10 | [`kd-p10-request-local-knowledge`](#kd-p10-request-local-knowledge) | safety | `always` | pi | active | yes | #1069 (#1062), #1071 (#1064) |
 | KD-P11 | [`kd-p11-model-free-delivery`](#kd-p11-model-free-delivery) | safety | `always` | plugin, pi, daemon | active | yes | #1071 (#1064), #1068 (#1061) |
 | KD-P12 | [`kd-p12-bounded-delivery-published-once`](#kd-p12-bounded-delivery-published-once) | safety | `always-or-unreached` | plugin, pi, daemon | active | yes | #1071 (#1064), #1068 (#1061) |
+| KD-P13 | [`kd-p13-added-memory-told-once-beside-a-held-block`](#kd-p13-added-memory-told-once-beside-a-held-block) | safety | `always-or-unreached` | daemon, store | active | yes | the change that adds it (#1993) |
 
 Owner lists the PR whose recorded run supplies the status, then, after a
 semicolon, the evidence still unowned, a later PR whose run supplies a
 witness the earlier owner lacked, or the decision that needs human input.
 PRs that jointly supply a status are comma-separated.
-Semantics: 31 `always`, 12 `always-or-unreached`, 1 `sometimes`, 1
-`unreachable`, 0 `reachable` (the KD records add 14 `always` and 3
+Semantics: 31 `always`, 13 `always-or-unreached`, 1 `sometimes`, 1
+`unreachable`, 0 `reachable` (the KD records add 14 `always` and 4
 `always-or-unreached`).
 
-Exercise distribution: 34 `yes`, 11 `partial` (FA-E03, FA-E04, FA-E05,
+Exercise distribution: 35 `yes`, 11 `partial` (FA-E03, FA-E04, FA-E05,
 FA-E06, FA-E09, FA-E10, FA-E13, FA-N04, FA-N05, FA-N06, FA-N07), 0 `not
 yet`. The FA-E04 and FA-E13 index rows read `yes` before #1065 while their
 records read `partial`; the rows now follow the records, and FA-N05 stays
 `partial` for its uncounted wrapup ordering clause.
-Status: 34 `active`, 11 `invalidated` (FA-E01, FA-E02, FA-E04, FA-E05,
+Status: 35 `active`, 11 `invalidated` (FA-E01, FA-E02, FA-E04, FA-E05,
 FA-E10, FA-E11, FA-E12, FA-E13, FA-E14, KD-E02, KD-E03).
 
 ## Records
@@ -2302,7 +2303,8 @@ the stacked PRs #1068, #1069, #1070, and #1071; this part records them. Every
 `file:line` in these records is verified at `07ea883b5`, the head of #1071,
 which holds all four PRs. KD-E05, which succeeds KD-E02 after #1565, is
 verified at the head of the change that adds it, and its record says so; the
-tests that #2277 adds to it are cited by name. Ticket
+tests that #2277 adds to it are cited by name. KD-P13 is #1993's, which holds the
+block on the folding path too, and cites names alone. Ticket
 decomposition settled three of the specification's open questions with the
 owner's approval on 2026-10-21:
 
@@ -2368,8 +2370,8 @@ Invalidated: #1565 keeps a native `pi` or `opencode-aisdk` m0 across a
 project-memory epoch while the pass's read still serves m0's inventory, and
 the change that adds KD-E05 proves that hold from the pass's own read by the
 digest of each line. KD-E05 states the hold and the causes that still take
-the HARD. Every profile other than `pi` and `opencode-aisdk`, and the folding
-path, keep this record's HARD. The witnesses below are historical: they ran
+the HARD. Every profile other than `pi` and `opencode-aisdk` keeps this record's
+HARD. The witnesses below are historical: they ran
 at `07ea883b5`, and the test they name is now
 `a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_rebuilds_it`,
 which asserts the hold.
@@ -2532,10 +2534,14 @@ Open questions: None.
 ### kd-e05-native-memory-epoch-hold
 
 Type: safety
-Reachability: default-production - a native session takes the additive
-path (`crates/daemon/src/transform.rs:3674`), and every native pass with an
-available read after a `Canonical` freeze and a listed inventory checks the
-hold (`crates/daemon/src/transform.rs:3180-3196`). Every `file:line` in this
+Reachability: default-production - a session under native fold authority takes
+the additive path (`crates/daemon/src/transform.rs#apply_additive_only`) and one
+under Eidnara fold authority the folding path
+(`crates/daemon/src/transform.rs#apply_once`), and on both every `pi` or
+`opencode-aisdk` pass with an available read after a `Canonical` freeze and a
+listed inventory checks the hold
+(`crates/daemon/src/transform.rs#memory_epoch_hold`), but for a folding pass of
+a session marked `is_subagent`. Every `file:line` in this
 record is verified at the head of the change that adds it.
 Status: active
 Exercised: yes - `cargo test -p daemon --lib` at the head of the change that
@@ -2559,7 +2565,13 @@ statement whose own text ends in a minute. Two listed
 paths whose JSON array the store's redaction rewrites go through the store
 and keep m0. A restore after a read's facts or after its block-order marks
 withholds the read through the incarnation check, the memory read and the
-facts-only read alike. The unit tests run Pi and OpenCode: every pass checks
+facts-only read alike. Under Eidnara fold authority the unit tests of the folding
+path run Pi and OpenCode as well: an epoch, a pending epoch and a SOFT of another
+cause hold m0; a line the read does not show, a withheld read, a disable, a move
+of the project and another reader rebuild it; a pass that must defer that rebuild
+serves an m0 of its own read; an inventory that a build before it lacks is
+recorded at the first epoch; a session marked `is_subagent` is never held. The
+unit tests run Pi and OpenCode: every pass checks
 its own read whether or not the tip moved; a line the read does not show, an
 oversized inventory at an epoch, a withheld read of kernel memory, a disable
 and a project move take the HARD. A missing or unreadable inventory, the
@@ -2571,30 +2583,33 @@ serves the new roots. The read's own test changes a line's category, its id,
 its text and its quoted report's text, each alone, lists and shows a work
 row, and leaves a `CHANGED_DOCS` line out of both; a sequence past its row's
 commit keeps the line's days and minute unknown after a later commit takes it.
-Guarantee: A native `pi` or `opencode-aisdk` additive pass whose m0 was
-composed from a served read keeps m0's bytes across a project-memory epoch
-while memory stays injected, the session stays in the project m0 was
-composed for, the route's principal is the one that composed it,
-and the pass's own read shows every line of m0's inventory: a
-line it hands the budget's trim has the same digest of category, object id
-and text with every mark and date in it but a user statement's trailing
-minutes, and a `NAMED_FILES` line's path is
-among the files the read can list. A disable, a project move, a change of
-the route's principal, a withheld
-read of an m0 that holds kernel memory, a line the read does not show, and
-an oversized inventory at an epoch take the HARD. A missing or unreadable
-inventory takes it once on every additive profile. A withheld read of an m0
-that holds no kernel memory changes nothing and leaves a pending epoch
-pending. Every profile other than `pi` and `opencode-aisdk`, and the folding
-path, take the HARD at every epoch.
-Check: `always` - on a native pass with an available read, a `Canonical`
-freeze and a listed inventory, `memory_epoch_hold`
-(`crates/daemon/src/transform.rs:705`) holds only when
-`CanonicalMemorySnapshot::shows` (`crates/daemon/src/canonical_memory.rs:278`)
+Guarantee: A `pi` or `opencode-aisdk` pass, additive or folding, whose m0 was
+composed from a served read keeps m0's bytes across a project-memory epoch while
+memory stays injected, the session stays in the project m0 was composed for, the
+route's principal is the one that composed it, and the pass's own read shows
+every line of m0's inventory: a line it hands the budget's trim has the same
+digest of category, object id and text with every mark and date in it but a user
+statement's trailing minutes, and a `NAMED_FILES` line's path is among the files
+the read can list. A disable, a project move, a change of the route's principal,
+a withheld read of an m0 that holds kernel memory, a line the read does not
+show, an oversized inventory at an epoch, and on the folding path added lines
+past what elements may tell take the HARD. A missing or unreadable
+inventory takes it once on every additive profile. On the additive path a
+withheld read of an m0 that holds no kernel memory changes nothing and leaves a
+pending epoch pending. Every profile other than `pi` and `opencode-aisdk` takes
+the HARD at every epoch. A folding m0 with no readable inventory takes it at the
+first epoch; a folding session marked `is_subagent` keeps its block by its own
+rule.
+Check: `always` - on a `pi` or `opencode-aisdk` pass with an available read, a
+`Canonical` freeze and a listed inventory, `memory_epoch_hold`
+(`crates/daemon/src/transform.rs#memory_epoch_hold`) holds only when
+`CanonicalMemorySnapshot::shows` (`crates/daemon/src/canonical_memory.rs#shows`)
 finds each digest of the inventory among the read's: those of the lines
-`injectable_snapshot_with` hands the trim (`:1454-1455`) and of the other
-files `named_files::delivered` can list (`:665`;
-`crates/daemon/src/named_files.rs:981`). A held pass keeps m0's bytes and
+`injectable_snapshot_with` hands the trim
+(`crates/daemon/src/canonical_memory.rs#injectable_snapshot_with`) and of the
+other files `named_files::delivered` can list
+(`crates/daemon/src/canonical_memory.rs#showing_files`;
+`crates/daemon/src/named_files.rs#delivered`). A held pass keeps m0's bytes and
 answers `project_memory_epoch` `held` once per epoch, and a `SOFT` of another
 cause still refreshes m1; each HARD cause above is a HARD with
 `materialize_reason` `project_memory_epoch` absent a higher-priority cause.
@@ -2606,8 +2621,9 @@ read is withheld. A restore or a daemon restart between passes reaches the
 next pass through that pass's read alone. Another session's file use moves a
 listed line's count, day and record, and the hold keeps the line as m0 was
 composed.
-Required faults and enabling state: An initialized native session whose m0
-holds a verified, admitted, budget-fitting memory row or a capture
+Required faults and enabling state: An initialized `pi` or `opencode-aisdk`
+session under each fold authority whose m0 holds a verified, admitted,
+budget-fitting memory row or a capture
 statement; a later write; a retirement, a hide, a correction and a contest
 of rows m0 was composed from; a second project; kernel backups that keep a
 statement's id and revision with other text, lead or lineage, and one with
@@ -2634,7 +2650,15 @@ Existing check: `crates/daemon/src/pi_native_serving_tests.rs:868`,
 `packages/e2e-tests/tests/memory-epoch-opencode.test.ts:12` and
 `packages/e2e-tests/tests/memory-epoch-pi.test.ts:20`, OpenCode 1.19.6 and
 Pi 1.10.0 against a mock that rejects signed thinking under a changed
-prefix; folding counterparts `crates/daemon/src/transform.rs:14574`
+prefix; under Eidnara fold authority
+`crates/daemon/src/transform/memory_epoch.rs#the_folding_path_holds_m0_while_each_line_shows_and_rebuilds_it_for_a_withdrawn_one`,
+`crates/daemon/src/transform/memory_epoch.rs#a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved`,
+`crates/daemon/src/transform/memory_epoch.rs#a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_holds_the_next`,
+`crates/daemon/src/transform/memory_epoch.rs#a_folding_subagent_is_never_held_and_another_profile_rebuilds_the_m0_a_native_pass_held`,
+`crates/daemon/src/transform/memory_epoch.rs#a_folding_withheld_read_a_disable_and_another_project_rebuild_a_held_m0`,
+`crates/daemon/src/transform/memory_epoch.rs#a_held_folding_epoch_keeps_the_frozen_digest_through_a_soft_and_a_hard_of_another_cause`
+and `packages/e2e-tests/tests/pair-memory.test.ts` (no pass of two open Pi
+sessions is a HARD for `project_memory_epoch`); folding counterparts `crates/daemon/src/transform.rs:14574`
 `project_memory_revision_change_requests_a_hard_fold` and
 `crates/daemon/src/transform/must_not_wait.rs:280`
 `a_project_memory_revision_is_a_hard_member_too`.
@@ -3128,6 +3152,76 @@ Open questions:
 - The budget clause has no oracle: a check needs the owner to name the
   delivery budgets it bounds and their baseline values (needs human input).
 
+### kd-p13-added-memory-told-once-beside-a-held-block
+
+Type: safety
+Reachability: explicit-config-only - only a pass under Eidnara fold authority
+tells a memory (`crates/daemon/src/transform.rs#apply_once`), and that authority
+needs a configured summarizer or `compaction.edits`; the switch
+`crates/daemon/src/transform.rs#FOLDING_EPOCH_HOLD` is on in every build.
+Status: active
+Exercised: yes - `cargo nextest run -p daemon --lib` at the head of the change
+that adds this record. A held Pi and OpenCode session is told a row once beside
+its newest typed message, also with `compaction.edits` and no summaries, and with
+the search hint off, and behind the search hint of its message where that has one.
+A retirement and a correction of a told row, a SOFT, also over a last message
+whose hint an earlier pass decided, a revert that takes that message away, a HARD of
+another cause, a SOFT that ends as a HARD, a move to another project, memory
+turned off and a reset of the session each leave no element of an earlier list in the request, and none
+in the stored hints once the pass commits its own list. On a real kernel a typed
+rule that capture stored reaches the other open session in one element and its
+own session in none. Two real Pi processes run it end to end.
+Guarantee: Under a held m0 each memory that a pass's read shows beyond m0's own
+lines stands in at most one element of the request, and no request whose pass's
+read no longer shows a told line as it was told holds the element that told it.
+Check: `always-or-unreached` - on a folding pass of a primary `pi` or
+`opencode-aisdk` session that holds m0, each `<project-memory-added>` element of
+the request is that of a hint which the committed inventory lists in `told_in`,
+or the commit of that pass recorded the inventory as oversized,
+each digest of the inventory's told lines is among those the read shows
+(`crates/daemon/src/canonical_memory.rs#shows_told`), and the committed stored
+hints hold no element that the inventory does not list; unreached for a session
+whose block no memory joined. Falsifier: an element that no inventory lists; a
+HARD that composes the rows and serves the element on; a cut of the loaded hints
+that leaves the stored ones.
+Fault/timing angle: A memory that joins while a turn runs, a daemon restart ahead
+of the message that would tell it, and a fold that covers the message that told
+it.
+Required faults and enabling state: A held m0 of each native profile; rows that
+another session stores, corrects and retires; more rows than one element and
+than one block may be told; a row too long for an element; a row that quotes the
+element's closing tag and one that the scan masks; a SOFT that extends coverage;
+a revert; a reset; a second project; a daemon that lost what it served.
+Confidence: high -
+[evidence](evidence/kd-p13-added-memory-told-once-beside-a-held-block.md). The
+list and the stored hints change in one transaction
+(`crates/memory-store/src/lib.rs#commit_transform_by_route`), so no crash parts
+them.
+Existing check:
+`crates/daemon/src/transform/memory_epoch.rs#a_held_pass_tells_an_added_memory_once_beside_the_newest_user_message`,
+`crates/daemon/src/transform/memory_epoch.rs#a_withdrawn_or_corrected_added_memory_leaves_with_its_note_and_the_block_stays`,
+`crates/daemon/src/transform/memory_epoch.rs#a_forgotten_note_leaves_the_stored_hint`,
+`crates/daemon/src/transform/memory_epoch.rs#a_told_row_that_quotes_the_tag_or_holds_a_secret_is_told_and_withdrawn_like_any_other`,
+`crates/daemon/src/memory_auto_delivery_tests.rs#a_typed_rule_reaches_the_other_open_session_in_a_note_and_its_own_session_in_none`
+and `packages/e2e-tests/tests/pair-memory.test.ts`; the others stand in
+[existing-checks.md](existing-checks.md).
+Impact: High. A withdrawn rule that is served on is followed on, and a row told
+twice doubles its tokens in every later request.
+Open questions:
+- The bounds of an element and of what elements add to one block are thresholds
+  not yet adopted (`crates/daemon/src/transform.rs#MAX_NOTE_ROWS`,
+  `crates/daemon/src/transform.rs#MAX_TOLD_LINES`).
+- A pass that rows wait for is not promised: they stand in no request until a
+  typed message can take them or m0 is rebuilt, and this record claims nothing of
+  when that is.
+- A user's own text that holds `<project-memory-added>` is not told apart from an
+  element.
+- The words of a withdrawn memory can stand in two other places of a request: a
+  line of the session's own summary, and an earlier answer of `eidnara_search`.
+  This record claims nothing of either.
+- A memory that an element told is in no serving record of the use-outcome
+  catalog until the session's next HARD.
+
 ## Relationship map
 
 - Invalidated baselines and successors: FA-E01 by FA-N06 (the output clause
@@ -3177,9 +3271,9 @@ Open questions:
   independently of output shape, and KD-P11 extends FA-N05's no-summarizer
   clause end to end. KD-E01 (repeat identity) depends on revision-qualified
   retention (`crates/daemon/src/lib.rs:2583-2590`), and KD-E02 (memory HARD,
-  invalidated) ended byte-stable replay on purpose; its successor KD-E05
-  keeps a native m0 across an epoch while the pass's own read shows m0's
-  lines, and so keeps m0's bytes. KD-P01, KD-P03, KD-P04, and FA-E02
+  invalidated) ended byte-stable replay on purpose; its successor KD-E05 keeps
+  the m0 of a Pi or OpenCode session across an epoch while the pass's own read
+  shows m0's lines, and so keeps m0's bytes. KD-P01, KD-P03, KD-P04, and FA-E02
   share Pi's boot latch; KD-P06 and KD-P09 read the per-project
   configuration (OQ-1). KD-P07 shares the shared client's fail-open with
   WP-P11 on OpenCode (OQ-2 option a).

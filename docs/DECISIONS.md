@@ -2917,3 +2917,39 @@ exception and no precedent.
   `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
+
+### D135. A session that Eidnara folds keeps its memory block and is told beside a typed message what joined
+
+- State: in force with the pull request that adds this entry (#1993). It turns on the switch that #1991 landed off.
+- Choice: such a session of Pi or OpenCode keeps its `<project-memory>` block while its own read shows every line of it.
+  A memory that another session stored since stands once in a `<project-memory-added>` element beside the newest message
+  that the user typed. Before that, each such memory rebuilt the block, and the request sent the whole conversation as
+  new.
+- A withdrawn text leaves at the next request, also at the cost of the bytes behind the element that told it. The
+  elements of the block leave together, and what the read still shows is told again. The stored hint loses the text in
+  the commit of the same pass. A correction that waits for a rebuild would be cheaper, and the model would follow the
+  words that the user took back.
+- No memory of another project or person is told. The rows are those of the pass's own read, for its project and its
+  reader, and a session's own captured statements are not among them.
+- The bounds of an element (8 memories, 2,048 bytes) and of what elements add to one block (24 lines, 8,192 bytes) are
+  not adopted. They are the working values of the prototype, and past the bound of a block it is rebuilt with the rows.
+- The element is part of the hint's stored text, so its message keeps its bytes at later passes, and the list of what
+  was told stands in the inventory beside the block. No mark on the element names its block.
+- Rejected: to tell the rows at the first request behind the change, also inside a turn. That request ends with a tool's
+  result, and an element there would stand in what the tool returned.
+- Cost: a held session writes one row of `user_hints` for each typed message, also with the search hint off. A search
+  hint that was decided while its switch was on stays in its message once the switch is off.
+- A message's hint is decided once, by the record of that decision. The highest number of a dated message no longer
+  excludes one: a message typed behind a revert takes the number of one that left, and it got neither an element nor a
+  search hint.
+- Known limits: a memory stored inside a turn is told beside the next typed message. Where the agent withdraws one memory
+  inside a turn, the other told ones are missing from the rest of that turn as well. Behind a restart of the daemon the
+  rows wait for one typed message more, unless the pass rewrites the prefix anyway. A user's own text that holds the tag
+  is not told apart from an element. A session whose harness folds is told at its next rebuild, as before. Where a
+  reset takes a session's list and its harness folds from then on, a told text stays in the stored hint, which nobody
+  serves, until Eidnara folds the session again. A memory that an element told is in no serving record until the
+  session's next `HARD`: `served_sessions` of that memory leaves this session out until then, and a dispute that this
+  session makes of it links no serving record. The words of a withdrawn memory can stand on in the session's summary and in an earlier search answer.
+- Evidence: the tests that `docs/properties/fold-authority/existing-checks.md` lists for KD-P13, and
+  `packages/e2e-tests/tests/pair-memory.test.ts`. The comparison of what each request sends as new stands in the
+  description of the pull request.

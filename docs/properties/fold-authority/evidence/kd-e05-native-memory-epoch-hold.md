@@ -18,13 +18,19 @@ this record. A reference by name holds at the current head.
 ## Evidence trail
 
 - The additive HARD freezes the `m0-inventory` unit beside m0 and m1
-  (`crates/daemon/src/transform.rs:3370`, `m0_inventory_unit` at `:746`).
+  (`crates/daemon/src/transform.rs#apply_additive_only`, which adds
+  `crates/daemon/src/transform.rs#m0_inventory_unit`).
   The unit holds the project, the oversized mark and the digest of each line
   the block renders for a stored object
-  (`crates/daemon/src/canonical_memory.rs:40`), so no id, path or text
-  stands in it for the store's redaction to rewrite. An inventory an earlier
-  build stored has no `lines`, so `m0_inventory` (`transform.rs:736`) reads
-  none.
+  (`crates/daemon/src/canonical_memory.rs:40`), so no path or text
+  stands in it for the store's redaction to rewrite. Two lists of ids stand
+  there as well: the object ids of the session's own statements, and since #1993
+  the ids of the text blocks whose hints told a memory. The store scans the
+  whole unit; a block id that a mask changed would match no hint, so its element
+  would be served no more, and the text would stay in the stored hint. No id that
+  the scan rewrites is known. An inventory an earlier
+  build stored has no `lines`, so `m0_inventory`
+  (`crates/daemon/src/transform.rs#m0_inventory`) reads none.
 - A line's digest is the first eight bytes of SHA-256 over a domain tag and
   the length-framed category, object id and text; a `NAMED_FILES` line's is
   its path under a tag of its own (`canonical_memory.rs:66-92`). The text
@@ -47,9 +53,12 @@ this record. A reference by name holds at the current head.
   kernel query (`:654`, `:667`). A mismatch withholds the read.
 - `apply_additive_only` checks the hold on every native pass with an
   available read after a `Canonical` freeze and a listed inventory
-  (`transform.rs:3180-3196`). An m0 with no readable inventory rebuilds on
-  every profile, and a native m0 that holds kernel memory rebuilds under a
-  withheld read (`transform.rs:3173-3176`).
+  (`crates/daemon/src/transform.rs#memory_epoch_hold`). An m0 with no readable
+  inventory rebuilds on every profile, and a native m0 that holds kernel memory
+  rebuilds under a withheld read
+  (`crates/daemon/src/transform.rs#apply_additive_only`). `apply_once` checks it
+  on every folding pass of a primary `pi` or `opencode-aisdk` session under the
+  same conditions.
 
 ## Failure scenario
 

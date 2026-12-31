@@ -15,8 +15,8 @@ sequence, the witness the specification assigned to U1.
 The record is invalidated. #1565 keeps a native `pi` or `opencode-aisdk` m0
 across a project-memory epoch, and KD-E05
 ([evidence](kd-e05-native-memory-epoch-hold.md)) states that hold as the
-pass's own read proves it. Every profile other than `pi` and
-`opencode-aisdk`, and the folding path, keep this record's HARD. The evidence
+pass's own read proves it. Every profile other than `pi` and `opencode-aisdk`
+keeps this record's HARD. The evidence
 below is historical.
 
 ## Evidence trail

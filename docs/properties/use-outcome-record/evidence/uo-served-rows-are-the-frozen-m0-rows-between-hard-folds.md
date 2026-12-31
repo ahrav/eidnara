@@ -34,6 +34,9 @@ revision.
   and serves neither: its answer holds an m0 composed without memory and no
   `project_memory`
   (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
+  Since #1993 one of a session that moved to another project, or whose read does
+  not show a line of the held m0, does the same with the memories of its own read
+  and names their composition. No serving record is written for such an answer.
 - Each pass still reads the Kernel (`project_memory_read`
   (`crates/daemon/src/lib.rs:5590`)); the read feeds only the m1 revision
   signal, and a changed revision requests a HARD fold

@@ -468,8 +468,7 @@ memory, hint, and recovery rows:
   hint with a fragment the daemon cut, at the fragment cap or at a search
   window, carries a note that a cut fragment may omit a qualifier such as a
   negation or a rejection. With
-  auto-search off, the same request carries no hint and the host decides
-  none.
+  auto-search off, the same request carries no hint.
 
 ### Opt-in real capture
 

@@ -525,8 +525,8 @@ async fn a_folding_subagent_starts_with_what_its_parent_stored() {
     assert_eq!(project_memory_block(&early), None, "{early}");
 }
 
-/// A session with `compaction.edits` alone gets its block and a subagent's documents as one that Eidnara folds: the block
-/// is built anew behind another session's statement, and a subagent starts without the documents.
+/// A session with `compaction.edits` alone gets its block and a subagent's documents as one that Eidnara folds: another
+/// session's statement is told beside its next typed message, and a subagent starts without the documents.
 #[tokio::test]
 async fn a_session_with_the_agents_drops_alone_gets_its_block_and_documents_as_a_folding_one() {
     const DOCUMENT: &str = "The build runs on two machines.";
@@ -544,8 +544,9 @@ async fn a_session_with_the_agents_drops_alone_gets_its_block_and_documents_as_a
             capture(&handler, channel, session, &said, |_, _| vec![fact(text)]).await;
         };
         // The block of an open session is held for the harnesses alone.
-        let served = async |channel, session: &str, is_subagent: bool| {
-            let mut request = request_with_usage(vec![ck("m1", 1, "Go on.")], 1_000, 200_000);
+        let served = async |channel, session: &str, is_subagent: bool, turns: u64| {
+            let typed = (1..=turns).map(|turn| ck(&format!("m{turn}"), turn, "Go on."));
+            let mut request = request_with_usage(typed.collect(), 1_000, 200_000);
             request["session_id"] = json!(session);
             request["is_subagent"] = json!(is_subagent);
             request["serializer_profile"] = json!("opencode-aisdk");
@@ -554,15 +555,17 @@ async fn a_session_with_the_agents_drops_alone_gets_its_block_and_documents_as_a
             response["native_messages"].to_string()
         };
         state(FIRST, "s1", THURSDAY).await;
-        let first = served(THIRD, "s3", false).await;
+        let first = served(THIRD, "s3", false, 1).await;
         assert!(first.contains(&stated(THURSDAY)), "{first}");
 
         state(SECOND, "s2", PNPM).await;
-        let later = served(THIRD, "s3", false).await;
+        let later = served(THIRD, "s3", false, 2).await;
         assert!(later.contains(&stated(THURSDAY)), "{later}");
         assert_eq!(later.contains(&stated(PNPM)), edits, "{later}");
+        let tells = later.contains("<project-memory-added>");
+        assert_eq!(tells, edits, "{later}");
 
-        let child = served(CHILD, "child", true).await;
+        let child = served(CHILD, "child", true, 1).await;
         assert_eq!(child.contains(DOCUMENT), !edits, "{child}");
     }
 }
@@ -28819,4 +28822,57 @@ async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_reti
     assert_eq!(holding(&repeat), only, "its text is whole");
     erase(&handler, &project, &repeated).await;
     assert_eq!(holding(&key), Ok(None));
+}
+
+/// A pass of the Pi session `session` over `turns` typed messages, each of them answered but the last.
+async fn typed_turns(handler: &Handler, channel: u16, session: &str, turns: u64) -> Value {
+    let mut messages = Vec::new();
+    for turn in 1..=turns {
+        let (typed, answered) = (2 * turn - 1, 2 * turn);
+        let id = |ordinal: u64| format!("{ordinal:08}");
+        let text = format!("Please go on with part {turn} of the work.");
+        messages.push(ck(&id(typed), typed, &text));
+        if turn < turns {
+            messages.push(wire_with_role(
+                &id(answered),
+                answered,
+                "assistant",
+                "Done.",
+            ));
+        }
+    }
+    let mut request = request_with_usage(messages, 1_000, 200_000);
+    request["session_id"] = json!(session);
+    request["serializer_profile"] = json!("pi");
+    call_transform_request_on_channel(handler, channel, request).await
+}
+
+/// Rejects a hold that tells nothing, and a read that asks for no session: its answer would hold the typing session's own
+/// row, and that session would be told what it said itself.
+#[tokio::test]
+async fn a_typed_rule_reaches_the_other_open_session_in_a_note_and_its_own_session_in_none() {
+    let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+    let opened = typed_turns(&handler, FIRST, "s1", 1).await;
+    typed_turns(&handler, SECOND, "s2", 1).await;
+    let typed = [("m1", "user", PNPM)];
+    capture(&handler, SECOND, "s2", &typed, |text, _| vec![fact(text)]).await;
+
+    let told = typed_turns(&handler, FIRST, "s1", 2).await;
+    assert_eq!(told["action"], "SOFT+", "{told}");
+    let messages = told["native_messages"].as_array().unwrap();
+    assert_eq!(messages[0], opened["native_messages"][0]);
+    let last = messages.last().unwrap().to_string();
+    let element = last
+        .split_once("<project-memory-added>")
+        .expect("an element");
+    assert!(element.0.contains("part 2 of the work."), "{last}");
+    assert!(element.1.contains(&stated(PNPM)), "{last}");
+    assert_eq!(told["native_messages"].to_string().matches(PNPM).count(), 1);
+
+    let own = typed_turns(&handler, SECOND, "s2", 2).await;
+    let served = own["native_messages"].to_string();
+    assert!(served.contains("part 2 of the work."), "{served}");
+    for text in [PNPM, "project-memory-added"] {
+        assert!(!served.contains(text), "{text}: {served}");
+    }
 }

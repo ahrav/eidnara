@@ -9,7 +9,7 @@ use memory_store::{MemoryStore, StoredHistorySegment};
 
 use super::tests::{
     canonical_read, comp, item, m0_bytes, pctx, plugin_window, req, served_bytes as served, store,
-    subagent_req, switched, system_item, with_usage,
+    subagent_req, switched, system_item, wire_item, with_usage,
 };
 use super::*;
 
@@ -46,6 +46,8 @@ struct Session {
     ctx: ProducerContext<'static>,
     profile: &'static str,
     cfg: &'static str,
+    /// Whether the agent has the tool to drop outputs, so that the session's messages carry tags.
+    tags: bool,
     first: TransformResponse,
 }
 
@@ -71,6 +73,7 @@ impl Session {
             ctx,
             profile,
             cfg: "cfg",
+            tags: false,
             first: TransformResponse::session_busy(),
         };
         session
@@ -129,6 +132,7 @@ impl Session {
         let mut request = with_usage(request, input_tokens, 200_000);
         request.serializer_profile = self.profile.to_string();
         request.is_subagent = subagent;
+        request.tool_present = self.tags;
         request
     }
 
@@ -483,7 +487,7 @@ fn an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands
 
 /// A session whose m0 an earlier build composed, with the daemon's mark behind the statement. A native Pi or OpenCode
 /// session keeps that m0 across the moved mark, since each line has the digest it had, and shows the mark ahead of the
-/// colon from its next HARD on. The folding path and the other profiles rebuild m0 once.
+/// colon from its next HARD on, and so does one that Eidnara folds. The other profiles rebuild m0 once.
 #[test]
 fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere() {
     let mark = " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"500.\")";
@@ -516,7 +520,7 @@ fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere
 
         s.ctx.project_memory = of(mark, FIRST.2.to_owned());
         let updated = s.pass(1_000);
-        if NATIVE.contains(&profile) && !folds {
+        if NATIVE.contains(&profile) {
             assert_eq!(outcome(&updated), HELD, "{case}");
             assert_eq!(served(&updated), served(&s.first), "{case}");
             s.cfg = "cfg-2";
@@ -1900,7 +1904,6 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
     }) {
         let case = format!("{profile}, {cause}");
         let mut s = Session::folded(profile);
-        s.rewrite_core(|core| core.frozen_units.push(m0_inventory_unit(&s.ctx, false)));
         let old_project = s.ctx.memory_project;
         s.ctx.project_directory = root;
         s.ctx.note_project_path = "git:other";
@@ -2060,7 +2063,11 @@ fn an_oversized_folding_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
 
 #[test]
 fn a_held_folding_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_pass_once() {
-    for profile in NATIVE {
+    // A pass that defers writes the inventory where it tells a row, and reaches the bound as well.
+    for (profile, action) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, "SOFT"), (profile, "SOFT+")])
+    {
         let s = holding_behind_a_fold(profile);
         let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
         assert_eq!(outcome(&pass()), HELD, "{profile}");
@@ -2072,14 +2079,25 @@ fn a_held_folding_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_
         // A pass that changes no unit leaves the inventory as it is.
         steady_pass(&s, &FOLDED_WINDOW, 150_000);
         assert!(!s.inventory().unwrap().oversized, "{profile}");
-        add_ready_note(&s);
-        assert_eq!(outcome(&pass()).0, "SOFT", "{profile}");
-        assert!(s.inventory().unwrap().oversized, "{profile}");
+        if action == "SOFT" {
+            add_ready_note(&s);
+        }
+        let window = ["u1", "u2", "u3"];
+        let told = s.pass_over(
+            &window,
+            1_000 + if action == "SOFT" { 149_000 } else { 0 },
+            false,
+        );
+        assert_eq!(outcome(&told).0, action, "{profile}");
+        assert!(s.inventory().unwrap().oversized, "{profile} {action}");
+        // The pass told the row, and no list that is stored names the hint that holds it.
+        assert_eq!(count(&told, ADDED_TAG), 1, "{profile} {action}");
+        assert!(stored_hints_with(&s, SECOND.2).is_empty(), "{profile}");
         // The same read moves no revision: m0 holds that of commit 5, and the read is of commit 9.
-        let rebuilt = pass();
+        let rebuilt = s.pass_over(&window, 150_000, false);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
-        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
-        steady_pass(&s, &FOLDED_WINDOW, 150_000);
+        assert_eq!(count(&rebuilt, SECOND.2), 1, "{profile}");
+        steady_pass(&s, &window, 150_000);
     }
 }
 
@@ -2324,9 +2342,11 @@ fn a_rebuild_of_another_cause_composes_the_added_memory_into_its_block_once() {
 
         // A SOFT whose m1 is past its share of the budget ends as a HARD, behind the decision of the hint.
         let mut s = holding_behind_a_fold(profile);
+        let held = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(count(&held, ADDED_TAG), 1, "{profile}");
         s.ctx.history_budget_tokens = 1.0;
         add_ready_note(&s);
-        let refolded = s.pass_over(&["u1", "u2", "u3"], 150_000, false);
+        let refolded = s.pass_over(&["u1", "u2", "u3", "u4"], 150_000, false);
         let expected = ("HARD", Some("pressure_refold"), None);
         assert_eq!(outcome(&refolded), expected, "{profile}");
         assert_eq!(count(&refolded, SECOND.2), 1, "{profile}");
@@ -2350,6 +2370,8 @@ fn a_session_that_moved_to_another_project_serves_no_note_of_the_block_it_left()
             assert_eq!(count(&moved, ADDED_TAG), 0, "{profile} {defers}");
             assert_eq!(count(&moved, SECOND.2), 1, "{profile} {defers}");
             assert!(m0_bytes(&moved).contains(SECOND.2), "{profile} {defers}");
+            let stored = stored_hints_with(&s, ADDED_TAG).len();
+            assert_eq!(stored, usize::from(defers), "{profile}");
             if defers {
                 // The new project's read shows no line of the old one, and what the old one was told stays listed.
                 s.ctx.project_memory = canonical_read(9, &[THIRD]);
@@ -2369,14 +2391,34 @@ fn a_session_that_moved_to_another_project_serves_no_note_of_the_block_it_left()
             assert_eq!(count(&his, ADDED_TAG), 0, "{profile} {defers}");
             let shown = m0_bytes(&his).contains(SECOND.2);
             assert_eq!(shown, !defers, "{profile} {defers}");
+            let stored = stored_hints_with(&s, ADDED_TAG).len();
+            assert_eq!(stored, usize::from(defers), "{profile}");
+
+            let (mut s, _) = noted(profile);
+            s.rewrite_meta(|meta| meta.descent_completed = defers);
+            s.turn_memory_off();
+            let without = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+            assert_eq!(without.action, action, "{profile}");
+            let counts = [FIRST.2, SECOND.2, ADDED_TAG].map(|text| count(&without, text));
+            assert_eq!(counts, [0; 3], "{profile} {defers}");
+            let stored = stored_hints_with(&s, ADDED_TAG).len();
+            assert_eq!(stored, usize::from(defers), "{profile}");
         }
     }
 }
 
 /// Rejects an element with no bound, elements that add to one block without an end, and a row too long for an element
-/// that waits for a rebuild of another cause.
+/// that waits for a rebuild of another cause. Rejects also a pass that must defer the rebuild and composes a block of its
+/// own: each line of the stored one still stands.
 #[test]
 fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
+    let rules: Vec<_> = (0..24)
+        .map(|n| (format!("mem_added_{n:02}"), format!("Added rule {n:02}.")))
+        .collect();
+    let many = rules
+        .iter()
+        .map(|(id, text)| (&**id, "PROJECT_RULES", &**text));
+    let many_rows: Vec<_> = [FIRST, SECOND].into_iter().chain(many).collect();
     for profile in NATIVE {
         let mut s = holding(profile, canonical_read(5, &[FIRST]));
         s.ctx.project_memory = with_rules(9, 0..9);
@@ -2397,6 +2439,19 @@ fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
         assert_eq!(count(&rebuilt, ADDED_TAG), 0, "{profile}");
         assert_eq!(told_of(&s), (26, 0, vec![]), "{profile}");
 
+        let (mut s, held) = noted(profile);
+        s.ctx.project_memory = canonical_read(11, &many_rows);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        let deferred = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(deferred.action, "SOFT+", "{profile}");
+        assert_eq!(first_changed(&held, &deferred), held.messages().len());
+        assert_eq!(count(&deferred, "Added rule "), 0, "{profile}");
+        s.rewrite_meta(|meta| meta.descent_completed = false);
+        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert_eq!(count(&rebuilt, "Added rule "), 24, "{profile}");
+        assert_eq!(count(&rebuilt, ADDED_TAG), 0, "{profile}");
+
         let long = |bytes: usize| ("mem_long", "PROJECT_RULES", "x".repeat(bytes));
         let read = |known_as_of, rows: &[(&str, &str, String)]| {
             let rows = rows
@@ -2411,6 +2466,14 @@ fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
             let pass = s.pass_over(&["u1", "u2"], 1_000, false);
             assert_eq!(outcome(&pass), expected, "{profile} {bytes}");
             assert_eq!(count(&pass, "mem_long: xxx"), 1, "{profile} {bytes}");
+            // The short row stands ahead of the long one, and behind it.
+            let short = ("mem_a", "PROJECT_RULES", "short".to_owned());
+            for rows in [[long(bytes), short.clone()], [short, long(bytes)]] {
+                let mut s = holding(profile, canonical_read(5, &[FIRST]));
+                s.ctx.project_memory = read(9, &rows);
+                let pass = s.pass_over(&["u1", "u2"], 1_000, false);
+                assert_eq!(outcome(&pass), expected, "{profile} {bytes}");
+            }
         }
 
         let ids = ["mem_l1", "mem_l2", "mem_l3", "mem_l4", "mem_l5"];
@@ -2422,6 +2485,16 @@ fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
             let pass = s.pass_over(&window[..=told], 1_000, false);
             let expected = if told < 5 { HELD } else { HARD_EPOCH };
             assert_eq!(outcome(&pass), expected, "{profile} {told}");
+        }
+
+        // Two rows that fit an element each and not one together.
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        s.ctx.project_memory = read(9, &rows[..2]);
+        for (told, window) in [(1, &window[..2]), (2, &window[..3])] {
+            let pass = s.pass_over(window, 1_000, false);
+            assert_eq!(outcome(&pass).0, "SOFT+", "{profile} {told}");
+            assert_eq!(count(&pass, ": yyy"), told, "{profile}");
+            assert_eq!(count(&pass, ADDED_TAG), told, "{profile}");
         }
     }
 }
@@ -2488,6 +2561,32 @@ fn a_soft_that_covers_a_note_tells_its_rows_again_beside_a_live_message() {
         assert_eq!(stored_hints_with(&s, SECOND.2), ["u4#0"], "{profile}");
         let steady = s.pass_over(&window, 1_000, false);
         assert_eq!(served(&steady), served(&soft), "{profile}");
+
+        // A SOFT that covers no element tells its rows again as well, beside the last message, whose hint an earlier pass
+        // decided: with the element that is told again, and with none.
+        for told_at in ["u3", "u4"] {
+            let s = holding_behind_a_fold(profile);
+            let waits = told_at == "u4";
+            if waits {
+                s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+            }
+            let window = match waits {
+                true => &["u1", "u2", "u3", "u4"][..],
+                false => &["u1", "u2", "u3"],
+            };
+            let before = s.pass_over(window, 1_000, false);
+            assert_eq!(told_of(&s).2, ["u3#0"], "{profile}");
+            add_ready_note(&s);
+            let soft = s.pass_over(window, 150_000, false);
+            assert_eq!(soft.action, "SOFT", "{profile}");
+            assert_eq!(m0_bytes(&soft), m0_bytes(&before), "{profile}");
+            assert_eq!(places(&soft, SECOND_ADDED), [soft.messages().len() - 1]);
+            let hint = format!("{told_at}#0");
+            assert_eq!(told_of(&s), (1, 1, vec![hint.clone()]), "{profile}");
+            assert_eq!(stored_hints_with(&s, SECOND.2), [hint], "{profile}");
+            let steady = s.pass_over(window, 1_000, false);
+            assert_eq!(served(&steady), served(&soft), "{profile}");
+        }
     }
 }
 
@@ -2495,14 +2594,76 @@ fn a_soft_that_covers_a_note_tells_its_rows_again_beside_a_live_message() {
 #[test]
 fn a_note_whose_message_left_the_window_is_told_again() {
     for profile in NATIVE {
-        let (s, _) = noted(profile);
-        let reverted = s.pass_over(&["u1"], 1_000, false);
-        assert_eq!(count(&reverted, SECOND.2), 0, "{profile}");
-        assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
-        let next = s.pass_over(&["u1", "u3"], 1_000, false);
-        assert_eq!(count(&next, SECOND_ADDED), 1, "{profile}");
-        assert_eq!(told_of(&s), (1, 1, vec!["u3#0".to_owned()]), "{profile}");
-        assert_eq!(stored_hints_with(&s, SECOND.2), ["u3#0"], "{profile}");
+        // A session with tags stores the highest message that it dated, and the one typed behind the revert has the number
+        // of the one that left.
+        for tags in [false, true] {
+            let mut s = holding(profile, canonical_read(5, &[FIRST]));
+            s.tags = tags;
+            s.pass(1_000);
+            s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+            let held = s.pass_over(&["u1", "u2"], 1_000, false);
+            assert_eq!(count(&held, ADDED_TAG), 1, "{profile}");
+            let dated = s.store.overlay_watermark("epoch").unwrap();
+            assert_eq!(dated, tags.then_some(2), "{profile}");
+            let reverted = s.pass_over(&["u1"], 1_000, false);
+            assert_eq!(count(&reverted, SECOND.2), 0, "{profile}");
+            assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
+            let next = s.pass_over(&["u1", "u3"], 1_000, false);
+            assert_eq!(count(&next, SECOND_ADDED), 1, "{profile} {tags}");
+            assert_eq!(told_of(&s), (1, 1, vec!["u3#0".to_owned()]), "{profile}");
+            assert_eq!(stored_hints_with(&s, SECOND.2), ["u3#0"], "{profile}");
+        }
+    }
+}
+
+/// Three summaries behind the first message, of which the first one alone matches the text of the user's messages.
+fn searchable(profile: &'static str) -> Session {
+    let window = ["u1", "u2", "u3"];
+    let mut s = holding(profile, canonical_read(5, &[FIRST]));
+    let texts = [
+        "The live prompt was answered before.",
+        SUMMARIES[1],
+        SUMMARIES[2],
+    ];
+    let segment = |at: usize| {
+        let ordinal = at as i64 + 1;
+        comp(ordinal, ordinal, ordinal, window[at], texts[at])
+    };
+    s.store
+        .replace_history_segments("epoch", &[0, 1, 2].map(segment))
+        .unwrap();
+    s.first = s.pass_over(&["u1", "u2", "u3", "u4"], 1_000, false);
+    assert_eq!(outcome(&s.first).0, "HARD", "{profile}");
+    s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+    s
+}
+
+/// Rejects an element that takes the place of the search hint or stands ahead of it, and a cut that takes the hint along.
+#[test]
+fn an_element_stands_behind_the_search_hint_of_its_message_and_leaves_it_there() {
+    for profile in NATIVE {
+        let mut s = searchable(profile);
+        let mut window = vec!["u1", "u2", "u3", "u4", "u5"];
+        let held = s.pass_over(&window, 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        let last = held.messages().last().unwrap().canonical_bytes();
+        let last = String::from_utf8_lossy(last).into_owned();
+        let (hint, element) = last.split_once(ADDED_TAG).expect("an element");
+        assert!(hint.contains("</eidnara-search-hint>"), "{last}");
+        assert!(element.contains(SECOND.2), "{last}");
+
+        s.ctx.project_memory = canonical_read(11, &[FIRST]);
+        window.push("u6");
+        let retired = s.pass_over(&window, 1_000, false);
+        assert_eq!(count(&retired, ADDED_TAG), 0, "{profile}");
+        let at = held.messages().len() - 1;
+        let kept = retired.messages()[at].canonical_bytes();
+        let kept = String::from_utf8_lossy(kept).into_owned();
+        let own = hint.strip_suffix("\\n\\n").unwrap();
+        assert!(kept.starts_with(&format!("{own}\"")), "{kept}");
+        let stored = s.store.load_user_hints("epoch").unwrap();
+        let stored = stored.iter().find(|row| row.block_id == "u5#0").unwrap();
+        assert!(stored.hint_text.ends_with("</eidnara-search-hint>"));
     }
 }
 
@@ -2510,23 +2671,69 @@ fn a_note_whose_message_left_the_window_is_told_again() {
 #[test]
 fn a_session_with_the_search_hint_off_is_told_all_the_same() {
     for profile in NATIVE {
-        let mut s = holding(profile, canonical_read(5, &[FIRST]));
-        let segment = comp(1, 1, 1, "u1", "The live prompt was answered before.");
-        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let s = searchable(profile);
         let pass = |ids: &[&str]| {
             let mut request = s.request_over(ids, 1_000, false);
             request.auto_search_enabled = false;
-            request.auto_search_min_prompt_chars = 0;
             transform(&s.store, &request, &s.ctx).unwrap()
         };
-        let held = pass(&["u1", "u2"]);
+        let held = pass(&["u1", "u2", "u3", "u4", "u5"]);
         assert_eq!(outcome(&held), HELD, "{profile}");
         assert_eq!(count(&held, SECOND_ADDED), 1, "{profile}");
-        s.store
-            .append_history_segments("epoch", &[segment])
-            .unwrap();
-        let later = pass(&["u1", "u2", "u3"]);
-        assert_eq!(count(&later, SECOND.2), 1, "{profile}");
-        assert_eq!(count(&later, "eidnara-search-hint"), 0, "{profile}");
+        let later = pass(&["u1", "u2", "u3", "u4", "u5", "u6"]);
+        assert_eq!(later.action, "SOFT+", "{profile}");
+        assert_eq!(first_changed(&held, &later), held.messages().len());
+        // The pass that built the session searched, and hinted its last message.
+        let hinted = stored_hints_with(&s, "eidnara-search-hint");
+        assert_eq!(hinted, ["u4#0"], "{profile}");
+    }
+}
+
+#[test]
+fn a_raw_window_of_a_switched_session_serves_no_added_memory_that_was_withdrawn() {
+    for profile in NATIVE {
+        let mut s = holding_behind_a_fold(profile);
+        s.tags = true;
+        s.ctx.project_memory = canonical_read(5, &[FIRST]);
+        s.pass_over(&FOLDED_WINDOW, 1_000, false);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let held = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(count(&held, ADDED_TAG), 1, "{profile}");
+        // The window that follows the switch lacks the message that the fold ends on, and holds the one with the element.
+        let raw = |s: &Session| {
+            let ids = [("u2", 2), ("u3", 3)];
+            let messages = ids.map(|(id, ordinal)| item(id, ordinal, "live prompt"));
+            let mut request = s.request_over(&[], 1_000, false);
+            request.messages = messages.into_iter().collect();
+            transform(&s.store, &switched(request), &s.ctx).unwrap()
+        };
+        assert_eq!(raw(&s).action, "PASSTHROUGH", "{profile}");
+        assert_eq!(count(&raw(&s), ADDED_TAG), 1, "{profile}");
+        s.ctx.project_memory = canonical_read(11, &[FIRST]);
+        let retired = raw(&s);
+        assert_eq!(retired.action, "PASSTHROUGH", "{profile}");
+        assert_eq!(count(&retired, "project-memory-added"), 0, "{profile}");
+    }
+}
+
+/// Rejects an element inside a turn, and one of a window that ends ahead of the conversation's end.
+#[test]
+fn a_window_that_does_not_end_with_the_users_message_is_told_nothing_yet() {
+    for profile in NATIVE {
+        for suffix_follows in [false, true] {
+            let mut s = holding(profile, canonical_read(5, &[FIRST]));
+            s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+            let mut request = s.request_over(&["u1", "u2"], 1_000, false);
+            request.suffix_follows = suffix_follows;
+            if !suffix_follows {
+                let answer = wire_item("assistant", "a3", 3, &["On it."]);
+                request.messages.push(answer);
+            }
+            let held = transform(&s.store, &request, &s.ctx).unwrap();
+            assert_eq!(count(&held, SECOND.2), 0, "{profile} {suffix_follows}");
+            assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
+            let next = s.pass_over(&["u1", "u2", "u4"], 1_000, false);
+            assert_eq!(count(&next, SECOND_ADDED), 1, "{profile} {suffix_follows}");
+        }
     }
 }

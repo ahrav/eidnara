@@ -105,7 +105,7 @@ const M0_INVENTORY_KEY: &str = "m0-inventory";
 /// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
 /// project-memory epoch, as the additive path does, and tells the session what joined behind it. A test can set the
 /// field that carries it.
-pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
+pub(crate) const FOLDING_EPOCH_HOLD: bool = true;
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
 /// redaction that grows the text stays inside it. A larger inventory is stored as its
 /// [`MemoryInventory::oversized`] form.
@@ -179,8 +179,9 @@ pub enum UserHintSkip {
 pub const MAX_PENDING_USER_HINT_BLOCK_IDS: usize = 16;
 pub const MAX_REQUEST_IDENTITY_BYTES: usize = 256;
 
-/// What auto-search did for one pass: decided a hint for the live tail, or
-/// skipped for a named reason.
+/// What one pass did about the hint of its live tail: decided it, or skipped
+/// it for a named reason. With auto-search off, a pass that can tell added
+/// memories decides one that holds no search result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "pass", rename_all = "snake_case")]
 pub enum UserHintPass {
@@ -188,8 +189,8 @@ pub enum UserHintPass {
     Skipped { reason: UserHintSkip },
 }
 
-/// The auto-search decision for one live user tail and what became of it in
-/// this pass: frozen as `hint_text` for `block_id`, held back by deferral,
+/// The decision for one live user tail, with the element of added memories
+/// where the pass told some, and what became of it in this pass: frozen as `hint_text` for `block_id`, held back by deferral,
 /// written into the served block, and attached to the native output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserHintOutcome {
@@ -889,20 +890,15 @@ fn added_memories(ctx: &ProducerContext<'_>, inventory: &MemoryInventory) -> Add
         })
     };
     let fits = |told: &[_]| element(told).len() <= MAX_NOTE_BYTES;
-    let each_fits = beyond.chunks(1).all(fits);
-    let most = beyond.len().min(MAX_NOTE_ROWS);
-    let told = (1..=most).rev().map(|count| &beyond[..count]);
-    let Some(told) = told
-        .into_iter()
-        .find(|told| fits(told))
-        .filter(|_| each_fits)
-    else {
+    if inventory.told + beyond.len() > MAX_TOLD_LINES || !beyond.chunks(1).all(fits) {
         return Added::Rebuild;
-    };
+    }
+    let mut told = &beyond[..beyond.len().min(MAX_NOTE_ROWS)];
+    while !fits(told) {
+        told = &told[..told.len() - 1];
+    }
     let note = element(told);
-    if inventory.told + beyond.len() > MAX_TOLD_LINES
-        || inventory.told_bytes + note.len() > MAX_TOLD_BYTES
-    {
+    if inventory.told_bytes + note.len() > MAX_TOLD_BYTES {
         return Added::Rebuild;
     }
     Added::Note(note, told.iter().map(|(_, line)| *line).collect())
@@ -2016,8 +2012,9 @@ pub struct TransformResponse {
     /// This pass's full native encode, which the handler takes to build the wire recipe.
     #[serde(skip)]
     pub native_messages: Option<Vec<Arc<Value>>>,
-    /// This pass's auto-search decision and its fate; daemon-internal, never
-    /// on the wire. `None` when auto-search did not run for the pass.
+    /// This pass's hint decision and its fate; daemon-internal, never on the
+    /// wire. `None` when the pass decides no hints: auto-search is off and it
+    /// can tell no added memory.
     #[serde(skip)]
     pub user_hint: Option<UserHintPass>,
     /// The request's `base_revision`, echoed so the applier can bind the recipe to its input snapshot.
@@ -4944,25 +4941,12 @@ fn apply_once(
     } else {
         Vec::new()
     };
-    // The text blocks whose stored hints hold an element. A session without an m0 can hold some that no inventory lists:
-    // a reset took the list and left the hints.
-    let told_in = match stored_inventory {
-        Some(stored) => stored.told_in,
-        None if freezes_inventory && !loaded.meta.initialized => {
-            let mut hints = store.load_user_hints(&req.session_id)?;
-            hints.retain(|hint| holds_added_memories(&hint.hint_text));
-            hints.into_iter().map(|hint| hint.block_id).collect()
-        }
-        None => Vec::new(),
-    };
     // A told line that the read no longer shows leaves with every element, on each road of the pass.
-    let mut forgets = false;
     if let Some(told) = told.as_mut()
         && let Some(CanonicalMemoryRead::Available(read)) = ctx.injected_memory()
         && !read.shows_told(told)
     {
         told.forget_told();
-        forgets = true;
     }
     cut_added_memories(
         &mut user_hints,
@@ -5349,13 +5333,14 @@ fn apply_once(
         Some(inventory) if is_held => added_memories(ctx, inventory),
         _ => Added::Nothing,
     };
-    let shows_m0 = is_held && !matches!(added, Added::Rebuild);
-    let epoch_held = shows_m0 && (external_revision_changed || epoch_pending);
+    // Each line of such a block stands, so a pass that must defer its rebuild replays it.
+    let past_bounds = matches!(added, Added::Rebuild);
+    let epoch_held = is_held && !past_bounds && (external_revision_changed || epoch_pending);
     // Both stand where m0 is canonical and the pass has an available read.
     let revisions = frozen_memory_revision.zip(ctx.project_memory_revision());
     // A line that a newer block left out still stands in a held m0, and its retirement moves no
     // revision, so every such pass checks the inventory.
-    let inventory_check_failed = can_hold && !shows_m0 && revisions.is_some();
+    let inventory_check_failed = can_hold && !is_held && revisions.is_some();
     // A hold can leave m0 behind the observed revision, and a session that can no longer hold
     // sees no epoch for it.
     let unapplied_memory = freezes_inventory
@@ -5370,6 +5355,7 @@ fn apply_once(
         || reader_moved
         || memory_disable_due(&loaded.meta, ctx)
         || (epoch_pending && !epoch_held)
+        || past_bounds
         || inventory_check_failed;
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
@@ -6817,39 +6803,52 @@ fn apply_once(
     let serves_own_m0 =
         (memory_disable_due(&loaded.meta, ctx) || project_moved || inventory_check_failed)
             && !m0_settled;
+    let mut retold = None;
     if tells && let Some(inventory) = inventory.as_mut().filter(|_| !is_hard) {
         let is_here = |id: &String| projection.blocks.iter().any(|block| block.id == *id);
-        if plan == PassPlan::Soft || !inventory.told_in.iter().all(is_here) {
-            forgets |= inventory.told > 0;
+        if inventory.told > 0 && (plan == PassPlan::Soft || !inventory.told_in.iter().all(is_here))
+        {
             inventory.forget_told();
+            if is_held {
+                added = added_memories(ctx, inventory);
+            }
         }
-        if forgets && is_held {
-            added = added_memories(ctx, inventory);
-        }
-        // A message's hint is decided once. One that is deferred stands unseen until a rewrite of the prefix, so no
-        // element rides it.
-        let mut tells_now = false;
+        // The hint of the last message carries the element. One that an earlier pass decided takes it at a rewrite of the
+        // prefix alone, as the second run of a pass whose first one published a fold. One that is deferred stands unseen
+        // until such a rewrite, so no element rides it.
+        let decided_before = matches!(
+            user_hint_pass,
+            Some(UserHintPass::Skipped {
+                reason: UserHintSkip::AlreadyDecided
+            })
+        );
+        let tail = req.messages.last().map(|message| message.mid.as_str());
+        let is_of_tail = |row: &&mut UserHintRow| {
+            split_block_id(&row.block_id).is_some_and(|(mid, _)| Some(mid) == tail)
+        };
         if let Added::Note(note, lines) = added
-            && let Some(hint) = pending_overlays.user_hint.as_mut()
+            && (pending_overlays.user_hint.is_some() || (decided_before && is_bust_pass))
+            && let Some(row) = user_hints.iter_mut().find(is_of_tail)
             && !user_hint_deferred(
                 &note,
                 prior_served(ctx, &loaded.meta),
-                &hint.block_id,
+                &row.block_id,
                 is_bust_pass,
             )
         {
-            let text = format!("{}{note}", hint.hint_text);
-            hint.hint_text = served_text::served(&text).into_owned();
-            if let Some(row) = user_hints.last_mut() {
-                row.hint_text.clone_from(&hint.hint_text);
+            cut_added_memories(std::slice::from_mut(row), &[]);
+            let text = format!("{}{note}", row.hint_text);
+            row.hint_text = served_text::served(&text).into_owned();
+            inventory.tell(&row.block_id, lines, note.len());
+            match pending_overlays.user_hint.as_mut() {
+                Some(hint) => hint.hint_text.clone_from(&row.hint_text),
+                None => retold = Some((row.block_id.clone(), row.hint_text.clone())),
             }
             if let Some(UserHintPass::Decided(outcome)) = user_hint_pass.as_mut() {
-                outcome.hint_text.clone_from(&hint.hint_text);
+                outcome.hint_text.clone_from(&row.hint_text);
             }
-            inventory.tell(&hint.block_id, lines, note.len());
-            tells_now = true;
         }
-        if forgets || tells_now {
+        if stored_inventory.as_ref() != Some(&*inventory) {
             let mut units = core.frozen_units.iter_mut();
             if let Some(unit) = units.find(|unit| unit.key == M0_INVENTORY_KEY) {
                 *unit = inventory_unit(inventory);
@@ -7268,11 +7267,23 @@ fn apply_once(
     if freezes_inventory && core_changed {
         bound_core_with_inventory(&mut core);
     }
+    // The text blocks whose stored hints hold an element. A session without an m0 can hold some that no inventory lists:
+    // a reset took the list and left the hints.
+    let told_in = match stored_inventory {
+        Some(stored) => stored.told_in,
+        None if ctx.folding_epoch_hold && !loaded.meta.initialized => {
+            let mut hints = store.load_user_hints(&req.session_id)?;
+            hints.retain(|hint| holds_added_memories(&hint.hint_text));
+            hints.into_iter().map(|hint| hint.block_id).collect()
+        }
+        None => Vec::new(),
+    };
     // What the pass forgot leaves the store with its commit, also where the bound above took the list.
     let listed_in = m0_inventory(&core).map_or_else(Vec::new, |stored| stored.told_in);
     let forgotten_in = told_in.into_iter().filter(|id| !listed_in.contains(id));
     let forgotten_in: Vec<String> = forgotten_in.collect();
-    let replaced_hints = forgotten_hints(store, &req.session_id, &forgotten_in)?;
+    let mut replaced_hints = forgotten_hints(store, &req.session_id, &forgotten_in)?;
+    replaced_hints.extend(retold.filter(|(id, _)| listed_in.contains(id)));
     if let Some(hint) = pending_overlays.user_hint.as_mut()
         && holds_added_memories(&hint.hint_text)
         && !listed_in.contains(&hint.block_id)

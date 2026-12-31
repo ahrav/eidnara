@@ -2752,7 +2752,8 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
 
 /// Under Eidnara's fold authority a session is served at a second root. Its first root's note is not, and that root
 /// still is served it, also by the handler behind a restart. A third root that a notes authority binds to the first
-/// root's notes project is served the note as well: the handler asks with the project that the authority names.
+/// root's notes project is served the note as well: the handler asks with the project that the authority names. Each
+/// root is a project of its own, so a pass at another one than the pass before it rebuilds m0.
 #[tokio::test(flavor = "current_thread")]
 async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     const LOW: (u64, u64) = (1_000, 200_000);
@@ -2790,8 +2791,9 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
         let own = serve(&handler, &rows, LOW.0, LOW.1).await;
         let second = serve_on(&handler, 8, &rows, LOW).await;
         let third = serve_on(&handler, 9, &rows, LOW).await;
-        for response in [&own, &second, &third] {
-            assert_eq!(response["action"], "SOFT+", "{response}");
+        let own_action = if restart { "HARD" } else { "SOFT+" };
+        for (response, action) in [(&own, own_action), (&second, "HARD"), (&third, "HARD")] {
+            assert_eq!(response["action"], action, "{response}");
         }
         assert_eq!(own["native_messages"], first["native_messages"]);
         let native = &second["native_messages"];

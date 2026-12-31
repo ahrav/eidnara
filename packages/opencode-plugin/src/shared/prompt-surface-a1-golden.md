@@ -5,7 +5,7 @@ Token counts are Claude BPE estimates on the raw text.
 
 ## 1. System-prompt guidance section
 
-### PRIMARY full (reduce=on): 9393 chars
+### PRIMARY full (reduce=on): 9419 chars
 
 ```markdown
 ## Eidnara
@@ -41,7 +41,7 @@ Use `eidnara_search` only for sources named by its current description and schem
 `eidnara_search` returns ranked results. Reuse only the identifier form accepted by the current `eidnara_memory` schema.
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
-Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
+Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<project-memory-added>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
 NEVER drop large ranges blindly (e.g., "1-50"). Review each tag before deciding.
 Keep your user's instructions and intent. Never mark a user message's text. A drop of it is refused, old or new, a log, code, or a file pasted into it included, and frees no space. Do not mark an answer the user gave to a question tool either. Save any durable project facts from a large paste with `eidnara_memory`.
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
@@ -66,7 +66,7 @@ Before your turn finishes, consider using `eidnara_reduce` to drop large tool ou
 Prefer many small targeted operations over one large blanket operation, and keep the working set tidy as routine maintenance.
 ```
 
-### PRIMARY full (reduce=off): 6850 chars
+### PRIMARY full (reduce=off): 6876 chars
 
 ```markdown
 ## Eidnara
@@ -97,11 +97,11 @@ Use `eidnara_search` only for sources named by its current description and schem
 `eidnara_search` returns ranked results. Reuse only the identifier form accepted by the current `eidnara_memory` schema.
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
-Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
+Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<project-memory-added>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
-### PRIMARY light (reduce=on): 7196 chars
+### PRIMARY light (reduce=on): 7222 chars
 
 ```markdown
 ## Eidnara
@@ -130,12 +130,12 @@ A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidn
 Check durable knowledge before asking. Use `eidnara_search` when its current contract includes project memories; otherwise use only read actions exposed by the current `eidnara_memory` schema (`list`/`get` on hosts that register them). Search only named sources: when `sources` permits only `memory`, it excludes git commits and conversation history and resolves all-`mem_<32hex>` queries directly; other hosts may expose notes or summaries.
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
-Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
+Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<project-memory-added>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
 For primary eidnara_reduce choices, NEVER blanket-drop a large range because mixed-value evidence may be lost: inspect every tag first. Drop only analyzed reads, searches, diagnostics, or build/test outputs after use. NEVER drop assistant prose unless exceptionally large. NEVER mark user text: its drop is refused, pasted payloads included. Do not mark an answer the user gave to a question tool either. Keep requirements, constraints, unresolved errors or decisions, exact wording, raw evidence, and active files or work.
 Consider small targeted drops after acted-on reads or searches, completed logical steps, before context switches, and before the turn ends; this keeps the working set tidy without changing task scope.
 ```
 
-### PRIMARY light (reduce=off): 6117 chars
+### PRIMARY light (reduce=off): 6143 chars
 
 ```markdown
 ## Eidnara
@@ -162,7 +162,7 @@ A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidn
 Check durable knowledge before asking. Use `eidnara_search` when its current contract includes project memories; otherwise use only read actions exposed by the current `eidnara_memory` schema (`list`/`get` on hosts that register them). Search only named sources: when `sources` permits only `memory`, it excludes git commits and conversation history and resolves all-`mem_<32hex>` queries directly; other hosts may expose notes or summaries.
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
-Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
+Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<project-memory-added>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
@@ -492,9 +492,9 @@ The hash handler persists the MD5 of `output.system.join("\\n")`. For this sourc
 
 | Variant | Guidance bytes | MD5 system-prompt hash |
 | --- | ---: | --- |
-| PRIMARY full (reduce=on) | 9451 | `499c806d26404f2268f129f96d9ec248` |
-| PRIMARY full (reduce=off) | 6884 | `300032ff38bd99bb416c0efdc5cb3943` |
-| PRIMARY light (reduce=on) | 7230 | `2c0bb2a1d07a0bccfb0fd97750952df3` |
-| PRIMARY light (reduce=off) | 6143 | `b606600fc72fa8a2f31ca35cf4ad23a0` |
+| PRIMARY full (reduce=on) | 9477 | `2ed22e5d6e215cdd45a859ef1dad5220` |
+| PRIMARY full (reduce=off) | 6910 | `a2d7aabcac264bfc9c1df13ad33d2226` |
+| PRIMARY light (reduce=on) | 7256 | `2346f3b5f2f7c0e436218c42e7585ac8` |
+| PRIMARY light (reduce=off) | 6169 | `b456527ccc64184fe805e927dac09981` |
 
 The OpenCode regression test compares every guidance block with its daemon asset, recomputes each baseline row, and separately checks this document's tool snapshot for omitted `prompt_surface` and explicit `{ default: "full" }` registration.

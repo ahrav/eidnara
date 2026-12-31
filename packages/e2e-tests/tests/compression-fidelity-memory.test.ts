@@ -365,9 +365,6 @@ describe.skipIf(!rustPrereqs.ok)("compression fidelity memory, hint, and recover
                 const off = await driver.observeCold("hint-off", AGING_SERVING, {}, true);
                 expect(off.verdict.refusals).toEqual(["history_absent"]);
                 expect(hintOf(off)).toBe("");
-                // The disabled pass decides no hint, where the enabled pass decided one.
-                const offOutcome = await h.host.userHintOutcome();
-                expect(offOutcome?.pass).not.toBe("decided");
                 emitObservation({
                     case: "C4",
                     source: driver.sourceId,

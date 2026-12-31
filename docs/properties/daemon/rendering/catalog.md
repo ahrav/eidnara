@@ -97,6 +97,11 @@ auto-search records need `auto_search_active`, which is
 to `true` on the wire (`default_auto_search_enabled`, `:865-867`), in the shipped
 producer (`rust-mode-transform.ts:2010`) and in the schema
 (`assets/eidnara.schema.json:853-858`, `CONFIGURATION.md:682` (source-catalog path, not present at HEAD)).
+Since #1993 that switch gates the search alone. A primary `pi` or `opencode-aisdk`
+session whose m0 is held also decides and serves the record of a hint with the
+search off, since the hint carries the memories that joined behind the block
+(`crates/daemon/src/transform.rs#apply_once`, where `hints_active` took the
+place of `auto_search_active`).
 
 The three `explicit-config-only` labels rest on a configuration that the shipped
 producer does not emit, and they are not equally solid.
@@ -1504,8 +1509,8 @@ block's bytes equal the ingress bytes plus only prefixes and suffixes that
 carry a provenance envelope, and that the envelope cannot be produced by
 ingress bytes alone. `always` because a misattributed sentence is wrong every
 time it is served. Pair it with a coverage check on the preconditions:
-`auto_search_active`, a hint decision with non-empty text, and the target block
-rendering in this pass.
+`auto_search_active` or a held m0 with a memory that joined behind it, a hint
+decision with non-empty text, and the target block rendering in this pass.
 Fault/timing angle: None.
 Required faults and enabling state: Default configuration is enough.
 `memory.auto_search.enabled` defaults to `true` (`CONFIGURATION.md:682` (source-catalog path, not present at HEAD),
@@ -1525,7 +1530,11 @@ augmentation (`has_stacked_user_hint_augmentation`, `:8989-8997`), which proves
 the envelope is forgeable from the user side. Verified the injected fragments
 come from stored history_segment bodies (`run_user_hint_lexical_search` reads only
 `load_history_segment_candidates`, `:8866`), so the content is earlier-conversation
-material this turn's author did not write.
+material this turn's author did not write. Since #1993 a hint can end in a second
+envelope, `<project-memory-added>`, behind the first one or alone
+(`crates/daemon/src/memory_render.rs#render_added_memories`). It holds lines of
+the project's memory, is plain text as well, and is not told apart from the same
+tag in a user's own text.
 Existing check: `transform.rs:23075-23090`, `:23030-23048`, `:23049-23073`;
 none run in CI.
 Impact: The provider sees a user message that ends with three fragments of

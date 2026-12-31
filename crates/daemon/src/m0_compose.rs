@@ -1,6 +1,7 @@
 //! This module reads a session's durable state.
 //! The durable state includes history_segments, the user profile, and project docs; the caller supplies the pass's canonical memory rows.
-//! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan with `memory_disable_due` serves freshly
+//! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan that owes the HARD of memory that went off, of a
+//! move to another project or of a line that its read does not show serves freshly
 //! composed m0 bytes for one response and preserves the stored composition.
 //!
 //! This module produces bytes but does not classify HARD versus SOFT.

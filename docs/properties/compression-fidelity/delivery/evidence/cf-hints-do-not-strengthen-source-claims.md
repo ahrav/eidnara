@@ -13,8 +13,8 @@ Inspected 2026-09-19 at `99f68bd37516ca5351f8aadb8b0b51cb0f13dcc8`.
   sets 100 candidates, 24 lexical tokens, three results, two matched tokens,
   an 80-unit fragment cap, and an 800-unit total cap.
 - [transform.rs:8190-8237](../../../../../crates/daemon/src/transform.rs#L8190-L8237)
-  requires an eligible new authored tail, no prior decision (and, until #1993,
-  a number past the highest dated message), no stacked augmentation, and sufficient sanitized prompt length.
+  requires an eligible new authored tail, no prior decision/frontier exclusion,
+  no stacked augmentation, and sufficient sanitized prompt length.
 - [transform.rs:8286-8315](../../../../../crates/daemon/src/transform.rs#L8286-L8315)
   concatenates title, flat content, and all populated tiers from stored history.
   It does not restrict selection to the body actually rendered in m0.

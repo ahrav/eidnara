@@ -126,14 +126,16 @@ non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
 equality across a disposition commit between folds; the memory-off deferral is
 driven at the transform
 Guarantee: An ordinary primary replay of an eligible frozen m0 serves its
-frozen composition, not the result of a later Kernel read. A folding pass of a
-route whose memory is off that defers while the m0 rebuild is owed serves no row
-of it.
+frozen composition, not the result of a later Kernel read. A folding pass that
+defers while memory that went off, a move to another project or a line that its
+read does not show owes the m0 rebuild serves no row of it.
 Check: `always` - when the pass replays m0 rather than freezing or removing
 it, the served bytes and `meta.project_memory` must agree with that frozen
-unit, except where `crates/daemon/src/transform.rs#memory_disable_due` holds on
-the folding path of a primary: that answer serves an m0 composed without memory
-and carries no `project_memory`, while the stored unit and composition stay.
+unit, except on the folding path of a primary where
+`crates/daemon/src/transform.rs#memory_disable_due` holds, the session moved to
+another project, or the pass's read does not show a line of the held m0: that
+answer serves an m0 composed from the pass's own read and carries the composition
+of that read, none with memory off, while the stored unit and composition stay.
 Creating or rebuilding a folding subagent's block is not a replay
 or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
@@ -151,7 +153,9 @@ Existing check:
 (third pass keeps `project_memory`);
 `crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`;
 `crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
-(the answer holds no memory while the stored unit and composition stay).
+(the answer holds no memory while the stored unit and composition stay);
+`crates/daemon/src/transform/memory_epoch.rs#a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none_of_it`;
+`crates/daemon/src/transform/memory_epoch.rs#a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved`.
 Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.

@@ -55,9 +55,9 @@ impl CanonicalMemory {
     }
 }
 
-/// The lines one read's block renders for a stored object, each by its `line_digest`. An additive
-/// HARD freezes it beside m0 as the `m0-inventory` unit, with `project` set to the digest of the
-/// project m0 was composed for. An `oversized` inventory holds no digest: the block's lines did not
+/// The lines one read's block renders for a stored object, each by its `line_digest`, and behind them
+/// those that elements told since. A HARD of an additive or a folding session freezes it beside m0 as
+/// the `m0-inventory` unit, with `project` set to the digest of the project m0 was composed for. An `oversized` inventory holds no digest: the block's lines did not
 /// fit the unit's bounds. Parsing requires `lines`, so an inventory an earlier build stored reads
 /// as missing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -96,7 +96,7 @@ impl MemoryInventory {
         }
     }
 
-    /// Whether the block it stands for held kernel memory: a line, or lines too many to list.
+    /// Whether the block it stands for, or an element beside it, held kernel memory: a line, or lines too many to list.
     pub fn holds_memory(&self) -> bool {
         self.oversized || !self.lines.is_empty()
     }

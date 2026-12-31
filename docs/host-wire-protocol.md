@@ -2892,9 +2892,11 @@ placeholder or has it below each heading, m1 can hold summaries that this text w
 neither m0 nor m1. Each summary in m0 and in that block begins with a line `## <first>-<last> · `, the numbers of its
 messages, and the daemon indents such a line inside one. By these numbers the plugin finds a text of an earlier build in
 the session file that lacks a summary, and writes it once more. A change of the block's revision is a project-memory
-epoch. Under native fold authority, a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps that
+epoch. Under either fold authority, a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps that
 m0 as composed across an epoch while memory stays injected, the session stays in the project m0 was composed for, and
-the pass's own read still shows every line m0's block rendered for a stored object. The `HARD` that composes m0 records
+the pass's own read still shows every line m0's block rendered for a stored object. Two cases stand apart under Eidnara
+fold authority: a session marked `is_subagent` keeps its block by the rule stated for it below, and a primary session's
+m0 is rebuilt where the lines added since pass what elements may tell (below). The `HARD` that composes m0 records
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
 it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
@@ -2918,8 +2920,29 @@ restart, whose reopened kernel shows m0's lines, keeps m0. A withheld read is no
 memory. The first pass that keeps m0 across a changed revision or a pending state-sync epoch answers
 `project_memory_epoch: "held"` (Section 7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
 refreshes m1. A hold queues nothing: the next `HARD`, such as one of a render-configuration change, the idle TTL, or the
-first render after a fold-authority change resets the session, shows what its own read selects. A memory that another
-session adds while m0 is held reaches this session at that next `HARD`. Turning memory off by a route's configuration, a
+first render after a fold-authority change resets the session, shows what its own read selects. Under native fold
+authority a memory that another session adds while m0 is held reaches this session at that next `HARD`. Under Eidnara
+fold authority a primary session can be told it before that. A pass that holds m0 and whose window ends with a user's
+message that has text of its own, which the daemon knows it has not yet served or which a `SOFT` sends anew, appends to
+that message's text one element `<project-memory-added>`. It stands behind the automatic memory hint where the message has one, and it comes
+whatever `auto_search_enabled` says (Section 7.10.3). The element holds the lines of the memories that a block composed
+from the pass's own read would hold and that neither m0's block nor an element of an earlier pass holds, as the block
+renders them and in its order, as many as one element may hold, and one sentence behind them; the rest wait for the next
+such pass. So a memory of another project or of another person, or one captured from this session's own messages, is
+never told. A line is told once, and its message keeps the element at later passes. No other pass appends one: not a
+pass whose window ends with another message, so a memory stored inside a turn is told beside the user's next message;
+not a pass over a window that a suffix follows (Section 7.10.3); not a `HARD`; and not a pass other than a `SOFT` that
+cannot tell whether it served the message, as behind a daemon restart, where the lines wait for the user's next message. Where a pass's read
+shows every line of m0's block and no longer shows a told line as it was told, that pass serves m0 as composed and none
+of the elements told so far, so its output changes from the first message that carried one. The lines that the read
+still shows, a corrected one in its new words, are then told again, by that pass where its last message can take an
+element, else at the next message that can; until then no message holds them. A `SOFT`, and a pass whose window no
+longer holds a message that carries an element, do the same. Where the lines beyond the block pass what the build lets
+elements add to one m0, or one of them is too long for an element, m0 is rebuilt with them as `HARD` with
+`materialize_reason` `project_memory_epoch` unless a cause of higher priority names it. Every `HARD` composes what its
+read selects into m0 and serves no element, and a pass with memory off or of another project serves none. A block whose
+lines open with numbers is given no element, a file line is never told, and a session marked `is_subagent` is told
+nothing. Turning memory off by a route's configuration, a
 move to another project, a withheld read of an m0 that holds kernel memory, and an inventory line the pass's read does
 not show, such as a fact the read's caps push out or a file line of a read that cannot open the project root, rebuild m0
 at the next pass as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of higher priority names it.
@@ -2934,11 +2957,14 @@ that holds no memory and was composed from no read: while automatic injection is
 served rebuilds m0 as `HARD` with the project's memory, and a withheld read leaves m0 as it is until then. The first
 pass of a route opened with memory on does the same behind a route of the session opened with memory off. An m0 with no
 readable inventory, such as one a build before the inventory composed or one an earlier build stored, rebuilds once at
-the next pass on every additive profile, and that `HARD` records a readable inventory. An inventory past 256 KiB, or one
-that lists an item and whose core would pass the 512 KiB that a lineage copy scans the whole core under after a `HARD`
-or a `SOFT`, is recorded as oversized: such an m0 holds no epoch and rebuilds at the first one, or at the next pass if
-it had already held one. A pending state-sync epoch waits for an available read. Every other profile, and a session
-under Eidnara fold authority, rebuilds m0 at the first pass that observes an epoch. The agent guidance says that a line
+the next pass on every additive profile, and that `HARD` records a readable inventory. Under Eidnara fold authority such
+an m0 of a primary `pi` or `opencode-aisdk` session holds no epoch and rebuilds at the first one, and that `HARD`
+records the inventory. An inventory past 256 KiB, or one
+that lists an item and whose core would pass the 512 KiB that a lineage copy scans the whole core under after a pass
+that writes it, is recorded as oversized: such an m0 holds no epoch and rebuilds at the first one, or at the next pass if
+it had already held one. Under native fold authority a pending state-sync epoch waits for an available read; under
+Eidnara fold authority a pass whose read is withheld takes it too, and rebuilds m0. Every other profile rebuilds m0 at
+the first pass that observes an epoch. The agent guidance says that a line
 of the block which opens with a `mem_` id names an `eidnara_memory` handle, and that a line which opens with a number
 names none and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their ids, to
 confirm before using one. The lasting facts judged `episode` are selected after the other lasting facts, each group

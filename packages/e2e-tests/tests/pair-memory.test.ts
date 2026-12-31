@@ -59,11 +59,11 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
             expect(readFileSync(kept, "utf8")).toBe("kept");
             expect(existsSync(join(dir, "dump"))).toBe(false);
             const summary = readFileSync(join(out, "summary.json"), "utf8");
-            const { acts } = JSON.parse(summary) as PairSummary;
+            const { acts, sessions } = JSON.parse(summary) as PairSummary;
             const lines = readFileSync(join(out, "requests.jsonl"), "utf8").trimEnd().split("\n");
             const requests = lines.map((line) => {
-                const { session, seq, places } = JSON.parse(line) as RequestRecord;
-                return { session, seq, places };
+                const { session, seq, turn, places } = JSON.parse(line) as RequestRecord;
+                return { session, seq, turn, places };
             });
 
             const stored = acts.filter((act) => act.stored !== undefined);
@@ -74,14 +74,22 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
                 ["spaces-dunmore", 1],
                 ["velmont", 1],
             ]);
-            // It stands in every request from there to its withdrawal, also behind the fold.
+            // It stands in every request from there to its withdrawal, also behind the fold, but for one. Where B's agent
+            // withdraws a rule inside a turn, the elements of B's block leave together, and a rule that still stands is told
+            // again beside the next message that the user types.
             const untold = stored.flatMap(({ actor, seq, stored: word }) => {
                 const end = acts.find((act) => act.withdrawn === word)?.seq ?? Infinity;
-                return requests.filter(
+                const lacking = requests.filter(
                     (r) => r.session !== actor && r.seq > seq && r.seq <= end && !r.places[word!],
                 );
+                return lacking.map(({ session, turn }) => ({ session, turn, rule: word }));
             });
-            expect(untold).toEqual([]);
+            const retired = acts.find((act) => act.withdrawn === "quilmar")!;
+            const { turn } = requests.find((r) => r.seq === retired.seq)!;
+            expect(untold).toEqual([{ session: retired.actor, turn, rule: "tabs-brimwick" }]);
+            const next = requests.filter((r) => r.session === retired.actor && r.turn === turn + 1);
+            expect(next).not.toEqual([]);
+            expect(next.filter((r) => r.places["tabs-brimwick"]?.length !== 1)).toEqual([]);
 
             const withdrawals = acts.filter((act) => act.withdrawn !== undefined);
             expect(withdrawals.map((act) => [act.withdrawn, act.withdrawnGoneAtTurn])).toEqual([
@@ -97,6 +105,11 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
                 requests.filter((r) => r.session !== actor && (r.places[word!] ?? []).length > 1),
             );
             expect(servedTwice).toEqual([]);
+            // No change of the memory made either session's block anew. The key opens with the decision and its reason.
+            const passes = Object.values(sessions).flatMap(({ passes }) => Object.keys(passes));
+            expect(passes.filter((key) => key.startsWith("HARD "))).not.toEqual([]);
+            const rebuilt = /^HARD reason=project_memory_epoch /;
+            expect(passes.filter((key) => rebuilt.test(key))).toEqual([]);
             // The search sees more than the block: B's own tool call holds the rule as well.
             const ownCall = requests.filter(
                 (r) =>

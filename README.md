@@ -19,11 +19,12 @@ sessions, and a long session keeps working inside its context window where the h
   `read` or named in a `bash` command: paths of at most 256 bytes of
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
-  files, in a `<project-memory>` block of at most 4,000 tokens by default. Where the harness manages the context
-  window itself and `compaction.edits` is not set, an open session keeps its block while every line in it still
-  stands: what another session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
-  built anew for the next request after another session has added to it, and the provider's cache of the conversation
-  is written once more then. When the block is over its budget it tries the file and document lines first (the lines
+  files, in a `<project-memory>` block of at most 4,000 tokens by default. An open session keeps its block while every
+  line in it still stands. Where Eidnara manages the context window, or `compaction.edits` is set, a statement or open
+  work that another session adds is shown to the open session in a short note beside one of your next messages, and is
+  taken out again when it is corrected or retired; many additions at once come in a rebuilt block instead. In every
+  other session it comes in when the block is next built. `eidnara_search` finds it before that either way. When the
+  block is over its budget it tries the file and document lines first (the lines
   that name files and changed documents, not your rules), then the
   lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
   among them, and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it

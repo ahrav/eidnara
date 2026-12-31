@@ -1,5 +1,7 @@
 # nudge-b-auto-search-hint-injects-unauthored-text-into-a-user-block
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Task 3, second clause: "whether a caller-supplied value can cause injection of
@@ -61,6 +63,12 @@ is proved by the module's own suppression check,
 **raw user prompt** contains `<context_researcher-augmentation>`, `<eidnara-search-hint>`, or
 `<eidnara-search-auto>`. That check only makes sense because ingress bytes can carry
 those strings.
+
+Since #1993 a second envelope can stand behind this one, or alone:
+`<project-memory-added>`, with the memories that joined the project behind a held
+block and one sentence (`crates/daemon/src/memory_render.rs#render_added_memories`).
+It is appended to the same stored text and is plain text too. A user's own text
+with that tag is neither suppressed nor told apart from it.
 
 ### The injected content is not this turn's author's
 
@@ -127,6 +135,11 @@ Module default: `default_auto_search_enabled()` returns `true`
 Shipped setup path: `auto_search_active` is `!req.is_subagent &&
 req.auto_search_enabled` (`:3519`). No additional gate.
 
+Since #1993 that is the gate of the search alone. The record of the hint is also
+decided and served, with the search off, for a primary `pi` or `opencode-aisdk`
+session whose m0 is held (`crates/daemon/src/transform.rs#apply_once`,
+`hints_active`).
+
 Both sides agree, so the label is `default-production`.
 
 ## Failure scenario
@@ -185,7 +198,8 @@ The check is `always` with a coverage companion.
    verbatim and assert the served array distinguishes the two. It cannot today, so
    this is the failing half.
 5. Coverage companion: assert the independent preconditions, namely
-   `auto_search_active == true`, a hint decision with non-empty text, and the
+   `auto_search_active == true` or a held m0 with a memory that joined behind it, a
+   hint decision with non-empty text, and the
    target block present in the render. Do not assert that a model was misled.
 
 Existing checks are `:23075-23090` (empty decision suppresses future queries),

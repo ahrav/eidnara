@@ -91,8 +91,9 @@ this seam.
 History records cover HARD/refold rendering. Ordinary SOFT keeps existing m0
 but can replace m1 and other rendered units; pressure refold can rematerialize
 m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
-folding route whose memory is off while the m0 rebuild is owed
-(`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an m0
+folding pass that defers the m0 rebuild which memory that went off
+(`crates/daemon/src/transform.rs#memory_disable_due`), a move to another project
+or a line that its read does not show owes: that answer serves an m0
 composed for it, and the retained prefix stays stored. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
@@ -942,8 +943,8 @@ them without creating implementation tickets.
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
 [hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
-[core-prep]: ../../../crates/memory-store/src/lib.rs#L3745-L3777
-[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
+[core-prep]: ../../../crates/memory-store/src/lib.rs#prepare_core_state_for_write
+[transaction-prep]: ../../../crates/memory-store/src/lib.rs#transaction_content
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/kernel_routes/read.rs#L159-L248

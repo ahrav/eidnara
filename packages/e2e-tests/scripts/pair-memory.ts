@@ -11,7 +11,7 @@
  * `summary.json` tells under `takenBack` what A was given of them before and behind each act.
  *
  * With `--extra` a Pi session C of another project types on the same daemon, and `summary.json` tells under `extra` what
- * its requests hold of project memory.
+ * its requests hold of project memory. Its requests count in `total`, and in no act.
  *
  * With `--distance` B states one rule, A types `<n>` turns, B retires the rule, and A types on: what a withdrawal costs by
  * its distance from where A was told the rule.
@@ -93,7 +93,7 @@ const WORDS = Object.keys(RULES) as Word[];
 
 /** One model request of a session, against the request that the same session sent before it. */
 export interface RequestRecord {
-    /** The request's place among those of both sessions, from 1. */
+    /** The request's place among those of all sessions, from 1. */
     seq: number;
     session: Label;
     act: string;
