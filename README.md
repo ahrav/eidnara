@@ -1866,12 +1866,18 @@ the new place as a seeded statement does. A search finds it where the usual rule
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
 command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
-mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
+mark, it stops at that memory. The workspace that receives the file is served while the import writes it, in the order in
+which the memories were first written: until the command has printed its line, a search there can find a text that was
+corrected or retired later. A stopped import leaves what it stored, such earlier texts among them, until the same command
+has run to its end or you delete that workspace's memory; point no host at the workspace before that. A later import
+names each person that an earlier one named, by the same new
 name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
 the new place until you erase it there. The file is no way back from a delete or an erase under the data root that it
-came from: the keys are still taken there, so an import stops and stores nothing of what was erased.
+came from, or under one that an import of it wrote to: the keys are still taken there, so an import stops and stores
+nothing of what was erased. To finish an import that stopped, send the same command again and do not delete what it
+stored.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.
