@@ -68,3 +68,7 @@ records hold it as their first line.
 `draft-sentences.md` holds what a ticket would add to the two documents and the README for the member `cut`; none of
 it stands in them. OpenCode's executor carries an answer with its word at the output limit alone
 (`packages/opencode-plugin/src/hooks/context/memory-capture-native.ts`, one test in its own test file).
+
+Table G: table A's columns on a route that reads each typed message for its standing statements ahead of its
+extraction (`memory.statement_reading.enabled`), with the readings and the extractions that the host's model answered
+in place of the calls, and a last row for the first answer of a small piece cut at every seventh place.

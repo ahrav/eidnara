@@ -267,6 +267,9 @@ struct Tally {
     cut_calls: usize,
     sources_asked: usize,
     most_sources: usize,
+    /// The statement readings that the host's model answered, where table G turns them on. `calls` counts the
+    /// extractions alone.
+    reading_calls: usize,
     input_bytes: usize,
     /// The bytes of the answers as far as the model wrote them, and those of them that stood in a decision the
     /// daemon took.
@@ -289,6 +292,10 @@ struct Tally {
 }
 
 const PENDING: &str = "commit_seq IS NULL AND abandoned_at_ms IS NULL";
+
+/// Whether the route of a run reads each typed message for its standing statements ahead of its extraction
+/// (`memory.statement_reading.enabled`, which is off by default). Table G sets it for its own runs.
+static READS_STATEMENTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The time until the first source that waits is due, by the store's own columns.
 fn next_due_ms(store: &MemoryStore) -> i64 {
@@ -361,7 +368,14 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
     let (handler, store, _dir, project) =
         handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
     set_arm(&handler, arm);
-    let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+    let mut binding = binding_of(&project, harness, "ses");
+    if READS_STATEMENTS.load(std::sync::atomic::Ordering::Relaxed) {
+        binding.config.statement_reading = crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        };
+    }
+    let host = Host::bind(&handler, 7, binding);
     let mut rules = Rules::new();
     for start in (0..seeded).step_by(16) {
         let messages: Vec<Message> = (start..seeded.min(start + 16))
@@ -395,7 +409,21 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
             tally.last = work["state"].as_str().unwrap_or("?").to_owned();
             break;
         }
-        assert_eq!(work["system"], CAPTURE_SYSTEM_PROMPT);
+        if work["system"] != CAPTURE_SYSTEM_PROMPT {
+            // A statement reading of one typed message, which table G turns on: the scripted reader names each of
+            // the message's rules as a lasting statement of the user. No reading is cut.
+            let message = prompt_of(&work)["message"].as_str().unwrap().to_owned();
+            let statements: Vec<Value> = (rules.get(&message).into_iter().flatten())
+                .map(|rule| json!({"quote": rule, "holds": "lasting", "speaker": "user", "category": "CONFIG_VALUES"}))
+                .collect();
+            tally.reading_calls += 1;
+            tally.input_bytes +=
+                work["system"].as_str().unwrap().len() + work["prompt"].as_str().unwrap().len();
+            let read = json!({"statements": statements}).to_string();
+            let told = host.submit(&work, json!({"output": read})).await;
+            assert_eq!(told["state"], "processed", "{told}");
+            continue;
+        }
         let (answer, edges) = scripted(&work, &rules);
         tally.calls += 1;
         tally.sources_asked += edges.len();
@@ -1175,4 +1203,95 @@ async fn h379_the_switch_of_the_environment() {
             "SELECT COALESCE(SUM(failures),0) FROM memory_capture_jobs"
         ),
     );
+}
+
+/// Table G: the rows of table A on a route that reads each typed message for its standing statements ahead of its
+/// extraction (`memory.statement_reading.enabled`, off by default). The scripted reader names each rule of a typed
+/// message as a lasting statement of the user; the first extraction's answer is cut once, and no reading is cut.
+/// Then the first answer of a small piece cut at every seventh place, with the daemon keeping, as table C counts it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_g_with_statement_readings() {
+    READS_STATEMENTS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let shape = Shape {
+        turns: 8,
+        rules: 2,
+        reply_bytes: 600,
+    };
+    let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
+    assert_eq!(uncut.stored_rules, shape.stated());
+    println!(
+        "H379|G|uncut|sources={}|answer_bytes={}|readings={}|extractions={}|input_bytes={}|stored_rules={}",
+        shape.sources(),
+        layout.bytes,
+        uncut.reading_calls,
+        uncut.calls,
+        uncut.input_bytes,
+        uncut.stored_rules
+    );
+    println!(
+        "H379|G|arm|place|cut_bytes|whole_at_cut|told|taken_behind_cut|readings|extractions|sources_asked|input_bytes|stored_rules|stored_sources|given_up|pending|failures|same_as_uncut"
+    );
+    let edge = |k: usize| k.checked_sub(1).map_or(HEAD, |before| layout.edges[before]);
+    let inside = |k: usize| (edge(k) + layout.edges[k]) / 2;
+    let n = shape.sources();
+    let places = [
+        ("inside-1".to_owned(), inside(0)),
+        ("behind-1".to_owned(), edge(1)),
+        ("behind-8".to_owned(), edge(8)),
+        (format!("inside-{n}"), inside(n - 1)),
+        ("last-byte".to_owned(), layout.bytes - 1),
+    ];
+    for arm in [
+        Arm::Word("provider_unavailable"),
+        Arm::Word("output_limit"),
+        Arm::Text,
+        Arm::Keep,
+    ] {
+        for (place, bytes) in &places {
+            let (tally, first) = run(arm, shape, Cut::First(*bytes)).await;
+            println!(
+                "H379|G|{}|{place}|{bytes}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                arm.name(),
+                layout.edges.iter().filter(|&&edge| edge <= *bytes).count(),
+                told(&tally),
+                first.taken_behind_cut.unwrap_or(-1),
+                tally.reading_calls,
+                tally.calls,
+                tally.sources_asked,
+                tally.input_bytes,
+                tally.stored_rules,
+                tally.stored_sources,
+                tally.given_up,
+                tally.pending,
+                tally.failures,
+                tally.summaries == uncut.summaries
+            );
+        }
+    }
+    let small = Shape {
+        turns: 3,
+        rules: 2,
+        reply_bytes: 200,
+    };
+    let (uncut, layout) = run(Arm::Keep, small, Cut::Never).await;
+    let (mut places, mut differs, mut taken_not_whole, mut unsettled) = (0, 0, 0, 0);
+    for bytes in (1..layout.bytes).step_by(7) {
+        let (tally, first) = run(Arm::Keep, small, Cut::First(bytes)).await;
+        let whole = layout.edges.iter().filter(|&&edge| edge <= bytes).count();
+        places += 1;
+        differs += usize::from(tally.summaries != uncut.summaries);
+        taken_not_whole += usize::from(first.taken_behind_cut != Some(whole as i64));
+        unsettled += usize::from(
+            tally.pending != 0
+                || tally.given_up != 0
+                || tally.stored_sources != small.sources() as i64,
+        );
+    }
+    println!(
+        "H379|G|every-seventh-place|sources={}|answer_bytes={}|places={places}|differs_from_uncut={differs}|taken_not_whole={taken_not_whole}|unsettled={unsettled}",
+        small.sources(),
+        layout.bytes
+    );
+    READS_STATEMENTS.store(false, std::sync::atomic::Ordering::Relaxed);
 }

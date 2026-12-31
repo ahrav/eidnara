@@ -19,3 +19,10 @@ the environment's switch     `cargo test --locked -p daemon --lib h379_the_switc
                              (00:27 UTC on 31 December):
                              H379|S|EIDNARA_CAPTURE_KEEP_CUT=unset|told=processed|taken=0|failures=4
                              H379|S|EIDNARA_CAPTURE_KEEP_CUT=1|told=processed|taken=2|failures=0
+table-g.txt                  one run of `h379_table_g`, 00:33 UTC on 31 December, on the sources of the commit that
+                             adds it: table A's piece on a route with statement readings on.
+checks behind the changes    `cargo clippy --locked -p daemon --all-targets --all-features -- -D warnings` exit 0
+                             (00:20 and 00:27 UTC); `bun run lint` exit 0 and `bun test` 1763 pass, 0 fail in
+                             packages/pi-plugin; `bun run lint` exit 0 (36 warnings and 1 info, none in a changed
+                             file) and `bun test` 7496 pass, 2 skip, 0 fail in packages/opencode-plugin (00:21 to
+                             00:27 UTC, on 7f63d87da1); `bun run typecheck` exit 0 in both.
