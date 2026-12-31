@@ -1421,7 +1421,9 @@ repository.
   out rests first, for a second and twice as long each time, up to 128. Where `memory.statement_reading` is on, a
   reading counts as one of the two that a message gets, and behind the second it is extracted without one; the daemon
   forgets this count when it ends. The daemon takes no count back on `cancelled`, since a claim and a cancel in turn
-  would then never rest. A Pi that ends without a word costs the same, and sooner than behind the 180 seconds. A claim
+  would then never rest. A Pi that ends without a word costs the same, and sooner than behind the 180 seconds.
+  Ticket #1881 replaced this for a reading: an issue that ended with no answer of a model, by `cancelled`, by `provider_unavailable` or by a harness that left, is taken back, and the source rests behind it for a second and twice as long each time, up to 128, so a claim and a cancel in turn still rest; a claim that finds such a reading still held for a harness that left ends that lease; an issue whose 180 seconds ran out with its route still there counts as one of the two, and a reading given up behind the second, or behind six hours from its message's first enqueue where an issue of it was taken back, is logged and marked on its row.
+  A claim
   also publishes what an earlier answer left unpublished, and a request that does not wait for it goes out without that,
   so such a statement can come one turn later. OpenCode asks as a session opens too since ticket #2134, once for each:
   as it creates the session, as a terminal names one that is opened again, or at the first prompt of an `opencode run`
