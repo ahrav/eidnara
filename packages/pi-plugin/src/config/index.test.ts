@@ -1990,6 +1990,78 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
+    // Rejects a loader that takes a slip for the default, and one that lets a project's file decide the block or that
+    // tells of its form there.
+    it("a_wrong_form_of_the_blocks_switch_is_a_no_in_the_users_file_alone", () => {
+        const { auto_inject: _, ...OTHERS } = EidnaraConfigSchema.parse({}).memory;
+        for (const [loader, load] of Object.entries(loaders)) {
+            // Each with what it reads as in the user's file, whether it is a slip there, and whether the key stands.
+            for (const [block, reads, isSlip, stands] of [
+                ['{"enabled": "value-of-the-file"}', false, true, true],
+                ['{"enabled": "false"}', false, true, true],
+                ['{"enabled": "true"}', false, true, true],
+                ['{"enabled": 0}', false, true, true],
+                ['{"enabled": 1}', false, true, true],
+                ['{"enabled": null}', false, true, true],
+                ["false", false, true, false],
+                ["true", false, true, false],
+                ["null", false, true, false],
+                ["[]", false, true, false],
+                ['{"enabled": false}', false, false, true],
+                ['{"enabled": true}', true, false, true],
+                ["{}", true, false, false],
+            ] as const) {
+                const text = `{"memory": {"auto_inject": ${block}}}`;
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const path = writeUserConfig(home, text);
+
+                const own = load(cwd);
+
+                const { auto_inject, ...others } = own.config.memory;
+                expect({
+                    loader,
+                    text,
+                    auto_inject,
+                    others,
+                    told: own.warnings.filter((told) => told.includes("memory.auto_inject")),
+                }).toEqual({
+                    loader,
+                    text,
+                    auto_inject: { enabled: reads },
+                    others: OTHERS,
+                    told: isSlip
+                        ? [
+                              expect.stringContaining(
+                                  `] ${path}: memory.auto_inject.enabled is no boolean, so the user config counts as setting it to false.`,
+                              ),
+                          ]
+                        : [],
+                });
+                expect(own.warnings.join("\n")).not.toContain("value-of-the-file");
+
+                withHome(makeTempRoot("eidnara-pi-home-"));
+                writeProjectConfig(cwd, text);
+
+                const { config, warnings } = load(cwd);
+
+                expect({ loader, text, memory: config.memory, warnings }).toEqual({
+                    loader,
+                    text,
+                    memory: EidnaraConfigSchema.parse({}).memory,
+                    warnings: stands
+                        ? [
+                              expect.stringContaining(
+                                  "Ignoring memory.auto_inject from project config",
+                              ),
+                          ]
+                        : [],
+                });
+            }
+        }
+    });
+
     // Rejects a loader that takes the defaults or the other tier's values for such a file, and one that names one file of two.
     it("every memory switch, for a file that gives no object, over the other tier's true, and names the file", () => {
         const on = JSON.stringify({

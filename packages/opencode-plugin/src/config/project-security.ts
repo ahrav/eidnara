@@ -653,7 +653,10 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 }
 
 const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote", "auto_capture"] as const;
-type MemorySwitch = (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] | "auto_search.enabled";
+type MemorySwitch =
+    | (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number]
+    | "auto_search.enabled"
+    | "auto_inject.enabled";
 
 export const PROJECT_TIER_IGNORED =
     "Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
@@ -832,8 +835,9 @@ export function memorySwitchIn(
 
 /**
  * `config` takes each tier's no to a memory switch: its `false`, a form that `memorySwitchIn` cannot read, and a file
- * that gives no object, which is a no to all of them. A no to one of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` holds from
- * either tier; of `auto_search.enabled`, which a project may turn on again, the last tier that says anything decides,
+ * that gives no object, which is a no to all of them but `auto_inject.enabled`: memory is off whole there. A no to one of
+ * `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` holds from either tier, and one to `auto_inject.enabled` from the user's alone;
+ * of `auto_search.enabled`, which a project may turn on again, the last tier that says anything decides,
  * also over what a schema recovery made of it. So `tiers` stand in the order of the merge, the user's first.
  * One warning for each `false` that a schema recovery had replaced names the tiers it counts from, one for each wrong form
  * names the key and the file, and one for each file that gives no object names the file. The user tier's literal `false` of `enabled`, which no project may set, is kept as well.
@@ -847,9 +851,13 @@ export function keepMemorySwitchOptOuts(
         config.enabled = false;
         warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
     }
-    const settle = (key: MemorySwitch, value = true, { lastDecides = false } = {}): boolean => {
+    const settle = (
+        key: MemorySwitch,
+        value = true,
+        { lastDecides = false, from = tiers } = {},
+    ): boolean => {
         // What stands beside an unread file is not told of as its own.
-        const said = tiers
+        const said = from
             .map((tier) => ({
                 ...tier,
                 says: tier.unread ? ("unread" as const) : memorySwitchIn(tier.raw, key),
@@ -884,6 +892,11 @@ export function keepMemorySwitchOptOuts(
         lastDecides: true,
     });
     memory.auto_search = { ...memory.auto_search, enabled };
+    // The schema gives one `auto_inject` object to every load that names no `memory`, so it is replaced and not written to.
+    const from = tiers.filter(({ tier, unread }) => tier === "user" && !unread);
+    memory.auto_inject = {
+        enabled: settle("auto_inject.enabled", memory.auto_inject.enabled, { from }),
+    };
     for (const { path, unreadPath } of tiers.filter(({ unread }) => unread))
         warnings.push(
             `${shownFilePath(unreadPath ?? path ?? "")} gives no JSON object and may turn memory off, so memory is off.`,
@@ -903,7 +916,7 @@ export function loadBeside<T>(path: string, load: (beside: string) => T | null):
  * literal `false` of `enabled` and below `memory`, and the user's whole `pi` and `system_prompt_injection`, so that
  * neither a plugin nor a project turns on or widens what that file turns off or restricts. A `context_researcher` that
  * the user's file sets up in any way stays off. The switches that `keepMemorySwitchOptOuts` settles are all off
- * for the file that cannot be read, whatever this one says. A file with an unknown key comes back whole, and the loader's check of the keys refuses
+ * for the file that cannot be read, whatever this one says, but for `auto_inject.enabled`, which this one can turn off. A file with an unknown key comes back whole, and the loader's check of the keys refuses
  * it. The tier's path is then that of the `eidnara.json`, so that a text on a value names the file that holds it.
  */
 export function optOutsBeside(beside: TierText | null): Partial<TierText> {

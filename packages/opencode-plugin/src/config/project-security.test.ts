@@ -1360,14 +1360,56 @@ describe("keepMemorySwitchOptOuts", () => {
         }
     });
 
-    // Rejects a guard that writes into the one object that the schema gives to every load.
+    // Rejects a guard that settles the block over every tier, and one that takes an unread file for a no to it.
+    it("goes by the user tier alone of the block, and by no file that was not read", () => {
+        const block = (value: unknown) => ({ memory: { auto_inject: value } });
+        const user = (value: unknown) => ({ tier: "user" as const, raw: block(value) });
+        const project = (value: unknown) => ({ tier: "project" as const, raw: block(value) });
+        const unread = { raw: {}, path: "/f", unread: true };
+        for (const [tiers, merged, expected, isRestored] of [
+            [[project({ enabled: false })], true, true, false],
+            [[project({ enabled: "false" })], true, true, false],
+            [[project(false)], true, true, false],
+            [[project({ enabled: true })], false, false, false],
+            [[user({ enabled: true }), project({ enabled: 0 })], true, true, false],
+            [[{ ...unread, tier: "project" as const }], true, true, false],
+            [[{ ...unread, tier: "user" as const }], true, true, false],
+            [[user({})], true, true, false],
+            // What a schema recovery made of the user's own no.
+            [[user({ enabled: false }), project({ enabled: true })], true, false, true],
+            [[user({ enabled: 0 })], true, false, false],
+            [[user(false)], true, false, false],
+        ] as const) {
+            const { memory } = EidnaraConfigSchema.parse({});
+            const loaded = {
+                enabled: true,
+                memory: { ...memory, auto_inject: { enabled: merged } },
+            };
+            const told = keepMemorySwitchOptOuts(loaded, tiers).filter((warning) =>
+                warning.includes("auto_inject"),
+            );
+            expect([tiers, loaded.memory.auto_inject]).toEqual([tiers, { enabled: expected }]);
+            // Without a path the guard names no file, and a load warns of a slip in its place.
+            expect(told).toEqual(
+                isRestored
+                    ? [
+                          "Config recovery kept memory.auto_inject.enabled false because the user config sets it to false.",
+                      ]
+                    : [],
+            );
+        }
+    });
+
+    // Rejects a guard that writes into the one object that the schema gives to every load that names no `memory`.
     it("leaves the schema's own defaults as they are", () => {
-        const loaded = EidnaraConfigSchema.parse({});
-        expect(loaded.memory.auto_search).toBe(EidnaraConfigSchema.parse({}).memory.auto_search);
-        keepMemorySwitchOptOuts(loaded, [
-            { tier: "user", raw: { memory: { auto_search: { enabled: false } } } },
-        ]);
-        expect(loaded.memory.auto_search.enabled).toBe(false);
-        expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(true);
+        for (const block of ["auto_search", "auto_inject"] as const) {
+            const loaded = EidnaraConfigSchema.parse({});
+            expect(loaded.memory[block]).toBe(EidnaraConfigSchema.parse({}).memory[block]);
+            keepMemorySwitchOptOuts(loaded, [
+                { tier: "user", raw: { memory: { [block]: { enabled: false } } } },
+            ]);
+            expect(loaded.memory[block].enabled).toBe(false);
+            expect(EidnaraConfigSchema.parse({}).memory[block].enabled).toBe(true);
+        }
     });
 });

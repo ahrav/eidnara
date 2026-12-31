@@ -26,9 +26,9 @@
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
 //! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
-//! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again. Each of the four
+//! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again, and in the user's tier for `memory.auto_inject.enabled`. Each of these
 //! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
-//! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
+//! one of the same file to stand in for it, turns all but the last off in the same way. A route's load takes the file of a held document that
 //! turned memory off, and a user's that listed transient tools ([`KeptList`]), for removed only where two lookups at least [`REMOVAL_WAIT`]
 //! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory, capture or the review off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
@@ -1748,8 +1748,17 @@ impl ConfigCache {
                         &mut effective.auto_search.enabled,
                         "",
                     ),
+                    (
+                        ConfigKey::MemoryAutoInjectEnabled,
+                        own.memory_auto_inject,
+                        &mut effective.memory_auto_inject,
+                        "",
+                    ),
                 ] {
-                    let still_on = !unread || searches && key == ConfigKey::AutoSearchEnabled;
+                    // Memory is off whole under an unread file, so the block's switch stays as it is.
+                    let still_on = !unread
+                        || key == ConfigKey::MemoryAutoInjectEnabled
+                        || searches && key == ConfigKey::AutoSearchEnabled;
                     *switch &= is_on && still_on;
                     if !is_on {
                         warnings.push(format!(
@@ -2988,12 +2997,14 @@ fn narrow_review(effective: &mut DaemonConfig, user: Option<&Value>, tier: Optio
     effective.contradiction_candidates_enabled &= by_tier.contradiction_candidates_enabled;
 }
 
-/// The switches that a tier turns off with anything but a `true`: a form that nobody can read can be a no.
-const SWITCHES_OFF_IN_ANY_FORM: [ConfigKey; 4] = [
+/// The switches that a tier turns off with anything but a `true`: a form that nobody can read can be a no. A user-only
+/// one is off by the user's tier alone.
+const SWITCHES_OFF_IN_ANY_FORM: [ConfigKey; 5] = [
     ConfigKey::MemoryEnabled,
     ConfigKey::MemoryAutoPromote,
     ConfigKey::MemoryAutoCapture,
     ConfigKey::AutoSearchEnabled,
+    ConfigKey::MemoryAutoInjectEnabled,
 ];
 
 /// What `tier` says of the switch at `pointer`, or `None` where it leaves the switch out. A value that is no boolean and
@@ -3016,6 +3027,10 @@ fn wrong_form_warnings(tier: &Value, tier_name: &str, file: &str) -> Vec<String>
     let has_block = tier.get("memory").is_some_and(Value::is_object);
     let mut told = Vec::new();
     for key in SWITCHES_OFF_IN_ANY_FORM {
+        // The merge ignores a project's value of such a key in any form, and says so where the key stands.
+        if tier_name != "user" && matches!(key.tier_class(), TierClass::UserOnly) {
+            continue;
+        }
         let is_memory = key == ConfigKey::MemoryEnabled;
         let pointer = key.pointer();
         let is_false = tier.pointer(pointer) == Some(&Value::Bool(false));
@@ -3206,7 +3221,7 @@ fn apply_key(
             }
         }
         ConfigKey::MemoryAutoInjectEnabled => {
-            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+            if let Some(enabled) = switch_at(tier, pointer) {
                 cfg.memory_auto_inject = enabled;
             }
         }
@@ -7991,6 +8006,61 @@ mod memory_switch {
         }
     }
 
+    /// A user's file that the daemon refuses for another of its settings keeps its own no to the memory block, a slip too, over the document that stands in for it. With the file right again the block is on. A project's file has no say, refused or broken, and a user's file that gives no object is left to `memory.enabled`. An entry of the loop that takes the word of a project's own file fails here, and so does one that takes a file that gives no object for a no, or a load that tells of the form of a project's earlier version.
+    #[test]
+    fn a_refused_users_file_keeps_its_no_to_the_blocks_switch() {
+        const HOLDS: &str =
+            "/memory/auto_inject/enabled in the rejected user tier reads as false and still holds";
+        let refused = |block: &str| {
+            format!(
+                r#"{{ "memory": {{ "auto_inject": {block} }}, "compaction": {{ "modle": 1 }} }}"#
+            )
+        };
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            let mut cache = ConfigCache::default();
+            let mut at = 0;
+            let mut load = |text: &str| {
+                at += 1_000;
+                write_tier(dir.clone(), Some(text), at);
+                cache.effective_for_env(home.path().to_str(), None, project.path())
+            };
+            // In a project's file a slip stands in, where the load tells of no form.
+            let admitted = match user_tier {
+                true => "{}",
+                false => r#"{ "memory": { "auto_inject": false } }"#,
+            };
+            for block in [r#"{ "enabled": false }"#, r#"{ "enabled": 0 }"#, "false"] {
+                assert!(load(admitted).0.memory_auto_inject, "{block}");
+
+                let (config, warnings) = load(&refused(block));
+
+                assert_ne!(config.admission, ConfigAdmission::Admitted);
+                assert!(config.memory_enabled, "{block}");
+                assert_eq!(config.memory_auto_inject, !user_tier, "{block}");
+                let told = warnings.iter().any(|told| told == HOLDS);
+                assert_eq!(told, user_tier, "{warnings:?}");
+                let names_it = warnings.iter().any(|told| told.contains("auto_inject"));
+                assert_eq!(names_it, user_tier, "{warnings:?}");
+            }
+            let (config, _) = load(&refused(r#"{ "enabled": true }"#));
+            assert!(config.memory_auto_inject);
+
+            // No earlier version stands in for the file behind a start.
+            write_tier(dir.clone(), Some("[]"), 1_000);
+            let (config, warnings) = ConfigCache::default().effective_for_env(
+                home.path().to_str(),
+                None,
+                project.path(),
+            );
+            assert!(!config.memory_enabled && config.memory_auto_inject);
+            let told = warnings.iter().any(|told| told.contains("auto_inject"));
+            assert!(!told, "{warnings:?}");
+        }
+    }
+
     /// A project may turn the user's search hint on again, also where the user's file is refused for another of its settings; one that says nothing of it leaves the user's no. A daemon that holds the refused file's no over the project's word fails here, and so does one that takes a project's silence for a yes.
     #[test]
     fn a_projects_search_hint_stays_on_over_a_refused_users_no() {
@@ -9809,6 +9879,60 @@ mod memory_switch {
             (switches(&config), warnings),
             ([true, false, true, true], both)
         );
+    }
+
+    /// A no to the memory block holds in any form in the user's own file, and in no form in a project's. A load that leaves a slip at the default fails here, and so does one that lets a project's file decide the switch, or that tells of its form there.
+    #[test]
+    fn a_wrong_form_of_the_blocks_switch_is_a_no_in_the_users_file_alone() {
+        const NOT_BOOLEAN: &str = "/memory/auto_inject/enabled in the user tier is not a literal boolean; it counts as false";
+        const USER_ONLY: &str =
+            "ignoring /memory/auto_inject/enabled from project tier; setting is user-tier only";
+        // Each with what it reads as in the user's file, whether it is a slip there, and whether the key stands.
+        for (block, reads, is_slip, stands) in [
+            (r#"{ "enabled": "false" }"#, false, true, true),
+            (r#"{ "enabled": "true" }"#, false, true, true),
+            (r#"{ "enabled": 0 }"#, false, true, true),
+            (r#"{ "enabled": 1 }"#, false, true, true),
+            (r#"{ "enabled": null }"#, false, true, true),
+            (r#"{ "enabled": {} }"#, false, true, true),
+            ("false", false, true, false),
+            ("true", false, true, false),
+            ("null", false, true, false),
+            ("[]", false, true, false),
+            (r#"{ "enabled": false }"#, false, false, true),
+            (r#"{ "enabled": true }"#, true, false, true),
+            ("{}", true, false, false),
+        ] {
+            let text = format!(r#"{{ "memory": {{ "auto_inject": {block} }} }}"#);
+            for user_tier in [true, false] {
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                write_tier(dir.clone(), Some(&text), 1_000);
+                let (config, warnings) = ConfigCache::default().effective_for_env(
+                    home.path().to_str(),
+                    None,
+                    project.path(),
+                );
+                let file = dir.join("eidnara.jsonc");
+                let told = match user_tier {
+                    true => {
+                        is_slip.then(|| format!("{NOT_BOOLEAN} (config file {})", file.display()))
+                    }
+                    false => stands.then(|| USER_ONLY.to_owned()),
+                };
+                assert_eq!(
+                    (config.memory_auto_inject, warnings),
+                    (reads || !user_tier, Vec::from_iter(told)),
+                    "user's file {user_tier}: {text}"
+                );
+                assert_eq!(switches(&config), [true; 4], "{text}");
+            }
+        }
+        for text in ["{}", r#"{ "memory": {} }"#] {
+            let (config, warnings) = read_alone(true, text);
+            assert!(config.memory_auto_inject && warnings.is_empty(), "{text}");
+        }
     }
 
     /// Of a key that an object holds twice the last value counts, as for the plugins, and the load says so of either tier's file. A daemon that keeps the first value or says nothing fails here, and so does one that tells of a key in a value that was itself replaced.

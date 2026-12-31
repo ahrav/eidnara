@@ -1210,6 +1210,46 @@ async fn switching_auto_inject_off_delivers_no_block_and_search_still_finds_the_
     assert_eq!(project_memory_block(&off), None, "{off}");
 }
 
+/// The switch in the user's own file, in the words that a person can write it: a slip keeps the block out as a `false`
+/// does. A load that takes a slip for the default serves the stored rule here.
+#[tokio::test]
+async fn a_slip_in_the_blocks_switch_takes_the_block_out_of_the_first_request() {
+    let (handler, _store, dir, project) = delivery_handler(capture_config()).await;
+    capture(&handler, FIRST, "s1", &[("m1", "user", PNPM)], |_, _| {
+        vec![fact(PNPM)]
+    })
+    .await;
+    let user = dir.path().join("eidnara.jsonc");
+    let mut held = Vec::new();
+    for (channel, block) in (SWITCHED_OFF..).zip([
+        r#"{ "enabled": true }"#,
+        r#"{ "enabled": "false" }"#,
+        r#"{ "enabled": 0 }"#,
+        "false",
+    ]) {
+        std::fs::write(
+            &user,
+            format!(r#"{{ "memory": {{ "auto_inject": {block} }} }}"#),
+        )
+        .unwrap();
+        let config = crate::config::ConfigCache::default().effective_for_paths(&user, &project);
+        let session = format!("s-{channel}");
+        bind(&handler, channel, &project, &session, config);
+        let served = serve(&handler, channel, &session).await;
+        let rule = project_memory_block(&served).map(|block| block.contains(&stated(PNPM)));
+        held.push((block, rule));
+    }
+    assert_eq!(
+        held,
+        [
+            (r#"{ "enabled": true }"#, Some(true)),
+            (r#"{ "enabled": "false" }"#, None),
+            (r#"{ "enabled": 0 }"#, None),
+            ("false", None),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn another_projects_statement_is_not_delivered() {
     let (handler, _store, dir, project) = delivery_handler(capture_config()).await;
