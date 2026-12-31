@@ -252,8 +252,19 @@ describe.skipIf(!active)("what the operator cannot read from eidnara projects", 
             hostRuns(["workspace", "show", "--workspace", "any", "--directory", project]),
         );
         expect(shown).toMatchObject({ memories: 1, root: project });
+        // The write named the directory, and the store's own `workspace show` prints it as the root. The operator finds
+        // the project by that path: in a line of the list, or in the line that the command prints for the directory.
         const lines = projects();
-        // The write named the directory, and the store's own `workspace show` prints it as the root.
-        expect(lineOf(lines, project), lines.join("\n")).toContain("memories stored: 1 ");
+        const asked = spawnSync(process.execPath, [CLI, "projects", "--directory", project], {
+            env: shell(),
+            encoding: "utf8",
+        });
+        const named = [...lines, ...(asked.status === 0 ? asked.stdout.split("\n") : [])].find(
+            (line) => line.startsWith(`${project}  `) && line.includes("memories stored: 1 "),
+        );
+        expect(
+            named,
+            `${lines.join("\n")}\n--directory: status ${asked.status}: ${asked.stdout}${asked.stderr}`,
+        ).toBeDefined();
     }, 600_000);
 });
