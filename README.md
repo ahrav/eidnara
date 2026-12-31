@@ -1297,6 +1297,12 @@ runs them on a build of the default branch, whose gateway binds version 2 and li
 cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned
 build of release 1, which binds version 1 alone.
 
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
+correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
+states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
+`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
+`shared-case-3-`.
+
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
 that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
