@@ -1,0 +1,15 @@
+{
+ "writes": 10,
+ "a record that p-2 alone reads, in p-1's workspace": {
+  "unchanged": 10,
+  "whole_equal": 0,
+  "whole_other": 0,
+  "the_other_principal_finds_it": 10
+ },
+ "a record that p-1 alone reads": {
+  "unchanged": 0,
+  "whole_equal": 0,
+  "whole_other": 10,
+  "the_other_principal_finds_it": 10
+ }
+}

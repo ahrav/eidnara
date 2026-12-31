@@ -62,6 +62,7 @@ test files).
 - `other-store.ts`: the word of a state taken to a second data root that holds a workspace of the same name
   (`evidence/other-store-t2-at-bb32cde705.json` holds the wrong `unchanged` of the commit before the data root went
   into the word).
+- `own.ts`: records that one principal alone reads, written by the build's seeding mode into a host's workspace.
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the second, `*-prod-*` from the
   production payloads.
