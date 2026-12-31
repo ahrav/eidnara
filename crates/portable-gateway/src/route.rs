@@ -1040,4 +1040,61 @@ mod tests {
             assert!(joined.contains(&stated), "the document states {stated:?}");
         }
     }
+
+    /// What Bind's route is opened with for the workspace `main` that no statement maps, bound for `admin` in the host
+    /// session `s-1` under a launch for `organization`: the root, the session and the principal that the daemon is sent.
+    async fn sent_to_the_daemon(organization: Option<&str>) -> (String, String, Option<String>) {
+        let request = BindRequest {
+            request_id: "b-1".to_owned(),
+            versions: vec![1, 2],
+            workspace: "main".to_owned(),
+            principal: "admin".to_owned(),
+            host_session: "s-1".to_owned(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned()],
+            directory: None,
+            existing_project: false,
+        };
+        let identity = Identity::named(&request).ok().unwrap();
+        let config = GatewayConfig::new("/no/connection/file");
+        let config = match organization {
+            Some(organization) => config.with_organization(organization).unwrap(),
+            None => config,
+        };
+        let sent = Mutex::new(None);
+        let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
+            let root = root.to_str().unwrap().to_owned();
+            *sent.lock().unwrap() = Some((root, session.to_owned(), principal.map(str::to_owned)));
+            Ok::<(), Unreachable>(())
+        };
+        let opened = super::open_with(&config, &identity, open_route).await;
+        assert!(opened.is_ok(), "the route opens");
+        sent.into_inner().unwrap().unwrap()
+    }
+
+    /// The daemon is sent an organization's own root and session for a Bind, and for a launch that names none the root
+    /// and the session that such a launch always had. The digests are those of `sha256sum` over the bytes that the
+    /// functions of `identity` document, as in that module's test. A gateway that left the organization out where it
+    /// resolves the root, or where it opens the route with its session, fails here.
+    #[tokio::test]
+    async fn a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization() {
+        let root = |digest: &str| format!("/proc/eidnara-workspace/./{digest}");
+        let admin = Some("admin".to_owned());
+        assert_eq!(
+            sent_to_the_daemon(None).await,
+            (
+                root("c537d46f4cb4a58c7124f34e91d866282c6c910f507045e96e44074f29fcb9bf"),
+                "gw-887d70314681dac806a818fe377bfcdf8eebc2035654e3969fcbafd8dfce3c68".to_owned(),
+                admin.clone()
+            )
+        );
+        assert_eq!(
+            sent_to_the_daemon(Some("acme")).await,
+            (
+                root("5346c0c5f85a0087214228603a69435d04f492322b8eb330a905b5d1c28ce3cc"),
+                "gw-eda80a552bcda25206bcb30588a70808a399da724ec7895ddf7da1a7d308192f".to_owned(),
+                admin
+            )
+        );
+    }
 }
