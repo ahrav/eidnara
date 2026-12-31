@@ -2571,7 +2571,8 @@ exception and no precedent.
   a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
   silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
   its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
-  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
+  and from whether the session has a route at the toast's turn, and anew behind a start that is refused for the build
+  (D124). So a toast that waits can name a start that has ended;
   and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
   not those of a start.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
@@ -2700,7 +2701,10 @@ exception and no precedent.
   has more than 75 words. A text that is longer loses its less important sentences, by a rank that each has, and says
   that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do
   against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi
-  the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer.
+  the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer. A start
+  that is refused for the build is the one cause with a second notice: a message that is typed there brings one warning
+  in OpenCode for a project while the outage lasts, also where the first notice was shown, since that one comes before
+  anything is typed. In Pi no warning comes, and its footer changes.
 - Once a sentence finds no room, none that is less important is shown, however short it is. Else a user behind a gateway
   could read of the way past it alone, since that one is shorter than the way through it. The first cause and the steps
   against it always have room, which a test holds over the texts of both plugins.
