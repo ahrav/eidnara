@@ -26275,7 +26275,9 @@ mod tests {
             ["a", "b", "a/beneath"].map(|end| format!("{}/{end}", dir.path().display()));
         let (core, meta) = (CoreState::empty(), ModuleMeta::default());
         store.commit("ses", None, &core, &meta).unwrap();
-        insert_stored_roots(&store, &[&a, &b]);
+        let mark = format!("{}/third\0{HERS}", dir.path().display());
+        insert_stored_roots(&store, &[&a, &b, &mark]);
+        let marks = vec![PathBuf::from(mark)];
         let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let (asked, seen) = (store.clone(), resolved.clone());
         BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
@@ -26286,8 +26288,8 @@ mod tests {
         let (beneath, own) = (ask(&beneath_a), ask(&a));
         let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
         BEFORE_ROOT_RESOLUTION.set(None);
-        assert_eq!(beneath.unwrap(), (Some(false), Vec::new()));
-        assert_eq!(own.unwrap(), (Some(true), Vec::new()));
+        assert_eq!(beneath.unwrap(), (Some(false), marks.clone()));
+        assert_eq!(own.unwrap(), (Some(true), marks));
         assert!(held.is_ok());
         let released = [&beneath_a, &a, &b, &a].map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();

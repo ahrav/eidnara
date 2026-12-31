@@ -17,6 +17,7 @@ const AUTHORITY_LOOKED: &str = "authority_looked:ses";
 const SEARCHED: &str = "searched:ses";
 const NOTES_READ: &str = "notes_read:ses";
 const TAGS_READ: &str = "tags_read:ses";
+const BOUNDARY_READ: &str = "boundary_read:ses";
 const RECOMP_READ: &str = "recomp_read:ses";
 const WRAPUP_READ: &str = "wrapup_read:ses";
 const STATUS_ANSWERED: &str = "status_answered";
@@ -218,6 +219,7 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
         (SEARCHED, vec![search_by_words()]),
         (NOTES_READ, vec![read_of_the_notes(), update_of_note(1)]),
         (TAGS_READ, vec![drop_of_ses(), reduce("1")]),
+        (BOUNDARY_READ, vec![boundary_of_ses()]),
         (RECOMP_READ, vec![recomp_ses()]),
         (AUTHORITY_LOOKED, notes_of_an_unmanaged_project()),
         (STATUS_ANSWERED, statuses.to_vec()),
@@ -324,7 +326,9 @@ async fn a_status_is_compared_behind_its_read() {
 }
 
 /// A first mark on another session moves the one count of the store, and each act is served: the second question settles
-/// it. A note that names a project with an authority binds the route to it. It rejects a refusal wherever the count has moved.
+/// it. A note that names a project with an authority binds the route to it. A discovery at a root with no lineage is served
+/// as well, since its second question goes by the person alone. It rejects a refusal wherever the count has moved, and one
+/// of a new root's discovery by the root.
 #[tokio::test(flavor = "current_thread")]
 async fn a_first_mark_on_another_session_refuses_no_act() {
     let acts = [
@@ -358,6 +362,14 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
         let project = names_the_project.then(|| MEMORY_PROJECT.to_owned());
         assert_eq!(bound(), project, "{act}");
     }
+    let (handler, store, dir, root) = session_of_nobody().await;
+    bind_elsewhere(&handler, dir.path(), &default_test_config());
+    let (marks, marked) = (store.first_marks(), Arc::clone(&store));
+    leave_at(&handler, BOUNDARY_READ, move || {
+        mark_another_session(&marked, &root, 0)
+    });
+    let answer = answer_on(&handler, HIS_ELSEWHERE, boundary_of_ses()).await;
+    assert_eq!((answer.as_str(), store.first_marks()), (ANCHORS, marks + 1));
 }
 
 fn descent_from_ses() -> Value {
@@ -591,8 +603,8 @@ async fn a_facade_call_acts_on_no_store_that_opened_behind_its_question() {
 }
 
 /// The root's row stands under a name that is a link by now. Where the link has changed ahead of bob's question, the route
-/// at the directory that it left is given no proof, and the one at the directory that it names is refused by alice's mark
-/// and serves her. It rejects a read that goes by the link's spelling.
+/// at the directory that it left is given no proof, her own there too, and the one at the directory that it names serves
+/// her. Alice's mark refuses bob at both. It rejects a read that goes by the link's spelling.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn a_link_changed_ahead_of_the_question_takes_the_mark_with_the_root() {

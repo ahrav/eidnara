@@ -8480,6 +8480,8 @@ impl HandlerCore {
             return error;
         }
         let page = window_coverage::boundary_page(&store, session_id, before_sequence);
+        #[cfg(test)]
+        self.at_step(&format!("boundary_read:{session_id}"));
         if asked != store.first_marks()
             && self.can_lose_session(session_id, &route)
             && let Err(error) = (self.session_lineage(session_id, &route, true, LINEAGE_WAIT)).await
