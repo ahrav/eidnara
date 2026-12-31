@@ -2808,6 +2808,24 @@ fn withheld_in(turn: &Turn) -> Vec<String> {
     answers.mids().map(str::to_owned).collect()
 }
 
+/// The path counts as it is written, in a value of the arguments. A bare name or a relative spelling of the file names none,
+/// and neither does a key. OpenCode names the file of a result that it did not shorten too, and that one counts. A daemon
+/// that knows the file by its name, one that searches the arguments as one text, and a codec that takes the path of a
+/// shortened result alone each fail at one of the three.
+#[test]
+fn the_saved_copy_is_named_by_its_whole_path_in_a_value() {
+    for (arguments, truncated, expected) in [
+        (json!({ "filePath": "tool_1" }), true, &["a2"][..]),
+        (json!({ "filePath": "../saved/tool_1" }), true, &["a2"]),
+        (json!({ "files": { (COPY): 9 } }), true, &["a2"]),
+        (json!({ "filePath": COPY }), false, &["a2", "a3", "a4"]),
+    ] {
+        let mut turn = copy_turn_by("opencode", "read", arguments.clone(), false);
+        turn.rows[1]["parts"][0]["state"]["metadata"]["truncated"] = json!(truncated);
+        assert_eq!(withheld_in(&turn), expected, "{arguments}");
+    }
+}
+
 /// Where the record of a result names no file, each notice of Pi's in its text does: the shell tool's, and that of a
 /// server's tool or a script, whose path ends ahead of a remark. Each counts, since the tool's own output can hold one ahead
 /// of Pi's. Words that only look like one name none, or a text of the tool's own could take each later result along.
