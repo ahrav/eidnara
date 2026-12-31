@@ -140,6 +140,36 @@
 | u07pe-fold | pi | fresh | eidnara | 35 of 42 | 63 | 1861834 | 19 | 27009121 | tool:eidnara_search: 10; tool:eidnara_search + history: 2; block: 15; history: 1; block + tool:eidnara_search: 2 |
 | u07pe-hint | pi | aged | eidnara | 36 of 42 | 53 | 1389373 | 11 | 22482855 | block + summary: 7; block: 19; history: 3; block + tool:eidnara_search: 2 |
 | u07pe-hint | pi | fresh | eidnara | 36 of 42 | 53 | 1394617 | 11 | 21853663 | block + summary: 9; block: 17; history: 3; block + tool:eidnara_search: 2 |
+| u11oe-blk_ | opencode | aged | eidnara | 33 of 42 | 73 | 2858724 | 28 | 29293575 | search:summary: 2; summary: 1; search:capture + search:summary: 7; history: 2; search:capture: 14; summary + search:capture + search:summary: 1; search:capture + history: 1 |
+| u11oe-blk_ | opencode | fresh | eidnara | 33 of 42 | 72 | 2852709 | 27 | 28318205 | search:summary: 2; summary: 2; search:capture + search:summary: 6; history: 2; search:capture: 14; summary + search:capture + search:summary: 1; search:capture + search:summary + history: 1 |
+| u11oe-capt | opencode | aged | eidnara | 20 of 42 | 79 | 2768257 | 34 | 29083636 | search:summary: 9; summary: 2; history: 2; summary + search:summary: 1; search:summary + history: 1 |
+| u11oe-capt | opencode | fresh | eidnara | 20 of 42 | 79 | 2773364 | 34 | 28270839 | search:summary: 9; summary: 2; history: 2; summary + search:summary: 1; search:summary + history: 1 |
+| u11oe-ctrl | opencode | aged | eidnara | 34 of 42 | 58 | 2221249 | 13 | 29186148 | block + search:summary: 2; block + summary: 3; block: 17; history: 2; block + summary + search:summary: 1; block + hint: 1; block + search:capture: 3 |
+| u11oe-ctrl | opencode | fresh | eidnara | 34 of 42 | 58 | 2225754 | 13 | 28299845 | block + search:summary: 2; block + summary: 3; block: 17; history: 2; block + summary + search:summary: 1; block + hint: 1; block + search:capture: 3 |
+| u11oe-fold | opencode | aged | eidnara | 33 of 42 | 66 | 3586804 | 21 | 36328682 | search:capture: 11; history: 2; block: 11; search:capture + history: 1; block + search:capture: 3 |
+| u11oe-fold | opencode | fresh | eidnara | 34 of 42 | 67 | 3643564 | 22 | 35424973 | search:capture: 12; history: 2; block: 11; search:capture + history: 1; block + search:capture: 3 |
+| u11oe-hint | opencode | aged | eidnara | 34 of 42 | 58 | 2261499 | 13 | 29267164 | block + search:summary: 2; block + summary: 2; block: 18; history: 3; block + summary + search:summary: 1; block + search:capture: 3 |
+| u11oe-hint | opencode | fresh | eidnara | 34 of 42 | 58 | 2250912 | 13 | 28293502 | block + search:summary: 2; block + summary: 2; block: 18; history: 3; block + summary + search:summary: 1; block + search:capture: 3 |
+| u11ot-blk_ | opencode | aged | eidnara | 12 of 42 | 45 | 1619367 | 0 | 28886746 | summary: 3; history: 3; hint: 1 |
+| u11ot-blk_ | opencode | fresh | eidnara | 12 of 42 | 45 | 1619367 | 0 | 28050247 | summary: 3; history: 3; hint: 1 |
+| u11ot-capt | opencode | aged | eidnara | 12 of 42 | 45 | 1619367 | 0 | 28886746 | summary: 3; history: 3; hint: 1 |
+| u11ot-capt | opencode | fresh | eidnara | 11 of 42 | 45 | 1520419 | 0 | 28145934 | summary: 2; history: 3; hint: 1 |
+| u11ot-ctrl | opencode | aged | eidnara | 34 of 42 | 45 | 1588877 | 0 | 29186148 | block: 22; block + summary: 3; history: 3; block + hint: 1 |
+| u11ot-ctrl | opencode | fresh | eidnara | 34 of 42 | 45 | 1583847 | 0 | 28299845 | block: 22; block + summary: 3; history: 3; block + hint: 1 |
+| u11ot-fold | opencode | aged | eidnara | 22 of 42 | 45 | 2105293 | 0 | 36328682 | history: 3; block: 14 |
+| u11ot-fold | opencode | fresh | eidnara | 22 of 42 | 45 | 2091415 | 0 | 35424973 | history: 3; block: 14 |
+| u11ot-hint | opencode | aged | eidnara | 34 of 42 | 45 | 1584348 | 0 | 29267164 | block: 23; block + summary: 3; history: 3 |
+| u11ot-hint | opencode | fresh | eidnara | 34 of 42 | 45 | 1579322 | 0 | 28293502 | block: 23; block + summary: 3; history: 3 |
+| u11pe-blk_ | pi | aged | eidnara | 33 of 42 | 69 | 1939638 | 27 | 22231027 | search:summary: 2; summary: 2; search:capture + search:summary: 6; history: 2; search:capture: 14; summary + search:capture + search:summary: 2 |
+| u11pe-blk_ | pi | fresh | eidnara | 33 of 42 | 69 | 1921199 | 27 | 21905532 | search:summary: 2; summary: 2; search:capture + search:summary: 6; history: 2; search:capture: 14; summary + search:capture + search:summary: 2 |
+| u11pe-capt | pi | aged | eidnara | 20 of 42 | 76 | 1775372 | 34 | 22135882 | search:summary: 9; summary: 2; history: 3; summary + search:summary: 1 |
+| u11pe-capt | pi | fresh | eidnara | 20 of 42 | 76 | 1775372 | 34 | 21750193 | search:summary: 9; summary: 2; history: 3; summary + search:summary: 1 |
+| u11pe-ctrl | pi | aged | eidnara | 34 of 42 | 55 | 1557127 | 13 | 22541936 | block + search:summary: 2; block + summary: 2; block: 17; history: 3; block + summary + search:summary: 1; block + hint: 1; block + search:capture: 3 |
+| u11pe-ctrl | pi | fresh | eidnara | 34 of 42 | 55 | 1453595 | 13 | 21845857 | block + search:summary: 2; block + summary: 2; block: 17; history: 3; block + summary + search:summary: 1; block + hint: 1; block + search:capture: 3 |
+| u11pe-fold | pi | aged | eidnara | 33 of 42 | 65 | 2172280 | 21 | 27040729 | search:capture: 11; history: 2; block: 11; search:capture + history: 1; block + search:capture: 3 |
+| u11pe-fold | pi | fresh | eidnara | 34 of 42 | 68 | 2378518 | 22 | 26413723 | search:capture: 12; history: 2; block: 11; search:capture + history: 1; block + search:capture: 3 |
+| u11pe-hint | pi | aged | eidnara | 34 of 42 | 55 | 1552096 | 13 | 22537951 | block + search:summary: 2; block + summary: 2; block: 18; history: 3; block + summary + search:summary: 1; block + search:capture: 3 |
+| u11pe-hint | pi | fresh | eidnara | 34 of 42 | 55 | 1448564 | 13 | 21846887 | block + search:summary: 2; block + summary: 2; block: 18; history: 3; block + summary + search:summary: 1; block + search:capture: 3 |
 | v-eidn-64_ | opencode | aged | eidnara | 6 of 6 | 9 | 243692 | 2 | 6549172 | block + summary: 1; summary: 1; block: 2; tool:eidnara_search: 1 |
 | v-eidn-64_ | opencode | fresh | eidnara | 6 of 6 | 8 | 183488 | 2 | 223446 | history: 2; block: 2; tool:eidnara_search: 1 |
 | v-foff-48_ | opencode | aged | eidnara | 5 of 6 | 11 | 348151 | 4 | 5742788 | tool:eidnara_search: 2; block: 2 |

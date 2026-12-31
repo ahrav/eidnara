@@ -30,6 +30,10 @@ Prototypes, each off unless a run sets it, and hooks that are not meant to land 
   shows none of the task's values.
 - **A turn of history lived through the harness's own compaction** (`3a47d4437b`): `H419_LIVE_THROUGH_COMPACTION` in
   `gateway.ts`, and `H419_HARNESS_COMPACTS` in the OpenCode arm of `arms.ts`.
+- **Tests of the prototypes** (`a3342c06aa`, and with each prototype's commit): `carriers.test.ts`, the cases of
+  `workflow.test.ts`, `scripted-model.test.ts` and `gateway.test.ts` that name the seat, and in `crates/eval-core` the
+  tests `a_row_states_the_parts_of_its_request_or_leaves_them_out` and
+  `a_correct_task_counts_under_each_carrier_that_holds_its_value`.
 - **Hooks**: `H419_OVERLAY` (`ebbfc50898`, `arms.ts`) lays a JSON object over the file of an arm with Eidnara and over
   its daemon's; `H419_NO_CAPTURE_WAIT` (`compare.ts`) is for an arm whose capture a run turned off.
 
@@ -40,12 +44,14 @@ Prototypes, each off unless a run sets it, and hooks that are not meant to land 
 | `day.ts` | The seat's day of six tasks, each on a road of its own into a task's request, with its labels, the scripted model's truth and the fixed inputs. `--reads` sets how far the aged project's long session grows. |
 | `world-day.ts` | A second day that is not the seat's: a pair of the repository's generator of worlds (`buildPair`, tier `xs` or `s`), split by the tree's `splitPair`. |
 | `run.ts`, `one.sh` | One run: the comparison's `compare` on a day, then `eval_runner compare-score`; its name is 10 bytes long, since a request holds its arm's path. |
-| `batch-1.sh` to `batch-7.sh`, `final.sh` | The seat's runs, all of a batch at once. `final.sh` is the second pass at the branch's head. |
+| `batch-1.sh` to `batch-9.sh`, `final.sh` | The seat's runs, all of a batch at once (there is no `batch-4.sh` and no `batch-8.sh`: their runs were started by hand, and `batch-6.sh` holds the fourth's). `final.sh` is the second pass at the branch's head: the batches 1, 2, 3, 5 and 6 again. |
 | `table.ts` | A row a task: the answer, whether it is right, the carriers that hold its value. |
 | `attribute.ts` | The count's prediction against the arm with one switch off, by a plan's name (`opencode-earn`, `pi-tip-64`, `w07oe`, ...); `--hint-of-fold` reads a search hint as the fold's own. |
 | `ledger.ts`, `delta.ts`, `sums.ts`, `cost.ts`, `runs.ts` | What each switch held and what turned without it, with the tokens; an arm's figures beside its control's; an arm's sums; the bytes of each carrier; the list of the runs. |
+| `tally.ts` | The sums over plans: for each switch the cells on which the count and the arm agree, the cells on which they part by kind, and the runs in which the count's two bounds fail. |
+| `check-score.ts` | The score `carried` of `eval_runner compare-score` beside the kit's own count from the same rows and labels. |
 | `requests/` | The bet, the findings, the result table's parts and the result, as filed. |
-| `results/` | What the readers printed for the runs, and the scores and run files of each run (the records themselves stand in `~/research/outside/` on the seat's host). |
+| `results/` | What the readers printed: `all-runs/` for the first pass with the two longer generated days (the sums over the eighteen plans in `tally.md`), `second-pass/` for the second pass at the branch's head, and the seat's dump of the request at which the harness alone left its script (`all-runs/mismatch-none-48.jsonl`). The records, scores and run files of the 240 runs stand in `~/research/outside/` on the seat's host. |
 
 ## To make the runs again
 

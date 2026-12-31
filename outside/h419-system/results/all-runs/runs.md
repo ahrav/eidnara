@@ -61,6 +61,21 @@
 | u07pe-ctrl | generated (tier s), seed 7 | pi | searching | - | 719 | records | eidnara 36/42, 36/42 |
 | u07pe-fold | generated (tier s), seed 7 | pi | searching | compaction.enabled; without eidnara_reduce | 647 | records | eidnara 35/42, 33/42 |
 | u07pe-hint | generated (tier s), seed 7 | pi | searching | memory.auto_search.enabled | 719 | records | eidnara 36/42, 36/42 |
+| u11oe-blk_ | generated (tier s), seed 11 | opencode | searching | memory.auto_inject.enabled | 1054 | records | eidnara 33/42, 33/42 |
+| u11oe-capt | generated (tier s), seed 11 | opencode | searching | memory.auto_capture | 729 | records | eidnara 20/42, 20/42 |
+| u11oe-ctrl | generated (tier s), seed 11 | opencode | searching | - | 1036 | records | eidnara 34/42, 34/42 |
+| u11oe-fold | generated (tier s), seed 11 | opencode | searching | compaction.enabled; without eidnara_reduce | 772 | records | eidnara 34/42, 33/42 |
+| u11oe-hint | generated (tier s), seed 11 | opencode | searching | memory.auto_search.enabled | 1036 | records | eidnara 34/42, 34/42 |
+| u11ot-blk_ | generated (tier s), seed 11 | opencode | default branch's | memory.auto_inject.enabled | 1021 | records | eidnara 12/42, 12/42 |
+| u11ot-capt | generated (tier s), seed 11 | opencode | default branch's | memory.auto_capture | 712 | records | eidnara 11/42, 12/42 |
+| u11ot-ctrl | generated (tier s), seed 11 | opencode | default branch's | - | 1034 | records | eidnara 34/42, 34/42 |
+| u11ot-fold | generated (tier s), seed 11 | opencode | default branch's | compaction.enabled; without eidnara_reduce | 766 | records | eidnara 22/42, 22/42 |
+| u11ot-hint | generated (tier s), seed 11 | opencode | default branch's | memory.auto_search.enabled | 1030 | records | eidnara 34/42, 34/42 |
+| u11pe-blk_ | generated (tier s), seed 11 | pi | searching | memory.auto_inject.enabled | 713 | records | eidnara 33/42, 33/42 |
+| u11pe-capt | generated (tier s), seed 11 | pi | searching | memory.auto_capture | 387 | records | eidnara 20/42, 20/42 |
+| u11pe-ctrl | generated (tier s), seed 11 | pi | searching | - | 715 | records | eidnara 34/42, 34/42 |
+| u11pe-fold | generated (tier s), seed 11 | pi | searching | compaction.enabled; without eidnara_reduce | 644 | records | eidnara 34/42, 33/42 |
+| u11pe-hint | generated (tier s), seed 11 | pi | searching | memory.auto_search.enabled | 714 | records | eidnara 34/42, 34/42 |
 | v-eidn-64_ | the seat's, 64 reads | opencode | searching | - | 146 | records | eidnara 6/6, 6/6 |
 | v-foff-48_ | the seat's, 48 reads | opencode | searching | compaction.enabled; without eidnara_reduce | 107 | records | eidnara 6/6, 5/6 |
 | v-foff-64_ | the seat's, 64 reads | opencode | searching | compaction.enabled; without eidnara_reduce | 123 | records | eidnara 6/6, 5/6 |
