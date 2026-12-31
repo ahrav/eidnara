@@ -478,7 +478,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 /// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind, each close and
 /// each restart of the store it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth
 /// before it answers. It holds the first Find until its fifth, where one is given, takes a message. The list, the
-/// last call first, stands as what it passed over too.
+/// last call first, stands as what it passed over too, and its length as the count of what it answered in a gateway's place.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -506,6 +506,14 @@ const UNCLOSED: &str = "a gateway whose close the provider fails";
 impl Provider for Failing {
     fn build_identity(&self) -> String {
         self.0.build_identity()
+    }
+
+    fn program(&self) -> Option<String> {
+        Some(FAILED.to_owned())
+    }
+
+    fn answered_in_place(&self) -> usize {
+        self.2.len()
     }
 
     fn passed_over(&self) -> Vec<String> {
@@ -843,9 +851,10 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
 }
 
 /// The report of a run that passes lists what its provider passed over, as it stands behind the run and in its order, at
-/// the interface and through each wrapping provider. Rejects a report with no list of the provider's, with the list from
+/// the interface and through each wrapping provider, and holds the provider's program and its count of calls answered in a
+/// gateway's place. Rejects a report with no list of the provider's, with the list or the count from
 /// ahead of the cases or with a sorted one, a run that a list fails, and a wrapping provider that keeps the trait's empty
-/// default.
+/// default of any of the three.
 #[test]
 fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider() {
     let failing = || failing(Duration::from_secs(120));
@@ -860,6 +869,80 @@ fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
     for report in reports {
         assert!(report.passed, "{report:?}");
         assert_eq!(json!(report)["passed_over"], json!(["close", "bind"]));
+        assert_eq!(report.program.as_deref(), Some(FAILED));
+        assert_eq!(report.answered_in_place, 2);
+    }
+}
+
+/// The pinned build has one `program`, the digest of its own `eidnara-host`, behind a program that stands between the suite
+/// and it, and behind a launcher of the test's own that was told the program; `tests/release.rs` holds the run at the
+/// interface to the same one. The `build` of each run stays what its provider was made from. Rejects the digest of the build
+/// file or of the launcher in the program's place.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_pinned_build_has_one_program_through_a_program_and_behind_another_launcher() {
+    use portable_conformance::{BuildProvider, Launch};
+    use sha2::Digest as _;
+    // The digest that `tests/release.rs` holds too, beside the line of shell that prints it.
+    const PROGRAM: &str = "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0";
+    let sha256 = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest = std::fs::read(repository.join("release/contract-release.json"));
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&manifest.expect("the manifest")).expect("JSON");
+    // A short name, since a data root holds at most 84 bytes.
+    let scratch = scratch("pinned");
+    let [one, other] = ["1", "2"].map(|name| {
+        let root = scratch.join(name);
+        let mut private = std::fs::DirBuilder::new();
+        std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+        private.create(&root).expect("a data root");
+        root
+    });
+
+    let released = BuildProvider::from_release(&repository, &one).expect("the pinned build");
+    let filter = vec![client_filter().into_os_string()];
+    let mut provider = ThroughProgram::new(released, filter, Vec::new(), scratch.clone());
+    let between = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    // The build that this provider unpacked stands until its drop.
+    let mut released = provider.into_inner().expect("each program ends");
+    released.stop().expect("the daemon stops");
+
+    let payload = one.join("portable-conformance/build/build");
+    let host = payload.join("payload/bin/eidnara-host");
+    let launcher = scratch.join("launcher");
+    let text = format!("#!/bin/sh\nexec '{}' \"$@\"\n", host.display());
+    std::fs::write(scratch.join("text"), &text).expect("the launcher's text");
+    // Another process makes the program, so none that this one starts holds it open for writing.
+    let made = Command::new("install")
+        .args(["-m", "700"])
+        .args([&scratch.join("text"), &launcher])
+        .status();
+    assert!(made.expect("`install` runs").success());
+    let canonical = std::fs::read(payload.join("payload-manifest.json")).expect("the payload");
+    let canonical = canonical.strip_suffix(b"\n").unwrap_or(&canonical);
+    let launch = Launch {
+        launcher,
+        start_args: vec![
+            "--payload-dir".into(),
+            payload.into_os_string(),
+            "--payload-manifest-digest".into(),
+            sha256(canonical).into(),
+        ],
+        env: Vec::new(),
+    };
+    let mut provider = BuildProvider::new(launch, &other).expect("the launcher");
+    provider.name_program(&host).expect("the program");
+    let launched = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    drop((provider, released));
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+
+    let pinned = manifest["build"]["sha256"].as_str().expect("a digest");
+    for (report, build) in [(between, pinned), (launched, &sha256(text.as_bytes()))] {
+        assert!(report.passed, "{report:?}");
+        assert_eq!(report.build, build);
+        assert_eq!(report.program.as_deref(), Some(PROGRAM));
     }
 }
 

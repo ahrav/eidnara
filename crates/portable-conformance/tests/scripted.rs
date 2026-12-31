@@ -53,6 +53,8 @@ fn every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved() {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(report.not_served.is_empty() && report.passed, "{report:?}");
+    // It runs in process: no program stands behind it, and no gateway of its ends with a daemon.
+    assert_eq!((report.program, report.answered_in_place), (None, 0));
 }
 
 #[test]

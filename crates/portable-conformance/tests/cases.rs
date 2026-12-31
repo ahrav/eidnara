@@ -1,5 +1,6 @@
 //! The case format and the provider interface's request line, without a provider: which files load, which are
-//! refused and why, where the crate's own cases stand, and what the crate links.
+//! refused and why, where the crate's own cases stand, and what the crate links; and, on the scripted provider, how a
+//! run names the files it loaded.
 
 use std::path::{Path, PathBuf};
 
@@ -358,14 +359,11 @@ fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_l
     std::fs::remove_dir_all(&base).unwrap();
 }
 
+/// The suite has no development dependency, so what the lock file lists for it is what it links.
 #[test]
-fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
+fn the_suite_links_the_contract_crate_serde_getrandom_and_sha2_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
-    let (linked, tests) = include_str!("../Cargo.toml")
-        .split_once("[dev-dependencies]")
-        .unwrap();
-    assert!(!linked.contains("sha2") && tests.contains("sha2"));
     assert_eq!(
         locked_dependencies(&lock, "portable-conformance"),
         [
@@ -376,6 +374,61 @@ fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
             "sha2 0.10.9"
         ]
     );
+}
+
+/// A run of a directory names its case files by their count and the digest that the README's line of shell prints there,
+/// under a caller's locale that sorts letters without their case. One changed byte, which leaves the decoded cases alike,
+/// one renamed file and one file more each give another digest, and a run of cases that come from no directory names none.
+/// Rejects a digest over the names alone, over the contents alone or over the decoded cases, and one in another order than
+/// that of the names' bytes.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_run_of_a_directory_names_its_case_files_as_the_line_of_shell_does() {
+    use std::collections::HashSet;
+
+    use portable_conformance::{CaseSet, ScriptedProvider, run, run_dir};
+
+    let dir = scratch("cases-set");
+    let copy = |from: &str, to: &str| {
+        std::fs::copy(fixtures_dir().join(from), dir.join(to)).expect("a case file");
+    };
+    for file in ["denied.json", "find-limit.json", "writers.json"] {
+        copy(file, file);
+    }
+    let named = || {
+        let line = "(export LC_ALL=C; sha256sum *.json) | sha256sum";
+        let printed = std::process::Command::new("sh")
+            .args(["-c", line])
+            .current_dir(&dir)
+            .env("LC_ALL", "en_US.UTF-8")
+            .output()
+            .expect("the line runs");
+        let printed = String::from_utf8(printed.stdout).expect("a digest");
+        let digest = printed.split_whitespace().next().expect("a word");
+        let report = run_dir(&mut ScriptedProvider::new(), &dir, "case-set").expect("they load");
+        let set = report.case_set.expect("the directory's files");
+        assert_eq!(set.digest, digest);
+        let written = json!({"count": set.count, "digest": digest});
+        assert_eq!(json!(set), written);
+        set
+    };
+    let first = named();
+    let writers = dir.join("writers.json");
+    let mut text = std::fs::read(&writers).expect("a case file");
+    assert_eq!(text.pop(), Some(b'\n'));
+    text.push(b' ');
+    std::fs::write(&writers, text).expect("a changed byte");
+    let changed = named();
+    std::fs::rename(&writers, dir.join("Writers.json")).expect("another name");
+    let renamed = named();
+    copy("read-missing.json", "read-missing.json");
+    let sets = [first, changed, renamed, named()];
+    assert_eq!(sets.each_ref().map(|set| set.count), [3, 3, 3, 4]);
+    let digests: HashSet<String> = sets.into_iter().map(|set: CaseSet| set.digest).collect();
+    assert_eq!(digests.len(), 4, "{digests:?}");
+    let cases = load_cases(&dir).expect("they load");
+    let report = run(&mut ScriptedProvider::new(), &cases, "case-set");
+    assert_eq!(report.case_set, None);
 }
 
 #[test]

@@ -59,7 +59,8 @@ use gateway_process::{
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
     Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture, Statement, Step,
-    StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
+    StoreState, Stored, ThroughClient, ThroughProgram, comparison, fixtures_dir, load_cases, run,
+    run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
@@ -1030,7 +1031,10 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
 /// What a gateway answered behind its exit is judged by what its binding allowed: with the store down, one that ended
 /// behind its answer has no word left, and the provider gives `unavailable` for what the binding reached alone. A source
 /// or an operation that Bind did not list, another gateway's handle and a `reach` that the binding does not allow stay
-/// `denied`, and a malformed line of each kind stays malformed ahead of all of them.
+/// `denied`, and a malformed line of each kind stays malformed ahead of all of them. The provider counts each such answer
+/// once, and counts neither one that the gateway gave nor a Bind that decodes, also where the Bind finds the old gateway
+/// still ending (`linger`). Rejects a count of each call behind the loss, one that leaves out a kind of line, and one of a
+/// Bind that a new gateway answered.
 #[test]
 fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow() {
     let recorded = Recorded::new();
@@ -1073,6 +1077,7 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     provider
         .find("g", &find("h-1"))
         .expect("the gateway answers");
+    assert_eq!(provider.answered_in_place(), 0);
     let mut coverages = |handle: &str| {
         let answer = provider.find("g", &find(handle)).expect("a Find");
         let FindBody::Found { sources, .. } = answer.body else {
@@ -1083,11 +1088,14 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     let denied = [Coverage::Denied, Coverage::Denied];
     assert!(coverages("h-1").eq([Coverage::Unavailable].into_iter().chain(denied)));
     assert!(coverages("h-2").eq([Coverage::Denied].into_iter().chain(denied)));
+    assert_eq!(provider.answered_in_place(), 2);
     let answer = provider.read("g", &read).expect("a Read").body;
     assert_eq!(answer, ReadBody::Answered(ReadOutcome::Denied));
+    assert_eq!(provider.answered_in_place(), 3);
     let answer = provider.reach("g", &reach).expect("a `reach`").body;
     let outcome = ReachOutcome::Denied;
     assert_eq!(answer, ReachBody::Answered { outcome });
+    assert_eq!(provider.answered_in_place(), 4);
 
     let refusal = Refusal::MalformedRequest;
     let extra = || serde_json::Map::from_iter([("end".to_owned(), Value::from(true))]);
@@ -1106,6 +1114,20 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     let answer = provider.reach("g", &reach).expect("a `reach`");
     assert_eq!(answer.request_id.as_deref(), Some("m"));
     assert_eq!(answer.body, ReachBody::Refused { refusal });
+    assert_eq!(provider.answered_in_place(), 7, "one for each refused line");
+    provider.bind("g", &sent(bind_ws())).expect("a new Bind");
+    assert_eq!(provider.answered_in_place(), 7);
+
+    find.extra.clear();
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "linger")]);
+    provider.open(None).expect("the launcher starts");
+    provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    let down = provider.set_store(&StoreState::Unavailable);
+    down.expect("the store goes down");
+    provider.find("g", &find).expect("the gateway answers");
+    provider.bind("g", &sent(bind_ws())).expect("a new Bind");
+    assert_eq!(provider.answered_in_place(), 0);
 }
 
 /// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
@@ -1246,9 +1268,11 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
             handle: "h-1".to_owned(),
             source: None,
         });
+        let counted = provider.answered_in_place();
         let answer = provider.end("g", &end).expect("an `end`");
         assert_eq!(answer.request_id, None, "{row}");
         assert_eq!(answer.body, EndBody::Refused { refusal }, "{row}");
+        assert_eq!(provider.answered_in_place(), counted + 1, "{row}");
     }
 }
 
@@ -1545,7 +1569,7 @@ case "$1" in
         stays) echo "$bound"; while read -r line; do echo '{"request_id":"f","results":[],"sources":[{"source":"host_records","outcome":"unavailable"}]}'; done ;;
         mixed) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"complete","freshness":"current"'; exit 1 ;;
         both) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"'; exit 1 ;;
-        linger) echo "$bound"; read -r line; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
+        linger) echo "$bound"; read -r line || exit 0; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
         grown) echo "${bound%?},\"more\":1}"; read -r line; found '"outcome":"complete","freshness":"current","more":1'; read -r line ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
@@ -2545,7 +2569,116 @@ fn the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_rea
         assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
         let report = serde_json::json!(report);
         assert_eq!(report["passed_over"], serde_json::json!([]), "{asked}");
+        assert_eq!(report["answered_in_place"], 0, "a run with no loss");
     }
+}
+
+/// Of the calls of `behind-the-end.json` on this crate's build the provider answers 3: the Find, the Read and the Find that
+/// the case sends behind the Find whose answer found the store lost, behind which the gateway ended. The Bind behind the
+/// close starts a gateway, which refuses it. A case with no loss behind it leaves the run's count as it is. Rejects a count of
+/// the first Find or of that Bind, and one that starts anew with each case.
+#[test]
+fn the_provider_answers_three_calls_of_the_case_behind_the_end_on_a_real_build() {
+    let case = std::fs::read(fixtures_dir().join("behind-the-end.json")).expect("the case file");
+    let case: Case = serde_json::from_slice(&case).expect("a case");
+    let no_loss = one_workspace_case(serde_json::json!([bind_g()]));
+    let build = Build::new();
+    let mut provider = build.provider();
+    let report = run(&mut provider, &[case, no_loss], HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(report.passed, "{report:?}");
+    assert_eq!(report.answered_in_place, 3);
+}
+
+/// The SHA-256 of `bytes`, as a report writes one.
+fn sha256(bytes: impl AsRef<[u8]>) -> String {
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}
+
+/// This crate's build has one `program`, the digest of its binary, at the interface, behind a program between the suite and
+/// it, and with that program in the gateway's place, where a script starts it each time and the provider was told the
+/// binary. The `build` stays the digest of the launcher that the provider was given, so the third run has another. Rejects a
+/// `program` that is the launcher's digest, a wrapping provider that keeps the trait's default, and a `build` that the named
+/// program changes.
+#[test]
+fn one_build_has_one_program_at_the_interface_and_behind_a_program_on_either_side() {
+    let steps = serde_json::json!([
+        put("kept", "hotel", "the text"),
+        bind_g(),
+        read_g(
+            serde_json::json!({"latest": "kept"}),
+            serde_json::json!({"outcome": "content", "memory": "kept"})
+        )
+    ]);
+    let cases = [one_workspace_case(steps)];
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.name_program(Path::new(BIN)).expect("the binary");
+    let at_interface = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    let launcher = sha256(std::fs::read(build.launcher()).expect("the launcher"));
+
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.name_program(Path::new(BIN)).expect("the binary");
+    let filter = vec![example("client_filter").into_os_string()];
+    let pipes = build.scratch.path().to_owned();
+    let mut between = ThroughProgram::new(provider, filter, Vec::new(), pipes);
+    let through = run(&mut between, &cases, HOST_REVISION);
+    let mut provider = between.into_inner().expect("the program ends");
+    provider.stop().expect("the daemon stops");
+
+    let (placed, _) = through_a_program(&example("client_filter"), "CLIENT_FILTER_LOG", &cases);
+    let program = Some(sha256(std::fs::read(BIN).expect("the binary")));
+    let of_the_test = sha256(PROGRAM_LAUNCHER);
+    for (report, build) in [
+        (at_interface, &launcher),
+        (through, &launcher),
+        (placed, &of_the_test),
+    ] {
+        assert!(report.passed, "{report:?}");
+        assert_eq!((&report.program, &report.build), (&program, build));
+    }
+}
+
+/// Behind a script that was told no program the report's `program` is null, and a compiled launcher that was told none stands
+/// there itself until one is named. A named program that changed since fails the first start, ahead of the launcher's first
+/// call, and the start of a restart, and one that stands as it was named fails none. Rejects a script's digest in the
+/// build's place, a report that leaves the member out, a compiled launcher that stays there behind the name of another
+/// program, and a program that is hashed once or ahead of the first start alone.
+#[test]
+fn a_script_has_no_program_until_one_is_named_and_a_changed_one_fails_the_start() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[]);
+    let report = run(&mut provider, &[], HOST_REVISION);
+    assert_eq!(serde_json::json!(report).get("program"), Some(&Value::Null));
+    let program = recorded.scratch.path().join("program");
+    assert!(provider.name_program(&program).is_err(), "no file is there");
+    std::fs::write(&program, "one").expect("a program");
+    provider.name_program(&program).expect("the program");
+    assert_eq!(provider.program(), Some(sha256("one")));
+    std::fs::write(&program, "two").expect("a changed program");
+    let refused = provider.open(None).err();
+    let said = "the program changed after it was hashed";
+    let changed = Some(ProviderError(said.to_owned()));
+    assert_eq!(refused, changed);
+    assert_eq!(recorded.calls(), Vec::<String>::new());
+    std::fs::write(&program, "one").expect("the program as it was");
+    provider.open(None).expect("the launcher starts");
+    std::fs::write(&program, "two").expect("a changed program");
+    assert_eq!(provider.set_store(&StoreState::Restarted).err(), changed);
+
+    let compiled = Launch {
+        launcher: BIN.into(),
+        ..Launch::default()
+    };
+    let recorded = Recorded::new();
+    let provider = BuildProvider::new(compiled, &recorded.scratch.path().join("data"));
+    let mut provider = provider.expect("the provider");
+    let binary = sha256(std::fs::read(BIN).expect("the binary"));
+    assert_eq!(provider.program(), Some(binary));
+    provider.name_program(&program).expect("the program");
+    assert_eq!(provider.program(), Some(sha256("two")));
 }
 
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
@@ -3271,8 +3404,8 @@ fn open_reads_the_status_again_while_the_store_is_starting() {
 
 /// A release's build file, the base32 text of a `tar.xz`, is decoded and unpacked: the provider starts the
 /// launcher inside it with the payload directory inside it, where the manifest stands, and the SHA-256 of the
-/// payload manifest without one trailing newline, names the file's SHA-256 as the build, and stops the launcher at
-/// its end; a path that leaves the archive is refused.
+/// payload manifest without one trailing newline, names the file's SHA-256 as the build and the unpacked launcher's as its
+/// program, takes no other program, and stops the launcher at its end; a path that leaves the archive is refused.
 #[test]
 fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -3366,6 +3499,8 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
         provider.build_identity(),
         format!("{:x}", sha2::Sha256::digest(&encoded.stdout))
     );
+    assert!(provider.name_program(Path::new(BIN)).is_err());
+    assert_eq!(provider.program(), Some(sha256(RECORDING_LAUNCHER)));
     provider.open(None).expect("the launcher starts");
     drop(provider);
     let calls = std::fs::read_to_string(data.join("calls")).expect("the launcher ran");
@@ -3599,8 +3734,8 @@ fi
 exec "$LAUNCHED_HOST" "$@"
 "#;
 
-/// One run of `cases` on a build of its own with `program` in each serving gateway's place, and the text of the log
-/// whose path the program reads in `log_variable`.
+/// One run of `cases` on a build of its own with `program` in each serving gateway's place and the binary named to the
+/// provider, and the text of the log whose path the program reads in `log_variable`.
 fn through_a_program(
     program: &Path,
     log_variable: &str,
@@ -3621,6 +3756,7 @@ fn through_a_program(
     ]);
     let mut provider =
         BuildProvider::new(launch, &build.scratch.path().join("link")).expect("the provider");
+    provider.name_program(Path::new(BIN)).expect("the binary");
     let report = run(&mut provider, cases, HOST_REVISION);
     provider.stop().expect("the daemon stops");
     let written = std::fs::read_to_string(&log).expect("the program's log");

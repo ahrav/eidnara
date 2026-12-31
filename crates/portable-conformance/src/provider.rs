@@ -67,6 +67,20 @@ pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
 
+    /// The SHA-256 of the build's own program, `eidnara-host`, in 64 lower-case hexadecimal digits, which the report names
+    /// beside the identity ([`Report::program`](crate::Report::program)). A provider that does not know the program keeps the
+    /// default, and one that wraps another hands on the other's.
+    fn program(&self) -> Option<String> {
+        None
+    }
+
+    /// How many calls this provider has answered itself since it was made, in the place of a gateway that had ended with its
+    /// daemon, which the report counts behind the run ([`Report::answered_in_place`](crate::Report::answered_in_place)). A
+    /// provider that answers none keeps the default, and one that wraps another hands on the other's.
+    fn answered_in_place(&self) -> usize {
+        0
+    }
+
     /// The places of the build's answers that this provider passed over, each once in the order of its first sighting,
     /// which the report lists behind the run ([`Report::passed_over`](crate::Report::passed_over)). A provider that passes
     /// over none keeps the default, and one that wraps another hands on the other's.

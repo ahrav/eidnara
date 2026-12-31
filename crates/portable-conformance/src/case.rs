@@ -30,6 +30,7 @@ use portable_contract::{
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::provider::{
     BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
@@ -849,6 +850,17 @@ impl fmt::Display for CaseError {
 
 impl std::error::Error for CaseError {}
 
+/// The case files of a directory whose cases ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CaseSet {
+    /// How many files there are.
+    pub count: usize,
+    /// One SHA-256 over them, of the bytes that were loaded: the first word that
+    /// `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory. For a file whose name begins with a dot
+    /// or a hyphen or holds a backslash or a line break, that line of shell prints another digest.
+    pub digest: String,
+}
+
 /// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
 /// file or more than 1,024 entries, or holds a symbolic link or anything else but a regular `.json` file of at most
@@ -858,6 +870,11 @@ impl std::error::Error for CaseError {}
 /// hold what is read and not what a case costs to check, and `dir` itself is followed where it is a symbolic link. On
 /// Unix alone, the loader checks behind the open that the opened file is the entry.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
+    load_set(dir).map(|(cases, _)| cases)
+}
+
+/// The cases that [`load_cases`] reads, and what the files were that held them.
+pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
         reason,
@@ -875,22 +892,28 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     }
     let mut names = HashSet::new();
     let mut cases = Vec::new();
+    let mut sums = Sha256::new();
     for entry in entries {
         let file = entry.path();
-        let case = load_case(&entry).map_err(|reason| refuse(&file, reason))?;
+        let text = read_case(&entry).map_err(|reason| refuse(&file, reason))?;
+        // The line that `sha256sum` prints for the file.
+        sums.update(format!("{:x}  ", Sha256::digest(&text)));
+        sums.update(entry.file_name().as_encoded_bytes());
+        sums.update("\n");
+        let case = load_case(&text).map_err(|reason| refuse(&file, reason))?;
         if !names.insert(case.name.clone()) {
             let reason = format!("a second case is named {:?}", case.name);
             return Err(refuse(&file, reason));
         }
         cases.push(case);
     }
-    Ok(cases)
+    let (count, digest) = (cases.len(), format!("{:x}", sums.finalize()));
+    Ok((cases, CaseSet { count, digest }))
 }
 
-fn load_case(entry: &DirEntry) -> Result<Case, String> {
-    let text = read_case(entry)?;
-    let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
-    let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
+fn load_case(text: &[u8]) -> Result<Case, String> {
+    let Unique(value) = serde_json::from_slice(text).map_err(|error| error.to_string())?;
+    let case: Case = serde_json::from_slice(text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
         return Err("the file writes a value by position, as an explicit default or null, or a word as an object".into());
     }
