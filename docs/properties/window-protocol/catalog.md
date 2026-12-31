@@ -1125,7 +1125,7 @@ loading all H segment rows.
 Fault/timing angle: Large history, overlay population, cache miss, retry, or
 reset exposes a hidden full scan.
 Required faults and enabling state: Fixed W with independently increasing N,
-H, overlay count, and active user-memory count.
+H, and overlay count.
 Confidence: medium -
 [evidence](evidence/wp-p07-every-pass-store-read-has-a-work-bound.md). The
 inventory test was located at `f2442b2f`. The #874 run varies H only; #833's
