@@ -1356,13 +1356,16 @@ runs them on a build of the default branch, whose gateway binds version 2 and se
 cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
 of release 1, which binds version 1 alone.
 
-`cargo test --locked -p portable-conformance --test version_2` runs them on the scripted provider, and
-`cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it` on a
-build of the checkout. Each holds the report in its own checks and prints none. The cases of `host_references` have a
+`cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
+with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
+runs them on a build of the checkout; on other targets `portable_build` holds no test. Each holds the report in
+its own checks and prints none. The cases of `host_references` have a
 further test, `--test references` of the first crate, which runs each on a provider with one planted fault.
 
 A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
+Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
+answer says so: the host hands each record in again and retires again what it retired since.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
@@ -1516,7 +1519,10 @@ session file holds the summaries.
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
    switch too. Every route opened behind it, a gateway's as a plugin's, gives a session no memory. The operator's `workspace`
-   commands still reach it. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
+   commands still reach it. A host's `write` does not: a correction or a retirement that a host sends on a route opened
+   behind the switch is answered `denied` and changes nothing, so the memory is served again once Eidnara is on, until the
+   host sends it again or you erase it. A gateway bound before it keeps the project's memory until its host
+   ends the binding with an `end`
    or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
    `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the
@@ -1864,12 +1870,16 @@ version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
 
-Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
-<file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
+Under the other data root, read the id first with `eidnara-host workspace show`: an id that holds memory takes the
+file's memories beside its own, and the import does not say so. Then store the file: `eidnara-host workspace import
+--workspace <id> --operator <id> --from <file> [--principal <old>=<new>]...`. For a project that a
+harness works in, give the import `--directory` with the project's root, which then names
 the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
-keeps its author only where the import that stores it names that person. A live memory that the import stored stands in
+keeps its author only where the import that stores it names that person. No count tells of an author that was dropped,
+and a later import does not give it back, so name each person in the first import. A live memory that
+the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
@@ -1880,6 +1890,10 @@ stale or erase it there, and archive the workspace and export it again to a new 
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
 the new place until you erase it there. The file is no way back from a delete or an erase under the data root that it
 came from: the keys are still taken there, so an import stops and stores nothing of what was erased.
+
+The file holds no reference that a host handed in, and no command's line counts them: the host hands in what it still
+needs under the other data root, for the workspace and the person that take the memory there, and the delete here takes
+those that stand.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a seeding statement under the id is refused with `admission_policy`, and
