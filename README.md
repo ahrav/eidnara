@@ -575,8 +575,13 @@ block and without memory. Where the file is not there, as behind a stop, a Pi wi
 earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
 request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
-For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
-old release runs.
+For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or that
+harness goes on with the old package, and beside a daemon of the new build it runs without memory.
+
+What you type into a harness while it says that the daemon is not confirmed as this install's, or that Eidnara was
+updated, is not handed to memory. It is read once that is cured and you go on in that same session, within 48 hours. A
+new session does not read it. What you type behind the name of a command that runs in a subagent is offered as you
+submit it or not at all.
 
 For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
 daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,
@@ -628,7 +633,7 @@ model` there, since Enter alone names none. Until that model is set, a session s
 and the status names `eidnara setup`. Run both after the install and before you open Pi; setup needs a terminal, and
 without one it stops and writes nothing. Where the file already names a summarizer, Enter at setup keeps it. In an
 update, do this again before you open Pi. To upgrade into another directory, run `pi remove` with the old path first, or
-the old release runs:
+that harness goes on with the old package, and beside a daemon of the new build it runs without memory:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -814,9 +819,9 @@ What a fresh install does:
   about the same messages stands. Pi's footer reads
   `Memory capture: unconfirmed` where the daemon did not take the session's last messages, or a call for memory failed
   and Pi found neither a missing model nor a missing credential, until the daemon has taken them and a later call
-  ends; while the daemon is still starting it says so instead, as it does where Pi was left open across an update and
-  where the session belongs to another folder. While text still waits to be read, it can read
-  `Memory capture: pending` in its place.
+  ends; while the daemon is still starting it says so instead, as it does where Pi was left open across an update,
+  where the daemon is of another build and where the session belongs to another folder. While text still waits to be
+  read, it can read `Memory capture: pending` in its place.
   A turn whose reading failed three times rests for up to six hours before the next try.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored until you turn it on again, drop it or delete the
