@@ -123,8 +123,21 @@ impl ReadRequest {
     fn matching(&self) -> Result<Option<Matching>, &'static str> {
         const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
-            let beside = [self.max_rows, self.top, self.room];
-            if self.decisions_of.is_some() || beside.iter().any(Option::is_some) {
+            let beside = [self.top, self.room];
+            // Seat h472's prototype: `decisions_of` with no `matching` lists every decision of the domain that the
+            // route reads, page by page, as a matching page does for the rows that hold a term.
+            if let Some(domain_id) = &self.decisions_of {
+                if beside.iter().any(Option::is_some) || self.object_ids.is_some() || self.gated {
+                    return Err("decisions_of alone stands beside max_rows only");
+                }
+                let rows = self.max_rows.map_or(Some(MAX_READ_ROWS), |rows| {
+                    let rows = usize::try_from(rows).ok();
+                    rows.filter(|rows| (1..=MAX_READ_ROWS).contains(rows))
+                });
+                let max_rows = rows.ok_or("max_rows is from 1 to 8192")?;
+                return Ok(Some(Matching::every(domain_id, max_rows)));
+            }
+            if self.max_rows.is_some() || beside.iter().any(Option::is_some) {
                 return Err("decisions_of, max_rows, top and room stand with matching");
             }
             return Ok(None);
@@ -749,6 +762,8 @@ pub(crate) struct Matching {
     top: Option<usize>,
     /// Zero where the asker names none.
     room: u64,
+    /// Seat h472's prototype: the walk keeps every decision, whatever its text.
+    every: bool,
 }
 
 impl Matching {
@@ -762,6 +777,20 @@ impl Matching {
             max_rows,
             top: None,
             room: 0,
+            every: false,
+        }
+    }
+
+    /// Seat h472's prototype: a read that keeps every decision, for a listing of a domain.
+    fn every(domain_id: &str, max_rows: usize) -> Self {
+        Self {
+            terms: portable_contract::TermMatcher::new(""),
+            stored: None,
+            domain_id: domain_id.to_owned(),
+            max_rows,
+            top: None,
+            room: 0,
+            every: true,
         }
     }
 
@@ -780,7 +809,11 @@ impl Matching {
         };
         match scan(payload, texts) {
             Some(Scan::Masked(shown)) => {
-                let (held, count) = self.count_texts(&shown[0], &shown[1]);
+                let (held, count) = if self.every {
+                    (true, 0)
+                } else {
+                    self.count_texts(&shown[0], &shown[1])
+                };
                 let served = json_string_len(&shown[0]) + json_string_len(&shown[1]);
                 // The names are served as well, whatever the payload's spelling, and leave the masked texts no room.
                 let room = || {
@@ -791,6 +824,7 @@ impl Matching {
                 };
                 (!held || room().is_some_and(|room| served <= room)).then_some((held, count))
             }
+            Some(Scan::Clean) | None if self.every => Some((true, 0)),
             Some(Scan::Clean) | None => self.count_as_stored(payload, scratch),
         }
     }

@@ -132,9 +132,21 @@ impl<'a> Copy<'a> {
     /// Every standing reference of the route's principal that holds a term of `query`, read page by page at one
     /// snapshot: what a Find of the source has to read, and what a listing of the source would serve.
     async fn matching(&mut self, query: &str) -> BTreeMap<String, Standing> {
+        self.read(Some(query)).await
+    }
+
+    /// Every standing reference of the route's principal, by the prototype's page of `decisions_of` with no
+    /// `matching`, which the default branch refuses.
+    async fn listing(&mut self) -> BTreeMap<String, Standing> {
+        self.read(None).await
+    }
+
+    async fn read(&mut self, query: Option<&str>) -> BTreeMap<String, Standing> {
         let tip = Some(self.daemon.tip());
         let mut request = read_request(self.daemon.project(), SESSION, "explicit_search", tip);
-        request["matching"] = json!(query);
+        if let Some(query) = query {
+            request["matching"] = json!(query);
+        }
         request["decisions_of"] = json!(REFERENCES);
         let mut found = BTreeMap::new();
         self.sent.searches += 1;
@@ -484,7 +496,11 @@ async fn marked(host: &mut Host, copy: &mut Copy<'_>) -> &'static str {
 
 /// Reads what stands and sends the differences: no list and no journal of the integration's own is read.
 async fn compared(host: &mut Host, copy: &mut Copy<'_>) {
-    let standing = copy.matching(EVERY).await;
+    // `H472_LIST` asks for the prototype's page; else the listing is a search for the word that every record holds.
+    let standing = match std::env::var("H472_LIST") {
+        Ok(_) => copy.listing().await,
+        Err(_) => copy.matching(EVERY).await,
+    };
     let keys: Vec<String> = host.records.keys().cloned().collect();
     let mut references = Vec::new();
     for key in keys {
