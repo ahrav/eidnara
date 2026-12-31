@@ -1,0 +1,60 @@
+{
+ "writes": 5,
+ "reach": {
+  "request_id": "r2",
+  "outcome": "reached"
+ },
+ "first": {
+  "request_id": "f3",
+  "results": [
+   {
+    "source": "team",
+    "key": "mem_2337ab2d4c025d4f8695cb2886df33a0",
+    "revision": 1,
+    "label": "inferred",
+    "provenance": {
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "source": "memory",
+    "key": "mem_243168136d741db73ab56fc682e8aed4",
+    "revision": 1,
+    "label": "inferred",
+    "provenance": {
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ],
+  "sources": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   },
+   {
+    "source": "team",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "state": "12b597b042fe19a01dc30045e525bbd2"
+ },
+ "a third workspace": {
+  "unchanged": 5,
+  "whole_equal": 0,
+  "whole_other": 0
+ },
+ "the alias's workspace": {
+  "unchanged": 0,
+  "whole_equal": 0,
+  "whole_other": 5
+ },
+ "Bind's own workspace": {
+  "unchanged": 0,
+  "whole_equal": 0,
+  "whole_other": 5
+ }
+}

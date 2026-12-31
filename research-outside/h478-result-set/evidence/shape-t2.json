@@ -1,0 +1,46 @@
+[
+ {
+  "what": "version 2, the empty word",
+  "line": "{\"request_id\":\"f4\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"state\":\"46a969069b397a710a06a37f4d5419f1\"}"
+ },
+ {
+  "what": "version 2, the word of that answer",
+  "line": "{\"request_id\":\"f5\",\"results\":[],\"sources\":[{\"outcome\":\"unchanged\",\"source\":\"memory\"}],\"state\":\"46a969069b397a710a06a37f4d5419f1\"}"
+ },
+ {
+  "what": "version 2, no member",
+  "line": "{\"request_id\":\"f6\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+ },
+ {
+  "what": "version 2, a word of another kind",
+  "line": "{\"request_id\":\"f7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"state\":\"46a969069b397a710a06a37f4d5419f1\"}"
+ },
+ {
+  "what": "version 2, the word with one digit changed",
+  "line": "{\"request_id\":\"f8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"state\":\"46a969069b397a710a06a37f4d5419f1\"}"
+ },
+ {
+  "what": "version 2, a number in the member's place",
+  "line": "{\"request_id\":\"f9\",\"refusal\":\"malformed_request\"}"
+ },
+ {
+  "what": "version 2, a word of 129 bytes",
+  "line": "{\"request_id\":\"f10\",\"refusal\":\"malformed_request\"}"
+ },
+ {
+  "what": "version 2, a query with no term and the empty word",
+  "line": "{\"request_id\":\"f11\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+ },
+ {
+  "what": "version 2, memory beside host_records and the empty word",
+  "line": "{\"request_id\":\"f12\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"},{\"source\":\"host_records\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+ },
+ {
+  "what": "version 1, the empty word",
+  "line": "{\"request_id\":\"f2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+ },
+ {
+  "what": "version 1, no member",
+  "line": "{\"request_id\":\"f3\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_9cb794838400bf88c13dd778ae7aface\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_ec268621b93414f3b69bb0a9f63b41d8\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+ }
+]

@@ -63,6 +63,9 @@ test files).
   (`evidence/other-store-t2-at-bb32cde705.json` holds the wrong `unchanged` of the commit before the data root went
   into the word).
 - `own.ts`: records that one principal alone reads, written by the build's seeding mode into a host's workspace.
+- `shape.ts`: the edges of the shape as answer lines (the words that are none, a number, 129 bytes, no term,
+  `host_records`, version 1).
+- `reach.ts`: a Find over Bind's own memory and an alias that a `reach` maps, with the state it expects.
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the second, `*-prod-*` from the
   production payloads.
