@@ -1,0 +1,2812 @@
+[
+ {
+  "name": "h451-pr-1",
+  "summary": "U1: establish Eidnara migration controls",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-3",
+  "summary": "U2: migrate shared Rust primitives and modernize Cargo",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-18",
+  "summary": "U3 (1/5): shm-transport core: arena, descriptor, sample, lifecycle",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-19",
+  "summary": "U3 (2/5): shm-transport profiles, admission, and handshake transcript",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-20",
+  "summary": "U3 (3/5): shm-transport ring backend and receive leases",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-21",
+  "summary": "U3 (4/5): shm-transport fuzz harness, seed corpus, and hardware-envelope bench",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-22",
+  "summary": "U3 (5/5): tokenizer crate, vocabulary, golden corpus, and TS generators",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-51",
+  "summary": "tokenizer perf (1/7): frozen reference oracle and parity property tests",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-52",
+  "summary": "tokenizer perf (2/7): hand-written pre-tokenizer replaces fancy-regex",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-53",
+  "summary": "tokenizer perf (3/7): in-crate BPE with scan and heap engines replaces tiktoken-rs",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-54",
+  "summary": "tokenizer perf (4/7): SWAR class scan, BMP class table, ASCII-lead fast path",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-55",
+  "summary": "tokenizer perf (5/7): build-time vocabulary blob cuts cold start to 3 ms",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-56",
+  "summary": "tokenizer perf (6/7): inline-key hashbrown tables for short tokens",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-57",
+  "summary": "tokenizer perf (7/7): packed u64 heap key and pre-sized output",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-31",
+  "summary": "U3 (a/12): host-runtime core slice A: wire, handler, config, connection file, auth, composite",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-32",
+  "summary": "U3 (b/12): host-runtime core slice B: instance, lifecycle, setup socket",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-33",
+  "summary": "U3 (c/12): host-runtime core slice C: control, frame channel, ring endpoint, routing",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-34",
+  "summary": "U3 (d/12): host-runtime core slice D: connection, dispatch, runtime; the crate joins the workspace",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-58",
+  "summary": "Confine unsafe to three reviewable seams and check it under Miri and valgrind",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-35",
+  "summary": "U3 (e/12): host-runtime managed client and IPC budget bench",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-36",
+  "summary": "U3 (f/12): host-runtime harness-closure store and generation store",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-37",
+  "summary": "U3 (g/12): host-runtime Synapse embedding lane",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-38",
+  "summary": "U3 (h/12): host-runtime Broca harness adapters",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-62",
+  "summary": "Port the storage statement cache, scalar functions, and snapshot reads",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-63",
+  "summary": "Surface the sanitized kernel health block in host.status",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-64",
+  "summary": "Remove the migration directory and every reference to it",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-67",
+  "summary": "Port secret-scanner into the workspace (U4 unit U1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-73",
+  "summary": "Port context-core into the workspace (U4 unit U2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-75",
+  "summary": "Port the kernel store core into the workspace (U4 unit U3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-76",
+  "summary": "Port the kernel applicability subtree (U4 unit U4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-199",
+  "summary": "Fan out check:repo explicitly and name the U5 packages in the release contract (U1.1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-200",
+  "summary": "Add the retina-local-fs scaffold with a path fence read from the release contract (U1.2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-201",
+  "summary": "Port the retina provider and smoke example onto the narrowed path fence (U1.3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-203",
+  "summary": "Add the session and message primitives to @eidnara/opencode (U2.2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-205",
+  "summary": "Read the data-root layout from host-release.json; add the logger and TUI config modules (U2.4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-207",
+  "summary": "Add the harness configuration conflict detector and fixer (U2.6)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-208",
+  "summary": "Port redaction down to its live exports; add the transcript helpers (U2.7)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-209",
+  "summary": "Add the RPC utilities and notification codec (U2.8)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-213",
+  "summary": "Add window geometry and the models.dev limit cache without storage permissions (U2.12)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-214",
+  "summary": "Add model-suggestion retry with overflow detection; shared index re-exports the landed surface (U2.13)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-215",
+  "summary": "Add kernel-client state, wire codec, and token helpers (U2.14)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-216",
+  "summary": "Add the daemon client's leaf modules with the fingerprint under the eidnara domain (U2.15)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-217",
+  "summary": "Add the daemon protocol frame codec and connection-file validation (U2.16)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-218",
+  "summary": "Add the daemon frame channel with its contract test helper (U2.17)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-219",
+  "summary": "Add the shared-memory frame channel over @eidnara/shm-native (U2.18)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-220",
+  "summary": "Add the daemon connection state machine (U2.19)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-221",
+  "summary": "Add the daemon client with eidnara env names (U2.20)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-223",
+  "summary": "Add the kernel client with its fake-kernel contract tests (U2.22)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-225",
+  "summary": "Add the lifecycle contract reading eidnara.daemon/v1 from host-release.json (U2.24)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-226",
+  "summary": "Add the native launcher and version compatibility parsing eidnara-host/X.Y.Z (U2.25)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-227",
+  "summary": "Add lifecycle bootstrap without the payload trust index (U2.26)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-228",
+  "summary": "Port the lifecycle owner to verify the payload from its manifest without a trust index (U2.27)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-229",
+  "summary": "Add the lifecycle policy driving start, attach, stop, and status against the contract (U2.28)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-232",
+  "summary": "Add the session DB reader, formatting, tag primitives, and tag part guards (U2.31)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-233",
+  "summary": "Add true-raw token accounting for session pages (U2.32)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-234",
+  "summary": "Add tool drop-target resolution without edit-marker and tag-message imports (U2.33)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-237",
+  "summary": "Add the module wire codec with destination literals and the page-array field pin (U2.36)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-250",
+  "summary": "Port the smart-note compiler without dreamer cron or token capture (U3.11)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-251",
+  "summary": "Port compaction-marker cleanup over opencode.db (U3.12)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-262",
+  "summary": "Port the thin daemon transform: request, paging, ack/nack, in-place native application (U4.7)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-291",
+  "summary": "Add harness detection helpers for OpenCode, Pi, and OMP (U6.4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-297",
+  "summary": "Port eidnara doctor for Pi: configuration repair with --force, issue bundles (U6.10)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-323",
+  "summary": "Address the last three review findings on the Pi doctor and setup",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-324",
+  "summary": "Route agents to subsystem-specific guidance",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-326",
+  "summary": "fix(ci): reduce Rust test latency with two shards",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-325",
+  "summary": "Transform injects project memory composed from canonical kernel rows (N1 A1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-327",
+  "summary": "kernel.commit applies disposition events idempotently and atomically (N1 B1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-329",
+  "summary": "Extract the note-evaluation lease protocol into a task-kind module",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-330",
+  "summary": "Classify every daemon config key in a closed tier table",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-345",
+  "summary": "Prove retained TypeScript owns no product state and absent hooks stay unreachable",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-333",
+  "summary": "Historian records its canonical memory verdict and proves composition over a real store (N1 A2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-334",
+  "summary": "Preview disposition events in kernel.commit without writing (N1 B2, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-335",
+  "summary": "Add /ctx-memory-mark to OpenCode and Pi, confirming only when visibility changes (N1 B2, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-336",
+  "summary": "dreamer.run_task resumes open receipts without a second dispatch and bounds every run (N1 C2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-337",
+  "summary": "Add the Dreamer task lease kind and extract the classify protocol into DreamerRuntime",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-338",
+  "summary": "Schedule Dreamer tasks from Rust-owned cron under the shared lease and receipt protocols",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-339",
+  "summary": "Make the classify task Rust-owned end to end",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-340",
+  "summary": "Drop the claim facade routes, mirror reads, and claim-lane wire types from the daemon",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-341",
+  "summary": "Drop the claim mirror from the memory store",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-343",
+  "summary": "Drop the claim-operation wire types from context-core and re-home the shared helpers",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-344",
+  "summary": "Refuse retired memory-plane identifiers in CI and drop the claim-shaped fields from search results",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-346",
+  "summary": "Carry TOML arrays across lines and bound importance, entity decoding, and region hints",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-422",
+  "summary": "Freeze the RP2.1 construction contracts and required witness matrix (P1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-452",
+  "summary": "Judge eligibility in the kernel and keep the daemon's verdicts and cache (P2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-467",
+  "summary": "Read bounded complete commits for a registered outbox consumer (U1a)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-473",
+  "summary": "Retain exact source artifacts or refuse them before persistence (U1b)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-477",
+  "summary": "Commit the hot-path property catalog and its latency-audit area",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-474",
+  "summary": "Publish revisioned source descriptors through canonical observations (U1c)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-475",
+  "summary": "RP2.1 U1d: Capture bounded source holds at a fixed canonical sequence",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-476",
+  "summary": "RP2.1 U1e: Protect replay source bytes through acknowledgement and publication",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-478",
+  "summary": "RP2.1 U1f: Export exact fixed-sequence source pages within decode bounds",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-483",
+  "summary": "Hp1/m0 1 hot path property catalog",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-479",
+  "summary": "RP2.1 U2a: Persist distinct occurrences with collision-checked payloads",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-482",
+  "summary": "Reuse scoped session reads without retaining old databases",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-481",
+  "summary": "RP2.1 U2b: Commit projection progress and pending work atomically",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-484",
+  "summary": "Carry measured transform JSON through frame encoding",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-485",
+  "summary": "Gate plugin diagnostics before formatting log entries",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-486",
+  "summary": "RP2.1 U2c: Acknowledge only released durable projection prefixes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-487",
+  "summary": "RP2.1 U3a: Reject invalid embedding input with exact model token counts",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-490",
+  "summary": "Avoid cloning requests for synthetic-message normalization",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-497",
+  "summary": "Remove redundant tests and merge near-duplicate cases",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-494",
+  "summary": "Borrow selection inputs and reuse cached pressure estimates",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-488",
+  "summary": "RP2.1 U3c: Persist validated vectors atomically with completion under a current-input guard",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-496",
+  "summary": "Share native prefix values through delta reattachment",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-489",
+  "summary": "Drive durable embedding work through the job table with a finite attempt ledger",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-491",
+  "summary": "Reclaim finished, unreferenced embedding identities in bounded sweeps",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-492",
+  "summary": "Supervise embedding maintenance in budgeted slices with a joined shutdown",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-493",
+  "summary": "Project OpenCode and Pi messages and tool strings as kernel source descriptors",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-498",
+  "summary": "Share canonical ingress shells across delta reattachment",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-499",
+  "summary": "Share immutable tag baselines with pass-owned mint tails",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-503",
+  "summary": "Bound identity sweep selection by inspected job pages",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-500",
+  "summary": "Memoize unchanged tail hygiene facts with bounded session slots",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-501",
+  "summary": "Serialize served messages once and index fallback identities",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-502",
+  "summary": "Avoid copying historian snapshot payloads and boundary IDs",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-504",
+  "summary": "Gate the store authorizer by connection mode with zero installs per store call",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-505",
+  "summary": "Key the callback schema snapshot on the schema and data versions and pin durability once per connection",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-506",
+  "summary": "Size the memory store's page cache, memory map, and statement cache at open",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-507",
+  "summary": "Load cache state once per pass and read post-commit scalars by SQL JSON extraction",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-510",
+  "summary": "Materialize canonical claims and promoted memory as kernel source descriptors (U4c part 1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-508",
+  "summary": "Prepare meta in one walk that reports whether it changed the value",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-511",
+  "summary": "Judge projection occurrences through kernel eligibility in the retrieval crate (U4c part 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-509",
+  "summary": "Cut pass-trace, side-channel, and scan-audit cost on the pass path (HP1 M3.6, #434)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-513",
+  "summary": "Retain explicitly selected git commit messages as repository-scoped source descriptors (U4d)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-514",
+  "summary": "Retire unreachable git commit sources only after a complete certified traversal (U4e)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-516",
+  "summary": "Route message-index cleanup through the Dreamer scheduler's ledger (U4g)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-517",
+  "summary": "Report per-class coverage from one observation so no cell mixes denominators (U4f)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-512",
+  "summary": "Decode unpaged transform bodies typed from their bytes (HP1 M3.7, #435)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-519",
+  "summary": "RP2.1 U4h: gate every projection hook through one evidence manifest (#380)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-520",
+  "summary": "RP2.1 U5a: persist projection lifecycle intent outside the disposable family (#381)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-515",
+  "summary": "Charge the scratch pool inside the decode instead of a byte pre-scan (HP1 M3.8, #436)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-518",
+  "summary": "Join a request's blocking work on cancel and route close (HP1 M3.9, #437)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-522",
+  "summary": "Hold the daemon's state in an Arc behind a thin Handler (HP1 M3.10, #438, 1/3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-523",
+  "summary": "Extract the transform pass into an environment and its steps (HP1 M3.10, #438, 2/3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-521",
+  "summary": "RP2.1 U5c: closed, verified search seeds staged through the host lifecycle store (#383, absorbs #382)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-542",
+  "summary": "Bound fixed-target search catch-up (#384, part 1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-555",
+  "summary": "Preserve replacement certificates and pins (#384, part 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-543",
+  "summary": "Move transform work to joined blocking-pool units",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-561",
+  "summary": "Bound kernel waits for projection construction (#384, part 3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-562",
+  "summary": "U0: Add a reproducible served-output evidence harness",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-563",
+  "summary": "U1: Return the serialization buffer when served JSON is already canonical",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-564",
+  "summary": "U2: Produce every block's canonical bytes from one served_json entry",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-566",
+  "summary": "Build verified fixed-target replacements (#384, part 4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-565",
+  "summary": "Guard transform sources before property reads",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-569",
+  "summary": "U1: Decode wire envelopes into owned typed fields and drop the replay trees",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-572",
+  "summary": "Own client transform passes from admission through publication",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-567",
+  "summary": "Select and reopen mutable search generations (#385)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-568",
+  "summary": "Certify old-consumer retirement before acknowledgement (#386)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-570",
+  "summary": "Disable search without abandoning consumer obligations (#387)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-571",
+  "summary": "Complete bounded search recovery through Current (#388)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-576",
+  "summary": "Correct duplicate fallback coverage claims",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-573",
+  "summary": "Define the two-source transform edit recipe in both languages",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-574",
+  "summary": "Build edit recipes from provenance keys confirmed by equality",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-575",
+  "summary": "Stop resending unchanged transform messages (#538 wire switch)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-580",
+  "summary": "refactor: replace inherited terminology with functional Eidnara names",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-598",
+  "summary": "Load and refresh projection hook approvals from owner-only records in the daemon",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-600",
+  "summary": "Replace the FIFO ring with owned independent payload pools (#546)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-604",
+  "summary": "Index exact selector keys so explicit identifiers resolve by equality, not rank",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-605",
+  "summary": "Judge exact matches through the kernel and prove a target only after a full scan",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-601",
+  "summary": "Copy host input privately and reserve terminal progress and credits (#548)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-602",
+  "summary": "Wake the Rust client bridge on capacity readiness instead of slicing (#552)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-603",
+  "summary": "Park native producers on capacity readiness and bound retained responses (#550)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-606",
+  "summary": "Analyze identifiers into atoms and parts and compile them into literal probes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-607",
+  "summary": "Index every live occurrence in one FTS5 lexical table inside the projection transaction",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-608",
+  "summary": "Run compiled probes through bounded eligibility batches into ranked contributions",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-622",
+  "summary": "Bind claim causality to store-verified evidence so text cannot grant a class",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-624",
+  "summary": "Read all claim facts from one snapshot so readers cannot re-evaluate policy",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-621",
+  "summary": "Rank every live dense row exhaustively against an original-f32 oracle",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-623",
+  "summary": "Calibrate, encode, and score symmetric int8 codes against the f32 oracle",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-599",
+  "summary": "Run the search projection lifecycle inside the daemon in bounded slices",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-625",
+  "summary": "Derive claim candidate state from canonical facts so a lagging projection cannot revive a claim",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-627",
+  "summary": "Judge claim use per surface at a fresh snapshot so batch Ok cannot inject",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-649",
+  "summary": "Reduce claim-read latency and make benchmarks resumable",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-626",
+  "summary": "Build and verify immutable vector generations through the shared lifecycle",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-628",
+  "summary": "Publish and recover complete vector compositions through the vector selector",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-646",
+  "summary": "Read vector compositions through pinned files",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-647",
+  "summary": "Admit vector work through one ledger and gate compressed activation",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-650",
+  "summary": "Ignore the Pi plugin's .pi directory",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-648",
+  "summary": "Compact a frozen vector prefix without losing later changes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-651",
+  "summary": "RP2.7.U1: Freeze occurrence, lane, probe, generation, parent, preparation, and invocation identities",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-652",
+  "summary": "RP2.7.U3a: Bind daemon request cancellation and a clamped deadline into one EvalBudget",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-653",
+  "summary": "RP2.7.U2: Fuse declared lane rankings once with deterministic weighted RRF",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-661",
+  "summary": "RP2.8.U1: Derive the grouping key from occurrence identity and keep per-occurrence attribution on shared payloads",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-667",
+  "summary": "Skip discarded history bodies to reduce search work",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-665",
+  "summary": "Serialize the kernel read response directly instead of through Value trees",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-663",
+  "summary": "Measure per-row allocation churn in the dense and lexical walks",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-664",
+  "summary": "Measure lexical probes to guide retrieval optimization",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-666",
+  "summary": "Judge only dense rows that can enter the top-K",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-654",
+  "summary": "RP2.7.U3b: Serve one authorized, bounded, fused exact and lexical query through a cancellable daemon route",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-659",
+  "summary": "RP2.7.U3c: Add the dense lane behind one ranking interface with async query embedding and typed degradation",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-660",
+  "summary": "RP2.7.U4: Prepare, confirm, and idempotently replay context edits with sticky Unknown outcomes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-662",
+  "summary": "RP2.7.U5: Gate suppression, replacement, and cross-step reuse on a default-closed host capability per harness",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-669",
+  "summary": "Cut the lexical match set before the join and run each distinct probe once",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-668",
+  "summary": "RP2.8.U2: Validate and reserve required context under an integer token budget before any optional work",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-673",
+  "summary": "Score dense rows in exact lane-per-row blocks of eight",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-670",
+  "summary": "RP2.8.U3: Group same-parent spans and admit optional groups by stable skip-and-continue in fused order",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-675",
+  "summary": "Keep optional load accounting consistent across digest failures",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-672",
+  "summary": "Judge a dense page's k best rows first and score stored rows without copying them",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-676",
+  "summary": "Make the daemon's timing tests hold under a loaded 64-thread run and gate lifecycle tests to the supported target",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-671",
+  "summary": "RP2.8.U4a: Charge exact rendered deltas under revision-keyed provider accounting",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-674",
+  "summary": "RP2.8 U4b: Serialize once through the exact-byte guard and repair overflow within approved packing bounds",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-677",
+  "summary": "Remove benchmark tooling and performance research artifacts",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-678",
+  "summary": "Poll the budget after optional costing and skip the kernel judgment for a set with no live row",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-679",
+  "summary": "RP2.8 U5a: Bind the accounting profile through apply and validate the whole OpenCode invocation with headroom",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-680",
+  "summary": "RP2.8 U5b: Exercise the supported packing path on Pi's system-prompt-scoped invocation with unsupported capabilities disabled",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-681",
+  "summary": "kernel: stage immutable reference-bound review subjects and proposals (#581)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-682",
+  "summary": "kernel: retain selected Curator evidence with execution and review holds (#582)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-683",
+  "summary": "memory-store: reserve and activate bounded causally deduplicated Curator jobs (#583)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-684",
+  "summary": "memory-store: fence Curator review attempts and co-commit execution receipts (#584)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-685",
+  "summary": "daemon: read Curator evidence through one policy-validating broker (#585)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-686",
+  "summary": "daemon: discover related memories through bounded read-only pages (#586)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-687",
+  "summary": "daemon: inspect confined project text as finite owned evidence (#587)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-688",
+  "summary": "daemon: send one verified model request with bounded response decoding (#588)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-689",
+  "summary": "host-runtime: supervise internal Curator runs without public session authority (#589)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-690",
+  "summary": "daemon: bind supervised disclosure to a committed authorized attempt (#590)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-691",
+  "summary": "daemon: publish and read proposals only through completed receipt selection (#591)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-692",
+  "summary": "daemon: decode the Curator's step schema before any effect (#592, part 1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-693",
+  "summary": "daemon: run bounded investigations through the Curator coordinator (#592, part 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-694",
+  "summary": "daemon: enqueue Memory Classifier review selections atomically with their slot (#593)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-695",
+  "summary": "daemon: extract History Summarizer facts with frozen aliases and checked spans",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-696",
+  "summary": "memory-store, daemon: record History Summarizer nonadmissions with committed progress",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-698",
+  "summary": "daemon, kernel, memory-store: hand accepted History Summarizer facts to Curator review",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-699",
+  "summary": "daemon, memory-store: reconcile a reserved firing instead of refiring the model",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-697",
+  "summary": "Make the core path run: shared-memory transport on Node and Bun, Bedrock model execution, Pi and ts-mode notes, runnable E2E lane",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-700",
+  "summary": "daemon, memory-store, host-runtime: sample Curator facts and run its expiry cleanup",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-701",
+  "summary": "Curator U10: activation gate and production dispatch of Ready jobs",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-702",
+  "summary": "Curator U10: protocol 3 review.list and review.read",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-703",
+  "summary": "Curator U10: backup/restore rehearsal and operations document",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-705",
+  "summary": "Rename the Curator role to MemoryReviewer everywhere",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-724",
+  "summary": "refactor: retire duplicate TypeScript core paths",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-742",
+  "summary": "fix: revalidate concurrently published bootstrap",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-743",
+  "summary": "Probe the addon tokenizer before staging a host payload",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-744",
+  "summary": "fix: avoid premature startup failure on lifecycle contention",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-746",
+  "summary": "Resolve canonical sources through their originating decision (Review U6)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-747",
+  "summary": "Keep unselected private results on their queue deadline (Review U1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-748",
+  "summary": "Recover a sealed review result without the run's broker (#727)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-750",
+  "summary": "Keep observational routes out of background work (#728)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-759",
+  "summary": "Keep wire integers exact at the host client seam (#729)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-769",
+  "summary": "Add the eidnara review list, show, and status commands (#730)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-770",
+  "summary": "Charge provider responses against the job's cumulative ceilings (#731)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-771",
+  "summary": "Add the Phase 0 evaluator regression net (#751)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-772",
+  "summary": "Generate deterministic event worlds with typed choice replay (#752)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-773",
+  "summary": "Reduce event worlds to bitemporal truth pinned to kernel eligibility (#753)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-775",
+  "summary": "Render event worlds through the ingestion adapters with a correction lifecycle (#754)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-776",
+  "summary": "Split 774 (1/5): durable capture inbox and user config surface",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-777",
+  "summary": "Split 774 (2/5): daemon capture contract with native leases",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-778",
+  "summary": "Split 774 (3/5): model execution revision 2 with pinned runtime inventory",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-779",
+  "summary": "Split 774 (4/5): OpenCode harness automatic capture",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-781",
+  "summary": "Attribute activated-chain evidence loss from production returns (#755)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-780",
+  "summary": "Split 774 (5/5): Pi harness automatic capture",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-782",
+  "summary": "Attribute delivered evidence on the default OpenCode surface (#756)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-783",
+  "summary": "Replay daemon model traffic from a strict-miss cassette (#757, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-784",
+  "summary": "Record and replay OpenCode agent loops through the mock provider (#757, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-785",
+  "summary": "Freeze the pre-registered analysis plan and gate the paired effect (#758, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-786",
+  "summary": "Keep censored attempts in every denominator and bound what they hide (#758, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-787",
+  "summary": "Compile paired worlds whose controls rule out a recency-only explanation (#760, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-788",
+  "summary": "Score injection per axis, pin history arms to their pair set, derive claims (#760, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-789",
+  "summary": "Pin campaign profiles, account for every sample, and gate the Suite B report (#761, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-790",
+  "summary": "Run one Suite B campaign on the default surface under a declared envelope (#761, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-791",
+  "summary": "eval-core: judge a quiescent checkpoint and compare two constructions of one history (#762, 1/3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-792",
+  "summary": "eval_runner: live one history through the real stores and compare it with a bulk scaffold (#762, 2/3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-793",
+  "summary": "eval_runner: resume a quiescent copy and judge it against the full replay (#762, 3/3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-794",
+  "summary": "eval-core: fault episodes, cut coverage, lost-reply effects, and bounded liveness (#763, 1/4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-795",
+  "summary": "eval_runner: lost-reply and lock-holder fault episodes with read-back at AfterRecovery (#763, 2/4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-796",
+  "summary": "eval_runner: CAS, publication, corruption, R11, and R24 fault episodes (#763, 3/4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-797",
+  "summary": "eval_runner: test-binary-child kill at a named cut, held publication, and liveness mode (#763, 4/4)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-798",
+  "summary": "eval-core: never-restored growth ledger, reviewer headroom, swarm mix, and campaign isolation (#764, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-799",
+  "summary": "eval_runner: never-restored growth campaign with swarm mix, headroom accounting, envelope breach, and concurrent isolation (#764, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-800",
+  "summary": "eval-core: ddmin over paired worlds under a pinned failure predicate with a bounded replay-effect ledger (#765, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-801",
+  "summary": "eval-core, eval_runner: witness package, fresh-process shrink replay, and METHOD-ordered evaluator records (#765, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-802",
+  "summary": "eval-core: Suite D task contract with hidden-test authority, wrong-fix adequacy, canaries, and admission (#766, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-803",
+  "summary": "eval_runner: Suite D contained tasks under unshare with canaries, adequacy, and hidden tests under the runner's authority (#766, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-804",
+  "summary": "eval-core: real-history anchor contract with cutoff audits, insufficiency proofs, and no-repository controls (#767, 1/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-805",
+  "summary": "eval_runner: real-history anchor shell with cutoff snapshots, insufficiency proofs, and no-repository controls (#767, 2/2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-806",
+  "summary": "eval-core: blinded residual judge, identity-bound re-anchoring, and the non-replayable live slice (#768)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-807",
+  "summary": "memory-store, daemon: durable summarizer firing timelines and outcome counters (#710)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-808",
+  "summary": "opencode-plugin, daemon: carry actual provider cache usage on transform requests (#711)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-809",
+  "summary": "memory-store, daemon: complete pass records in the ring and summary activation stamps (#712)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-810",
+  "summary": "daemon, opencode-plugin: compaction timing and cache evidence in text and TUI status (#713)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-811",
+  "summary": "daemon: prepare summaries a fixed lead early while preserving activation thresholds (#714)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-812",
+  "summary": "daemon: one definition for activation gates and the must-not-wait contract tests (#715)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-813",
+  "summary": "Add the compaction-timing E2E scenario with fixed-lead arms and per-run measurements",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-814",
+  "summary": "memory-store, daemon: keep session meta bounded as covered history grows",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-815",
+  "summary": "kernel: collapse released capture pin references to the latest release per evidence",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-818",
+  "summary": "host-runtime: classify Bedrock throttling and server errors as transient",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-819",
+  "summary": "opencode-plugin: serve the last applied output when a transform pass fails",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-821",
+  "summary": "secret-scanner: stop flagging code references after secret-named keys",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-816",
+  "summary": "daemon, memory-store: vary and shrink a summarizer chunk that keeps failing",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-817",
+  "summary": "daemon: center surface 1 hint fragments on matched evidence",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-822",
+  "summary": "daemon: look up tagged blocks by id in tail hygiene",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-820",
+  "summary": "daemon (eval): let the evaluator shells run past S1",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-823",
+  "summary": "opencode-plugin: scale transform capture with the appended messages",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-873",
+  "summary": "Bound the fold, overlay, assembly and append reads and measure store work per statement",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-874",
+  "summary": "Read tags and coverage by window keys and pin every pass read against the history size",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-875",
+  "summary": "Serialize same-session transform passes and add the window coverage authority and anchor discovery",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-876",
+  "summary": "Project every transform request from its full input and delete the projection cache",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-877",
+  "summary": "Send the whole captured array from the plugin and publish shrink-first",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-878",
+  "summary": "Retire the transform delta channel in the daemon",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-879",
+  "summary": "Serve native output from a full encode against a revision-bound store",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-880",
+  "summary": "Delete the native attachment cache and the incremental attach",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-881",
+  "summary": "Serve transform revision 3 windows and refuse revision 2",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-883",
+  "summary": "Locate, discover, and send transform revision 3 windows from the plugin",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-884",
+  "summary": "Fail open against the acknowledged window basis and read first-user policy from the session database",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-882",
+  "summary": "M0: evaluator measures stale preference when a correction coexists with the statement it supersedes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-885",
+  "summary": "M1: summarizer emits validated keyed claims stored on each history segment",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-886",
+  "summary": "M1 exit: reset a revert before the first anchor, prune identities to the window, and publish the window-protocol catalog",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-887",
+  "summary": "M2: served history replaces superseded spans at HARD and names new claims in m1",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-888",
+  "summary": "M3: supersession cost bounds measured at 10^6 messages and property catalog published",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-889",
+  "summary": "M1a: store maintenance release: linear tag deletes, a triggered transcript total, and no reviewer reservation while the gate is closed",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-898",
+  "summary": "Derive one fold-authority answer in every configuration loader",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-899",
+  "summary": "Report no fold authority as a warning with a target-value repair",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-900",
+  "summary": "Derive setup and doctor's fold authority from the document they read",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-901",
+  "summary": "Cap the transform window and fire the summarizer at the cap (#845, M1b-1)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-902",
+  "summary": "Archive the capped window when the summarizer cannot publish (#845, M1b-2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-903",
+  "summary": "Make fold authority a durable per-session fact",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-904",
+  "summary": "Report the applied fold authority on every plugin status surface",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-905",
+  "summary": "Store block identities as rows each pass reads and writes sparsely",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-906",
+  "summary": "Hold served fingerprints and baseline parts in the daemon cache",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-907",
+  "summary": "Bound every session metadata field the transform writes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-908",
+  "summary": "Keep covered system messages in rows beside the session record",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-909",
+  "summary": "Bound summarizer state and redacted metadata, and catalog fold authority",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-910",
+  "summary": "M6.1: ship verified f32 embeddings in development and release payloads (#890)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-911",
+  "summary": "M6.1: make existing and newly written memories reach the search projection (#891)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-912",
+  "summary": "M6.1: start and recover the qualified search projection through existing admission gates (#892)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-913",
+  "summary": "M6.1: validated fused route with D23 limits and canonical references (#893)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-914",
+  "summary": "M6.1: both eidnara_search tools return hydrated fused-route results (#894)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-915",
+  "summary": "M6.2: prioritize query inference on one native slot with a backfill fairness grant (#895)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-916",
+  "summary": "M6.3: bound common-term lexical ranking at one million occurrences (#896)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-917",
+  "summary": "M6.3: stream and hash vector generation verification once, with exact fast kernels (#897, partial)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-918",
+  "summary": "RP2.6.U1: checked candidate capacity and the quantized query transform (#609)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-919",
+  "summary": "RP2.6.U2: one global quantized candidate pool with canonical eligibility before admission (#610)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-922",
+  "summary": "Repoint query-route evidence at the lines PR 916 moved",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-920",
+  "summary": "RP2.6.U3: rescore one global candidate pool from pinned original f32 generations (#613)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-921",
+  "summary": "RP2.6.U4: cancellable compressed dense queries with lifetime-bound charges (#620)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-923",
+  "summary": "M2a: serve Pi AgentMessage windows natively (#846)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-924",
+  "summary": "M2a: one transform session client serves both plugins, with the scale report (#847)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-927",
+  "summary": "M2a: fold Pi context through the revision 3 window protocol",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-929",
+  "summary": "M2b: Pi evicts covered history through Eidnara compactions, and long sessions import from their newest half-cap window (#851)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-930",
+  "summary": "M5: the MemoryReviewer provider is a closed enum, and a rejected attempt closes the gate until restart (#842)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-932",
+  "summary": "test(window-cap): record the daemon's current Pi parity sizes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-931",
+  "summary": "M5: the MemoryReviewer reviews through Bedrock SigV4 InvokeModel under activation schema 2 (#849)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-933",
+  "summary": "M0-A: admit bounded AWS profile graphs with the pinned SDK parser (#861)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-934",
+  "summary": "M0-B: acquire AWS credentials through the host executable's early helper mode (#862)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-935",
+  "summary": "M0-C: supervise one bounded AWS credential transaction to physical settlement (#863)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-936",
+  "summary": "test(eval): retained-history and outage qualification baselines (#864)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-937",
+  "summary": "feat(host-client): one AWS source selector and native validator (M1-A, #865)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-938",
+  "summary": "feat(host-client): v4 source-bound credential claims and error scope (M1-B, #866)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-939",
+  "summary": "feat(host): activate source-bound model authority on wire 4 (M1-C, #867)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-940",
+  "summary": "feat(health): report the cached AWS credential source state in every status surface (#868)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-941",
+  "summary": "feat(aws): add the single refresh owner for the AWS profile source (#869)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-942",
+  "summary": "feat(aws): dispatch Bedrock runs on the shared profile source owner (#870)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-943",
+  "summary": "fix(summarizer): fall back after a start failure only when the model provably did not run (#925)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-944",
+  "summary": "feat(summarizer): classify credential-source failures as source-level failures in folding (#871)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-945",
+  "summary": "test(aws), perf(memory-store): retained-history soak witness, Q-M4-CORRECTION record and the bounded core_state read memo (#872)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-946",
+  "summary": "Hint footer states the memory-only search contract (#926)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-947",
+  "summary": "U1: C1 C6 compression fidelity corpus with one SHA-256 identity, catalog, and boundary doc (#718)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-948",
+  "summary": "U2: replay reviewed XML through real validation, publication, and m1/m0 serving, and read C6 exactly after reopen (#719)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-949",
+  "summary": "U3a: corpus case scripts in the direct-host fixture and an ungated delivery qualification (#720)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-950",
+  "summary": "U3b: delivery campaign over OpenCode and Pi provider requests for every corpus source (#720)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-951",
+  "summary": "test(e2e): credit memory, hints, and search recovery only from provider-visible content (#720)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-952",
+  "summary": "perf(daemon): count the decay guard by rows so a post-publication m0 recompose stays linear (#872)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-953",
+  "summary": "U4: opt-in real-producer capture and a bounded record-and-forward provider mode with a zero-outbound default (#721)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-954",
+  "summary": "U4: eval:compression-fidelity evidence layer: manifest, identity, and completeness (#722, 1 of 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-955",
+  "summary": "U4: eval:compression-fidelity review, controls, cost, and comparison (#722, 2 of 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-956",
+  "summary": "U5: disclose a cut hint fragment and record the footer correction's same-case rerun (#723, 1 of 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-957",
+  "summary": "U5: reconcile the summarizer prompt's recovery guidance with the memory-only search (#723, 2 of 2)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-958",
+  "summary": "secret-scanner: validate hyphenated Slack tails and strip captured quotes in value_span (#71)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-959",
+  "summary": "RP2.1: rebuild trailing, damaged, or re-identified Current search families and certify exact-lookup inventory (#388)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-960",
+  "summary": "Qualification report records commit-bound witness runs and pins the seeded generator (#864)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-961",
+  "summary": "Witness one source claim and its routes across row rotations on one owner (#870)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-962",
+  "summary": "M4: answer meta and fold-authority reads of an unchanged row from the row memo; credential-refresh property records (#872)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-963",
+  "summary": "Compression fidelity: state what a corpus approval record holds (#718)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-964",
+  "summary": "Compression fidelity: serve each source from its published real capture and bind every served tier (#723)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-974",
+  "summary": "fix(daemon): rebuild a Current family after a same-lineage kernel restore and when its coverage observation finds damage (#388)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-973",
+  "summary": "fix(opencode,pi): announce a managed daemon start refusal to the user",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-975",
+  "summary": "fix(daemon): recover a fold whose segments end on messages the host evicted",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-976",
+  "summary": "fix(pi): let an overflow compact natively after a declined pass",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-965",
+  "summary": "M6.1: name the search admission refusal in status and in the route answer (#892)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-966",
+  "summary": "M6.1: witness a memory-only source subset and a hydration-time project mismatch on the fused route (#894)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-977",
+  "summary": "fix(opencode): fail open from the applied output when the terminal grew in place",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-967",
+  "summary": "RP2.3: observe lexical SQL steps and test equal-byte siblings and the shared eligibility entry (#391)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-972",
+  "summary": "fix(host-runtime): retry a Pi run after its provider refuses the temperature",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-968",
+  "summary": "fix(daemon,pi): fold and evict through a segment that ends on a Pi tool result",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-978",
+  "summary": "fix(daemon): answer an emergency pass within the plugins' transform deadline",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-969",
+  "summary": "RP2.1: recertify a rebuild's target at the tip so retirement completes under moving commits (#388)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-979",
+  "summary": "fix(opencode): weigh an over-limit candidate against what a decline serves",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-981",
+  "summary": "fix(pi): hand an overflow compaction to Pi when no eviction is available",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-980",
+  "summary": "fix(daemon): keep overlay-edited OpenCode parts in their native slot",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-970",
+  "summary": "test(e2e): add an Eidnara on/off evaluation across Pi and OpenCode",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-971",
+  "summary": "RP2.1: add search.lifecycle operator methods (context protocol 4) and eidnara-host search (#388)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-982",
+  "summary": "fix(daemon): treat opaque blocks as empty siblings in the reasoning drop guard",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-984",
+  "summary": "test(e2e): grade an abstain probe by its leading UNKNOWN line",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-985",
+  "summary": "fix(host-runtime): preset the title of each opencode run session",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-983",
+  "summary": "M6.3: bound lexical work per request and read occurrence rows only for judged candidates (#896)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-986",
+  "summary": "M6.2: let four queries wait for the shipped lane, leave one core to the daemon, and gate the reference load (#895)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-987",
+  "summary": "perf(kernel): canonical memory read with domain pushdown and batched approval chains (#443)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-997",
+  "summary": "test(retrieval): freeze the exhaustive oracle witness matrix and pin the original-row artifact (#611)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-998",
+  "summary": "test(retrieval): freeze the scalar int8 witness matrix and bind recipe identity (#612)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-999",
+  "summary": "test(lifecycle): witness every vector staging cut through an observed staging seam (#614)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1000",
+  "summary": "fix(vector): refuse a composition published over a moved selection and witness every selector cut (#615)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1001",
+  "summary": "test(retrieval): cross-layer score ties and resolver allocation bounds (#616)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1002",
+  "summary": "test(daemon): corrupt-member acquisition and mid-walk cancellation overlap cells (#617)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1004",
+  "summary": "U0: collapse the host wire to one unversioned contract (#989)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1003",
+  "summary": "fix(daemon): require the compressed activation grant to install, rank, and publish compressed vectors (#618)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1005",
+  "summary": "feat(scale): reconciled transform-pass stage ledgers and the 10k baseline (#991)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1006",
+  "summary": "fix(codec): derive the OpenCode CK the plugin encodes, with a two-sided parity corpus (#992)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1012",
+  "summary": "RP2.5: confirm a published staging in place and cut staging with kernel-reported faults (#658)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1013",
+  "summary": "RP2.6.U1: pin replayable score bits and witness that a refused capacity allocates and scans nothing (#609)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1014",
+  "summary": "RP2.6.U2: refuse a misaligned kernel batch and witness a budget ended after an admitted batch (#610)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1015",
+  "summary": "RP2.6.U3: witness stale rows, cross-layer ties, rebuild without prior state, and recovery in a new process (#613)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1016",
+  "summary": "RP2.6.U4: witness draining charges, queue-wait deadlines, the check interval, and the route entry bound (#620)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1017",
+  "summary": "RP2.5 U5: witness compaction against identity drift, inserted tails, unreconciled outcomes, layerings, and disk contention (#619)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1018",
+  "summary": "M6.3: witness shutdown, combined pool hazards, and exact top-64 quality for the dense gates (#897)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1019",
+  "summary": "RP2.4: witness the claim export at a held snapshot and refusal of an uninterpretable maturity; record the claim admission gap (#656)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1008",
+  "summary": "feat(transform): native-only window for pi and opencode-aisdk, with funded CK derivation (#993)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1020",
+  "summary": "RP2.4: report each served claim's causal class to OpenCode and Pi while preserving the ranking (#657)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1009",
+  "summary": "feat(ingress): tokenize a direct transform body once through a strict typed decode (#994)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1010",
+  "summary": "feat(codec): align native attach by canonical text and replay unchanged input by pointer (#995)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1021",
+  "summary": "RP2.2: bound selectors while parsing and refuse exact pages whose schema or object format cannot prove absence (#399)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1011",
+  "summary": "perf(capture): keep the verified prefix's tapes for tape-based rechecks (#996)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1022",
+  "summary": "RP2.2: judge exact resolution batches under the request budget and check rebuild agreement (#402)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1023",
+  "summary": "RP2.2: stop exact resolution as budget exhaustion when SQLite interrupts it (#655)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1037",
+  "summary": "M6.3: scan pinned int8 codes through a read-only mapping and share one verified view (#897)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1038",
+  "summary": "RP2.2: answer a certified whole-request id directly and hand every other resolution to hybrid retrieval (#404)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1039",
+  "summary": "memory-store: keep transform session roots when the open-time clock read is unusable or disagrees with the store, and report the prune (#85)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1040",
+  "summary": "HP1 M4.3: publish transform and exact-length responses through the direct-serialize frame path (#441)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1041",
+  "summary": "HP1 M4.1: copy inbound ring payloads without a zero-fill (#439)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1042",
+  "summary": "M5: move prepared redacted text into its owner and keep only detections in scan state (#472)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1043",
+  "summary": "HP1 M4.4: count artifact usage under the writer lock so admission and health stop walking the object tree (#442)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1044",
+  "summary": "HP1 M5.3: serve effective config from a merge memo keyed on each source's stat identity (#446)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1045",
+  "summary": "HP1 M5.2: find the next cron occurrence by field jumps that match the minute stepper (#445)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1046",
+  "summary": "eval_runner: drive the reviewer coordinator lane in its own liveness arm and lose a reviewer completion reply through after_commit_for_test (#763)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1047",
+  "summary": "eval-core, eval_runner: witness bounded progress at every growth quiescence, cover fault cuts, and isolate a peer port per campaign (#764)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1048",
+  "summary": "kernel, daemon: reconsider a decision-derived review target once when its originating decision cites new evidence (#583)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1049",
+  "summary": "daemon tests: qualify the MemoryReviewer corpus with explicit claims, exact cited bytes, and origin-aware scoring (#592)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1050",
+  "summary": "daemon, memory-store: test Memory Classifier selection service under arrivals, expiry replay, quota exhaustion, and failed commits, with a selected commit reaching a proposal (#593)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1051",
+  "summary": "daemon tests, docs: carry a conversation candidate from publication to owner_sensitive and record the proposal-only lifecycle's qualification status (#596)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1053",
+  "summary": "test(aws): accept either renewal evidence for the address-space limit case",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1052",
+  "summary": "Witness production-class refusal and the decision-derived fixture path (Review U6, #725)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1054",
+  "summary": "Accept a MemoryReviewer proposal at its exact target in one Kernel envelope: retain, no-change, retire (#597, 1 of 3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1056",
+  "summary": "Payload pools: close native and TypeScript client integration with teardown, real-host, provenance, and copy-lifetime evidence (#550)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1055",
+  "summary": "Accept create and revise proposals as fresh model-inference decisions (#597, 2 of 3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1057",
+  "summary": "Accept a selected proposal through review.accept under the owner's separate acceptance record (#597, 3 of 3)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1058",
+  "summary": "U8: run the Rust-mode E2E lane, restored scenarios, and mutation drills in CI on the pinned Bun (#196)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1059",
+  "summary": "LocalEmbeddings: drive the boundary waiters over one ring so the test runs within the admission cap (#12)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1069",
+  "summary": "Pi plugin delivers daemon knowledge in every compaction mode (#1062)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1070",
+  "summary": "OpenCode adapter submits the whole host array under native authority (#1063)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1071",
+  "summary": "End-to-end delivery witnesses under native authority on Pi and OpenCode (#1064)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1079",
+  "summary": "Record delivery-under-native-authority outcomes in the property catalogs (#1065)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1092",
+  "summary": "Read a worker-selected fixture-class proposal and a production-class owner_sensitive abstention through the review command on a real host (#730)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1093",
+  "summary": "Add the user-only source_capture.enabled key and bound each capture batch (#1080)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1098",
+  "summary": "Expire harness_capture evidence 30 days after observation through Kernel maintenance (#1084)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1099",
+  "summary": "Record a bounded execution outcome on each tool descriptor and version the request digest (#1085)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1100",
+  "summary": "Retire the predecessor result generation when a tool call re-runs (#1086)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1102",
+  "summary": "Replace the summarizer's bare TC: line with a bounded tool outcome digest (#1088)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1103",
+  "summary": "daemon: capture configured repository documents as RepositoryDocuments lineages (#1089)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1116",
+  "summary": "daemon, e2e-tests, scripts: pin a source corpus and independent readers (#1106)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1117",
+  "summary": "daemon, scripts: one tool-vocabulary module, dead dedup removal, and a CI literal gate (#1107)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1128",
+  "summary": "Interpretation-layer property catalog under docs/properties (#1110)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1129",
+  "summary": "eval-core, daemon: freeze a capture declaration into the analysis family (#1121)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1132",
+  "summary": "eval-core: key memory writes by task and arm and check pool disjointness over an access record (#1122)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1137",
+  "summary": "eval-core, daemon: declare oracle ceilings on the Suite B report as diagnostics (#1123)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1131",
+  "summary": "Per-unit re-admission pre-screen so blocked units are refused alone and siblings publish (#1111)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1139",
+  "summary": "Daemon-derived repository identity for RepositoryDocuments with stale-row retirement (#1112)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1141",
+  "summary": "docs: document the evaluator contract delta and activate its eleven property records (#1125)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1143",
+  "summary": "User-tier project_docs.files list with DocumentPath and beneath-root openat2 reads (#1113)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1144",
+  "summary": "OutputShape classifier as a corpus measurement instrument (#1114)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1150",
+  "summary": "Kernel anchor write API: insert_anchor validates typed anchors with the engine decoder (#1133)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1175",
+  "summary": "host-runtime: bound Pi transcript capture by the answer, not the stream",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1151",
+  "summary": "Memory capture freezes the checkout HEAD oid in the prepared plan at admission (#1134)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1152",
+  "summary": "Captured memories carry a reachable_from anchor and a block-located citation with reasons and counters (#1135)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1153",
+  "summary": "Memory capture submit waits for the pass's source publish to settle before the citation lookup (#1136)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1179",
+  "summary": "docs(review): bind reviews to their head, route by changed mechanisms, and require finding dispositions",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1180",
+  "summary": "ci: require the pull request body's last review round to cover the head",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1182",
+  "summary": "ci: run CI for the merge queue and select jobs for cross-language test inputs",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1183",
+  "summary": "host-runtime tests: make the runaway Pi update test fail when the streamed bound is removed",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1176",
+  "summary": "Kernel stores, reads, and retires use-outcome serving records under the Batch K1 baseline rotation (#1154)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1181",
+  "summary": "ci: refuse stale line anchors in Markdown a pull request changes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1177",
+  "summary": "daemon: record each frozen Canonical composition as a Kernel use-outcome serve (#1155)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1185",
+  "summary": "kernel, daemon: mark use-outcome records deleted in session.delete and advance last_transform_at on committing passes (#1156)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1186",
+  "summary": "kernel, daemon, cli: review.use_outcome answers exact served and disputed-after-serve counts per decision (#1157)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1187",
+  "summary": "kernel, daemon, opencode, pi: disputes on kernel.commit cite validated evidence and /eidnara-memory-mark files them with --evidence or --path (#1160)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1188",
+  "summary": "opencode, pi: eidnara_memory dispute files evidence-backed disputes from the model in both harnesses (#1161)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1189",
+  "summary": "kernel, daemon: dispute rows carry typed reporter classes, an evidence_ref payload, and the use_outcome link under the Batch K1 rotation (#1162)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1190",
+  "summary": "daemon: a deterministic lexical-overlap scorer ranks a descriptor against decision summaries under a pinned matcher digest (#1164)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1191",
+  "summary": "memory-store: contradiction_candidates rows persist with key, caps, and per-decision pages under the Batch M1 baseline rotation (#1165)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1192",
+  "summary": "daemon: the periodic pass reclaims dead contradiction-candidate rows behind contradiction_candidates.enabled and reports the candidate counter block (#1166)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1193",
+  "summary": "daemon: each settled source publication scores its descriptors against the project's live memory decisions and writes bounded candidate rows after the slot releases (#1167)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1194",
+  "summary": "review.candidates and eidnara_memory candidates list a decision's live candidates with the exact dispute confirm form (#1168)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1195",
+  "summary": "Verifier core returns a deterministic, bounded verdict for a repository-document claim at a commit oid (#1170)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1196",
+  "summary": "Each live decision classifies as a verifiable document claim or exactly one closed unverifiable reason from Kernel state alone (#1171)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1197",
+  "summary": "A matching claim commits a Verified verifier attestation with witness, causality, and citation in one envelope; a mismatch marks the model decision Stale (#1172)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1199",
+  "summary": "A flag-gated bounded verifier pass verifies live decisions per project with a cursor, budgets, and reported counters (#1173)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1201",
+  "summary": "host-runtime: a route whose work outlives its close budget fails that route and the host keeps serving",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1200",
+  "summary": "An attestation is marked Stale when its document republishes with a different digest, and the operations document and property part describe the verifier (#1174)",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1205",
+  "summary": "pi-plugin: strip Eidnara block tags from the streamed answer",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1206",
+  "summary": "Keep a failure's error lines in the memory that frames it",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1208",
+  "summary": "Serve project memory at any consumer lag and renew a search projection rebuild that lapses",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1204",
+  "summary": "daemon: show the history summarizer a small tool output whole",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1219",
+  "summary": "Scan a tool output as printed before storing its digest, so a quoted credential leaves the stored chunk transcript",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1210",
+  "summary": "Bound user statements per message, keep refused captures, and drain refused plans separately",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1211",
+  "summary": "Catch up or rebuild a search projection that trails past the freshness limit, and run the direct-host fixture's production search route on store-sized admission records",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1209",
+  "summary": "Page the legacy memory scan so explicit search reaches a project's oldest memories",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1214",
+  "summary": "Charge lifecycle callback deadlines in scheduled time, so a stopped or stalled host keeps serving and a hung callback stays fatal",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1212",
+  "summary": "Record a user's whole sentence as the statement, and record it beside an agent's note",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1213",
+  "summary": "Offer corrections the statement they correct, and show a contradicted statement as contested",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1215",
+  "summary": "Treat open items as keyed state at render so an answered question and a lifted constraint leave the history",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1217",
+  "summary": "Report daemon process memory in its status, limit glibc malloc to four arenas, and return freed C-heap pages at health probes and session end",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1220",
+  "summary": "Deliver a correction given over several sentences whole, and read quotation marks in code spans as code",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1223",
+  "summary": "Start every Pi model-execution run in one working directory",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1221",
+  "summary": "Class each captured user statement by how long it holds, and approve the ones that outlive their task",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1222",
+  "summary": "Approve sentences of a paragraph written in lowercase",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1224",
+  "summary": "Keep provider cache writes of background calls to the system prompt",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1227",
+  "summary": "Send a capture source the model keeps failing in a smaller request each time",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1229",
+  "summary": "Keep memory calls working when another transport closes the shared daemon connection",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1228",
+  "summary": "Read the registry before model_execution reports removal residue at shutdown",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1230",
+  "summary": "Deliver work a session left open to later sessions in its own block section",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1233",
+  "summary": "Class general talk about people and the organisation as status",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1235",
+  "summary": "Approve a user's sentence by the speaker its extractor names",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1232",
+  "summary": "Record a failed command from its tool result for later search",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1236",
+  "summary": "End the delivered memory block with a sentence that says what it holds",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1239",
+  "summary": "Redact credentials in option, field, URL, and client-flag forms",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1237",
+  "summary": "Show when a user statement replaced an assistant's report",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1240",
+  "summary": "Report the answering model and a provider stop, and send a system text as written",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1242",
+  "summary": "Retire settled review jobs and their selection pages after a retention window",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1238",
+  "summary": "Deliver the paths of project files the user named and the agent used",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1241",
+  "summary": "Review a stored memory on evidence of change, decided first by a small chat model",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1243",
+  "summary": "Let a typed classifier decide stage 1 of a memory review when the user names one",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1246",
+  "summary": "Judge a read's freshness by the consumers it serves from, so a long review pass leaves search answering",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1247",
+  "summary": "Review a memory on evidence written after it, from a writer who may change it, and show a project at its review quota",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1249",
+  "summary": "Read every line of status form as a status line so a waiting line with any key ages out",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1250",
+  "summary": "Fold published history at the window cap so a request loop works on a bounded window",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1257",
+  "summary": "Say in the block which kinds of memory the budget left out",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1258",
+  "summary": "Admit lasting memory a model judged standing ahead of episode remarks",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1259",
+  "summary": "Use the parent's npm cache in isolated incident cases",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1262",
+  "summary": "Mirror the locked ONNX Runtime archive and ship the payload's license texts",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1261",
+  "summary": "Track decisions, spend, and the roadmap, and state who owns the project",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1263",
+  "summary": "Describe what Eidnara does and how to install it from tarballs",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1260",
+  "summary": "Ask again in halves about a judging batch the provider refused",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1264",
+  "summary": "Poll for the end of a cancelled submission's settle in its test",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1265",
+  "summary": "Record the merged MVP changes and the evaluation pins",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1251",
+  "summary": "Mark the delivered statements a user's later words changed, at each session's end",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1252",
+  "summary": "Read each user message for its standing statements in a separate request",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1253",
+  "summary": "Read each user message beside the delivered statements for what it changes",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1256",
+  "summary": "Keep a source's exact quotations on its last extraction attempt",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1266",
+  "summary": "Pasted blocks for search, numbered memory block and compact reference ids",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1267",
+  "summary": "Record how the campaign's landed work reaches main",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1268",
+  "summary": "Give the e2e-tests evidence and review test files limits that fit a loaded host",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1269",
+  "summary": "Record the evaluation result behind keeping pasted-text storage off by default",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1270",
+  "summary": "Raise the Pi floor to 1.8.0",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1271",
+  "summary": "Read named-file history on worker threads the reader can leave parked",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1272",
+  "summary": "Identify the evaluation host as the report location",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1273",
+  "summary": "Keep a user's words that an agent's note holds as the user's labeled memory",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1274",
+  "summary": "List documents committed after the project began in the project-memory block",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1276",
+  "summary": "Read root files through a confined fallback when the kernel refuses openat2",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1278",
+  "summary": "Give eval-ab's tests one file limit above their spawn timeout and refuse a killed child as a refusal",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1275",
+  "summary": "Write a settled pass's breadcrumbs and use-outcome touch after the response",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1279",
+  "summary": "Turn the numbered memory block's default off",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1277",
+  "summary": "Reuse projection receipts, share field spans and borrow recipe keys on the transform path",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1280",
+  "summary": "Count after-pass job identities and keep a failed pass's touch and divergence",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1281",
+  "summary": "Record the campaign's held-out grades of the pasted-text key and the final",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1282",
+  "summary": "Name property-record sources by repository and repository-relative path",
+  "rationale": ""
+ },
+ {
+  "name": "h451-pr-1283",
+  "summary": "Point the property method contract to the README's source convention",
+  "rationale": ""
+ }
+]

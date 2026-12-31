@@ -1,0 +1,2812 @@
+[
+ {
+  "key": "pr/2611",
+  "number": 2611,
+  "title": "Say what the session review reads, changes and costs, each sentence beside its test (#2185)"
+ },
+ {
+  "key": "pr/2612",
+  "number": 2612,
+  "title": "Say what memory does while it fails, while Eidnara is disabled, and where a store is from before"
+ },
+ {
+  "key": "pr/2621",
+  "number": 2621,
+  "title": "Give a session full of tool output its first summary ahead of the provider's refusal (#2427)"
+ },
+ {
+  "key": "pr/2604",
+  "number": 2604,
+  "title": "Tell a session which of its own rules changed elsewhere (#2368)"
+ },
+ {
+  "key": "pr/2615",
+  "number": 2615,
+  "title": "Keep authority.prepare and note writes on their own route's project, and remove 13 authority methods (#2562)"
+ },
+ {
+  "key": "pr/2605",
+  "number": 2605,
+  "title": "Tell a session with a name what waits under no name, and how to have it read (#2413)"
+ },
+ {
+  "key": "pr/2597",
+  "number": 2597,
+  "title": "Bring the three project records up to date for the close of the campaign's cycle 83"
+ },
+ {
+  "key": "pr/2613",
+  "number": 2613,
+  "title": "Say in eidnara review status whether the session review is on, and count its passes, requests and sessions given up"
+ },
+ {
+  "key": "pr/2595",
+  "number": 2595,
+  "title": "Record the run that Pi settles in the comparison's Pi arm (#2258)"
+ },
+ {
+  "key": "pr/2608",
+  "number": 2608,
+  "title": "Print every memory of the one read for `list --all`, say of a page that it is not there, and name the block's budget (#2169)"
+ },
+ {
+  "key": "pr/2614",
+  "number": 2614,
+  "title": "Start the daemon under a new data root without a wait, and hand in what a leaving Pi session holds (#2188)"
+ },
+ {
+  "key": "pr/2607",
+  "number": 2607,
+  "title": "Leave a whole launcher under its name where a neighbour published it"
+ },
+ {
+  "key": "pr/2609",
+  "number": 2609,
+  "title": "Take a first call that the cap parts from its result into the summary whole (#2504)"
+ },
+ {
+  "key": "pr/2599",
+  "number": 2599,
+  "title": "Keep a project whose file says no to the review out of it (#2206)"
+ },
+ {
+  "key": "pr/2576",
+  "number": 2576,
+  "title": "What you said last stays your rule, also when an older sentence is handed in later"
+ },
+ {
+  "key": "pr/2591",
+  "number": 2591,
+  "title": "Offer no eidnara_memory and no guidance on it where memory is off in your own file"
+ },
+ {
+  "key": "pr/2601",
+  "number": 2601,
+  "title": "Say of a corrected rule's old id that it needs no mark, and how a contradicted rule comes back (#2411)"
+ },
+ {
+  "key": "pr/2594",
+  "number": 2594,
+  "title": "Give a session one name across its routes (#2419)"
+ },
+ {
+  "key": "pr/2552",
+  "number": 2552,
+  "title": "End the model run of a deleted session's fold at the runner"
+ },
+ {
+  "key": "pr/2600",
+  "number": 2600,
+  "title": "Keep a session note in the note tool's read when an update gives it a condition (#2418)"
+ },
+ {
+  "key": "pr/2593",
+  "number": 2593,
+  "title": "Add `eidnara projects`, which lists the projects of a data root"
+ },
+ {
+  "key": "pr/2596",
+  "number": 2596,
+  "title": "Count a conflicted source's dispatches where the store opens, so nine plans end it across restarts"
+ },
+ {
+  "key": "pr/2570",
+  "number": 2570,
+  "title": "Say of a refused session that it is refused, from its first status (#2421)"
+ },
+ {
+  "key": "pr/2589",
+  "number": 2589,
+  "title": "Wait at the end of an OpenCode instance for the deletions that its client has under way (#2478)"
+ },
+ {
+  "key": "pr/2584",
+  "number": 2584,
+  "title": "A newer plan supersedes the plan it names, as a corrected rule does"
+ },
+ {
+  "key": "pr/2592",
+  "number": 2592,
+  "title": "Say in a comparison's report which means were not asked for, what a score counts and what stopped a task"
+ },
+ {
+  "key": "pr/2577",
+  "number": 2577,
+  "title": "Read a case of a contract version that the build does not serve as not served (#2495)"
+ },
+ {
+  "key": "pr/2588",
+  "number": 2588,
+  "title": "Keep the lists that a pass reads, and end them where a change stands behind them"
+ },
+ {
+  "key": "pr/2590",
+  "number": 2590,
+  "title": "In a session that the harness compacted, take the provider's count of a request that went out bare"
+ },
+ {
+  "key": "pr/2587",
+  "number": 2587,
+  "title": "Run in the payload part only the plugin tests that need the addon"
+ },
+ {
+  "key": "pr/2585",
+  "number": 2585,
+  "title": "Report host records nobody offered as unavailable, and serve memory alone in the tool mode"
+ },
+ {
+  "key": "pr/2555",
+  "number": 2555,
+  "title": "Settle each act behind the lineage question by the store's count of first marks (#2454)"
+ },
+ {
+  "key": "pr/2554",
+  "number": 2554,
+  "title": "Hold a project's drain and a returned session while a noted deletion is not confirmed"
+ },
+ {
+  "key": "pr/2586",
+  "number": 2586,
+  "title": "README: Say where a deletion, an erase, a copy, an archive and a stale mark end (#2481)"
+ },
+ {
+  "key": "pr/2583",
+  "number": 2583,
+  "title": "Give the failed boundary read's test a session of its own"
+ },
+ {
+  "key": "pr/2566",
+  "number": 2566,
+  "title": "Keep a session delete to its own project when another project's first pass overtakes it (#2455)"
+ },
+ {
+  "key": "pr/2575",
+  "number": 2575,
+  "title": "Tell a memory correction that is asked again that it stands"
+ },
+ {
+  "key": "pr/2581",
+  "number": 2581,
+  "title": "Skip npm's audit in the smoke installs, and start whole-history first"
+ },
+ {
+  "key": "pr/2574",
+  "number": 2574,
+  "title": "Conformance suite: Run version 2's cases through a client that is a program (#2494)"
+ },
+ {
+  "key": "pr/2567",
+  "number": 2567,
+  "title": "Keep the words of a person's latest message in each request of its turn"
+ },
+ {
+  "key": "pr/2569",
+  "number": 2569,
+  "title": "Say so where a listed tool's result was left out: on the summary's line, in a search that finds nothing, and in the wrapup's answer"
+ },
+ {
+  "key": "pr/2571",
+  "number": 2571,
+  "title": "Keep an idle session its person's for as long as its state is stored (#2480)"
+ },
+ {
+  "key": "pr/2578",
+  "number": 2578,
+  "title": "Pick an OpenCode test server's port outside the range of port 0"
+ },
+ {
+  "key": "pr/2544",
+  "number": 2544,
+  "title": "Say how a host hands in a pointer to its own record, and serve it in the scripted provider (#2434)"
+ },
+ {
+  "key": "pr/2548",
+  "number": 2548,
+  "title": "Let Escape take a /eidnara-aug back in Pi and in OpenCode, and say in the README what the stop key ends"
+ },
+ {
+  "key": "pr/2568",
+  "number": 2568,
+  "title": "Wait until Pi has settled before the comparison's next prompt (#2258)"
+ },
+ {
+  "key": "pr/2553",
+  "number": 2553,
+  "title": "Hold in Pi and in OpenCode that one named person's words reach no second named person (#2385)"
+ },
+ {
+  "key": "pr/2547",
+  "number": 2547,
+  "title": "Store the route's root with a session's row that a call makes ahead of any pass (#2389)"
+ },
+ {
+  "key": "pr/2432",
+  "number": 2432,
+  "title": "Fold a class of confidentiality over one project's own references to the same bytes (#2163)"
+ },
+ {
+  "key": "pr/2551",
+  "number": 2551,
+  "title": "Leave out of eid-1's pull requests the tests that its landing gate runs"
+ },
+ {
+  "key": "pr/2556",
+  "number": 2556,
+  "title": "Show no false correction mark and no second heading in a summary's own words (#2472)"
+ },
+ {
+  "key": "pr/2564",
+  "number": 2564,
+  "title": "Give the test of a message of 1,200,000 parts a bound of a minute"
+ },
+ {
+  "key": "pr/2540",
+  "number": 2540,
+  "title": "Say in the README what a rule file beside memory is, and hold it with three cases (#2214)"
+ },
+ {
+  "key": "pr/2558",
+  "number": 2558,
+  "title": "Ask for forProject where a named person's session changes the project's note"
+ },
+ {
+  "key": "pr/2526",
+  "number": 2526,
+  "title": "Offer history edits in a session that Eidnara does not summarize"
+ },
+ {
+  "key": "pr/2559",
+  "number": 2559,
+  "title": "Build the scan test's made-up password strings at run time (#2203)"
+ },
+ {
+  "key": "pr/2557",
+  "number": 2557,
+  "title": "Name the data root in the gateway's log, in both statuses and on each `workspace` line (#2487)"
+ },
+ {
+  "key": "pr/2392",
+  "number": 2392,
+  "title": "Keep the stored statements a correction can name in the request behind two failures"
+ },
+ {
+  "key": "pr/2546",
+  "number": 2546,
+  "title": "Say how Pi has the summaries without the agent's own drops, and hold it in a real session"
+ },
+ {
+  "key": "pr/2537",
+  "number": 2537,
+  "title": "Say on each surface that memory or Eidnara is off, with the key and its file, and what goes on while capture is off"
+ },
+ {
+  "key": "pr/2550",
+  "number": 2550,
+  "title": "Wait once for a summary run at a full window"
+ },
+ {
+  "key": "pr/2484",
+  "number": 2484,
+  "title": "README: Say which secrets the scan takes out, and the order of the cure behind a paste (#2203)"
+ },
+ {
+  "key": "pr/2545",
+  "number": 2545,
+  "title": "Count the harnesses' own reading of messages in the status (#2311)"
+ },
+ {
+  "key": "pr/2527",
+  "number": 2527,
+  "title": "Name the mark as the way to correct a rule where capture is off, in the memory tool's refusal"
+ },
+ {
+  "key": "pr/2539",
+  "number": 2539,
+  "title": "test(daemon): Order a masked sentence so that the secret scanner passes it"
+ },
+ {
+  "key": "pr/2533",
+  "number": 2533,
+  "title": "README: Say what two people on one machine share, what a fold still sends with memory or capture off, and that a rule between tag lines stays out of the block"
+ },
+ {
+  "key": "pr/2464",
+  "number": 2464,
+  "title": "A case file states a return from an outage: a store that is lost and comes back, and a restart under a gateway that stays bound (#2337)"
+ },
+ {
+  "key": "pr/2462",
+  "number": 2462,
+  "title": "A session id used in another project keeps no typed message out of memory, and that project's delete takes none (#2387)"
+ },
+ {
+  "key": "pr/2442",
+  "number": 2442,
+  "title": "List and clean the memories of a project whose memory is off (#2213)"
+ },
+ {
+  "key": "pr/2448",
+  "number": 2448,
+  "title": "Name an arm's directory by neither its age nor its means, and start OpenCode's arms with npm offline (#2258)"
+ },
+ {
+  "key": "pr/2532",
+  "number": 2532,
+  "title": "End the stored copy of a project document that is gone, off the list or replaced"
+ },
+ {
+  "key": "pr/2517",
+  "number": 2517,
+  "title": "Run three end-to-end test files at once, each in a process of its own"
+ },
+ {
+  "key": "pr/2524",
+  "number": 2524,
+  "title": "End a captured message with its last citation, whichever way the memory ended"
+ },
+ {
+  "key": "pr/2483",
+  "number": 2483,
+  "title": "Keep a named person's agent note for that person unless its call says otherwise"
+ },
+ {
+  "key": "pr/2490",
+  "number": 2490,
+  "title": "Store a capture plan that says where a key comes from"
+ },
+ {
+  "key": "pr/2476",
+  "number": 2476,
+  "title": "Say behind a turn which rule capture replaced, or that a correction left it standing"
+ },
+ {
+  "key": "pr/2489",
+  "number": 2489,
+  "title": "Read nothing typed under an archive into memory later, and keep what waited before it (#2270)"
+ },
+ {
+  "key": "pr/2520",
+  "number": 2520,
+  "title": "Show a host's task that goes on from the record it used, and walk it as the story's last reader"
+ },
+ {
+  "key": "pr/2519",
+  "number": 2519,
+  "title": "Finish a search rebuild that was killed at any point at the next start, and let an erase behind it reach done (#2425)"
+ },
+ {
+  "key": "pr/2516",
+  "number": 2516,
+  "title": "Hold in Pi and in OpenCode whose words a later session is given (#2290)"
+ },
+ {
+  "key": "pr/2438",
+  "number": 2438,
+  "title": "A delete or an erase that worked answers `done` at its first call, and a `pending` answer says the next step"
+ },
+ {
+  "key": "pr/2513",
+  "number": 2513,
+  "title": "Export one archived workspace's memory to a file with eidnara-host (#2303)"
+ },
+ {
+  "key": "pr/2445",
+  "number": 2445,
+  "title": "Say in a cut search result how to read the rest, and cut a listed text between clusters"
+ },
+ {
+  "key": "pr/2342",
+  "number": 2342,
+  "title": "Keep the model's first answer to a transient result nowhere, and refuse a memory or note write made inside it"
+ },
+ {
+  "key": "pr/2493",
+  "number": 2493,
+  "title": "The block's marks on a user statement stand behind the line's handle"
+ },
+ {
+  "key": "pr/2469",
+  "number": 2469,
+  "title": "A case file states an operator's erase of one memory and an operator's delete of one workspace's memory (#2338)"
+ },
+ {
+  "key": "pr/2453",
+  "number": 2453,
+  "title": "The contract says what a close of a gateway's input does, how a host checks an ended source, and which record it keeps (#2379)"
+ },
+ {
+  "key": "pr/2463",
+  "number": 2463,
+  "title": "Leave the text and the record of a memory that capture recorded to capture"
+ },
+ {
+  "key": "pr/2451",
+  "number": 2451,
+  "title": "Keep one session note where the same words are saved again, and key note commands by project (#2321)"
+ },
+ {
+  "key": "pr/2465",
+  "number": 2465,
+  "title": "Conformance suite: Read a later build's answers as a client does where asked, and report what was passed over (#2414)"
+ },
+ {
+  "key": "pr/2450",
+  "number": 2450,
+  "title": "Delete the extraction sessions that a stopped OpenCode left in its store (#2336)"
+ },
+ {
+  "key": "pr/2459",
+  "number": 2459,
+  "title": "Let a correction typed in Japanese or Chinese replace the rule it corrects"
+ },
+ {
+  "key": "pr/2350",
+  "number": 2350,
+  "title": "Name a data home spelled with `..` or left empty, and give the README's stop for it"
+ },
+ {
+  "key": "pr/2402",
+  "number": 2402,
+  "title": "Offer memory the words behind a command's name, and say when an unlisted command's line was passed over (#2328)"
+ },
+ {
+  "key": "pr/2457",
+  "number": 2457,
+  "title": "Let a note forget the message that the host took, so no later undo says that its turn was taken back"
+ },
+ {
+  "key": "pr/2461",
+  "number": 2461,
+  "title": "Name the bound versions of the contract in a conformance run's report (#2369)"
+ },
+ {
+  "key": "pr/2460",
+  "number": 2460,
+  "title": "Keep the History Summarizer's transcript block closed around its text"
+ },
+ {
+  "key": "pr/2444",
+  "number": 2444,
+  "title": "Show a note as one note, in the note tool's read and in <new-notes>"
+ },
+ {
+  "key": "pr/2456",
+  "number": 2456,
+  "title": "Tell the person of a session that is refused on a project root, once (#2177)"
+ },
+ {
+  "key": "pr/2458",
+  "number": 2458,
+  "title": "Time a pass's read of the project's memory in its answer"
+ },
+ {
+  "key": "pr/2452",
+  "number": 2452,
+  "title": "Put the person's standing statement first among search rows of one score, and ended work last"
+ },
+ {
+  "key": "pr/2449",
+  "number": 2449,
+  "title": "Say once in a Pi session that the list of transient tools cannot be read"
+ },
+ {
+  "key": "pr/2376",
+  "number": 2376,
+  "title": "Archive one workspace's memory with eidnara-host, and restore it (#2269)"
+ },
+ {
+  "key": "pr/2308",
+  "number": 2308,
+  "title": "Keep a correction when the statement it corrects is read late, and keep the late statement for search"
+ },
+ {
+  "key": "pr/2447",
+  "number": 2447,
+  "title": "Say of a memory call that no answer came, and name the memory that a write may have left (#2323)"
+ },
+ {
+  "key": "pr/2446",
+  "number": 2446,
+  "title": "Name --directory where an erase without it finds no memory"
+ },
+ {
+  "key": "pr/2439",
+  "number": 2439,
+  "title": "Say in the README that the to-do list and the notes are one session's, what a fork has, and what /eidnara-wrapup does (#2172)"
+ },
+ {
+  "key": "pr/2395",
+  "number": 2395,
+  "title": "State the retrieval stage of an Eidnara arm from the daemon's answer on a block's room (#2315)"
+ },
+ {
+  "key": "pr/2410",
+  "number": 2410,
+  "title": "Reclaim a deleted session's rows in the search index, and rebuild it at each start"
+ },
+ {
+  "key": "pr/2409",
+  "number": 2409,
+  "title": "A session id alone opens no session of another person on the same project root (#2178)"
+ },
+ {
+  "key": "pr/2440",
+  "number": 2440,
+  "title": "Name no speaker in show for a memory whose text was rewritten"
+ },
+ {
+  "key": "pr/2441",
+  "number": 2441,
+  "title": "Compare the middle sample of each window in the memory soak"
+ },
+ {
+  "key": "pr/2420",
+  "number": 2420,
+  "title": "End a deleted session's waiting messages ahead of the Kernel's step (#2340)"
+ },
+ {
+  "key": "pr/2437",
+  "number": 2437,
+  "title": "Hold and state what a gateway answers under a configuration directory that the daemon does not follow"
+ },
+ {
+  "key": "pr/2366",
+  "number": 2366,
+  "title": "One command makes a run of the comparison, and refuses a run of record that is none (#2258)"
+ },
+ {
+  "key": "pr/2347",
+  "number": 2347,
+  "title": "Keep an agent's report out when a memory of its words was taken out"
+ },
+ {
+  "key": "pr/2415",
+  "number": 2415,
+  "title": "Send a session's deletion to the store that its note names, and remove no other note"
+ },
+ {
+  "key": "pr/2404",
+  "number": 2404,
+  "title": "Hold that an open session is given nothing of a rule that was taken back (#2264)"
+ },
+ {
+  "key": "pr/2386",
+  "number": 2386,
+  "title": "Lease a capture's model work to the host and take its output once (#2166)"
+ },
+ {
+  "key": "pr/2407",
+  "number": 2407,
+  "title": "The isolation set looks for a deleted session's text in every file and table under the data root"
+ },
+ {
+  "key": "pr/2378",
+  "number": 2378,
+  "title": "Take the files of a deleted session's messages within one maintenance pass, also where the delete was cut or a search index held them"
+ },
+ {
+  "key": "pr/2371",
+  "number": 2371,
+  "title": "Show an operator how many memories one workspace holds"
+ },
+ {
+  "key": "pr/2408",
+  "number": 2408,
+  "title": "The memory tool's answer to an applied archive says what it did (#2254)"
+ },
+ {
+  "key": "pr/2406",
+  "number": 2406,
+  "title": "Capture an OpenCode session that starts once a project's capture switch is on again, and say on or off in its status (#2297)"
+ },
+ {
+  "key": "pr/2394",
+  "number": 2394,
+  "title": "Say in a search result that the memory tool wrote the memory: `source=eidnara_memory` in its header"
+ },
+ {
+  "key": "pr/2377",
+  "number": 2377,
+  "title": "Say in a named session whose each memory is, how far a mark reaches, and the name in the status"
+ },
+ {
+  "key": "pr/2401",
+  "number": 2401,
+  "title": "Tell in the daemon's log which entries a session's block left out, and why (#2298)"
+ },
+ {
+  "key": "pr/2405",
+  "number": 2405,
+  "title": "Give no text of a record from the contract's client behind the `missing` or the `denied` that took it away (#2268)"
+ },
+ {
+  "key": "pr/2403",
+  "number": 2403,
+  "title": "Take the listing of the one-home tests while no pass of the reviewer runs"
+ },
+ {
+  "key": "pr/2400",
+  "number": 2400,
+  "title": "Stand each line of a stored text two spaces in under its header in eidnara_search"
+ },
+ {
+  "key": "pr/2365",
+  "number": 2365,
+  "title": "A name read from bytes that are not UTF-8 is no name: both plugins refuse it and say why"
+ },
+ {
+  "key": "pr/2399",
+  "number": 2399,
+  "title": "End the source message that an erased memory cited, once nothing else holds it"
+ },
+ {
+  "key": "pr/2397",
+  "number": 2397,
+  "title": "Give a Pi session the tools back that it lost at an opening without Eidnara (#2351)"
+ },
+ {
+  "key": "pr/2374",
+  "number": 2374,
+  "title": "Say in the README and in a search answer what holds on a standard installation (#2291)"
+ },
+ {
+  "key": "pr/2398",
+  "number": 2398,
+  "title": "Read a window from 16,000 tokens on in OpenCode, and say once below it that Eidnara has none"
+ },
+ {
+  "key": "pr/2393",
+  "number": 2393,
+  "title": "The conformance suite holds a write sent again and the cross-harness correction as case files (#2053)"
+ },
+ {
+  "key": "pr/2320",
+  "number": 2320,
+  "title": "Name a disagreement of a user's rule and a project file to the user"
+ },
+ {
+  "key": "pr/2358",
+  "number": 2358,
+  "title": "Have the standing comparison say what it needs and how it ended, and make the harness table from the files (#2257)"
+ },
+ {
+  "key": "pr/2364",
+  "number": 2364,
+  "title": "Test that each act on one workspace leaves every other reader's answers as they were"
+ },
+ {
+  "key": "pr/2318",
+  "number": 2318,
+  "title": "Names are compared byte for byte: the contract and the README say it, and eight probes hold it"
+ },
+ {
+  "key": "pr/2375",
+  "number": 2375,
+  "title": "Say of a record with no applies_to that the store names no principal it applies to (#2278)"
+ },
+ {
+  "key": "pr/2339",
+  "number": 2339,
+  "title": "Judge a request with Eidnara's additions by the provider's own count, and name both figures where it does not fit"
+ },
+ {
+  "key": "pr/2313",
+  "number": 2313,
+  "title": "The case files of shared acceptance cases 2 and 3 stand in the directory of their version and run in every standing lane (#2275)"
+ },
+ {
+  "key": "pr/2348",
+  "number": 2348,
+  "title": "Refuse a memory-tool text that opens with one of capture's labels"
+ },
+ {
+  "key": "pr/2319",
+  "number": 2319,
+  "title": "Write a run's report and the gate's object from the run's own records (#2249)"
+ },
+ {
+  "key": "pr/2367",
+  "number": 2367,
+  "title": "Say what /compact replaces, and what a listed tool still leaves"
+ },
+ {
+  "key": "pr/2220",
+  "number": 2220,
+  "title": "Leave no address and no length of an erased text behind done (#2074)"
+ },
+ {
+  "key": "pr/2300",
+  "number": 2300,
+  "title": "State a grant and take it back through the contract's client, which then holds nothing of the ended source (#2263)"
+ },
+ {
+  "key": "pr/2302",
+  "number": 2302,
+  "title": "Answer a start of the daemon that was cut as one that ran out of its time"
+ },
+ {
+  "key": "pr/2295",
+  "number": 2295,
+  "title": "Send OpenCode's last form without the project's memory while the daemon's start stays refused"
+ },
+ {
+  "key": "pr/2260",
+  "number": 2260,
+  "title": "Start a fold through OpenCode in the working directory that the Pi runs share, so that two runs in a row send one prefix"
+ },
+ {
+  "key": "pr/2314",
+  "number": 2314,
+  "title": "Say in the memory block that a line is kept for the session's user alone (#2277)"
+ },
+ {
+  "key": "pr/2234",
+  "number": 2234,
+  "title": "A session id alone opens no session of another project (#2160)"
+ },
+ {
+  "key": "pr/2283",
+  "number": 2283,
+  "title": "Say a failed memory extraction once with its cause, and try what waits as an OpenCode session opens"
+ },
+ {
+  "key": "pr/2349",
+  "number": 2349,
+  "title": "Turn memory off under a configuration home that is not decoded or resolved, and read the user's file by one rule"
+ },
+ {
+  "key": "pr/2305",
+  "number": 2305,
+  "title": "Keep the bytes of an artifact whose refused commit can still stand"
+ },
+ {
+  "key": "pr/2271",
+  "number": 2271,
+  "title": "Take a dropped or expired message's text out of the store's files, and say with a drop where its words stay"
+ },
+ {
+  "key": "pr/2330",
+  "number": 2330,
+  "title": "Ask a fixed disk in the tests of what a killed fetch holds"
+ },
+ {
+  "key": "pr/2309",
+  "number": 2309,
+  "title": "Say in the contract what a `put` and a `correct` write: scope, applicability and author"
+ },
+ {
+  "key": "pr/2301",
+  "number": 2301,
+  "title": "Show by one command that a typed decision crosses between Pi and OpenCode and that its correction stays"
+ },
+ {
+  "key": "pr/2310",
+  "number": 2310,
+  "title": "Gateway and build tests: One Find over the six scopes that a host names"
+ },
+ {
+  "key": "pr/2307",
+  "number": 2307,
+  "title": "Say once when a session gets no summary any more, and wait longer where the reason is unknown"
+ },
+ {
+  "key": "pr/2272",
+  "number": 2272,
+  "title": "Tell a user in Pi that Eidnara cancelled a /compact typed with no instructions"
+ },
+ {
+  "key": "pr/2245",
+  "number": 2245,
+  "title": "State the hand-in of a capture: a host offers parts that each state who made them (#2165)"
+ },
+ {
+  "key": "pr/2282",
+  "number": 2282,
+  "title": "Say what a harness with tool access alone needs, in the doctor and in the README's tool mode section (#2153)"
+ },
+ {
+  "key": "pr/2274",
+  "number": 2274,
+  "title": "Take a harness as a file, and state in each record what its arm lived (#2250)"
+ },
+ {
+  "key": "pr/2244",
+  "number": 2244,
+  "title": "Let the operator's erase-record reach a note that a principal keeps for itself"
+ },
+ {
+  "key": "pr/2273",
+  "number": 2273,
+  "title": "Show in Pi's /todos and the widget the newest to-do list of the session's branch"
+ },
+ {
+  "key": "pr/2265",
+  "number": 2265,
+  "title": "Tell a person when a waiting message can be dropped, and send a given-up one to the model's key first"
+ },
+ {
+  "key": "pr/2255",
+  "number": 2255,
+  "title": "Score the tokens of the product's own model calls, and read what a run was (#2239)"
+ },
+ {
+  "key": "pr/2201",
+  "number": 2201,
+  "title": "Read into a fork's memory only what is typed in it, at every start of Pi"
+ },
+ {
+  "key": "pr/2248",
+  "number": 2248,
+  "title": "Tool mode: Say what a Find's results or their absence ask for, and what was wrong with a refused call"
+ },
+ {
+  "key": "pr/2294",
+  "number": 2294,
+  "title": "Let you delete what Eidnara stored of a session that you deleted in Pi"
+ },
+ {
+  "key": "pr/2224",
+  "number": 2224,
+  "title": "Say of a reject that cannot be taken back that it cannot, and quote the rule kept out by its first words"
+ },
+ {
+  "key": "pr/2229",
+  "number": 2229,
+  "title": "Score one scripted run of three memory means on a fresh and an aged project in the gates (#2056)"
+ },
+ {
+  "key": "pr/2259",
+  "number": 2259,
+  "title": "Say of a rule marked stale that it is stale in the agent's search result"
+ },
+ {
+  "key": "pr/2241",
+  "number": 2241,
+  "title": "Keep a project's memories from the agent of a session that names a person"
+ },
+ {
+  "key": "pr/2267",
+  "number": 2267,
+  "title": "Say in the list of memories which rules find no room in the next session's block"
+ },
+ {
+  "key": "pr/2243",
+  "number": 2243,
+  "title": "Keep a finding with its evidence, and show that on a line of its own in a search result"
+ },
+ {
+  "key": "pr/2231",
+  "number": 2231,
+  "title": "Answer an acceptance sent again behind the erase of its memory with not_selected, whatever it holds (#2063)"
+ },
+ {
+  "key": "pr/2218",
+  "number": 2218,
+  "title": "Name the project that holds each evidence row at the ingest, and read it back"
+ },
+ {
+  "key": "pr/2266",
+  "number": 2266,
+  "title": "Count which rules of real messages reach the next session, on two builds"
+ },
+ {
+  "key": "pr/2175",
+  "number": 2175,
+  "title": "Read nothing said before the last change of the user's own file"
+ },
+ {
+  "key": "pr/2247",
+  "number": 2247,
+  "title": "Tell a memory call that found no place in its session's lane as busy, not as an internal error"
+ },
+ {
+  "key": "pr/2222",
+  "number": 2222,
+  "title": "The conformance suite holds what a write, a correction and a retirement answer (#2050)"
+ },
+ {
+  "key": "pr/2256",
+  "number": 2256,
+  "title": "Bring a rule back to the session in which it was said, once a summary takes its message"
+ },
+ {
+  "key": "pr/2210",
+  "number": 2210,
+  "title": "The daemon's capture queue takes a contract host's exchange: its work names no model and is made from its own session alone"
+ },
+ {
+  "key": "pr/2227",
+  "number": 2227,
+  "title": "Say in words where a memory came from: /eidnara-memory-mark show <object_id>"
+ },
+ {
+  "key": "pr/2226",
+  "number": 2226,
+  "title": "Name in the memory list the memory that replaced a rule, and say in `eidnara review list` where that change is read"
+ },
+ {
+  "key": "pr/2221",
+  "number": 2221,
+  "title": "Hold the joined cells of an equal session id in the isolation set (#2161)"
+ },
+ {
+  "key": "pr/2246",
+  "number": 2246,
+  "title": "Name the files of a copied artifact tree beside its directories in the line that mends it"
+ },
+ {
+  "key": "pr/2242",
+  "number": 2242,
+  "title": "Show in the status which model calls Eidnara's daemon made"
+ },
+ {
+  "key": "pr/2208",
+  "number": 2208,
+  "title": "Name four operations a host turns on for a binding, and what a binding lacks (#2129)"
+ },
+ {
+  "key": "pr/2192",
+  "number": 2192,
+  "title": "Refuse a store that is not whole at the first attempt, with the file, the cause and the remedy"
+ },
+ {
+  "key": "pr/2240",
+  "number": 2240,
+  "title": "Hold the whole argument list of each test share of the CI"
+ },
+ {
+  "key": "pr/2236",
+  "number": 2236,
+  "title": "Put back a pinned record's anchor, name the lines that a join moved, and say what a retirement needs"
+ },
+ {
+  "key": "pr/2228",
+  "number": 2228,
+  "title": "Hold the search lifecycle's loop where two daemon tests read what it writes"
+ },
+ {
+  "key": "pr/2207",
+  "number": 2207,
+  "title": "Answer an egress decision by the route's own scope first"
+ },
+ {
+  "key": "pr/2217",
+  "number": 2217,
+  "title": "Hold the rule of an applied history edit by named tests, also where the daemon does not fold"
+ },
+ {
+  "key": "pr/2238",
+  "number": 2238,
+  "title": "Read the version of the stable compiler once for its three jobs"
+ },
+ {
+  "key": "pr/2237",
+  "number": 2237,
+  "title": "Offer in setup to fetch the Pi that Eidnara summarizes with"
+ },
+ {
+  "key": "pr/2235",
+  "number": 2235,
+  "title": "Ask at /compact whether Pi makes the summary in a session that Eidnara refuses"
+ },
+ {
+  "key": "pr/2123",
+  "number": 2123,
+  "title": "Keep nothing of a tool's result that the user lists as transient"
+ },
+ {
+  "key": "pr/2233",
+  "number": 2233,
+  "title": "Look for half of a character without reading each picture"
+ },
+ {
+  "key": "pr/2232",
+  "number": 2232,
+  "title": "Take a tag out of an answer in OpenCode only where it stands behind white space"
+ },
+ {
+  "key": "pr/2230",
+  "number": 2230,
+  "title": "State two limits of the README: what a Read finds, and a seeding put behind an erase"
+ },
+ {
+  "key": "pr/2225",
+  "number": 2225,
+  "title": "Read two tag numbers that stand side by side as no third one in the agent's request to drop"
+ },
+ {
+  "key": "pr/2223",
+  "number": 2223,
+  "title": "Keep the user's own store where their shell says NODE_ENV=test"
+ },
+ {
+  "key": "pr/2219",
+  "number": 2219,
+  "title": "Settle a test's summary firing ahead of the test's own write"
+ },
+ {
+  "key": "pr/2121",
+  "number": 2121,
+  "title": "End a deleted session's captured evidence with the session"
+ },
+ {
+  "key": "pr/2119",
+  "number": 2119,
+  "title": "End and remove only what this user's fixtures made, and answer a write sent again behind its erase with one word"
+ },
+ {
+  "key": "pr/2202",
+  "number": 2202,
+  "title": "Say what a copy through Find and Read keeps, what no Find lists, and what a quoted argument does"
+ },
+ {
+  "key": "pr/2138",
+  "number": 2138,
+  "title": "The README says the truth about off, out, gone from the machine and a backup"
+ },
+ {
+  "key": "pr/2216",
+  "number": 2216,
+  "title": "Record the close of the campaign rsw-mem1, and say what a seeded memory's name is unique in"
+ },
+ {
+  "key": "pr/2173",
+  "number": 2173,
+  "title": "Name /compact at a refusal while the summarizer's provider is away, and the provider for an error inside a stream"
+ },
+ {
+  "key": "pr/2120",
+  "number": 2120,
+  "title": "Say in a session left open across an update that opening it again is all it needs"
+ },
+ {
+  "key": "pr/2215",
+  "number": 2215,
+  "title": "Wait between the reads of a data root that changes under a test's search"
+ },
+ {
+  "key": "pr/2137",
+  "number": 2137,
+  "title": "Hold that a data root of release 1's build is served by this build, and by release 1 again"
+ },
+ {
+  "key": "pr/2174",
+  "number": 2174,
+  "title": "Rank a captured rule by its own words in the agent's search"
+ },
+ {
+  "key": "pr/2118",
+  "number": 2118,
+  "title": "Hold the recorded review until each open route calls its provider at its own address"
+ },
+ {
+  "key": "pr/2101",
+  "number": 2101,
+  "title": "Under version 2, lay equal results of one source in the order of their keys"
+ },
+ {
+  "key": "pr/2209",
+  "number": 2209,
+  "title": "Delete a project's memory only where the path as it was given leads to the root behind the opened route"
+ },
+ {
+  "key": "pr/2096",
+  "number": 2096,
+  "title": "The portable contract states a write, which no build serves yet (#2034)"
+ },
+ {
+  "key": "pr/2042",
+  "number": 2042,
+  "title": "Keep identical names of two workspaces under one data root apart"
+ },
+ {
+  "key": "pr/2125",
+  "number": 2125,
+  "title": "Name the user's own rule as the cause of a refused correction, and the two ways (#2071)"
+ },
+ {
+  "key": "pr/2116",
+  "number": 2116,
+  "title": "Refuse eight more session methods on a root without the session's lineage"
+ },
+ {
+  "key": "pr/2102",
+  "number": 2102,
+  "title": "Prune the capture queue and the outbox in the daemon's own pass, and have setup write only over the text it read"
+ },
+ {
+  "key": "pr/2140",
+  "number": 2140,
+  "title": "Say in an empty list of memories what waits, and under a project's no that what is said can still be read"
+ },
+ {
+  "key": "pr/2013",
+  "number": 2013,
+  "title": "Answer who made a record, who can read it and whom it applies to"
+ },
+ {
+  "key": "pr/2194",
+  "number": 2194,
+  "title": "Refuse to delete a project's memory by a folder below its root"
+ },
+ {
+  "key": "pr/2180",
+  "number": 2180,
+  "title": "Leave a paragraph sign and its number in the agent's answers in OpenCode"
+ },
+ {
+  "key": "pr/2124",
+  "number": 2124,
+  "title": "Say what a stale mark did, and name and count stale rules apart in the list and the status of both harnesses"
+ },
+ {
+  "key": "pr/2176",
+  "number": 2176,
+  "title": "Say what is so in each notice within 75 words, read under the present sign-in, and end setup by each Ctrl-C"
+ },
+ {
+  "key": "pr/2164",
+  "number": 2164,
+  "title": "Run the tests on the stable compiler in three shares"
+ },
+ {
+  "key": "pr/2171",
+  "number": 2171,
+  "title": "Leave the user's own words in older messages, and quote no memory that is marked as wrong"
+ },
+ {
+  "key": "pr/2097",
+  "number": 2097,
+  "title": "Count a frozen plan's own retries towards its bound"
+ },
+ {
+  "key": "pr/2156",
+  "number": 2156,
+  "title": "Hold a provider back only for an entry of OpenCode's configuration that can serve it elsewhere"
+ },
+ {
+  "key": "pr/2100",
+  "number": 2100,
+  "title": "Score a comparison run against labels and thresholds, and trace each miss (#2051)"
+ },
+ {
+  "key": "pr/1958",
+  "number": 1958,
+  "title": "Name the user's principal in the plugins' routes, and keep what a person types for that person"
+ },
+ {
+  "key": "pr/2141",
+  "number": 2141,
+  "title": "Keep the facts that a summary shows for good, and give a model a space for a control character"
+ },
+ {
+  "key": "pr/2139",
+  "number": 2139,
+  "title": "README: Say which AWS sign-in Eidnara and each harness use"
+ },
+ {
+  "key": "pr/2098",
+  "number": 2098,
+  "title": "The tool mode's answers say what a label asks; the real-build provider refuses a malformed line as a gateway does"
+ },
+ {
+  "key": "pr/2122",
+  "number": 2122,
+  "title": "Let the daemon call by the environment's key where OpenCode is signed in otherwise"
+ },
+ {
+  "key": "pr/2095",
+  "number": 2095,
+  "title": "Seed the Rust tests' memories through a test seeder"
+ },
+ {
+  "key": "pr/2091",
+  "number": 2091,
+  "title": "Take the id of an earlier version at the list, a mark, the search and get"
+ },
+ {
+  "key": "pr/2099",
+  "number": 2099,
+  "title": "The README's launch of the tool mode reads the project's memory, and its log says which launch does"
+ },
+ {
+  "key": "pr/2088",
+  "number": 2088,
+  "title": "Give eval:ab a keyed arm of Pi and one of OpenCode"
+ },
+ {
+  "key": "pr/2014",
+  "number": 2014,
+  "title": "Delete one workspace's memory by an operator's command, in batches that a repeat completes"
+ },
+ {
+  "key": "pr/2094",
+  "number": 2094,
+  "title": "Say in the type what ends each table's rows and what they hold"
+ },
+ {
+  "key": "pr/2082",
+  "number": 2082,
+  "title": "Name in Bind's answer what a provider keeps of each source"
+ },
+ {
+  "key": "pr/2090",
+  "number": 2090,
+  "title": "A fresh and an aged project hold the same current facts, and a workflow is a file that holds no label"
+ },
+ {
+  "key": "pr/2093",
+  "number": 2093,
+  "title": "Search a data home for a planted value in every form the stores make"
+ },
+ {
+  "key": "pr/2117",
+  "number": 2117,
+  "title": "Tell a user when a session gets no memory, and end six causes of it"
+ },
+ {
+  "key": "pr/2046",
+  "number": 2046,
+  "title": "Say in both plugins that the daemon is still starting, and answer a status asked for then"
+ },
+ {
+  "key": "pr/2020",
+  "number": 2020,
+  "title": "Call a model only for a route whose harness calls the provider where the first one did"
+ },
+ {
+  "key": "pr/2047",
+  "number": 2047,
+  "title": "Pi's turn ends with the answer while the daemon is not connected"
+ },
+ {
+  "key": "pr/2084",
+  "number": 2084,
+  "title": "Test the local evidence contract under expiry during citation, a rebuild behind an end, and equal bytes of two workspaces"
+ },
+ {
+  "key": "pr/2081",
+  "number": 2081,
+  "title": "Say of a memory tool's write that it is stored for search, in the answer, the description, the guidance, the list and the README"
+ },
+ {
+  "key": "pr/2061",
+  "number": 2061,
+  "title": "The capture queue's counts stand on the host's status and print in eidnara daemon status and doctor"
+ },
+ {
+  "key": "pr/2044",
+  "number": 2044,
+  "title": "Let a session that Eidnara folds hold its memory block across an epoch, behind a switch that is off"
+ },
+ {
+  "key": "pr/2043",
+  "number": 2043,
+  "title": "OpenCode hands in for memory what a late daemon could not take: again when the daemon answers, and once at the close"
+ },
+ {
+  "key": "pr/2036",
+  "number": 2036,
+  "title": "Count what each request sends as new while the other open session's rules change"
+ },
+ {
+  "key": "pr/2039",
+  "number": 2039,
+  "title": "Look a page's retained response up and stage the page under one guard, so a one-page pass runs once"
+ },
+ {
+  "key": "pr/2092",
+  "number": 2092,
+  "title": "Give a session its summaries back where a tool printed a NUL byte"
+ },
+ {
+  "key": "pr/2004",
+  "number": 2004,
+  "title": "Read a memory switch in a wrong form as off in the daemon and both plugins"
+ },
+ {
+  "key": "pr/2048",
+  "number": 2048,
+  "title": "Open a kernel store again once its read-only file is writable"
+ },
+ {
+  "key": "pr/2089",
+  "number": 2089,
+  "title": "Read of a stopped call what OpenCode sends, and start with a whole copy of another Pi where a file of the install is wrong"
+ },
+ {
+  "key": "pr/2059",
+  "number": 2059,
+  "title": "A comparison run leaves records that state its five fixed inputs, and its costs are scored from them"
+ },
+ {
+  "key": "pr/2087",
+  "number": 2087,
+  "title": "Say what a user has to hear where he sees it, and edit another plugin's settings by a typed yes alone"
+ },
+ {
+  "key": "pr/2060",
+  "number": 2060,
+  "title": "Name what exercises each fault case of the evaluation, or the gap with its closer"
+ },
+ {
+  "key": "pr/2041",
+  "number": 2041,
+  "title": "Hold a source for its pause where the clock was ahead when it was stored"
+ },
+ {
+  "key": "pr/2076",
+  "number": 2076,
+  "title": "End no summary over a user's words, and bring the records up to 28 December"
+ },
+ {
+  "key": "pr/2037",
+  "number": 2037,
+  "title": "Take the inbound copy hold in turn in the dispatch tests, and wait longer for a still client's set-up"
+ },
+ {
+  "key": "pr/2045",
+  "number": 2045,
+  "title": "Take the answer's timer off the wall clock in the RPC server's test of an answer shown later"
+ },
+ {
+  "key": "pr/2011",
+  "number": 2011,
+  "title": "Let a host end a binding or one of its aliases with the line `end`"
+ },
+ {
+  "key": "pr/1932",
+  "number": 1932,
+  "title": "Keep a record for one principal alone, and judge each target a commit names by its route's scope"
+ },
+ {
+  "key": "pr/2038",
+  "number": 2038,
+  "title": "Keep what a user typed last, let no plugin's notice lift a rule, and say on the screen what is so"
+ },
+ {
+  "key": "pr/2035",
+  "number": 2035,
+  "title": "A statement given up at its ninth recorded failure leaves one line in the daemon's log"
+ },
+ {
+  "key": "pr/1938",
+  "number": 1938,
+  "title": "Refuse session.delete and session.status on a root without the session's lineage"
+ },
+ {
+  "key": "pr/2008",
+  "number": 2008,
+  "title": "Every reader of the daemon takes the person's one configuration home, and a user-only load reads no project's file"
+ },
+ {
+  "key": "pr/2005",
+  "number": 2005,
+  "title": "Say when a young checkout was made at a path that holds memory"
+ },
+ {
+  "key": "pr/1994",
+  "number": 1994,
+  "title": "End a read of a pipe, of a file over its bound or of a file nested too deep with a reason"
+ },
+ {
+  "key": "pr/2010",
+  "number": 2010,
+  "title": "The real-build provider's lock on a data root ends when the provider gives the root up"
+ },
+ {
+  "key": "pr/1985",
+  "number": 1985,
+  "title": "Retire mirror.pull, which gave a route the notes of every project"
+ },
+ {
+  "key": "pr/2000",
+  "number": 2000,
+  "title": "Read OpenCode's configuration from the person's own directory and from OPENCODE_CONFIG_DIR, in OpenCode's order"
+ },
+ {
+  "key": "pr/2015",
+  "number": 2015,
+  "title": "Store a message that a harness hands in as it ends, also where the store is busy"
+ },
+ {
+  "key": "pr/1964",
+  "number": 1964,
+  "title": "Name the file that turned memory off, and say so in Pi from the session's start (#1842)"
+ },
+ {
+  "key": "pr/2006",
+  "number": 2006,
+  "title": "Hold the stop of `eidnara setup` without a terminal in more tests, and name the summarizer's switch in its message"
+ },
+ {
+  "key": "pr/1962",
+  "number": 1962,
+  "title": "Say what a mark, the list, the memory tool and the search did, and the way on (#1854)"
+ },
+ {
+  "key": "pr/1967",
+  "number": 1967,
+  "title": "Signal a cancelled run's group only while its leader is held, and end it within its graces (#1836)"
+ },
+ {
+  "key": "pr/1986",
+  "number": 1986,
+  "title": "Let a route say where its harness calls each provider, and keep the first word"
+ },
+ {
+  "key": "pr/2009",
+  "number": 2009,
+  "title": "Give the stable compiler job 90 minutes in CI"
+ },
+ {
+  "key": "pr/2007",
+  "number": 2007,
+  "title": "Summarize for a Pi from its own installer, and say in setup what is missing"
+ },
+ {
+  "key": "pr/2003",
+  "number": 2003,
+  "title": "Hold every switch that keeps text back against every caller of a model in one test"
+ },
+ {
+  "key": "pr/1966",
+  "number": 1966,
+  "title": "Show the release as it is, and say how a data root goes to another build and back"
+ },
+ {
+  "key": "pr/1936",
+  "number": 1936,
+  "title": "Serve version 2 of the contract: one binding reaches up to 16 workspaces, with one ranking and one cut"
+ },
+ {
+  "key": "pr/1981",
+  "number": 1981,
+  "title": "Give OpenCode's google child the key by its client's name"
+ },
+ {
+  "key": "pr/1961",
+  "number": 1961,
+  "title": "Name the cause that holds in the plugins' status, commands and notices"
+ },
+ {
+  "key": "pr/1971",
+  "number": 1971,
+  "title": "Name the project whose memory each surface read"
+ },
+ {
+  "key": "pr/1968",
+  "number": 1968,
+  "title": "`eidnara setup` without a terminal says that it did not run, and ends with status 1"
+ },
+ {
+  "key": "pr/1984",
+  "number": 1984,
+  "title": "Let each review rest while memory is off, and what a user turns off end in open sessions too"
+ },
+ {
+  "key": "pr/1983",
+  "number": 1983,
+  "title": "Tell a user without a daemon to compact by hand"
+ },
+ {
+  "key": "pr/1982",
+  "number": 1982,
+  "title": "Let a project say no to memory at the root of its checkout, and to capture alone"
+ },
+ {
+  "key": "pr/1963",
+  "number": 1963,
+  "title": "The daemon's log names the reason where the product's Pi hook refused a request (#1947)"
+ },
+ {
+  "key": "pr/1948",
+  "number": 1948,
+  "title": "Release a Disabled search consumer behind its cleanup envelope, so a held erase reaches done"
+ },
+ {
+  "key": "pr/1979",
+  "number": 1979,
+  "title": "Start the daemon without reading 600 MB of files a second time"
+ },
+ {
+  "key": "pr/1978",
+  "number": 1978,
+  "title": "End the statement reading and the review too where history_summarizer.disable is true"
+ },
+ {
+  "key": "pr/1969",
+  "number": 1969,
+  "title": "Name a settings file below the project's root that Pi does not read (#1954)"
+ },
+ {
+  "key": "pr/1976",
+  "number": 1976,
+  "title": "Name no summarizer model in setup by Enter alone, and let Pi's setup take the model out"
+ },
+ {
+  "key": "pr/1975",
+  "number": 1975,
+  "title": "Give /eidnara-aug's prompt to Pi's child by stdin, and send it also into a run that is on"
+ },
+ {
+  "key": "pr/1974",
+  "number": 1974,
+  "title": "Heed history_summarizer.disable, and make no new summary while your settings file cannot be read"
+ },
+ {
+  "key": "pr/1952",
+  "number": 1952,
+  "title": "Say what the store keeps behind a mark, a correction, a dismissed note, a named file and a removal"
+ },
+ {
+  "key": "pr/1957",
+  "number": 1957,
+  "title": "Setup, doctor and a refused daemon start name the step that is missing (#1852)"
+ },
+ {
+  "key": "pr/1972",
+  "number": 1972,
+  "title": "Say why a session has no summaries, also where no key is shown, and store nothing behind a stop"
+ },
+ {
+  "key": "pr/1913",
+  "number": 1913,
+  "title": "Show a harness that can only call tools finding and reading a memory"
+ },
+ {
+  "key": "pr/1960",
+  "number": 1960,
+  "title": "The daemon's OpenCode child asks the provider alone"
+ },
+ {
+  "key": "pr/1915",
+  "number": 1915,
+  "title": "Erase one memory by eidnara-host workspace erase-record"
+ },
+ {
+  "key": "pr/1931",
+  "number": 1931,
+  "title": "Serve a deferred pass the stored notes of its route's own notes project alone"
+ },
+ {
+  "key": "pr/1965",
+  "number": 1965,
+  "title": "Dial the daemon again in the end-to-end suite where a connection was not set up in time"
+ },
+ {
+  "key": "pr/1959",
+  "number": 1959,
+  "title": "Tell a gateway's user who gets the text, and keep a message for the review when another session is deleted"
+ },
+ {
+  "key": "pr/1912",
+  "number": 1912,
+  "title": "A start's sweep removes a dead run's files by descriptor and crosses no mount (#1838)"
+ },
+ {
+  "key": "pr/1951",
+  "number": 1951,
+  "title": "Say which commit to build, and bring the records up to 27 December"
+ },
+ {
+  "key": "pr/1884",
+  "number": 1884,
+  "title": "Refuse a session of an unknown stored shape ahead of every write of a pass (#1859)"
+ },
+ {
+  "key": "pr/1950",
+  "number": 1950,
+  "title": "Send a session's deletion until the daemon has taken it"
+ },
+ {
+  "key": "pr/1949",
+  "number": 1949,
+  "title": "Send nothing to a provider for a session whose harness calls it through a gateway"
+ },
+ {
+  "key": "pr/1945",
+  "number": 1945,
+  "title": "Say what waits for memory, and let the user drop it"
+ },
+ {
+  "key": "pr/1869",
+  "number": 1869,
+  "title": "Each refusal of the launcher says its cause, and `eidnara-host --version` tells two builds apart (#1823)"
+ },
+ {
+  "key": "pr/1887",
+  "number": 1887,
+  "title": "Serve version 2 of the contract on the conformance suite's scripted provider, with its cases (#1847)"
+ },
+ {
+  "key": "pr/1935",
+  "number": 1935,
+  "title": "Stop reading messages as soon as the user turns capture off"
+ },
+ {
+  "key": "pr/1934",
+  "number": 1934,
+  "title": "Keep no second copy of what was said beside a summary"
+ },
+ {
+  "key": "pr/1933",
+  "number": 1933,
+  "title": "Give a subagent the project's rules, and name it no tool that it lacks"
+ },
+ {
+  "key": "pr/1845",
+  "number": 1845,
+  "title": "State version 2 of the portable contract beside version 1, with its request reach (#1815)"
+ },
+ {
+  "key": "pr/1925",
+  "number": 1925,
+  "title": "Follow a plugin's text that changes while a request is prepared"
+ },
+ {
+  "key": "pr/1924",
+  "number": 1924,
+  "title": "Hand on what another plugin writes into the first prompt"
+ },
+ {
+  "key": "pr/1920",
+  "number": 1920,
+  "title": "Wait in the dispatch tests until a still client's third answer is filled (#1909)"
+ },
+ {
+  "key": "pr/1919",
+  "number": 1919,
+  "title": "Show the summarizer which commands ran, and the end of a long path"
+ },
+ {
+  "key": "pr/1918",
+  "number": 1918,
+  "title": "Start the daemon at your first message on a busy disk too"
+ },
+ {
+  "key": "pr/1917",
+  "number": 1917,
+  "title": "Tell you when a setting stands twice in your file"
+ },
+ {
+  "key": "pr/1916",
+  "number": 1916,
+  "title": "Let no review and no correction undo a mark that the user set"
+ },
+ {
+  "key": "pr/1832",
+  "number": 1832,
+  "title": "Rank the records a host sends with a Find, and keep nothing of them"
+ },
+ {
+  "key": "pr/1899",
+  "number": 1899,
+  "title": "Run the five tests that need an installed Pi in CI"
+ },
+ {
+  "key": "pr/1902",
+  "number": 1902,
+  "title": "Let the agent find what has left the history of a long session, and say which messages that is"
+ },
+ {
+  "key": "pr/1901",
+  "number": 1901,
+  "title": "Say of a rule that you took out what keeps it out, and what does not"
+ },
+ {
+  "key": "pr/1900",
+  "number": 1900,
+  "title": "Say in README how to turn capture off, and from when on it counts"
+ },
+ {
+  "key": "pr/1876",
+  "number": 1876,
+  "title": "Run the four tests that need an installed OpenCode in CI"
+ },
+ {
+  "key": "pr/1897",
+  "number": 1897,
+  "title": "Correct the property records that still refuse a pass for an edited message"
+ },
+ {
+  "key": "pr/1896",
+  "number": 1896,
+  "title": "Send each message to the daemon again when another session took the room for it"
+ },
+ {
+  "key": "pr/1895",
+  "number": 1895,
+  "title": "Name each reset, the daemon's log and the build behind a figure"
+ },
+ {
+  "key": "pr/1894",
+  "number": 1894,
+  "title": "Keep a rule out that you have quarantined, also when it is stated again"
+ },
+ {
+  "key": "pr/1826",
+  "number": 1826,
+  "title": "Hold an answer to the bounds of its tables and to the request it answers (#1802)"
+ },
+ {
+  "key": "pr/1886",
+  "number": 1886,
+  "title": "Take a summary out in the request that sees its messages moved, and lose none to /compact"
+ },
+ {
+  "key": "pr/1885",
+  "number": 1885,
+  "title": "Summarize what stands in a session now, and go by the whole of a long one"
+ },
+ {
+  "key": "pr/1825",
+  "number": 1825,
+  "title": "Withhold substituted keys and values from what Pi's configuration loader prints"
+ },
+ {
+  "key": "pr/1839",
+  "number": 1839,
+  "title": "Read the other messages where a model gives no answer to one"
+ },
+ {
+  "key": "pr/1794",
+  "number": 1794,
+  "title": "Make a store's directory durable before a write under it is answered"
+ },
+ {
+  "key": "pr/1865",
+  "number": 1865,
+  "title": "Ask the model that you named, and no model for a temperature"
+ },
+ {
+  "key": "pr/1864",
+  "number": 1864,
+  "title": "Keep a new rule that looks like an old one, and take rules in Japanese and Chinese"
+ },
+ {
+  "key": "pr/1782",
+  "number": 1782,
+  "title": "Redact a generated value that stands mid-line behind a field's name"
+ },
+ {
+  "key": "pr/1850",
+  "number": 1850,
+  "title": "Take the daemon's model calls through your proxy, and to your Bedrock gateway"
+ },
+ {
+  "key": "pr/1849",
+  "number": 1849,
+  "title": "Revert the change of #1776 (ticket #1678)"
+ },
+ {
+  "key": "pr/1834",
+  "number": 1834,
+  "title": "Use the whole conversation while it fits where its history cannot be read, and say so where it does not"
+ },
+ {
+  "key": "pr/1833",
+  "number": 1833,
+  "title": "Give a session with other keys than the daemon its memory and tools"
+ },
+ {
+  "key": "pr/1812",
+  "number": 1812,
+  "title": "Say so when two requests in a row went out without the summaries"
+ },
+ {
+  "key": "pr/1811",
+  "number": 1811,
+  "title": "Wait for the daemon where the conversation is too long without it, and make room behind a return"
+ },
+ {
+  "key": "pr/1783",
+  "number": 1783,
+  "title": "Abandon a captured turn at its ninth recorded model failure, not at its ninth dispatch"
+ },
+ {
+  "key": "pr/1806",
+  "number": 1806,
+  "title": "Give the prompts behind a stopped turn their memory, and let Escape end a slow pass in Pi"
+ },
+ {
+  "key": "pr/1805",
+  "number": 1805,
+  "title": "Keep memory on in five cases in which it ended or was missing, and say which turns the agent lacks"
+ },
+ {
+  "key": "pr/1778",
+  "number": 1778,
+  "title": "Queue a Pi session's statements in typed order behind a daemon that was away"
+ },
+ {
+  "key": "pr/1799",
+  "number": 1799,
+  "title": "Ask for the whole conversation when a summary is saved during a request, and test long sessions"
+ },
+ {
+  "key": "pr/1792",
+  "number": 1792,
+  "title": "Give the second harness its summaries"
+ },
+ {
+  "key": "pr/1791",
+  "number": 1791,
+  "title": "Write a public issue report from facts, with no text of a file or a log"
+ },
+ {
+  "key": "pr/1765",
+  "number": 1765,
+  "title": "Keep a host command's exit and result where its output is refused, and the gateway's last log lines (#1671)"
+ },
+ {
+  "key": "pr/1790",
+  "number": 1790,
+  "title": "Keep every summary in Pi's session when its turns leave the request"
+ },
+ {
+  "key": "pr/1788",
+  "number": 1788,
+  "title": "Read what the last Pi session left when Pi opens"
+ },
+ {
+  "key": "pr/1787",
+  "number": 1787,
+  "title": "Lose no prompt behind a return to an earlier branch"
+ },
+ {
+  "key": "pr/1759",
+  "number": 1759,
+  "title": "Close six isolation rows by the contract's deployment sentences"
+ },
+ {
+  "key": "pr/1786",
+  "number": 1786,
+  "title": "Keep the history and the rules when a project document cannot be checked"
+ },
+ {
+  "key": "pr/1785",
+  "number": 1785,
+  "title": "Keep a place at the daemon for its summaries when sixteen terminals are open"
+ },
+ {
+  "key": "pr/1781",
+  "number": 1781,
+  "title": "Name the directory or link that keeps Eidnara from its data directory"
+ },
+ {
+  "key": "pr/1780",
+  "number": 1780,
+  "title": "Cure small faults of the wrapup, the memory tool and the text compression"
+ },
+ {
+  "key": "pr/1772",
+  "number": 1772,
+  "title": "Bring the records up to the first contract release, and have a review look where two changes meet"
+ },
+ {
+  "key": "pr/1770",
+  "number": 1770,
+  "title": "Show a ready note's condition apart from the reason that it is ready"
+ },
+ {
+  "key": "pr/1763",
+  "number": 1763,
+  "title": "Keep the logs bounded, and say in them what is behind an error"
+ },
+ {
+  "key": "pr/1762",
+  "number": 1762,
+  "title": "Scan a long message across its cuts"
+ },
+ {
+  "key": "pr/1758",
+  "number": 1758,
+  "title": "Mask what an older build stored where the daemon gives it out"
+ },
+ {
+  "key": "pr/1757",
+  "number": 1757,
+  "title": "Read model limits and settings by the session's own directory"
+ },
+ {
+  "key": "pr/1756",
+  "number": 1756,
+  "title": "Serve sixteen terminals at once"
+ },
+ {
+  "key": "pr/1751",
+  "number": 1751,
+  "title": "Take the cap on spend out of the Ownership section"
+ },
+ {
+  "key": "pr/1755",
+  "number": 1755,
+  "title": "Keep a session folding, and end a series of paid summaries that are thrown away"
+ },
+ {
+  "key": "pr/1754",
+  "number": 1754,
+  "title": "Tell a Pi install to run setup before the first session"
+ },
+ {
+  "key": "pr/1753",
+  "number": 1753,
+  "title": "Run with umask 002, with an OpenCode that npm did not install, and behind an upgrade of a harness"
+ },
+ {
+  "key": "pr/1752",
+  "number": 1752,
+  "title": "Start each filtered CI job for every file it reads"
+ },
+ {
+  "key": "pr/1598",
+  "number": 1598,
+  "title": "Contract release 1: a manifest, one pinned build and a check that hold on a fresh clone"
+ },
+ {
+  "key": "pr/1748",
+  "number": 1748,
+  "title": "Give a stream's last item ahead of its end, and end the CPU-limited helper behind its start"
+ },
+ {
+  "key": "pr/1750",
+  "number": 1750,
+  "title": "Say in README how to delete what Eidnara stored, and where a first session gets less"
+ },
+ {
+  "key": "pr/1698",
+  "number": 1698,
+  "title": "Give a gateway no memory over a configuration file the daemon could not read, and look twice for one that is gone (#1690)"
+ },
+ {
+  "key": "pr/1739",
+  "number": 1739,
+  "title": "Keep OpenCode's own compaction summary in the requests behind it"
+ },
+ {
+  "key": "pr/1749",
+  "number": 1749,
+  "title": "Match and rank a search by the text that is served"
+ },
+ {
+  "key": "pr/1713",
+  "number": 1713,
+  "title": "A Find's scan asks for ranked pages, at equal answers and a fifth of the time (#1602)"
+ },
+ {
+  "key": "pr/1745",
+  "number": 1745,
+  "title": "Let setup ask about pasted blocks, and leave the rest of your file as it stands"
+ },
+ {
+  "key": "pr/1742",
+  "number": 1742,
+  "title": "Split the end-to-end tests over two runners and the Rust tests over three jobs"
+ },
+ {
+  "key": "pr/1744",
+  "number": 1744,
+  "title": "Mask more secrets in the store and in the issue report, and summarize only what was read"
+ },
+ {
+  "key": "pr/1743",
+  "number": 1743,
+  "title": "Summarize a long session from its first message, and go on behind a refusal for its length"
+ },
+ {
+  "key": "pr/1741",
+  "number": 1741,
+  "title": "Say in the status why a session has no summary, and what is not known"
+ },
+ {
+  "key": "pr/1719",
+  "number": 1719,
+  "title": "Keep an upload behind a refused write of the store's log, and let no failed reference leave a live reservation"
+ },
+ {
+  "key": "pr/1740",
+  "number": 1740,
+  "title": "Keep the first messages of a long session in the request, and turn /eidnara-recomp off for now"
+ },
+ {
+  "key": "pr/1728",
+  "number": 1728,
+  "title": "Redact a vendor's token in stored text whatever stands beside it"
+ },
+ {
+  "key": "pr/1735",
+  "number": 1735,
+  "title": "Stop a search test from failing on a slow machine"
+ },
+ {
+  "key": "pr/1721",
+  "number": 1721,
+  "title": "Let each plugin instance speak for its own reduce tool"
+ },
+ {
+  "key": "pr/1715",
+  "number": 1715,
+  "title": "Say which directory keeps the daemon from starting, and have doctor say it"
+ },
+ {
+  "key": "pr/1714",
+  "number": 1714,
+  "title": "Create no file under a data directory that Eidnara refuses"
+ },
+ {
+  "key": "pr/1724",
+  "number": 1724,
+  "title": "Kernel store: a restore whose marker removal fails moves no file (#1722)"
+ },
+ {
+  "key": "pr/1736",
+  "number": 1736,
+  "title": "Give each landing on main a verdict, and shorten a pull request's checks"
+ },
+ {
+  "key": "pr/1723",
+  "number": 1723,
+  "title": "Give five tests more time, so that a slow machine does not fail them"
+ },
+ {
+  "key": "pr/1729",
+  "number": 1729,
+  "title": "Search a tool call for secrets before its line is shortened"
+ },
+ {
+  "key": "pr/1733",
+  "number": 1733,
+  "title": "Ask before an issue report goes public, and let Enter mean no"
+ },
+ {
+  "key": "pr/1720",
+  "number": 1720,
+  "title": "Run the daemon's own Pi calls on Pi 1.11.0 as well"
+ },
+ {
+  "key": "pr/1731",
+  "number": 1731,
+  "title": "Record the landings of 25 December, the loss that the outside run found, and its cost"
+ },
+ {
+  "key": "pr/1716",
+  "number": 1716,
+  "title": "Read the user's configuration file where it is a symbolic link, and say when the daemon refuses one"
+ },
+ {
+  "key": "pr/1726",
+  "number": 1726,
+  "title": "Count a session's saved usage against the limit that the request brings"
+ },
+ {
+  "key": "pr/1688",
+  "number": 1688,
+  "title": "Leave stop words out of a Find's terms where the query holds another term (#1590)"
+ },
+ {
+  "key": "pr/1730",
+  "number": 1730,
+  "title": "Ask for a count of the rules that a change takes from the user"
+ },
+ {
+  "key": "pr/1727",
+  "number": 1727,
+  "title": "Build a test's helper program without compiling the daemon twice"
+ },
+ {
+  "key": "pr/1725",
+  "number": 1725,
+  "title": "Take a rule from any plain paragraph of a message again"
+ },
+ {
+  "key": "pr/1685",
+  "number": 1685,
+  "title": "Read a memory switch that is no boolean as off, and hold a rejected file's opt-out (#1660)"
+ },
+ {
+  "key": "pr/1707",
+  "number": 1707,
+  "title": "Settle who may use, close and wait for the shared connection"
+ },
+ {
+  "key": "pr/1706",
+  "number": 1706,
+  "title": "End a request that runs out of time alone, and leave the connection to the others"
+ },
+ {
+  "key": "pr/1712",
+  "number": 1712,
+  "title": "Capture with your OpenAI key where Pi has no ChatGPT login"
+ },
+ {
+  "key": "pr/1711",
+  "number": 1711,
+  "title": "Wait past the compaction before the overflow test's refusal is made"
+ },
+ {
+  "key": "pr/1710",
+  "number": 1710,
+  "title": "Say in Pi's doctor which Node.js runs Pi, and which one the daemon needs"
+ },
+ {
+  "key": "pr/1709",
+  "number": 1709,
+  "title": "Hold Pi's context researcher to the provider that the configuration names"
+ },
+ {
+  "key": "pr/1708",
+  "number": 1708,
+  "title": "Let a citation name a definition, and fail once it is gone"
+ },
+ {
+  "key": "pr/1627",
+  "number": 1627,
+  "title": "Serve a project whose configuration turned memory off as one that holds no memory (#1619)"
+ },
+ {
+  "key": "pr/1697",
+  "number": 1697,
+  "title": "Point 29 citations of the property records at the lines they describe"
+ },
+ {
+  "key": "pr/1694",
+  "number": 1694,
+  "title": "Name a mark as unknown while its first send has no verdict"
+ },
+ {
+  "key": "pr/1617",
+  "number": 1617,
+  "title": "Run generated sequences on the gateway library in process, with six draws that each fail a named wrong gateway (#1592)"
+ },
+ {
+  "key": "pr/1691",
+  "number": 1691,
+  "title": "Record the confirmation rerun of 24 December in the spend ledger"
+ },
+ {
+  "key": "pr/1687",
+  "number": 1687,
+  "title": "Give the stable compiler's CI job 60 minutes"
+ },
+ {
+  "key": "pr/1683",
+  "number": 1683,
+  "title": "Hold three host tests to their claim, not to the speed of the machine"
+ },
+ {
+  "key": "pr/1663",
+  "number": 1663,
+  "title": "Start the daemon for a home directory that is reached through a link"
+ },
+ {
+  "key": "pr/1656",
+  "number": 1656,
+  "title": "Load the embedding model only when something needs it"
+ },
+ {
+  "key": "pr/1609",
+  "number": 1609,
+  "title": "test(ab-eval): the arms run on Claude Opus 5.6, and each run names its model and price basis"
+ },
+ {
+  "key": "pr/1684",
+  "number": 1684,
+  "title": "Record the landings of 24 December in the roadmap"
+ },
+ {
+  "key": "pr/1682",
+  "number": 1682,
+  "title": "Correct 341 line citations in the property records"
+ },
+ {
+  "key": "pr/1676",
+  "number": 1676,
+  "title": "Start the OpenCode plugin two seconds sooner"
+ },
+ {
+  "key": "pr/1662",
+  "number": 1662,
+  "title": "Keep what you chose when you run setup for Pi again"
+ },
+ {
+  "key": "pr/1668",
+  "number": 1668,
+  "title": "Say in doctor whether pasted blocks can be kept, and what keeps them away"
+ },
+ {
+  "key": "pr/1653",
+  "number": 1653,
+  "title": "Keep the start of a session across a daemon restart while its memory is unchanged"
+ },
+ {
+  "key": "pr/1647",
+  "number": 1647,
+  "title": "Answer Eidnara's commands in OpenCode without a message in the session"
+ },
+ {
+  "key": "pr/1634",
+  "number": 1634,
+  "title": "Say how to get past a daemon of another install"
+ },
+ {
+  "key": "pr/1650",
+  "number": 1650,
+  "title": "Let a memory search take more than sixteen words"
+ },
+ {
+  "key": "pr/1649",
+  "number": 1649,
+  "title": "Notice a replaced daemon before a named connection is used again"
+ },
+ {
+  "key": "pr/1625",
+  "number": 1625,
+  "title": "Keep the memory tools working when five harness processes share the daemon"
+ },
+ {
+  "key": "pr/1635",
+  "number": 1635,
+  "title": "Retry a Pi model call without the temperature whenever the error names it"
+ },
+ {
+  "key": "pr/1610",
+  "number": 1610,
+  "title": "Conformance: the matched-text cases fail eight wrong providers and ask only what the contract gives (#1591)"
+ },
+ {
+  "key": "pr/1587",
+  "number": 1587,
+  "title": "Conformance suite: hold a result's revision to the freshness its source reports, and fix or decline the review remainder of #1507 (#1579)"
+ },
+ {
+  "key": "pr/1633",
+  "number": 1633,
+  "title": "Remove Oh My Pi from setup, doctor and the Pi plugin"
+ },
+ {
+  "key": "pr/1623",
+  "number": 1623,
+  "title": "Check the payload by its file sizes at a start, and give a first pass three seconds"
+ },
+ {
+  "key": "pr/1568",
+  "number": 1568,
+  "title": "Sync a lease file and a run record before their names stand, and start behind one left empty"
+ },
+ {
+  "key": "pr/1628",
+  "number": 1628,
+  "title": "Name the setting that keeps a pasted log in the README"
+ },
+ {
+  "key": "pr/1614",
+  "number": 1614,
+  "title": "Cure three end-to-end failures that came and went in CI"
+ },
+ {
+  "key": "pr/1624",
+  "number": 1624,
+  "title": "Keep Pi's eviction with the pass that was published last"
+ },
+ {
+  "key": "pr/1615",
+  "number": 1615,
+  "title": "Start the installed payload without staging it again"
+ },
+ {
+  "key": "pr/1560",
+  "number": 1560,
+  "title": "Retire the internal client's generation at its writer's own end, and make its tests and comments say what the code does"
+ },
+ {
+  "key": "pr/1613",
+  "number": 1613,
+  "title": "Keep one daemon connection in a harness process, whatever time its first call has left"
+ },
+ {
+  "key": "pr/1616",
+  "number": 1616,
+  "title": "Say in the README what a container and a new path do to the memory"
+ },
+ {
+  "key": "pr/1558",
+  "number": 1558,
+  "title": "Report a commit the kernel store refused for storage: host.status, eidnara-host status and the log (#1497)"
+ },
+ {
+  "key": "pr/1603",
+  "number": 1603,
+  "title": "Let a document pin its line anchors to the trees it names"
+ },
+ {
+  "key": "pr/1557",
+  "number": 1557,
+  "title": "Leave the artifact store's latch as it was behind a refusal that passes, and sync a shard's parent before a reference (#1496)"
+ },
+ {
+  "key": "pr/1597",
+  "number": 1597,
+  "title": "Record what landed on 23 and 24 December in the roadmap"
+ },
+ {
+  "key": "pr/1582",
+  "number": 1582,
+  "title": "Run Gemini under Pi's google provider and make the Pi payload hook fail closed"
+ },
+ {
+  "key": "pr/1569",
+  "number": 1569,
+  "title": "Ask the servers on the user's machine without a proxy"
+ },
+ {
+  "key": "pr/1510",
+  "number": 1510,
+  "title": "A typed line keeps its standing as the user's statement; a command the record cannot name is recorded as not typed (#1475)"
+ },
+ {
+  "key": "pr/1578",
+  "number": 1578,
+  "title": "Redact what a failed child run on Pi shows"
+ },
+ {
+  "key": "pr/1571",
+  "number": 1571,
+  "title": "Keep the memory block in a long session: judge what Eidnara adds by itself"
+ },
+ {
+  "key": "pr/1570",
+  "number": 1570,
+  "title": "Take nothing from an OpenCode session into memory before OpenCode has said whose session it is"
+ },
+ {
+  "key": "pr/1567",
+  "number": 1567,
+  "title": "Qualify Pi 1.10.0's bundle as the Pi harness closure and keep a join's selection"
+ },
+ {
+  "key": "pr/1559",
+  "number": 1559,
+  "title": "Register the installed Pi package in place of an npm name, and stop setup for Oh My Pi"
+ },
+ {
+  "key": "pr/1566",
+  "number": 1566,
+  "title": "Run OpenCode's memory extraction without sharing, the user's MCP servers or standing instructions"
+ },
+ {
+  "key": "pr/1565",
+  "number": 1565,
+  "title": "Keep a native session's m0 across a project-memory epoch"
+ },
+ {
+  "key": "pr/1563",
+  "number": 1563,
+  "title": "Serve a frozen text as the store keeps it on the pass that freezes it"
+ },
+ {
+  "key": "pr/1562",
+  "number": 1562,
+  "title": "Store nothing of a session that was deleted, however late its text arrives"
+ },
+ {
+  "key": "pr/1561",
+  "number": 1561,
+  "title": "List stored memories for the user, and answer a memory command in the request that ran it"
+ },
+ {
+  "key": "pr/1531",
+  "number": 1531,
+  "title": "Find: read the pages that hold a term of the query, and bound the bytes one walk and one page hold (#1483)"
+ },
+ {
+  "key": "pr/1552",
+  "number": 1552,
+  "title": "Offer to memory what a user types behind an OpenCode command that runs in a subagent"
+ },
+ {
+  "key": "pr/1551",
+  "number": 1551,
+  "title": "Keep project memory out of the text that a fold writes into Pi, and mark a Pi session only where it has the reduce tool"
+ },
+ {
+  "key": "pr/1547",
+  "number": 1547,
+  "title": "Create an empty user configuration in doctor --force, and correct what README and the settings say of memory"
+ },
+ {
+  "key": "pr/1519",
+  "number": 1519,
+  "title": "Refuse a data root the daemon cannot use with a reason of its own"
+ },
+ {
+  "key": "pr/1545",
+  "number": 1545,
+  "title": "Tell the user when the home directory or a refused Kernel store leaves Eidnara without memory"
+ },
+ {
+  "key": "pr/1544",
+  "number": 1544,
+  "title": "Three small fixes: Pi's researcher, a silent daemon, and Pi's own cache refresh"
+ },
+ {
+  "key": "pr/1542",
+  "number": 1542,
+  "title": "Tell a Pi user when the instructions given to /compact were not used"
+ },
+ {
+  "key": "pr/1507",
+  "number": 1507,
+  "title": "Conformance suite: hold a result of every source to the key of its put, two case files fail their faulty providers, and the review remainders of #1343 and #1406 are fixed or declined (#1464)"
+ },
+ {
+  "key": "pr/1540",
+  "number": 1540,
+  "title": "Say in README what stays out of the project-memory block and what turning Eidnara off leaves"
+ },
+ {
+  "key": "pr/1538",
+  "number": 1538,
+  "title": "Expire a capture source that waits seven days with no frozen plan"
+ },
+ {
+  "key": "pr/1533",
+  "number": 1533,
+  "title": "Keep a failed test setup from removing the package it runs in"
+ },
+ {
+  "key": "pr/1506",
+  "number": 1506,
+  "title": "Answer a daemon that gives the handshake no answer as a timeout, and a start whose own child has ended at once (#1466)"
+ },
+ {
+  "key": "pr/1529",
+  "number": 1529,
+  "title": "Say what trust=[labeled] means in the eidnara_search description"
+ },
+ {
+  "key": "pr/1492",
+  "number": 1492,
+  "title": "A typed OpenCode command is offered once behind a failed command listing, and a file Pi joined inside a piped fence or tag pair is not the user's statement"
+ },
+ {
+  "key": "pr/1503",
+  "number": 1503,
+  "title": "State what eidnara_search reaches on each harness"
+ },
+ {
+  "key": "pr/1474",
+  "number": 1474,
+  "title": "A wrapped file's sentence in a message the memory reviewer cut retires no typed rule"
+ },
+ {
+  "key": "pr/1501",
+  "number": 1501,
+  "title": "Stop reading six configuration keys the plugin schema does not declare"
+ },
+ {
+  "key": "pr/1499",
+  "number": 1499,
+  "title": "Check a capture commit's new statements against stored statements by text"
+ },
+ {
+  "key": "pr/1485",
+  "number": 1485,
+  "title": "Vary a far end's answer lines as a later build of version 1 may send them"
+ },
+ {
+  "key": "pr/1489",
+  "number": 1489,
+  "title": "Send the /eidnara-aug researcher block as a synthetic part"
+ },
+ {
+  "key": "pr/1486",
+  "number": 1486,
+  "title": "Close three small remainders of the review rounds in the end-to-end package"
+ },
+ {
+  "key": "pr/1484",
+  "number": 1484,
+  "title": "Close five small remainders of the review rounds in the daemon's, the kernel's and the gateway's tests"
+ },
+ {
+  "key": "pr/1472",
+  "number": 1472,
+  "title": "Run a test's before-commit hook only for the kernel it was installed for"
+ },
+ {
+  "key": "pr/1454",
+  "number": 1454,
+  "title": "Count a page's whole row, keep its first row, and bound a decision's id and lineage at the commit (#1428)"
+ },
+ {
+  "key": "pr/1468",
+  "number": 1468,
+  "title": "Answer a warm demand from the running generation's manifest"
+ },
+ {
+  "key": "pr/1456",
+  "number": 1456,
+  "title": "Gateway, contract crate, real-build provider and Python guard: the review remainders of #1375, #1381, #1380, #1404 and #1396 are fixed or declined"
+ },
+ {
+  "key": "pr/1408",
+  "number": 1408,
+  "title": "Remember what a chain lookup walked, and read less at each hop (kernel.chain)"
+ },
+ {
+  "key": "pr/1467",
+  "number": 1467,
+  "title": "Close the eval-ab npm-absent case's failure on a host that keeps an npm in /usr/bin: its path holds no host directory"
+ },
+ {
+  "key": "pr/1453",
+  "number": 1453,
+  "title": "Pin Node.js 24.24.0 for the Pi harness closure and CI"
+ },
+ {
+  "key": "pr/1455",
+  "number": 1455,
+  "title": "Close the source-capture tests' unclassified-units failure: a mix sends its closing prompt once capture is idle"
+ },
+ {
+  "key": "pr/1430",
+  "number": 1430,
+  "title": "Contract crate and reference client: the review remainders of #1335 and #1349 are fixed or declined"
+ },
+ {
+  "key": "pr/1435",
+  "number": 1435,
+  "title": "Record D20's development evidence and five roadmap debts"
+ },
+ {
+  "key": "pr/1438",
+  "number": 1438,
+  "title": "Close the C4 hint test's \"aging 2: no summarizer request in 6 turns\" failure: a seed returns once the clock has passed its rows"
+ },
+ {
+  "key": "pr/1406",
+  "number": 1406,
+  "title": "Conformance: a case states a caution or hides a memory and expects its label (#1387)"
+ },
+ {
+  "key": "pr/1395",
+  "number": 1395,
+  "title": "Conformance loader: refuse the cases no provider can meet, and fail a provider on five more faults"
+ },
+ {
+  "key": "pr/1396",
+  "number": 1396,
+  "title": "Refuse Python in the repository: file names and first lines"
+ },
+ {
+  "key": "pr/1414",
+  "number": 1414,
+  "title": "Frame the project-docs block as project text and bound it at 128 KiB"
+ },
+ {
+  "key": "pr/1380",
+  "number": 1380,
+  "title": "Run the conformance suite on a real build started as child processes, and add the reference client"
+ },
+ {
+  "key": "pr/1381",
+  "number": 1381,
+  "title": "Show that Pi and OpenCode sessions and the daemon's selection stay as they were on a daemon a gateway has used"
+ },
+ {
+  "key": "pr/1400",
+  "number": 1400,
+  "title": "Type the compaction-summary predicate in the OpenCode window encoder"
+ },
+ {
+  "key": "pr/1373",
+  "number": 1373,
+  "title": "Name a found or read memory's caution in its label: inferred, outdated or disputed"
+ },
+ {
+  "key": "pr/1367",
+  "number": 1367,
+  "title": "Serve the portable contract from eidnara-host gateway, and seed test memory behind a flag and a marker file"
+ },
+ {
+  "key": "pr/1365",
+  "number": 1365,
+  "title": "Read answers content, changed, missing, denied or unavailable for a key and an expected revision"
+ },
+ {
+  "key": "pr/1358",
+  "number": 1358,
+  "title": "Test Find against the fixture daemon"
+ },
+ {
+  "key": "pr/1357",
+  "number": 1357,
+  "title": "Find returns ranked keys with revisions, coverage and freshness over the memory a binding may see"
+ },
+ {
+  "key": "pr/1374",
+  "number": 1374,
+  "title": "Return the daemon's connection when a caller drops a connect"
+ },
+ {
+  "key": "pr/1349",
+  "number": 1349,
+  "title": "A client pairs answers by request id and drops late ones, and one shared function each ranks memory rows and reads a rejected approach's expiry"
+ },
+ {
+  "key": "pr/1347",
+  "number": 1347,
+  "title": "A portable gateway that connects to a running daemon and answers Bind with a workspace-scoped binding or a refusal"
+ },
+ {
+  "key": "pr/1343",
+  "number": 1343,
+  "title": "Run case files against a provider and report each case as pass, fail or not served (2 of 2 for #1331)"
+ },
+ {
+  "key": "pr/1342",
+  "number": 1342,
+  "title": "Add the conformance crate's provider interface and case format (1 of 2 for #1331)"
+ },
+ {
+  "key": "pr/1356",
+  "number": 1356,
+  "title": "Read a small project's page by the commits of its scope"
+ },
+ {
+  "key": "pr/1383",
+  "number": 1383,
+  "title": "Read captured memory text with the summarizer chain alone"
+ },
+ {
+  "key": "pr/1336",
+  "number": 1336,
+  "title": "Answer which correction chain a memory belongs to, for the bound project alone (kernel.chain)"
+ },
+ {
+  "key": "pr/1335",
+  "number": 1335,
+  "title": "A versioned public contract for Bind, Find and Read: its document and its types"
+ },
+ {
+  "key": "pr/1351",
+  "number": 1351,
+  "title": "Let the restart helpers yield to the runtime while a store's lease is held"
+ },
+ {
+  "key": "pr/1350",
+  "number": 1350,
+  "title": "Tell the user when the daemon runs without its memory store"
+ },
+ {
+  "key": "pr/1329",
+  "number": 1329,
+  "title": "State what disabled setup leaves as it is, and document turning Eidnara off and removing it"
+ },
+ {
+  "key": "pr/1326",
+  "number": 1326,
+  "title": "Remove the ten ignored timing probes that no check runs and nothing names"
+ },
+ {
+  "key": "pr/1334",
+  "number": 1334,
+  "title": "Warn a Pi home-directory session that it has no project"
+ },
+ {
+  "key": "pr/1318",
+  "number": 1318,
+  "title": "Hold the daemon's memory budget to the documented 500 to 20,000 range"
+ },
+ {
+  "key": "pr/1325",
+  "number": 1325,
+  "title": "Record the portable memory interface campaign: first deliverable and three starting rulings"
+ },
+ {
+  "key": "pr/1311",
+  "number": 1311,
+  "title": "Show OpenCode startup notices as TUI toasts and log lines, never as session messages"
+ },
+ {
+  "key": "pr/1316",
+  "number": 1316,
+  "title": "Document memory scope, rule lifetime, serve counts and the omission notice"
+ },
+ {
+  "key": "pr/1309",
+  "number": 1309,
+  "title": "Keep Pi and OpenCode running when an Eidnara config file has an unknown key"
+ },
+ {
+  "key": "pr/1308",
+  "number": 1308,
+  "title": "Let a project config turn memory off and never back on over the user's off"
+ },
+ {
+  "key": "pr/1306",
+  "number": 1306,
+  "title": "Generate the local-embeddings test bundle from a Rust test that CI runs"
+ },
+ {
+  "key": "pr/1305",
+  "number": 1305,
+  "title": "Wait for the fold in the source-outage recovery tests"
+ },
+ {
+  "key": "pr/1304",
+  "number": 1304,
+  "title": "Repeat the document listing passes in two unread_docs tests until the history reader answers"
+ },
+ {
+  "key": "pr/1300",
+  "number": 1300,
+  "title": "Record why the outside capture candidate and the first-request route stay off main"
+ },
+ {
+  "key": "pr/1299",
+  "number": 1299,
+  "title": "Compile the copy-in prefetch distance only where its prefetch compiles"
+ },
+ {
+  "key": "pr/1297",
+  "number": 1297,
+  "title": "Record the second strict reader attempt and the debts its review rounds found"
+ },
+ {
+  "key": "pr/1290",
+  "number": 1290,
+  "title": "Run the daemon with OpenCode 1.19.6 and register the installed plugin by path"
+ },
+ {
+  "key": "pr/1289",
+  "number": 1289,
+  "title": "Correct the strict reader port record's count of its findings"
+ },
+ {
+  "key": "pr/1288",
+  "number": 1288,
+  "title": "Record the shipped configuration's held-out grade and the strict reader's port"
+ },
+ {
+  "key": "pr/1287",
+  "number": 1287,
+  "title": "Test that Eidnara's prompt guidance and a later Pi extension's section reach every request"
+ },
+ {
+  "key": "pr/1286",
+  "number": 1286,
+  "title": "Record the documents listing's grade and the outside run's findings"
+ },
+ {
+  "key": "pr/1285",
+  "number": 1285,
+  "title": "Let Pi compose the system prompt before Eidnara records its hash"
+ },
+ {
+  "key": "pr/1284",
+  "number": 1284,
+  "title": "Test the Pi plugin against Pi 1.10.0"
+ }
+]
