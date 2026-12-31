@@ -159,9 +159,14 @@ const harnessFiles = NAMES.map((name, i) => {
             INVENTED_PROJECT: "{project}",
             ...(breaks ? { H436_COUNTER: counter, H436_DIE_AT: String(dieAt), H436_DIE_ON: dieOn } : {}),
         },
+        // Scenario `other-version`: the third harness's file states another release than its program prints.
+        ...(scenario === "other-version" && i === 2
+            ? { versionCheck: { argv: ["version"], stdout: "invented 0.0.2" } }
+            : {}),
     });
     const path = join(root, `${name}.json`);
-    writeFileSync(path, JSON.stringify({ ...file, note: `An invented harness. ${NOTE}.`, name, version: "0.0.1" }, null, 2));
+    const version = scenario === "other-version" && i === 2 ? "0.0.2" : "0.0.1";
+    writeFileSync(path, JSON.stringify({ ...file, note: `An invented harness. ${NOTE}.`, name, version }, null, 2));
     return path;
 });
 const at = (name: string, value: unknown) => {
