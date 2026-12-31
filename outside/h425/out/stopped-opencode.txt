@@ -1,0 +1,8 @@
+$ (in alpha) opencode run "Look up what the project memory holds. ASK:zorvex"
+> build · scripted
+NO_FIND_TOOL tools=10 eidnara_tools=none
+the Read as the model got it: 0 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0
+$ opencode mcp list   (the daemon stopped)
+●  ✗ eidnara failed
+│      MCP error -32000: Connection closed
+│      /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-alpha","principal":"me","host_s

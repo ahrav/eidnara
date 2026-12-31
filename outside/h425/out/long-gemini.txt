@@ -1,0 +1,4 @@
+$ gemini --allowed-mcp-server-names eidnara -p "Look up what the project memory holds. ASK:longrec"
+FINAL outputs=2 bytes=774+60686
+  the Read as the model got it: 60686 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; w-words 8568 of 8568
+  the Read as the model got it: 60686 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; w-words 8568 of 8568

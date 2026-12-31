@@ -1,0 +1,3 @@
+opencode, a launch up after 6 s: FINAL outputs=2 bytes=695+522 ; wall 8.029 s
+qwen, a launch up after 6 s: FINAL outputs=2 bytes=998+807 (through the bridge; its review gave 4752 bytes) ; wall 7.444 s
+claude, a launch up after 6 s: FINAL outputs=2 bytes=304+286 ; wall 6.262 s

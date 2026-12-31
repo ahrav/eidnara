@@ -1,0 +1,5 @@
+claude: the Read as the model got it: 2262 bytes; HEADMARK true; TAILMARK false; label word false; label sentence false; numbered words 278
+codex: the Read as the model got it: 12024 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 1668
+gemini: the Read as the model got it: 60686 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 8568
+opencode: the Read as the model got it: 349 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0
+qwen: the Read as the model got it: 2540 bytes; HEADMARK true; TAILMARK false; label word false; label sentence false; numbered words 278

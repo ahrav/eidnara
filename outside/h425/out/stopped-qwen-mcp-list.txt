@@ -1,0 +1,2 @@
+✗ eidnara: /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools <bind> (stdio) - Disconnected
+  Error: Connection closed — stderr: {"event":"answered","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":416,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1"}

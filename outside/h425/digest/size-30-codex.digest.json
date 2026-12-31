@@ -1,0 +1,310 @@
+[
+ {
+  "n": 129,
+  "at": "2026-12-31T10:01:23.773Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "memory_find",
+   "args": {
+    "query": "sizerec30",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 130,
+  "at": "2026-12-31T10:01:23.786Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "memory_read",
+   "args": {
+    "source": "memory",
+    "key": "mem_6b8c407d4098ab383d93663c3046b9a6",
+    "revision": 1
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 241,
+    "text": "Wall time: 0.0034 seconds\nOutput:\n{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_6b8c407d4098ab383d93663c3046b9a6\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+   }
+  ]
+ },
+ {
+  "n": 131,
+  "at": "2026-12-31T10:01:23.796Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=241+12020"
+  },
+  "tool_results": [
+   {
+    "bytes": 241,
+    "text": "Wall time: 0.0034 seconds\nOutput:\n{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_6b8c407d4098ab383d93663c3046b9a6\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+   },
+   {
+    "bytes": 12024,
+    "text": "Wall time: 0.0030 seconds\nOutput:\n{\"content\":{\"category\":\"FACT\",\"rationale\":\"HEADMARK w00000 w00001 w00002 w00003 w00004 w00005 w00006 w00007 w00008 w00009 w00010 w00011 w00012 w00013 w00014 w00015 w00016 w00017 w00018 w00019 w00020 w00021 w00022 w00023 w00024 w00025 w00026 w00027 w00028 w00029 w00030 w00031 w00032 w00033 w00034 w00035 w00036 w00037 w00038 w00039 w00040 w00041 w00042 w00043 w00044 w00045 w00046 w00047 w00048 w00049 w00050 w00051 w00052 w00053 w00054 w00055 w00056 w00057 w00058 w00059 w00060 w00061 w00062 w00063 w00064 w00065 w00066 w00067 w00068 w00069 w00070 w00071 w00072 w00073 w00074 w00075 w00076 w00077 w00078 w00079 w00080 w00081 w00082 w00083 w00084 w00085 w00086 w00087 w00088 w00089 w00090 w00091 w00092 w00093 w00094 w00095 w00096 w00097 w00098 w00099 w00100 w00101 w00102 w00103 w00104 w00105 w00106 w00107 w00108 w00109 w00110 w00111 w00112 w00113 w00114 w00115 w00116 w00117 w00118 w00119 w00120 w00121 w00122 w00123 w00124 w00125 w00126 w00127 w00128 w00129 w00130 w00131 w00132 w00133 w00134 w00135 w00136 w00137 w00138 w00139 w00140 w00141 w00142 w00143 w00144 w00145 w00146 w00147 w00148 w00149 w00150 w00151 w00152 w00153 w00154 w00155 w00156 w00157 w00158 w00159 w00160 w00161 w00162 w00163 w00164 w00165 w00166 w00167 w00168 w00169 w00170 w00171 w00172 w00173 w00174 w00175 w00176 w00177 w00178 w00179 w00180 w00181 w00182 w00183 w00184 w00185 w00186 w00187 w00188 w00189 w00190 w00191 w00192 w00193 w00194 w00195 w00196 w00197 w00198 w00199 w00200 w00201 w00202 w00203 w00204 w00205 w00206 w00207 w00208 w00209 w00210 w00211 w00212 w00213 w00214 w00215 w00216 w00217 w00218 w00219 w00220 w00221 w00222 w00223 w00224 w00225 w00226 w00227 w00228 w00229 w00230 w00231 w00232 w00233 w00234 w00235 w00236 w00237 w00238 w00239 w00240 w00241 w00242 w00243 w00244 w00245 w00246 w00247 w00248 w00249 w00250 w00251 w00252 w00253 w00254 w00255 w00256 w00257 w00258 w00259 w00260 w00261 w00262 w00263 w00264 w00265 w00266 w00267 w00268 w00269 w00270 w00271 w00272 w00273 w00274 w00275 w00276 w00277 w00278 w00279 w00280 w00281 w00282 w00283 w00284 w00285 w00286 w00287 w00288 w00289 w00290 w00291 w00292 w00293 w00294 w00295 w00296 w00297 w00298 w00299 w00300 w00301 w00302 w00303 w00304 w00305 w00306 w00307 w00308 w00309 w00310 w00311 w00312 w00313 w00314 w00315 w00316 w00317 w00318 w00319 w00320 w00321 w00322 w00323 w00324 w00325 w00326 w00327 w00328 w00329 w00330 w00331 w00332 w00333 w00334 w00335 w00336 w00337 w00338 w00339 w00340 w00341 w00342 w00343 w00344 w00345 w00346 w00347 w00348 w00349 w00350 w00351 w00352 w00353 w00354 w00355 w00356 w00357 w00358 w00359 w00360 w00361 w00362 w00363 w00364 w00365 w00366 w00367 w00368 w00369 w00370 w00371 w00372 w00373 w00374 w00375 w00376 w00377 w00378 w00379 w00380 w00381 w00382 w00383 w00384 w00385 w00386 w00387 w00388 w00389 w00390 w00391 w00392 w00393 w00394 w00395 w00396 w00397 w00398 w00399 w00400 w00401 w00402 w00403 w00404 w00405 w00406 w00407 w00408 w00409 w00410 w00411 w00412 w00413 w00414 w00415 w00416 w00417 w00418 w00419 w00420 w00421 w00422 w00423 w00424 w00425 w00426 w00427 w00428 w00429 w00430 w00431 w00432 w00433 w00434 w00435 w00436 w00437 w00438 w00439 w00440 w00441 w00442 w00443 w00444 w00445 w00446 w00447 w00448 w00449 w00450 w00451 w00452 w00453 w00454 w00455 w00456 w00457 w00458 w00459 w00460 w00461 w00462 w00463 w00464 w00465 w00466 w00467 w00468 w00469 w00470 w00471 w00472 w00473 w00474 w00475 w00476 w00477 w00478 w00479 w00480 w00481 w00482 w00483 w00484 w00485 w00486 w00487 w00488 w00489 w00490 w00491 w00492 w00493 w00494 w00495 w00496 w00497 w00498 w00499 w00500 w00501 w00502 w00503 w00504 w00505 w00506 w00507 w00508 w00509 w00510 w00511 w00512 w00513 w00514 w00515 w00516 w00517 w00518 w00519 w00520 w00521 w00522 w00523 w00524 w00525 w00526 w00527 w00528 w00529 w00530 w00531 w00532 w00533 w00534 w00535 w00536 w00537 w00538 w00539 w00540 w00541 w00542 w00543 w00544 w00545 w00546 w00547 w00548 w00549 w00550 w00551 w00552 w00553 w00554 w00555 w00556 w00557 w00558 w00559 w00560 w00561 w00562 w00563 w00564 w00565 w00566 w00567 w00568 w00569 w00570 w00571 w00572 w00573 w00574 w00575 w00576 w00577 w00578 w00579 w00580 w00581 w00582 w00583 w00584 w00585 w00586 w00587 w00588 w00589 w00590 w00591 w00592 w00593 w00594 w00595 w00596 w00597 w00598 w00599 w00600 w00601 w00602 w00603 w00604 w00605 w00606 w00607 w00608 w00609 w00610 w00611 w00612 w00613 w00614 w00615 w00616 w00617 w00618 w00619 w00620 w00621 w00622 w00623 w00624 w00625 w00626 w00627 w00628 w00629 w00630 w00631 w00632 w00633 w00634 w00635 w00636 w00637 w00638 w00639 w00640 w00641 w00642 w00643 w00644 w00645 w00646 w00647 w00648 w00649 w00650 w00651 w00652 w00653 w00654 w00655 w00656 w00657 w00658 w00659 w00660 w00661 w00662 w00663 w00664 w00665 w00666 w00667 w00668 w00669 w00670 w00671 w00672 w00673 w00674 w00675 w00676 w00677 w00678 w00679 w00680 w00681 w00682 w00683 w00684 w00685 w00686 w00687 w00688 w00689 w00690 w00691 w00692 w00693 w00694 w00695 w00696 w00697 w00698 w00699 w00700 w00701 w00702 w00703 w00704 w00705 w00706 w00707 w00708 w00709 w00710 w00711 w00712 w00713 w00714 w00715 w00716 w00717 w00718 w00719 w00720 w00721 w00722 w00723 w00724 w00725 w00726 w00727 w00728 w00729 w00730 w00731 w00732 w00733 w00734 w00735 w00736 w00737 w00738 w00739 w00740 w00741 w00742 w00743 w00744 w00745 w00746 w00747 w00748 w00749 w00750 w00751 w00752 w00753 w00754 w00755 w00756 w00757 w00758 w00759 w00760 w00761 w00762 w00763 w00764 w00765 w00766 w00767 w00768 w00769 w00770 w00771 w00772 w00773 w00774 w00775 w00776 w00777 w00778 w00779 w00780 w00781 w00782 w00783 w00784 w00785 w00786 w00787 w00788 w00789 w00790 w00791 w00792 w00793 w00794 w00795 w00796 w00797 w00798 w00799 w00800 w00801 w00802 w00803 w00804 w00805 w00806 w00807 w00808 w00809 w00810 w00811 w00812 w00813 w00814 w00815 w00816 w00817 w00818 w00819 w00820 w00821 w00822 w00823 w00824 w00825 w00826 w00827 w00828 w00829 w00830 w00831 w00832 w00833 w00834 w00835 w00836 w00837 w00838 w00839 w00840 w00841 w00842 w00843 w00844…7 tokens truncated…w03459 w03460 w03461 w03462 w03463 w03464 w03465 w03466 w03467 w03468 w03469 w03470 w03471 w03472 w03473 w03474 w03475 w03476 w03477 w03478 w03479 w03480 w03481 w03482 w03483 w03484 w03485 w03486 w03487 w03488 w03489 w03490 w03491 w03492 w03493 w03494 w03495 w03496 w03497 w03498 w03499 w03500 w03501 w03502 w03503 w03504 w03505 w03506 w03507 w03508 w03509 w03510 w03511 w03512 w03513 w03514 w03515 w03516 w03517 w03518 w03519 w03520 w03521 w03522 w03523 w03524 w03525 w03526 w03527 w03528 w03529 w03530 w03531 w03532 w03533 w03534 w03535 w03536 w03537 w03538 w03539 w03540 w03541 w03542 w03543 w03544 w03545 w03546 w03547 w03548 w03549 w03550 w03551 w03552 w03553 w03554 w03555 w03556 w03557 w03558 w03559 w03560 w03561 w03562 w03563 w03564 w03565 w03566 w03567 w03568 w03569 w03570 w03571 w03572 w03573 w03574 w03575 w03576 w03577 w03578 w03579 w03580 w03581 w03582 w03583 w03584 w03585 w03586 w03587 w03588 w03589 w03590 w03591 w03592 w03593 w03594 w03595 w03596 w03597 w03598 w03599 w03600 w03601 w03602 w03603 w03604 w03605 w03606 w03607 w03608 w03609 w03610 w03611 w03612 w03613 w03614 w03615 w03616 w03617 w03618 w03619 w03620 w03621 w03622 w03623 w03624 w03625 w03626 w03627 w03628 w03629 w03630 w03631 w03632 w03633 w03634 w03635 w03636 w03637 w03638 w03639 w03640 w03641 w03642 w03643 w03644 w03645 w03646 w03647 w03648 w03649 w03650 w03651 w03652 w03653 w03654 w03655 w03656 w03657 w03658 w03659 w03660 w03661 w03662 w03663 w03664 w03665 w03666 w03667 w03668 w03669 w03670 w03671 w03672 w03673 w03674 w03675 w03676 w03677 w03678 w03679 w03680 w03681 w03682 w03683 w03684 w03685 w03686 w03687 w03688 w03689 w03690 w03691 w03692 w03693 w03694 w03695 w03696 w03697 w03698 w03699 w03700 w03701 w03702 w03703 w03704 w03705 w03706 w03707 w03708 w03709 w03710 w03711 w03712 w03713 w03714 w03715 w03716 w03717 w03718 w03719 w03720 w03721 w03722 w03723 w03724 w03725 w03726 w03727 w03728 w03729 w03730 w03731 w03732 w03733 w03734 w03735 w03736 w03737 w03738 w03739 w03740 w03741 w03742 w03743 w03744 w03745 w03746 w03747 w03748 w03749 w03750 w03751 w03752 w03753 w03754 w03755 w03756 w03757 w03758 w03759 w03760 w03761 w03762 w03763 w03764 w03765 w03766 w03767 w03768 w03769 w03770 w03771 w03772 w03773 w03774 w03775 w03776 w03777 w03778 w03779 w03780 w03781 w03782 w03783 w03784 w03785 w03786 w03787 w03788 w03789 w03790 w03791 w03792 w03793 w03794 w03795 w03796 w03797 w03798 w03799 w03800 w03801 w03802 w03803 w03804 w03805 w03806 w03807 w03808 w03809 w03810 w03811 w03812 w03813 w03814 w03815 w03816 w03817 w03818 w03819 w03820 w03821 w03822 w03823 w03824 w03825 w03826 w03827 w03828 w03829 w03830 w03831 w03832 w03833 w03834 w03835 w03836 w03837 w03838 w03839 w03840 w03841 w03842 w03843 w03844 w03845 w03846 w03847 w03848 w03849 w03850 w03851 w03852 w03853 w03854 w03855 w03856 w03857 w03858 w03859 w03860 w03861 w03862 w03863 w03864 w03865 w03866 w03867 w03868 w03869 w03870 w03871 w03872 w03873 w03874 w03875 w03876 w03877 w03878 w03879 w03880 w03881 w03882 w03883 w03884 w03885 w03886 w03887 w03888 w03889 w03890 w03891 w03892 w03893 w03894 w03895 w03896 w03897 w03898 w03899 w03900 w03901 w03902 w03903 w03904 w03905 w03906 w03907 w03908 w03909 w03910 w03911 w03912 w03913 w03914 w03915 w03916 w03917 w03918 w03919 w03920 w03921 w03922 w03923 w03924 w03925 w03926 w03927 w03928 w03929 w03930 w03931 w03932 w03933 w03934 w03935 w03936 w03937 w03938 w03939 w03940 w03941 w03942 w03943 w03944 w03945 w03946 w03947 w03948 w03949 w03950 w03951 w03952 w03953 w03954 w03955 w03956 w03957 w03958 w03959 w03960 w03961 w03962 w03963 w03964 w03965 w03966 w03967 w03968 w03969 w03970 w03971 w03972 w03973 w03974 w03975 w03976 w03977 w03978 w03979 w03980 w03981 w03982 w03983 w03984 w03985 w03986 w03987 w03988 w03989 w03990 w03991 w03992 w03993 w03994 w03995 w03996 w03997 w03998 w03999 w04000 w04001 w04002 w04003 w04004 w04005 w04006 w04007 w04008 w04009 w04010 w04011 w04012 w04013 w04014 w04015 w04016 w04017 w04018 w04019 w04020 w04021 w04022 w04023 w04024 w04025 w04026 w04027 w04028 w04029 w04030 w04031 w04032 w04033 w04034 w04035 w04036 w04037 w04038 w04039 w04040 w04041 w04042 w04043 w04044 w04045 w04046 w04047 w04048 w04049 w04050 w04051 w04052 w04053 w04054 w04055 w04056 w04057 w04058 w04059 w04060 w04061 w04062 w04063 w04064 w04065 w04066 w04067 w04068 w04069 w04070 w04071 w04072 w04073 w04074 w04075 w04076 w04077 w04078 w04079 w04080 w04081 w04082 w04083 w04084 w04085 w04086 w04087 w04088 w04089 w04090 w04091 w04092 w04093 w04094 w04095 w04096 w04097 w04098 w04099 w04100 w04101 w04102 w04103 w04104 w04105 w04106 w04107 w04108 w04109 w04110 w04111 w04112 w04113 w04114 w04115 w04116 w04117 w04118 w04119 w04120 w04121 w04122 w04123 w04124 w04125 w04126 w04127 w04128 w04129 w04130 w04131 w04132 w04133 w04134 w04135 w04136 w04137 w04138 w04139 w04140 w04141 w04142 w04143 w04144 w04145 w04146 w04147 w04148 w04149 w04150 w04151 w04152 w04153 w04154 w04155 w04156 w04157 w04158 w04159 w04160 w04161 w04162 w04163 w04164 w04165 w04166 w04167 w04168 w04169 w04170 w04171 w04172 w04173 w04174 w04175 w04176 w04177 w04178 w04179 w04180 w04181 w04182 w04183 w04184 w04185 w04186 w04187 w04188 w04189 w04190 w04191 w04192 w04193 w04194 w04195 w04196 w04197 w04198 w04199 w04200 w04201 w04202 w04203 w04204 w04205 w04206 w04207 w04208 w04209 w04210 w04211 w04212 w04213 w04214 w04215 w04216 w04217 w04218 w04219 w04220 w04221 w04222 w04223 w04224 w04225 w04226 w04227 w04228 w04229 w04230 w04231 w04232 w04233 w04234 w04235 w04236 w04237 w04238 w04239 w04240 w04241 w04242 w04243 w04244 w04245 w04246 w04247 w04248 w04249 w04250 w04251 w04252 w04253 w04254 w04255 w04256 w04257 w04258 w04259 w04260 w04261 w04262 w04263 w04264 w04265 w04266 w04267 w04268 w04269 w04270 w04271 w04272 w04273 w04274 w04275 w04276 w04277 w04278 w04279 w04280 w04281 TAILMARK\",\"summary\":\"sizerec30: a note of alpha of about 30 thousand bytes\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"inferred\",\"lineage\":\"eidnara_memory\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}"
+   }
+  ]
+ }
+]

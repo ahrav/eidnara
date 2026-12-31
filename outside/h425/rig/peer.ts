@@ -169,6 +169,42 @@ function anthropic(path: string, body: any): Response {
   return new Response(ev.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
 }
 
+
+// ---- OpenAI chat completions (Qwen Code, Crush and other harnesses that speak it)
+function chat(body: any): Response {
+  const messages: any[] = body.messages ?? [];
+  const userText = messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n");
+  const outputs = messages.filter((m) => m.role === "tool").map((m) => textOf(m.content));
+  const tools: Tool[] = (body.tools ?? []).map((t: any) => ({ name: t.function?.name ?? t.name, description: t.function?.description ?? t.description }));
+  let d: any = tools.length === 0 ? { text: "scripted" } : decide(userText, outputs, tools);
+  // Qwen Code 0.35.1 keeps a server's tools behind a bridge of its own: `tool_search` shows a schema, `tool_call` calls.
+  const bridge = pick(tools, "tool_call");
+  const review = pick(tools, "tool_search");
+  if (d.text && /^NO_FIND_TOOL/.test(d.text) && bridge && review && /ASK:/.test(userText)) {
+    const over = (name: string, args: unknown) => ({ call: bridge, args: { name: "mcp__eidnara__" + name, arguments: args } });
+    if (outputs.length === 0) d = { call: review, args: { query: "select:mcp__eidnara__memory_find,mcp__eidnara__memory_read" } };
+    else if (outputs.length === 1) d = over("memory_find", { query: askWord(userText), sources: ["memory"], limit: /BADLIMIT/.test(userText) ? 99 : 5 });
+    else if (outputs.length === 2) {
+      const p = pointer(outputs[1]);
+      d = p ? over("memory_read", { source: "memory", key: p.key, revision: p.revision }) : { text: `FIND_GAVE_NO_POINTER bytes=${outputs[1].length}` };
+    } else d = { text: `FINAL outputs=2 bytes=${outputs[1].length}+${outputs[2].length} (through the bridge; its review gave ${outputs[0].length} bytes)` };
+  }
+  log("chat", "/chat/completions", body, { decided: d, outputs: outputs.length, tools: tools.length });
+  const id = "chatcmpl-" + seq;
+  const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+  const message: any = d.call
+    ? { role: "assistant", content: null, tool_calls: [{ index: 0, id: "call_" + seq, type: "function", function: { name: d.call.name, arguments: JSON.stringify(d.args) } }] }
+    : { role: "assistant", content: d.text };
+  const finish_reason = d.call ? "tool_calls" : "stop";
+  const base = { id, created: Math.floor(Date.now() / 1000), model: body.model ?? "scripted" };
+  if (!body.stream) return Response.json({ ...base, object: "chat.completion", choices: [{ index: 0, message, finish_reason }], usage });
+  const chunks = [
+    { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: message, finish_reason: null }] },
+    { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason }], usage },
+  ];
+  return new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+}
+
 Bun.serve({
   port,
   hostname: "127.0.0.1",
@@ -184,6 +220,7 @@ Bun.serve({
     if (req.method === "POST" && /\/responses$/.test(url.pathname)) return responses(body);
     if (req.method === "POST" && /generateContent|countTokens/i.test(url.pathname)) return gemini(path, body);
     if (req.method === "POST" && /\/v1\/messages/.test(url.pathname)) return anthropic(path, body);
+    if (req.method === "POST" && /\/chat\/completions$/.test(url.pathname)) return chat(body);
     log("other", req.method + " " + path, body, { headers: Object.fromEntries([...req.headers].filter(([k]) => !/authorization|key/i.test(k))) });
     if (/\/models/.test(url.pathname)) return Response.json({ object: "list", data: [{ id: "scripted", object: "model" }], models: [] });
     return Response.json({});

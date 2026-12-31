@@ -1,0 +1,9 @@
+$ codex exec "Look up what the project memory holds. ASK:longrec"
+FINAL outputs=2 bytes=241+12020
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_read (completed)
+mcp: eidnara/memory_read started
+  the Read as the model got it: 12024 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; w-words 1668 of 8568
+  the harness wrote: 833 w00834 w00835 w00836 w00837 w00838 w00839 w00840 w00841 w00842 w00843 w00844…7 tokens truncated… w07745 w07746 w07747 w07748 w07749 w07750 w07751 w07752 w07753 w07754 w07755 w07756 w07757 w07758 w07759 w07760 w07761 w07762 w07763 w07764 w07765 w07766 w0
+  the Read as the model got it: 12024 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; w-words 1668 of 8568

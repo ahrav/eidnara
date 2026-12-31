@@ -1,0 +1,41 @@
+[
+ {
+  "n": 153,
+  "at": "2026-12-31T10:03:38.720Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=0 eidnara_tools=none"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 154,
+  "at": "2026-12-31T10:03:39.172Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 10,
+  "tool_names": [
+   "bash",
+   "edit",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=10 eidnara_tools=none"
+  },
+  "tool_results": []
+ }
+]

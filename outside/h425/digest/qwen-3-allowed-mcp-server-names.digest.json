@@ -1,0 +1,22 @@
+[
+ {
+  "n": 5,
+  "at": "2026-12-31T09:55:15.665Z",
+  "kind": "other",
+  "path": "GET /v1/models",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 6,
+  "at": "2026-12-31T09:55:15.674Z",
+  "kind": "other",
+  "path": "GET /props",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ }
+]

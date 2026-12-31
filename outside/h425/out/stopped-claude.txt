@@ -1,0 +1,8 @@
+$ (in alpha) claude -p "Look up what the project memory holds. ASK:zorvex" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+NO_FIND_TOOL tools=12 eidnara_tools=none
+the Read as the model got it: 436 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0
+$ claude mcp get eidnara   (the daemon stopped)
+eidnara:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: CONNECTION_CLOSED: Connection closed

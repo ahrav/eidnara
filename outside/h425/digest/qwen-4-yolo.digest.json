@@ -1,0 +1,50 @@
+[
+ {
+  "n": 7,
+  "at": "2026-12-31T09:55:16.516Z",
+  "kind": "other",
+  "path": "GET /v1/models",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 8,
+  "at": "2026-12-31T09:55:16.525Z",
+  "kind": "other",
+  "path": "GET /props",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 9,
+  "at": "2026-12-31T09:55:16.960Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=10 eidnara_tools=none"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 10,
+  "at": "2026-12-31T09:55:17.018Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=1 eidnara_tools=none"
+  },
+  "tool_results": []
+ }
+]

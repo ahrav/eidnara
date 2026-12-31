@@ -1,0 +1,3 @@
+$ (in beta) claude -p "Look up what the project memory holds. ASK:zorvex" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+NO_FIND_TOOL tools=12 eidnara_tools=none
+the Read as the model got it: 32 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0

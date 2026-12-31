@@ -1,0 +1,3 @@
+$ (in beta) qwen --auth-type openai --openai-api-key <key> --openai-base-url <the scripted model> -m scripted -p "Look up what the project memory holds. ASK:zorvex" --allowed-tools mcp__eidnara__memory_find,mcp__eidnara__memory_read
+FINAL outputs=2 bytes=998+807 (through the bridge; its review gave 4752 bytes)
+exit=0

@@ -1,0 +1,33 @@
+OUTSIDE use: a Read of a long record reaches the model whole in one harness of five; in three the label's caution is cut away with the text
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h425 (use, usability; O5.2, "a harness with tool access alone still gets retrieval"). Host x86_64. Build: the default branch at `0826bd0a30d993465cb880482994c2e49a7394cc`, installed by the README's Install block. Five harnesses from the registry today, each with the README's launch for the checkout `alpha` registered in its own way, behind a scripted model of the seat's own that writes each request to a file: Claude Code 2.1.358 (the README's named harness, as the control), Codex CLI 0.180.0, Gemini CLI 0.74.1, OpenCode 1.19.6 without the plugin, Qwen Code 0.35.1. Four records put by the README's seeding statement with `source_kind` `assistant`, so that each carries the label `inferred`: a `rationale` of about 8,000, 16,000, 30,000 and 60,000 bytes, the word `HEADMARK` at its start, `TAILMARK` at its end and numbered words between. A record of that size is no test artifact alone: the memory tool of Pi and OpenCode takes a `FINDING` with "a command and its output" as its evidence and sets no bound on the text that I found (`packages/opencode-plugin/src/tools/eidnara-memory/constants.ts`).
+
+**The README sentence**, said of Claude Code alone: "By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path. The record's label stands behind its text in that file, in `provenance`, so read the whole answer before you rely on the record." No sentence covers another harness, and in three of the four others the bound is lower or the hand-over is another.
+
+**What the model's next request held for the Read** (one headless run a cell; bytes of the tool result as the model got it; the share of the record's numbered words; whether the label's word `inferred` stood in it):
+
+| record | Claude Code 2.1.358 | Codex CLI 0.180.0 | Gemini CLI 0.74.1 | OpenCode 1.19.6 | Qwen Code 0.35.1 |
+|---|---|---|---|---|---|
+| 8,000 bytes | 8,262; whole; label | 8,296; whole; label | 8,682; whole; label | 8,498; whole; label | 16,759; whole, twice; label |
+| 16,000 bytes | 16,265; whole; label | 12,024; 1,668 of 2,282 words; label | 16,685; whole; label | 16,501; whole; label | 2,539; 278 of 2,282 words; no label |
+| 30,000 bytes | 30,265; whole; label | 12,024; 1,668 of 4,282 words; label | 30,685; whole; label | 30,501; whole; label | 2,539; 278 of 4,282 words; no label |
+| 60,000 bytes | 2,262; 278 of 8,568 words; no label | 12,024; 1,668 of 8,568 words; label | 60,686; whole; label | 349; 0 words; no label | 2,540; 278 of 8,568 words; no label |
+
+Whole in 5 of 5 at 8,000 bytes, 3 of 5 at 16,000 and 30,000, 1 of 5 at 60,000. The label's word is gone from the model's request in 0, 1, 1 and 3 of 5. What each harness wrote in the place of the text, word for word:
+
+- Claude Code: `<persisted-output>\nOutput too large (58.9KB). Full output saved to: <home>/.claude/projects/<project>/<session>/tool-results/toolu_83.txt\n\nPreview (first 2KB):\n{"content":{"category":"FACT","rationale":"HEADMARK w00000 …` The preview is the head of `structuredContent`, whose members stand in alphabetical order: `content` first, `provenance` with the label last.
+- Codex: the head and the tail of `structuredContent` with `…7 tokens truncated…` between them (the same words for the record of 16,000 bytes and of 60,000). The label survives because `provenance` stands at the tail.
+- OpenCode: `...60502 bytes truncated...\n\nThe tool call succeeded but the output was truncated. Full output saved to: <data root>/opencode/tool-output/tool_2cb896f87001k0GF6dI9M5PAmn\nUse the Task tool to have explore agent process this file with Grep and Read (with offset/limit). Do NOT read the full file yourself - delegate to save context.` Nothing of the record and nothing of the label; the harness tells its model not to read the whole answer, where the README tells the person to have it read. The saved file holds the record's text under the data root, `<data root>/opencode/tool-output/`, beside `eidnara/`: a place that no erase of Eidnara's reaches.
+- Qwen Code: `<persisted-output>\nOutput too large (118 KB). Full output saved to: <home>/.qwen/tmp/<hash>/tool-results/call_78.txt\n… Total characters: 120767; total lines: 4.\nNote: this file may be cleaned up after 24 hours.\n… Preview (up to 2000 chars):\n{"content":{…` It is cut from 16,000 bytes on because Qwen hands its model `structuredContent` and then every text block, so the answer counts twice (16,759 bytes for the record of 8,000).
+
+**Where it stands.** `crates/portable-gateway/src/tools.rs`, `fn result`: the blocks' order (the answer, the next step, the labels' lines) and `structuredContent`; the contract's Read puts `content` ahead of `provenance`.
+
+**What I would change.** In the tool mode's result, not in the contract: put the labels' lines in the first text block, ahead of the answer, where an answer carries a label, and leave `structuredContent` out (the finding `OUTSIDE-use-structured-answer-alone-by-harness`). A harness that keeps the head of a long result then keeps the caution: the 2 KB previews of Claude Code and Qwen Code would open with it, Codex's head would hold it as well as its tail, and Qwen's answer would no longer count twice, which moves its bound from under 16,000 bytes of record to under 32,000. OpenCode's hand-over holds nothing of the result either way; for it and for the general case a README sentence beside the one on Claude Code: which harness cuts from which size, and that the label can be cut with the text. I did not run this change; the two parts of it that I ran are the missing `structuredContent` in Claude Code and Codex (the finding named above).
+
+**Limits.** One run a cell, five harness releases, headless, a scripted model that reads nothing further: whether a real model then reads the saved file to its end I did not see. The sizes are four points, so each harness's bound lies between two of them (Codex between 8,296 and 12,024 bytes of result; Qwen between 16,759 and about 33,000 counted twice; Claude Code and OpenCode between 30,000 and 60,000). Records: branch `eid-outside/eid-1/outside-h425-usability` (a cell's screen under `outside/h425/out/`, what its request log shows under `outside/h425/digest/` by the same name), `size-table.txt`, `size-8-*` to `size-30-*`, `long-*`; rig `outside/h425/rig/ask.sh`, `read-check.ts`.

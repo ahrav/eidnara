@@ -1,0 +1,2 @@
+$ (in beta, the wrapper in the home's opencode.json) opencode run "Look up what the project memory holds. ASK:zorvex"
+FIND_GAVE_NO_POINTER bytes=391

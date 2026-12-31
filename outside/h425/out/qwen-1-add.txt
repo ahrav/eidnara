@@ -1,0 +1,6 @@
+$ qwen mcp add -e XDG_DATA_HOME=<data root> eidnara <eidnara-host> gateway --tools <bind of alpha>   (the scope left to its default)
+MCP server "eidnara" added to user settings. (stdio)
+$ git status --short
+$ qwen mcp list
+Configured MCP servers:
+[32m✓[0m eidnara: /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch"

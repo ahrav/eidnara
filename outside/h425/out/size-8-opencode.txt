@@ -1,0 +1,6 @@
+$ (in alpha) opencode run "Look up what the project memory holds. ASK:sizerec8"
+> build · scripted
+⚙ eidnara_memory_find {"query":"sizerec8","sources":["memory"],"limit":5}
+⚙ eidnara_memory_read {"source":"memory","key":"mem_b3bbed1e46eb10ecccb73f8ed6e3819c","revision":1}
+FINAL outputs=2 bytes=598+8498
+the Read as the model got it: 8498 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1139

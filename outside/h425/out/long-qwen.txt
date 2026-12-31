@@ -1,0 +1,4 @@
+$ qwen … -p "Look up what the project memory holds. ASK:longrec" --allowed-tools mcp__eidnara__memory_find,mcp__eidnara__memory_read
+FINAL outputs=2 bytes=804+2540 (through the bridge; its review gave 4752 bytes)
+  the Read as the model got it: 0 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; w-words 0 of 8568
+  whole: 

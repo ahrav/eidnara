@@ -1,0 +1,6 @@
+$ (in alpha) opencode run "Look up what the project memory holds. ASK:zorvex"
+> build · scripted
+⚙ eidnara_memory_find {"query":"zorvex","sources":["memory"],"limit":5}
+⚙ eidnara_memory_read {"source":"memory","key":"mem_77d17876d27d72dc4e07425424a97d4a","revision":1}
+FINAL outputs=2 bytes=695+522
+the Read as the model got it: 522 bytes; HEADMARK false; TAILMARK false; label word true; label sentence true; numbered words 0

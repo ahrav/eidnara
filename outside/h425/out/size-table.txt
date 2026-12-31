@@ -1,0 +1,15 @@
+codex, record of about 8 thousand bytes: the Read as the model got it: 8296 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 1139
+gemini, record of about 8 thousand bytes: the Read as the model got it: 8682 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1139
+opencode, record of about 8 thousand bytes: the Read as the model got it: 8498 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1139
+qwen, record of about 8 thousand bytes: the Read as the model got it: 16759 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1139
+claude, record of about 8 thousand bytes: the Read as the model got it: 8262 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 1139
+codex, record of about 16 thousand bytes: the Read as the model got it: 12024 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 1668
+gemini, record of about 16 thousand bytes: the Read as the model got it: 16685 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+opencode, record of about 16 thousand bytes: the Read as the model got it: 16501 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 2282
+qwen, record of about 16 thousand bytes: the Read as the model got it: 2539 bytes; HEADMARK true; TAILMARK false; label word false; label sentence false; numbered words 278
+claude, record of about 16 thousand bytes: the Read as the model got it: 16265 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 2282
+codex, record of about 30 thousand bytes: the Read as the model got it: 12024 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 1668
+gemini, record of about 30 thousand bytes: the Read as the model got it: 30685 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 4282
+opencode, record of about 30 thousand bytes: the Read as the model got it: 30501 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 4282
+qwen, record of about 30 thousand bytes: the Read as the model got it: 2539 bytes; HEADMARK true; TAILMARK false; label word false; label sentence false; numbered words 278
+claude, record of about 30 thousand bytes: the Read as the model got it: 30265 bytes; HEADMARK true; TAILMARK true; label word true; label sentence false; numbered words 4282

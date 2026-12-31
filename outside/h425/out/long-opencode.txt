@@ -1,0 +1,7 @@
+$ opencode run "Look up what the project memory holds. ASK:longrec"
+⚙ eidnara_memory_read {"source":"memory","key":"mem_fa6541fb0087881a9ae1665820c85065","revision":1}
+FINAL outputs=2 bytes=598+349
+  the Read as the model got it: 349 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; w-words 0 of 8568
+  the harness wrote: ...60502 bytes truncated...
+  the Read as the model got it: 349 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; w-words 0 of 8568
+  whole: \n\n...60502 bytes truncated...\n\nThe tool call succeeded but the output was truncated. Full output saved to: /data/tsw/tmp/h425.NqDb/d/p1/opencode/tool-output/tool_2cb896f87001k0GF6dI9M5PAmn\nUse the Task tool to have explore agent process this file with Grep and Read (with offset/limit). Do NOT read the full file yourself - delegate to save context.

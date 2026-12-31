@@ -1,0 +1,3 @@
+$ (in alpha) qwen … -p "Look up what the project memory holds. ASK:sizerec8" --allowed-tools mcp__eidnara__memory_find,mcp__eidnara__memory_read
+FINAL outputs=2 bytes=804+16759 (through the bridge; its review gave 4752 bytes)
+the Read as the model got it: 16759 bytes; HEADMARK true; TAILMARK true; label word true; label sentence true; numbered words 1139

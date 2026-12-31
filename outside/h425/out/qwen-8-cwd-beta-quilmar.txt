@@ -1,0 +1,2 @@
+$ (in beta, one registration for the home through the wrapper) qwen … -p "Look up what the project memory holds. ASK:quilmar" --allowed-tools mcp__eidnara__memory_find,mcp__eidnara__memory_read
+FINAL outputs=2 bytes=804+845 (through the bridge; its review gave 4752 bytes)

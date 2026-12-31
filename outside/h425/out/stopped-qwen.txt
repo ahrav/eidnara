@@ -1,0 +1,6 @@
+$ (in alpha) qwen … -p "Look up what the project memory holds. ASK:zorvex" --allowed-tools mcp__eidnara__memory_find,mcp__eidnara__memory_read
+Warning: MCP server(s) failed to start: eidnara. Continuing with built-in tools and any servers that did connect. Re-run with QWEN_CODE_DEBUG=1 to see per-server reasons.
+FIND_GAVE_NO_POINTER bytes=157
+the Read as the model got it: 157 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0
+$ qwen mcp list   (the daemon stopped)
+  Error: Connection closed — stderr: {"event":"answered","outcome":"daemon_unrea
