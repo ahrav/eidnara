@@ -1514,11 +1514,26 @@ pub(crate) fn read_visible_page(
 /// once more behind its name, by which alone some secrets are known (`{"passcode": 4321}`). So each byte is scanned twice
 /// at most. An element of an array has no name ahead of it, for the scan that a commit makes either. What the mask changes
 /// is written anew as a string, the name of a member as well, and all else stays as it is spelled. An object is one where
-/// the portable gateway reads a capture's record from it, however deep it goes and whatever its numbers are.
+/// the portable gateway reads a capture's record from it, however deep it goes and whatever its numbers are. The strings
+/// of a host's reference are scanned each by itself too, and then as they stand side by side, as its hand-in scans them. A
+/// mask of what is found there alone would fall between two fields and leave both, so the placeholder stands for all.
 fn masked_rationale(rationale: &str) -> String {
-    if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_err() {
-        return masked_text(rationale);
+    if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_ok() {
+        masked_tokens(rationale)
+    } else if serde_json::from_str::<(i64, Vec<String>)>(rationale).is_ok() {
+        let shown = masked_tokens(rationale);
+        if masked_text(&shown) == shown {
+            shown
+        } else {
+            UNJUDGED.to_owned()
+        }
+    } else {
+        masked_text(rationale)
     }
+}
+
+/// The JSON text `rationale` with each token masked by itself.
+fn masked_tokens(rationale: &str) -> String {
     let bytes = rationale.as_bytes();
     let mut shown = String::with_capacity(rationale.len());
     // Where the text begins that is not copied yet, and where the next token is looked for.
@@ -2467,6 +2482,29 @@ mod tests {
             assert_eq!(terms.matches(&shown), held, "{query}, on the page");
             let matching = Matching::new(query, "", MAX_READ_ROWS);
             assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+        }
+    }
+
+    /// A field of a host's reference that an older scanner let pass is masked where an escape of the array hides the secret
+    /// from a scan of the whole, and all are withheld where two of them make one together. Whatever a query asks for,
+    /// the page is the measure. Rejects either scan alone.
+    #[test]
+    fn a_secret_that_an_older_scanner_let_into_a_reference_is_masked_or_withheld() {
+        let secret = ["lantern", "!kq7-9"].concat();
+        let clean = r#"[4,["a \"field\"","deploy"]]"#;
+        assert_eq!(masked_rationale(clean), clean);
+        let escaped = json!([4, [json!({"password": secret}).to_string(), "deploy"]]).to_string();
+        let halves = json!([4, ["GPG_PASSPHRASE=", secret, "deploy"]]).to_string();
+        let masked = json!([4, [r#"{"password":"<REDACTED:password>"}"#, "deploy"]]).to_string();
+        for (rationale, shown) in [(escaped, &*masked), (halves, UNJUDGED)] {
+            assert_eq!(masked_rationale(&rationale), shown);
+            assert_eq!(masked_rationale(shown), shown);
+            let summary = "a key".to_owned();
+            let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            for (query, held) in [("lantern", false), ("deploy", shown == masked)] {
+                let matching = Matching::new(query, "", MAX_READ_ROWS);
+                assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+            }
         }
     }
 
