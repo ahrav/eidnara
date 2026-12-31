@@ -1,0 +1,9 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the file. ECHO-RESULT\nCALL read {\"filePath\": \"/data/tsw/tmp/h441b.tEkjsy/o/w/pf/tm.txt\"}"},
+  {"wait": 20000},
+  {"newsession": true},
+  {"say": "Good afternoon, a second session."},
+  {"wait": 15000}
+]

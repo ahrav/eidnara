@@ -1,0 +1,286 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2cc9e-2e97-7662-a35c-d49ea3b37c82 file=/data/tsw/tmp/h441b.tEkjsy/q/h/.pi/agent/sessions/--data-tsw-tmp-h441b.tEkjsy-q-w--/2026-12-31T15-00-48-408Z_01a2cc9e-2e97-7662-a35c-d49ea3b37c82.jsonl
+[0.4s] YOU: Back on the earlier build, going on with the session.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.4s] PI-MSG assistant: Understood.
+[3.4s] PI-UI setStatus: ""
+[3.4s] PI-UI-DETAIL {}
+[3.4s] PI-UI setStatus: ""
+[3.4s] PI-UI-DETAIL {}
+[4.9s] YOU: Line 1 of the day on the earlier build, about nothing in particular.
+[4.9s] PI-UI setStatus: ""
+[4.9s] PI-UI-DETAIL {}
+[4.9s] PI-UI setStatus: ""
+[4.9s] PI-UI-DETAIL {}
+[4.9s] PI-MSG assistant: Understood.
+[4.9s] PI-UI setStatus: ""
+[4.9s] PI-UI-DETAIL {}
+[5.0s] PI-UI setStatus: ""
+[5.0s] PI-UI-DETAIL {}
+[6.4s] YOU: Line 2 of the day on the earlier build, about nothing in particular.
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.5s] PI-MSG assistant: Understood.
+[6.5s] PI-UI setStatus: ""
+[6.5s] PI-UI-DETAIL {}
+[6.5s] PI-UI setStatus: ""
+[6.5s] PI-UI-DETAIL {}
+[8.0s] YOU: Line 3 of the day on the earlier build, about nothing in particular.
+[8.0s] PI-UI setStatus: ""
+[8.0s] PI-UI-DETAIL {}
+[8.0s] PI-UI setStatus: ""
+[8.0s] PI-UI-DETAIL {}
+[8.0s] PI-MSG assistant: Understood.
+[8.0s] PI-UI setStatus: ""
+[8.0s] PI-UI-DETAIL {}
+[8.1s] PI-UI setStatus: ""
+[8.1s] PI-UI-DETAIL {}
+[9.5s] YOU: Line 4 of the day on the earlier build, about nothing in particular.
+[9.5s] PI-UI setStatus: ""
+[9.5s] PI-UI-DETAIL {}
+[9.5s] PI-UI setStatus: ""
+[9.5s] PI-UI-DETAIL {}
+[9.6s] PI-MSG assistant: Understood.
+[9.6s] PI-UI setStatus: ""
+[9.6s] PI-UI-DETAIL {}
+[9.6s] PI-UI setStatus: ""
+[9.6s] PI-UI-DETAIL {}
+[11.1s] YOU: Line 5 of the day on the earlier build, about nothing in particular.
+[11.1s] PI-UI setStatus: ""
+[11.1s] PI-UI-DETAIL {}
+[11.1s] PI-UI setStatus: ""
+[11.1s] PI-UI-DETAIL {}
+[11.1s] PI-MSG assistant: Understood.
+[11.1s] PI-UI setStatus: ""
+[11.1s] PI-UI-DETAIL {}
+[11.2s] PI-UI setStatus: ""
+[11.2s] PI-UI-DETAIL {}
+[12.6s] YOU: Line 6 of the day on the earlier build, about nothing in particular.
+[12.6s] PI-UI setStatus: ""
+[12.6s] PI-UI-DETAIL {}
+[12.6s] PI-UI setStatus: ""
+[12.6s] PI-UI-DETAIL {}
+[12.7s] PI-MSG assistant: Understood.
+[12.7s] PI-UI setStatus: ""
+[12.7s] PI-UI-DETAIL {}
+[12.7s] PI-UI setStatus: ""
+[12.7s] PI-UI-DETAIL {}
+[14.2s] YOU: Line 7 of the day on the earlier build, about nothing in particular.
+[14.2s] PI-UI setStatus: ""
+[14.2s] PI-UI-DETAIL {}
+[14.2s] PI-UI setStatus: ""
+[14.2s] PI-UI-DETAIL {}
+[14.2s] PI-MSG assistant: Understood.
+[14.2s] PI-UI setStatus: ""
+[14.2s] PI-UI-DETAIL {}
+[14.2s] PI-UI setStatus: ""
+[14.2s] PI-UI-DETAIL {}
+[15.7s] YOU: Line 8 of the day on the earlier build, about nothing in particular.
+[15.7s] PI-UI setStatus: ""
+[15.7s] PI-UI-DETAIL {}
+[15.7s] PI-UI setStatus: ""
+[15.7s] PI-UI-DETAIL {}
+[15.7s] PI-MSG assistant: Understood.
+[15.7s] PI-UI setStatus: ""
+[15.7s] PI-UI-DETAIL {}
+[15.8s] PI-UI setStatus: ""
+[15.8s] PI-UI-DETAIL {}
+[17.3s] YOU: Line 9 of the day on the earlier build, about nothing in particular.
+[17.3s] PI-UI setStatus: ""
+[17.3s] PI-UI-DETAIL {}
+[17.3s] PI-UI setStatus: ""
+[17.3s] PI-UI-DETAIL {}
+[17.3s] PI-MSG assistant: Understood.
+[17.3s] PI-UI setStatus: ""
+[17.3s] PI-UI-DETAIL {}
+[17.3s] PI-UI setStatus: ""
+[17.3s] PI-UI-DETAIL {}
+[18.8s] YOU: Line 10 of the day on the earlier build, about nothing in particular.
+[18.8s] PI-UI setStatus: ""
+[18.8s] PI-UI-DETAIL {}
+[18.8s] PI-UI setStatus: ""
+[18.8s] PI-UI-DETAIL {}
+[18.8s] PI-MSG assistant: Understood.
+[18.8s] PI-UI setStatus: ""
+[18.8s] PI-UI-DETAIL {}
+[18.9s] PI-UI setStatus: ""
+[18.9s] PI-UI-DETAIL {}
+[20.3s] YOU: Line 11 of the day on the earlier build, about nothing in particular.
+[20.3s] PI-UI setStatus: ""
+[20.3s] PI-UI-DETAIL {}
+[20.4s] PI-UI setStatus: ""
+[20.4s] PI-UI-DETAIL {}
+[20.4s] PI-MSG assistant: Understood.
+[20.4s] PI-UI setStatus: ""
+[20.4s] PI-UI-DETAIL {}
+[20.4s] PI-UI setStatus: ""
+[20.4s] PI-UI-DETAIL {}
+[21.9s] YOU: Line 12 of the day on the earlier build, about nothing in particular.
+[21.9s] PI-UI setStatus: ""
+[21.9s] PI-UI-DETAIL {}
+[21.9s] PI-UI setStatus: ""
+[21.9s] PI-UI-DETAIL {}
+[21.9s] PI-MSG assistant: Understood.
+[21.9s] PI-UI setStatus: ""
+[21.9s] PI-UI-DETAIL {}
+[22.0s] PI-UI setStatus: ""
+[22.0s] PI-UI-DETAIL {}
+[23.4s] YOU: Line 13 of the day on the earlier build, about nothing in particular.
+[23.4s] PI-UI setStatus: ""
+[23.4s] PI-UI-DETAIL {}
+[23.4s] PI-UI setStatus: ""
+[23.4s] PI-UI-DETAIL {}
+[23.5s] PI-MSG assistant: Understood.
+[23.5s] PI-UI setStatus: ""
+[23.5s] PI-UI-DETAIL {}
+[23.5s] PI-UI setStatus: ""
+[23.5s] PI-UI-DETAIL {}
+[25.0s] YOU: Line 14 of the day on the earlier build, about nothing in particular.
+[25.0s] PI-UI setStatus: ""
+[25.0s] PI-UI-DETAIL {}
+[25.0s] PI-UI setStatus: ""
+[25.0s] PI-UI-DETAIL {}
+[25.0s] PI-MSG assistant: Understood.
+[25.0s] PI-UI setStatus: ""
+[25.0s] PI-UI-DETAIL {}
+[25.0s] PI-UI setStatus: ""
+[25.0s] PI-UI-DETAIL {}
+[26.5s] YOU: Line 15 of the day on the earlier build, about nothing in particular.
+[26.5s] PI-UI setStatus: ""
+[26.5s] PI-UI-DETAIL {}
+[26.5s] PI-UI setStatus: ""
+[26.5s] PI-UI-DETAIL {}
+[26.6s] PI-MSG assistant: Understood.
+[26.6s] PI-UI setStatus: ""
+[26.6s] PI-UI-DETAIL {}
+[26.6s] PI-UI setStatus: ""
+[26.6s] PI-UI-DETAIL {}
+[28.1s] YOU: Line 16 of the day on the earlier build, about nothing in particular.
+[28.1s] PI-UI setStatus: ""
+[28.1s] PI-UI-DETAIL {}
+[28.1s] PI-UI setStatus: ""
+[28.1s] PI-UI-DETAIL {}
+[28.1s] PI-MSG assistant: Understood.
+[28.1s] PI-UI setStatus: ""
+[28.1s] PI-UI-DETAIL {}
+[28.1s] PI-UI setStatus: ""
+[28.1s] PI-UI-DETAIL {}
+[29.6s] YOU: Line 17 of the day on the earlier build, about nothing in particular.
+[29.6s] PI-UI setStatus: ""
+[29.6s] PI-UI-DETAIL {}
+[29.6s] PI-UI setStatus: ""
+[29.6s] PI-UI-DETAIL {}
+[29.6s] PI-MSG assistant: Understood.
+[29.6s] PI-UI setStatus: ""
+[29.6s] PI-UI-DETAIL {}
+[29.7s] PI-UI setStatus: ""
+[29.7s] PI-UI-DETAIL {}
+[31.1s] YOU: Line 18 of the day on the earlier build, about nothing in particular.
+[31.2s] PI-UI setStatus: ""
+[31.2s] PI-UI-DETAIL {}
+[31.2s] PI-UI setStatus: ""
+[31.2s] PI-UI-DETAIL {}
+[31.2s] PI-MSG assistant: Understood.
+[31.2s] PI-UI setStatus: ""
+[31.2s] PI-UI-DETAIL {}
+[31.2s] PI-UI setStatus: ""
+[31.2s] PI-UI-DETAIL {}
+[32.7s] YOU: Line 19 of the day on the earlier build, about nothing in particular.
+[32.7s] PI-UI setStatus: ""
+[32.7s] PI-UI-DETAIL {}
+[32.7s] PI-UI setStatus: ""
+[32.7s] PI-UI-DETAIL {}
+[32.7s] PI-MSG assistant: Understood.
+[32.7s] PI-UI setStatus: ""
+[32.7s] PI-UI-DETAIL {}
+[32.8s] PI-UI setStatus: ""
+[32.8s] PI-UI-DETAIL {}
+[34.2s] YOU: Line 20 of the day on the earlier build, about nothing in particular.
+[34.2s] PI-UI setStatus: ""
+[34.2s] PI-UI-DETAIL {}
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[34.3s] PI-MSG assistant: Understood.
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[34.3s] PI-UI setStatus: ""
+[34.3s] PI-UI-DETAIL {}
+[35.8s] YOU: Line 21 of the day on the earlier build, about nothing in particular.
+[35.8s] PI-UI setStatus: ""
+[35.8s] PI-UI-DETAIL {}
+[35.8s] PI-UI setStatus: ""
+[35.8s] PI-UI-DETAIL {}
+[35.8s] PI-MSG assistant: Understood.
+[35.8s] PI-UI setStatus: ""
+[35.8s] PI-UI-DETAIL {}
+[35.9s] PI-UI setStatus: ""
+[35.9s] PI-UI-DETAIL {}
+[37.3s] YOU: Line 22 of the day on the earlier build, about nothing in particular.
+[37.3s] PI-UI setStatus: ""
+[37.3s] PI-UI-DETAIL {}
+[37.4s] PI-UI setStatus: ""
+[37.4s] PI-UI-DETAIL {}
+[37.4s] PI-MSG assistant: Understood.
+[37.4s] PI-UI setStatus: ""
+[37.4s] PI-UI-DETAIL {}
+[37.4s] PI-UI setStatus: ""
+[37.4s] PI-UI-DETAIL {}
+[38.9s] YOU: Line 23 of the day on the earlier build, about nothing in particular.
+[38.9s] PI-UI setStatus: ""
+[38.9s] PI-UI-DETAIL {}
+[38.9s] PI-UI setStatus: ""
+[38.9s] PI-UI-DETAIL {}
+[38.9s] PI-MSG assistant: Understood.
+[38.9s] PI-UI setStatus: ""
+[38.9s] PI-UI-DETAIL {}
+[39.0s] PI-UI setStatus: ""
+[39.0s] PI-UI-DETAIL {}
+[40.4s] YOU: Line 24 of the day on the earlier build, about nothing in particular.
+[40.4s] PI-UI setStatus: ""
+[40.4s] PI-UI-DETAIL {}
+[40.4s] PI-UI setStatus: ""
+[40.4s] PI-UI-DETAIL {}
+[40.5s] PI-MSG assistant: Understood.
+[40.5s] PI-UI setStatus: ""
+[40.5s] PI-UI-DETAIL {}
+[40.5s] PI-UI setStatus: ""
+[40.5s] PI-UI-DETAIL {}
+[42.0s] YOU: /eidnara-wrapup
+[42.0s] PI-UI setStatus: ""
+[42.0s] PI-UI-DETAIL {}
+[42.6s] PI-UI setStatus: ""
+[42.6s] PI-UI-DETAIL {}
+[42.6s] PI-CMD disposition="handled"
+[57.6s] YOU: A line behind the second wrapup.
+[57.6s] PI-UI setStatus: ""
+[57.6s] PI-UI-DETAIL {}
+[57.6s] PI-UI setStatus: ""
+[57.6s] PI-UI-DETAIL {}
+[57.6s] PI-MSG assistant: Understood.
+[57.6s] PI-UI setStatus: ""
+[57.6s] PI-UI-DETAIL {}
+[57.7s] PI-UI setStatus: ""
+[57.7s] PI-UI-DETAIL {}
+[59.1s] YOU: /eidnara-status
+[59.2s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 32\n- HistorySegments: 17\n- AWS credentials: environment ready\n- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 15.5% · 25 / 161 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h441b.tEkjsy/q/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 31, 2026, 3:04 PM\n- Summaries of this session: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+[59.2s] PI-UI-DETAIL {}
+[59.2s] PI-CMD disposition="handled"
+[80.2s] PI-UI setWidget: ""
+[80.2s] PI-UI-DETAIL {}
+[80.2s] PI-UI setStatus: ""
+[80.2s] PI-UI-DETAIL {}
+[80.2s] PI-UI setStatus: ""
+[80.2s] PI-UI-DETAIL {}
+[80.2s] PI-EXIT code=0 signal=null
+[80.2s] DONE

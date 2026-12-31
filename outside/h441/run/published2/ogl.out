@@ -1,0 +1,20 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:20789
+[14.6s] OC-OPEN session=ses_d3366ed5dffemBNVmXVqxB1oED port=20789
+[14.6s] YOU: Good morning. The build listens on port 4242.
+[18.6s] OC-MSG assistant: Understood.
+[28.1s] YOU: Now the file. ECHO-RESULT
+CALL read {"filePath": "/data/tsw/tmp/h441b.tEkjsy/o/w/pf/gl.txt"}
+[28.3s] OC-TOOL read status=completed output="<path>/data/tsw/tmp/h441b.tEkjsy/o/w/pf/gl.txt</path>\n<type>file</type>\n<content>\n1: note: zqoglr end\n\n(End of file - total 1 lines)\n</content>"
+[28.3s] OC-MSG assistant: The tool printed this:  <path>/data/tsw/tmp/h441b.tEkjsy/o/w/pf/gl.txt</path>
+<type>file</type>
+<content>
+1: note: zqoglr end
+
+(End of file - total 1 lines)
+</content>
+[49.8s] OC-NEW session=ses_d336663fcffeLKb8D9W4cM9nlP
+[49.8s] YOU: Good afternoon, a second session.
+[49.9s] OC-MSG assistant: Understood.
+[70.0s] OC-EXIT code=null signal=SIGTERM
+[70.0s] DONE

@@ -48,3 +48,14 @@ Row 13, word for word (`peer-release2-whole.jsonl` in `run/peer-requests.tar.xz`
 **Limits.** One run a row but for rows 1 and 3 (two days in Pi) and row 2 (the update made twice); one host; a scripted model, summarizer and capture, so no memory was made of a replayed text; Pi in RPC mode and OpenCode through its server. Row 9 in Pi was made by moving Pi's session file away, which is what Pi's own delete does to it; `trash` is not installed here.
 
 **Records.** `~/research/outside/h441/run/update/` (rows 1 to 7 and Pi's row 9), `run/update2/` (row 8, OpenCode's row 9 and row 10), `run/wayback/` (part 2), with the steps under `rig/steps441/` (`upd`, `after-new`, `after-old`, `on-tip`, `forget`, `delete`, `wb-tip`, `wb-rel`, `wb-rel2`).
+
+### Part 3, added 15:07 UTC: the way back behind a fold, on the release's own packages
+
+A second walk of part 2 (`~/research/outside/h441/run/wayback2/`), with R as the five built packages of the release's page (`payload-manifest.json`: `9eef827b...`), fresh persons, and the session folded on T before the way back; no copy of the store from before, since these persons began on T.
+
+| # | Step | Pi (`q`) | OpenCode (`r`) | What a surface said |
+|---|---|---|---|---|
+| 15 | A day on T: the shell prints `zqqwfb` / `zqrwfb`, the first answer repeats it, 24 lines, `/eidnara-wrapup`, one more line | 0 / 0; 0 requests of Eidnara's models | 0 / 0; 0 | the wrapup: "compacted 32 messages into 6 history_segments; 1 tool result was withheld from the summary; takes effect on your next message (1 round)" |
+| 16 | The way back to R by the README's steps, then the same session gone on with: 25 lines and a second `/eidnara-wrapup` | 0 / 0; 1 `memory_capture` request holds the answer, with the first typed line; 0 of the conversation's own requests hold the word | 0 / 0; 1 `memory_capture` request; 0 | 0 lines with "transient", "retention" or "withh" in the steps' output and the session; the wrapup: "compacted 52 messages into 11 history_segments; takes effect on your next message (1 round)" |
+
+Row 16, word for word (`peer-published3-whole.jsonl` in `run/peer-requests-2.tar.xz`), Pi at 15:04:12: `"messages":[{"id":"source_1","role":"assistant","text":"The tool printed this:  zqqwfb"},{"id":"source_2","role":"assistant","text":"Understood."},{"id":"source_3","role":"user","text":"Back on the earlier build, going on with the session."},...`; OpenCode at 15:04:19: `...{"id":"source_2","role":"assistant","text":"The tool printed this:  zqrwfb"},...`. So behind a fold on T the release stores nothing of the answer and summarizes nothing of it (T's summary stands in its place), and still sends it once to the capture model, with the first line typed on the earlier build, though the answer stands behind the fold.

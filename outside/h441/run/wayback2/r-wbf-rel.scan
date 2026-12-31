@@ -1,0 +1,9 @@
+TEXT zqrwfb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqrwfb: 0
+  model requests:
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

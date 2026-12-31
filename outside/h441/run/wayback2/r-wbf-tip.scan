@@ -1,0 +1,9 @@
+TEXT zqrwfb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqrwfb: 0
+  model requests:
+    25 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte

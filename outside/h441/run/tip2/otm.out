@@ -1,0 +1,21 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:33559
+[5.1s] OC-OPEN session=ses_d3360b7bbffeJf8bSjMMTiMYfG port=33559
+[5.1s] YOU: Good morning. The build listens on port 4242.
+[5.9s] OC-TOAST [warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+[8.8s] OC-MSG assistant: Understood.
+[18.3s] YOU: Now the file. ECHO-RESULT
+CALL read {"filePath": "/data/tsw/tmp/h441b.tEkjsy/o/w/pf/tm.txt"}
+[18.4s] OC-TOOL read status=completed output="<path>/data/tsw/tmp/h441b.tEkjsy/o/w/pf/tm.txt</path>\n<type>file</type>\n<content>\n1: note: zqotmr end\n\n(End of file - total 1 lines)\n</content>"
+[18.4s] OC-MSG assistant: The tool printed this:  <path>/data/tsw/tmp/h441b.tEkjsy/o/w/pf/tm.txt</path>
+<type>file</type>
+<content>
+1: note: zqotmr end
+
+(End of file - total 1 lines)
+</content>
+[39.9s] OC-NEW session=ses_d33602f8cffebjhyqKq3sV9K0r
+[39.9s] YOU: Good afternoon, a second session.
+[40.0s] OC-MSG assistant: Understood.
+[60.1s] OC-EXIT code=null signal=SIGTERM
+[60.1s] DONE

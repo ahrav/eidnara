@@ -1,0 +1,9 @@
+TEXT zqqwfb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqqwfb: 0
+  model requests:
+    25 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 

@@ -17,6 +17,8 @@ for C in "$@"; do
     q) TOP='"retention": { "transient_tools": ["question"] },'; STEPS=$S/rig/steps415/question.oc.json ;;   # OpenCode's question tool, listed
     x) TOP="$L"; STEPS=$S/rig/steps441/upd.$K.json ;;          # the day before the update: an answer that repeats, a memory inside an answer, a fold
     k) TOP="$L \"compaction\": { \"edits\": true },"; export H415_FILLER=2 ;;    # a key that the default branch's schema holds and the release's does not
+    l) TOP="$L"; STEPS=$S/rig/steps441/last.$K.json ;;         # a session that ends with an answer, the shell listed
+    m) TOP=""; STEPS=$S/rig/steps441/last.$K.json ;;           # the same, no list
     u) TOP='"retention": { "transient_tools": "bash" },' ;;    # a list that is no array
     *) echo "unknown case $C"; continue ;;
   esac

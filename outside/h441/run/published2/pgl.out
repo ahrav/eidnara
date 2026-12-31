@@ -1,0 +1,73 @@
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-UI-DETAIL {}
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-UI-DETAIL {}
+[3.1s] PI-OPEN session=01a2cc98-daa6-72b5-8e4b-d12d27516077 file=/data/tsw/tmp/h441b.tEkjsy/p/h/.pi/agent/sessions/--data-tsw-tmp-h441b.tEkjsy-p-w--/2026-12-31T14-54-59-239Z_01a2cc98-daa6-72b5-8e4b-d12d27516077.jsonl
+[3.1s] YOU: Good morning. The build listens on port 4242.
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.3s] PI-MSG system: 
+[6.3s] PI-UI setStatus: ""
+[6.3s] PI-UI-DETAIL {}
+[6.3s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[6.3s] PI-UI-DETAIL {}
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.4s] PI-MSG assistant: Understood.
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.6s] PI-UI setStatus: ""
+[6.6s] PI-UI-DETAIL {}
+[6.6s] PI-UI setStatus: ""
+[6.6s] PI-UI-DETAIL {}
+[15.9s] YOU: Now the file. ECHO-RESULT
+CALL read {"path": "pf/gl.txt"}
+[15.9s] PI-UI setStatus: ""
+[15.9s] PI-UI-DETAIL {}
+[15.9s] PI-UI setStatus: ""
+[15.9s] PI-UI-DETAIL {}
+[15.9s] PI-UI setStatus: ""
+[15.9s] PI-UI-DETAIL {}
+[15.9s] PI-MSG assistant: <toolCall read>
+[15.9s] PI-TOOL read isError=false result={"content":[{"type":"text","text":"note: zqpglr end\n"}],"structuredContent":"note: zqpglr end\n"}
+[15.9s] PI-MSG assistant: The tool printed this:  note: zqpglr end
+
+[15.9s] PI-UI setStatus: ""
+[15.9s] PI-UI-DETAIL {}
+[16.0s] PI-UI setStatus: ""
+[16.0s] PI-UI-DETAIL {}
+[37.5s] PI-UI setWidget: ""
+[37.5s] PI-UI-DETAIL {}
+[37.5s] PI-UI setStatus: ""
+[37.5s] PI-UI-DETAIL {}
+[37.5s] PI-UI setStatus: ""
+[37.5s] PI-UI-DETAIL {}
+[37.5s] PI-EXIT code=0 signal=null
+[37.9s] PI-UI setStatus: ""
+[37.9s] PI-UI-DETAIL {}
+[37.9s] PI-UI setStatus: ""
+[37.9s] PI-UI-DETAIL {}
+[37.9s] PI-OPEN session=01a2cc99-6d11-7670-b11c-7fbaf7082729 file=/data/tsw/tmp/h441b.tEkjsy/p/h/.pi/agent/sessions/--data-tsw-tmp-h441b.tEkjsy-p-w--/2026-12-31T14-55-36-722Z_01a2cc99-6d11-7670-b11c-7fbaf7082729.jsonl
+[37.9s] YOU: Good afternoon, a second session.
+[38.0s] PI-UI setStatus: ""
+[38.0s] PI-UI-DETAIL {}
+[38.0s] PI-MSG system: 
+[38.1s] PI-UI setStatus: ""
+[38.1s] PI-UI-DETAIL {}
+[38.2s] PI-UI setStatus: ""
+[38.2s] PI-UI-DETAIL {}
+[38.2s] PI-UI setStatus: ""
+[38.2s] PI-UI-DETAIL {}
+[38.2s] PI-MSG assistant: Understood.
+[38.2s] PI-UI setStatus: ""
+[38.2s] PI-UI-DETAIL {}
+[38.3s] PI-UI setStatus: ""
+[38.3s] PI-UI-DETAIL {}
+[56.7s] PI-UI setWidget: ""
+[56.7s] PI-UI-DETAIL {}
+[56.7s] PI-UI setStatus: ""
+[56.7s] PI-UI-DETAIL {}
+[56.7s] PI-UI setStatus: ""
+[56.7s] PI-UI-DETAIL {}
+[56.7s] PI-EXIT code=0 signal=null
+[56.7s] DONE

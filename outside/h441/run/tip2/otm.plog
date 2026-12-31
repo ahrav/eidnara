@@ -1,0 +1,85 @@
+[2026-12-31T15:02:00.479Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T15:02:00.480Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T15:02:00.482Z] [eidnara] no conflicts detected, plugin enabled
+[2026-12-31T15:02:00.490Z] [rpc] server listening on 127.0.0.1:38215
+[2026-12-31T15:02:00.501Z] [eidnara] conflict-warning: Desktop state file not found at /data/tsw/tmp/h441b.tEkjsy/o/c/ai.opencode.desktop/opencode.global.dat
+[2026-12-31T15:02:00.501Z] [eidnara] cleanup: no active Desktop session found
+[2026-12-31T15:02:01.078Z] [managed-start] opencode offers its own files
+[2026-12-31T15:02:01.139Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T15:02:01.140Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: skipping — no usage tokens
+[2026-12-31T15:02:01.180Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] system-prompt-hash skipped (OpenCode internal agent: title/summary/compaction)
+[2026-12-31T15:02:01.194Z] [eidnara][global] models-dev-cache: API layer loaded 193 model metadata entries
+[2026-12-31T15:02:01.364Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] rust session ses_d3360b7bbffeJf8bSjMMTiMYfG pass declined: discovery_declined (WaiterDetachedError: managed startup waiter detached: deadline)
+[2026-12-31T15:02:01.368Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=1 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=103.4 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:103.4 work=scanned:0 charged:0 retained:0
+[2026-12-31T15:02:01.368Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] fact pass {"decision":"declined","declined":"discovery_declined","served_from":"raw","applied":false,"elapsed_ms":103,"daemon_ms":0,"messages":1}
+[2026-12-31T15:02:04.126Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T15:02:04.126Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] system prompt hash initialized: 2fdae78e2d2e7fa3fae1421063106866 (len=18777)
+[2026-12-31T15:02:04.156Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:04.156Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:04.186Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:04.187Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:13.711Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T15:02:13.711Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: skipping — no usage tokens
+[2026-12-31T15:02:13.730Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=1.5ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T15:02:13.736Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prepare elapsed=5.7ms
+[2026-12-31T15:02:13.736Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T15:02:13.737Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.wire_build elapsed=0.8ms
+[2026-12-31T15:02:13.738Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.serialize elapsed=0.3ms
+[2026-12-31T15:02:13.755Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.transport elapsed=16.8ms page=1/1
+[2026-12-31T15:02:13.755Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] rust module stages: handler=15.6 apply_once=6.2 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.3 selection=0.0 build_output=0.1 store_commit=4.5 trigger=3.7 trigger_boundary=0.1 trigger_eval=0.1 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T15:02:13.755Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T15:02:13.758Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.apply elapsed=2.3ms
+[2026-12-31T15:02:13.758Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T15:02:13.758Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.apply elapsed=0.3ms
+[2026-12-31T15:02:13.758Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] rust pass: decision=HARD reason=first_render served_from=transform in=3 out=5 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2640 invocation_charged=944 history_budget=14625 elapsed=35.2 ms module=15.6 ms stages=prefix_guard:2.0 prepare:5.7 wire_build:0.8 wire_messages:3 serialize:0.3 transport:16.8 transport_pages:1 transport_bytes:4000 apply:2.6 other:6.9 work=scanned:0 charged:35911 retained:14550
+[2026-12-31T15:02:13.758Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":35,"daemon_ms":16,"messages":5}
+[2026-12-31T15:02:13.762Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T15:02:13.795Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:13.795Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:13.806Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:13.806Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:13.808Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T15:02:13.808Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: skipping — no usage tokens
+[2026-12-31T15:02:13.821Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=2 taped=true
+[2026-12-31T15:02:13.825Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prepare elapsed=4.3ms
+[2026-12-31T15:02:13.826Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T15:02:13.826Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T15:02:13.826Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T15:02:13.835Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.transport elapsed=8.4ms page=1/1
+[2026-12-31T15:02:13.835Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] rust module stages: handler=7.1 apply_once=4.6 request_to_handler=2.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=4.0 trigger=0.3 trigger_boundary=0.1 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=6.0
+[2026-12-31T15:02:13.835Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T15:02:13.836Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T15:02:13.836Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T15:02:13.836Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T15:02:13.836Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] rust pass: decision=SOFT+ reason=none served_from=transform in=4 out=6 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=4512 invocation_charged=1613 history_budget=14625 elapsed=16.0 ms module=7.1 ms stages=prefix_guard:1.3 prepare:4.3 wire_build:0.3 wire_messages:4 serialize:0.0 transport:8.4 transport_pages:1 transport_bytes:5921 apply:0.8 other:0.8 work=scanned:0 charged:63058 retained:24151
+[2026-12-31T15:02:13.836Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":16,"daemon_ms":7,"messages":6}
+[2026-12-31T15:02:13.838Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T15:02:13.858Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:13.858Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:13.867Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:13.867Z] [eidnara][ses_d3360b7bbffeJf8bSjMMTiMYfG] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:35.391Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T15:02:35.391Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] event message.updated: skipping — no usage tokens
+[2026-12-31T15:02:35.406Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] system-prompt-hash skipped (OpenCode internal agent: title/summary/compaction)
+[2026-12-31T15:02:35.422Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T15:02:35.425Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.prepare elapsed=3.5ms
+[2026-12-31T15:02:35.425Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T15:02:35.425Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.wire_build elapsed=0.1ms
+[2026-12-31T15:02:35.425Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T15:02:35.438Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.transport elapsed=13.1ms page=1/1
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] rust module stages: handler=12.1 apply_once=6.0 request_to_handler=1.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.0 store_commit=5.0 trigger=4.1 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=3.0
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.apply elapsed=0.3ms
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=3 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=1255 invocation_charged=449 history_budget=14625 elapsed=22.2 ms module=12.1 ms stages=prefix_guard:0.5 prepare:3.5 wire_build:0.1 wire_messages:1 serialize:0.0 transport:13.1 transport_pages:1 transport_bytes:1951 apply:0.4 other:4.7 work=scanned:0 charged:9991 retained:6349
+[2026-12-31T15:02:35.439Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":12,"messages":3}
+[2026-12-31T15:02:35.443Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T15:02:35.443Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] system prompt hash initialized: 2fdae78e2d2e7fa3fae1421063106866 (len=18777)
+[2026-12-31T15:02:35.463Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:35.463Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:35.473Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] event message.updated: provider=amazon-bedrock model=us.anthropic.claude-haiku-4-5-20251001-v1:0 hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=0
+[2026-12-31T15:02:35.473Z] [eidnara][ses_d33602f8cffebjhyqKq3sV9K0r] event message.updated: totalInputTokens=3000 percentage=2.0%
+[2026-12-31T15:02:53.993Z] [eidnara] instance disposed: RPC server stopped; stopping capture
+[2026-12-31T15:02:54.002Z] fact connection_let_go {"how":"release"}
+[2026-12-31T15:02:54.002Z] [eidnara] last instance disposed: closing the daemon connections

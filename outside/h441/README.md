@@ -69,3 +69,11 @@ drivers stood in `packages/e2e-tests/h415/` of the build tree so that they find 
 The branch's first commit, `6e4fbe555a`, has setup and doctor write the address of the schema at the release's tag
 where the build was made from one (`packages/cli/src/lib/schema-url.ts`). `requests/OUTSIDE-use-prototype-schema-line-by-build.md`
 says what it does, how it was run and what it leaves open.
+
+## The last half hour, on a second scratch directory
+
+- `run/published2/`, `run/tip2/`, `run/sums-last-answer.txt`: a session that ends with an answer, on the release's own
+  packages and on the default branch with and without a list (`rig/steps441/last.*.json`; table 1, part 2).
+- `run/wayback2/`: the way back behind a fold on the default branch, on the release's own packages
+  (`rig/steps441/wbf-*.json`; table 2, part 3).
+- `run/peer-requests-2.tar.xz`: the requests that the scripted model received in these runs.
