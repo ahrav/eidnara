@@ -620,6 +620,10 @@ function logPiConfigLoad(args: {
 
 /** How long the end of a session waits for the daemon, all of its steps together. Pi's prompt is gone for that time. */
 const endWait = { forMs: 3_000 };
+/** What that wait has more while the daemon's first start under its data root still copies its files. */
+const FIRST_START_END_MS = 3_000;
+/** The same at a quit of Pi's terminal. Pi ends its process five seconds after its terminal is lost, and calls that a quit too. */
+const FIRST_START_TERMINAL_END_MS = 1_000;
 /** A quit in the middle of an answer has Pi stop the run first, and the session ends right behind the run's last wait. */
 const STOP_TO_END_MS = 250;
 
@@ -2857,9 +2861,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const now = performance.now();
         const isOneWait = stopWait !== undefined && now - stopWait.ended <= STOP_TO_END_MS;
         const waited = stopWait && isOneWait ? now - stopWait.began : 0;
+        const isTerminalQuit = event.reason === "quit" && ctx.mode === "tui";
+        const firstStartMs = isTerminalQuit ? FIRST_START_TERMINAL_END_MS : FIRST_START_END_MS;
+        const forFirstStart = moduleClient.awaitsFirstStart?.() ? firstStartMs : 0;
         const deadline = setTimeout(
             () => endOverdue.abort(new Error("the session ended ahead of the daemon's answer")),
-            Math.max(0, endWait.forMs - waited),
+            Math.max(0, endWait.forMs + forFirstStart - waited),
         );
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
         // waits below, so that a claim which is answered during one of them starts no model call.

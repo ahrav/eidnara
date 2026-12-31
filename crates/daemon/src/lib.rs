@@ -426,11 +426,11 @@ impl RouteBindings {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 
-    /// Binds `channel`, returning the binding it replaced. A rebind counts as
-    /// the newest bind on its root.
+    /// Binds `channel`, returning the binding it replaced. A rebind counts as the newest bind on its root. The reviews keep
+    /// it by the user's own word: once a project's no is gone, its keys still count against an older route of the session.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
         if !binding.is_observational() {
-            if binding.config.memory_reviewer.enabled {
+            if binding.config.memory_reviewer.by_user {
                 let seq = self.next_bind_seq;
                 self.reviewed
                     .insert(binding.project_root.clone(), (seq, binding.clone()));
@@ -457,7 +457,7 @@ impl RouteBindings {
         let replaced = self.place(channel, binding, true);
         for root in roots {
             let switched = self.latest_for_root(&root);
-            match switched.filter(|(_, caller)| caller.config.memory_reviewer.enabled) {
+            match switched.filter(|(_, caller)| caller.config.memory_reviewer.by_user) {
                 Some((seq, caller)) => {
                     let caller = (seq, caller.clone());
                     self.reviewed.insert(root, caller);
@@ -4746,9 +4746,11 @@ impl HandlerCore {
         let review_usage = Arc::clone(&self.model_usage);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
-        // The worker asks each half minute, so its looks write no warning.
+        // The worker asks each half minute, so its looks write no warning, and they keep a cache of their own: over many projects they would push out the versions that the routes hold.
+        let mut held = ConfigCache::default();
+        held.routes = Some(Arc::clone(&self.config));
         let memory_by_root = memory_reviewer::worker::memory_by_root(
-            self.loader_by(|cache, read, root| ConfigCache::load_for_project(cache, read, root).0),
+            self.loader_by(Arc::new(Mutex::new(held)), ConfigCache::look),
         );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
@@ -6217,17 +6219,18 @@ impl HandlerCore {
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
     fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
-        self.loader_by(ConfigCache::effective_for_project)
+        self.loader_by(Arc::clone(&self.config), ConfigCache::effective_for_project)
     }
 
-    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings.
+    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings, over `config` in the place of the routes' cache.
     fn loader_by(
         &self,
+        config: Arc<Mutex<ConfigCache>>,
         load: fn(&Mutex<ConfigCache>, &config::TierReader, &Path) -> Arc<DaemonConfig>,
     ) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
         #[cfg(test)]
         let fixed = self.fixed_config.clone();
-        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        let tier_reader = Arc::clone(&self.tier_reader);
         move |project_root| {
             #[cfg(test)]
             if let Some(config) = &fixed {
@@ -6237,7 +6240,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -9402,6 +9405,9 @@ impl HandlerCore {
         }
         if let Some(waiting) = self.waiting_messages(&store, &binding) {
             response["waiting_messages"] = waiting;
+        }
+        if let Some(waiting) = self.waiting_under_no_name(&store, &binding) {
+            response["waiting_under_no_name"] = waiting;
         }
         if let Some(kept) = store.kept_given_up_captures(now_ms()) {
             response["given_up"] = json!(kept.sources);
@@ -16164,7 +16170,7 @@ impl CompositeComponent for Handler {
     fn resources(&self) -> ResourceDeclaration {
         ResourceDeclaration {
             retained_resident_bytes: DECLARED_RETAINED_RESIDENT_BYTES,
-            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS,
+            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS + kernel_routes::OPEN_WAITS,
             ..ResourceDeclaration::default()
         }
     }
@@ -22189,6 +22195,8 @@ mod tests {
     mod candidate_pass_tests;
     #[path = "capture_consent_tests.rs"]
     mod capture_consent_tests;
+    #[path = "capture_while_the_store_opens_tests.rs"]
+    mod capture_while_the_store_opens_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]
@@ -28131,6 +28139,8 @@ mod tests {
         block_output: std::sync::atomic::AtomicBool,
         notify: Notify,
         connect_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
+        /// Each ends one start ahead of its gate, as a route that does not open does.
+        route_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         await_results: Mutex<VecDeque<Result<ProducerOutput, HistorySummarizerProducerError>>>,
         outputs: Mutex<VecDeque<String>>,
         next_fact: Mutex<Option<String>>,
@@ -28284,6 +28294,9 @@ mod tests {
             self.state.routes.fetch_add(1, Ordering::SeqCst);
             while self.state.block_route.load(Ordering::SeqCst) {
                 self.state.notify.notified().await;
+            }
+            if let Some(error) = self.state.route_errors.lock().unwrap().pop_front() {
+                return Err(error);
             }
             let mut ended = history_summarizer_producer::send_refused();
             for is_repeat in [false, true] {
@@ -32990,6 +33003,7 @@ mod tests {
         let mut binding = capture_binding(&link, "pi");
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -37982,6 +37996,51 @@ mod tests {
         }
     }
 
+    /// A session goes on where a call with a very large result is the first message behind its stored end: one summary
+    /// covers both, and the model reads the result as its digest.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_call_with_a_large_result_goes_into_a_summary() {
+        for is_behind_a_system_line in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            store
+                .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "what came before")])
+                .unwrap();
+            // The cap of one run is 16,250 tokens of a 50,000-token window; the result is about twice that.
+            let rows = format!("first row\n{}\nlast row", "word ".repeat(32_500));
+            let mut messages = vec![ck("m1", 1, "look at the rows")];
+            if is_behind_a_system_line {
+                messages.push(wire_with_role("m2", 2, "system", "a line of the host"));
+            }
+            let call = messages.len() as u64 + 1;
+            messages.extend([
+                assistant_tool_call("call-1", call),
+                tool_result("result-1", call + 1, &rows),
+                ck("last", call + 2, &"word ".repeat(4_000)),
+            ]);
+
+            let response = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+
+            assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            let digest = format!(
+                "TC: bash(printf output); completed; bytes={}; head=\"first row\"; tail=\"last row\"",
+                rows.len()
+            );
+            assert!(prompt.contains(&digest), "{prompt}");
+            assert!(!prompt.contains("word word"), "{prompt}");
+            join_transform_firing(&handler).await;
+            let segments = store.load_history_segments("ses").unwrap();
+            let ranges: Vec<_> = segments
+                .iter()
+                .map(|segment| (segment.start_message, segment.end_message))
+                .collect();
+            assert_eq!(ranges, [(1, 1), (2, call as i64 + 1)]);
+        }
+    }
+
     /// The pass-state load carries its own pass-trace bucket; the
     /// phase timings otherwise shrink by the read's cost while `handler_total` does not.
     #[tokio::test(flavor = "current_thread")]
@@ -42193,6 +42252,7 @@ mod tests {
         let mut binding = capture_binding(&link, OPENCODE_HARNESS);
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -50230,6 +50290,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         config.memory_classifier_review_user_memories_schedule = Some("*/15 * * * *".to_string());
         harness.handler.bind_session(
             test_route(8),
@@ -50280,6 +50341,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         let bind = |channel: u16, session: &str, differs: bool| {
             let found = differs
                 .then(|| keys_found([("anthropic", host_runtime::CredentialDifference::Differs)]));
@@ -50356,6 +50418,7 @@ mod tests {
         let mut switched = binding_with_harness(worktree.to_str().unwrap(), "pi", "ses-switched");
         switched.config.memory_reviewer = config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_string()),
             ..Default::default()
         };
@@ -54269,6 +54332,7 @@ mod tests {
             let config = DaemonConfig {
                 memory_reviewer: config::MemoryReviewerConfig {
                     enabled,
+                    by_user: enabled,
                     review,
                     ..Default::default()
                 },

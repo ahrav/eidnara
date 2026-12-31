@@ -892,6 +892,29 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("tells a session with a name what waits under none, of the folder that OpenCode named alone", async () => {
+            const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+            const waiting_messages = { count: 3, oldest_at_ms: Date.now() - 60_000 };
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(
+                    () => ({ ...STATUS_RESPONSE, waiting_messages, waiting_under_no_name }),
+                    {
+                        resolveProjectRoot: () => "/launch",
+                        namedProjectRoot: async () => named,
+                    },
+                );
+                const text = await answerOf(run("eidnara-status", `ses-under-none-${named}`));
+                expect(text).toContain("3 messages wait to be read for memory");
+                expect(text.includes("2 messages from sessions here with no name set (")).toBe(
+                    isShown,
+                );
+            }
+        });
+
         it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
             const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
             const row = { kind: "summary", calls: 2, ...tokens };
@@ -1734,10 +1757,13 @@ describe("createEidnaraCommandHandler", () => {
                 "  block: User stated: Always run clippy.",
                 "",
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                "The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.",
                 "Find one by words of its text or by its id:",
                 "/eidnara-memory-mark list WORDS",
                 "Take one out of the block. You confirm it first, and it stays listed here:",
                 "/eidnara-memory-mark mark_stale ID",
+                'Hide one from every list and every search. Its text stays in the store; the README\'s section "Erasing one memory" says how to take the text out:',
+                "/eidnara-memory-mark explicit_reject ID",
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
@@ -2204,7 +2230,7 @@ describe("createEidnaraCommandHandler", () => {
             const usage = await answer("show");
             expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");
             expect(usage).toContain(
-                ", or /eidnara-memory-mark show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
+                ", or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
             );
             for (const wrong of [`show ${RULE} --yes`, `show ${RULE} ${RULE}`])
                 expect(await answer(wrong)).toBe(usage);

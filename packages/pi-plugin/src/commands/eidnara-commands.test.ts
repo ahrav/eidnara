@@ -649,6 +649,19 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("tells a session with a name in the text what waits under none", async () => {
+        const { pi, run } = harness();
+        const waiting_under_no_name = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, waiting_under_no_name },
+        }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** 1 message from a session here with no name set (",
+        );
+    });
+
     it("says in the text what Eidnara's own calls took, where the daemon counts them", async () => {
         const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
         const row = { kind: "summary", calls: 2, ...tokens };

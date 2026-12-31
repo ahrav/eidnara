@@ -77,6 +77,7 @@ import {
     memoryStatusText,
     projectCaptureOffText,
     sessionMemoryOff,
+    statusOfRoot,
     unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
@@ -290,6 +291,7 @@ export interface RustSessionStatus {
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
     waiting_messages?: unknown;
+    waiting_under_no_name?: unknown;
     capture?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
@@ -1032,7 +1034,7 @@ export function registerRpcHandlers(
     const locate = async (
         sessionId: string,
         requested: unknown,
-    ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+    ): Promise<{ dir: string; owner: SessionOwner | undefined; named?: string }> => {
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
@@ -1049,10 +1051,11 @@ export function registerRpcHandlers(
         if (named === undefined) return { dir: pinned, owner: undefined };
         const at = realDirectory(named);
         const owner = at === home ? own : ownersByDirectory.get(at);
-        if (!owner) return { dir: pinned, owner };
+        if (!owner) return { dir: pinned, owner, named };
         return {
             dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
             owner,
+            named,
         };
     };
 
@@ -1108,7 +1111,7 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         const modelKey = params.modelKey ? String(params.modelKey) : undefined;
         if (!sessionId) return { error: "unavailable" };
-        const { dir, owner } = await locate(sessionId, params.directory);
+        const { dir, owner, named: namedDir } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const unreadLines = unreadCommandLinesText(
@@ -1162,7 +1165,7 @@ export function registerRpcHandlers(
             standing,
             unreadLines,
             memoryStatusText(
-                inputs.moduleStatus,
+                statusOfRoot(inputs.moduleStatus, namedDir === dir),
                 owner?.memoryNotice,
                 projectOff,
                 offers,

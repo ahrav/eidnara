@@ -578,6 +578,58 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail tells a session with a name what waits under none", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_under_no_name });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-under-no-name",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith("2 messages from sessions here with no name set (");
+    });
+
+    test("status-detail names an archive's end where the daemon calls capture off, as it does for an archived project", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const status = { ...DAEMON_STATUS, waiting_under_no_name, capture: "off" };
+        const { handlers } = register(chain, status);
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-archived",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toEndWith(
+            " No session reads them while capture is off. To have them read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of them is kept for the project.",
+        );
+    });
+
+    test("status-detail tells what waits under no name of the folder that OpenCode named alone", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const status = { ...DAEMON_STATUS, waiting_under_no_name };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const elsewhere = () => "/named/elsewhere";
+        const pinnedFirst = (sessionId: string) => {
+            const live = createLiveSessionState();
+            live.sessionDirectoryBySession.set(sessionId, "/pinned/first");
+            return live;
+        };
+        const open = (live = createLiveSessionState(), named?: () => string) =>
+            register(chain, status, live, undefined, undefined, undefined, named);
+        for (const [sessionId, { handlers, calls }, isShown] of [
+            ["ses-unnamed", registerUnnamed(chain, status), false],
+            // A session of an instance here, and one of a folder that no instance here runs.
+            ["ses-pinned", open(pinnedFirst("ses-pinned")), false],
+            ["ses-pinned-away", open(pinnedFirst("ses-pinned-away"), elsewhere), false],
+            ["ses-named-away", open(undefined, elsewhere), true],
+        ] as const) {
+            const detail = await handlers.get("status-detail")?.({ sessionId });
+            expect(calls).toContain("session.status");
+            const { memoryNotice = "" } = detail as unknown as StatusDetail;
+            expect([sessionId, memoryNotice.includes("with no name set")]).toEqual([
+                sessionId,
+                isShown,
+            ]);
+        }
+    });
+
     test("status-detail names what capture gave up on", async () => {
         const chain = { history_summarizer: { model: "provider/summarizer" } };
         const { handlers } = register(chain, { ...DAEMON_STATUS, given_up: 1 });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import {
     chmodSync,
     cpSync,
@@ -45,8 +45,10 @@ import {
 import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
+import { remediationForReason } from "../../shared/host-lifecycle/contract";
 import { fetchedPiPath, fetchedPiRoots } from "../../shared/host-lifecycle/paths";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import { createStartRefusalAnnouncer } from "../../shared/host-lifecycle/start-notice";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
@@ -58,12 +60,14 @@ import { type AddressSource, sourceFor, watchAddresses } from "../../shared/prov
 import { CAPTURE_QUEUE } from "../../testing/capture-queue-block";
 import { answerOf } from "../../testing/command-answer";
 import { ALICE, memoryReadsAs } from "../../testing/named-person";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { createKernelTransport } from "./kernel-transport";
 import {
     __moduleTransportTest,
     answersLater,
     buildManagedStartupEnvelope,
+    configureManagedDemandStart,
     configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
@@ -76,7 +80,7 @@ import {
 } from "./module-transport";
 import type { ModuleMethod } from "./module-wire";
 import { TransformCaptureAdmission } from "./transform-capture";
-import { createTransformSessionClient } from "./transform-session-client";
+import { createTransformSessionClient, type TransformPassSource } from "./transform-session-client";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
@@ -144,6 +148,21 @@ const over = (transport: TransportInternals, client: HostClient) => ({
 function closeRouteOnlyClient(closeRoute: (handle: RouteHandle) => Promise<void>): HostClient {
     return { closeRoute } as unknown as HostClient;
 }
+
+/** The history of the session `ses`, whose one message is `values`. */
+const sourceOf = (values: readonly unknown[]): TransformPassSource => ({
+    serializerProfile: "pi",
+    invocationProfile: "pi-heuristic",
+    host: { length: 1, idAt: () => "m1" },
+    preflight: async () => "/tmp",
+    readWindow: (start, end) => values.slice(start, end),
+    liveWindow: (start, end) => values.slice(start, end),
+    idOf: () => "m1",
+    contextLimit: () => undefined,
+    prepare: async () => ({ fields: {} }),
+    publicationRejection: () => null,
+    publish: () => undefined,
+});
 
 describe("HostModuleTransport forgetRoute", () => {
     test("closes the cached route on the host as it evicts the handle, without waiting on the close", () => {
@@ -3020,6 +3039,417 @@ describe("waiter detach is not a connection failure", () => {
     });
 });
 
+describe("a first start under a data root", () => {
+    const GENERATIONS = "eidnara/lifecycle/generations";
+    const UNFINISHED = `${GENERATIONS}/tmp-0123456789abcdef`;
+    const FINISHED = `${GENERATIONS}/${"9f".repeat(32)}`;
+
+    /** Runs `body` with a data root of its own that holds `directories`, and a start whose end no caller sees. */
+    async function underRoot(
+        directories: readonly string[],
+        body: (root: string, demandStart: ManagedDemandStart, asked: unknown[]) => Promise<void>,
+    ): Promise<void> {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-first-start-")));
+        const saved = process.env.XDG_DATA_HOME;
+        process.env.XDG_DATA_HOME = root;
+        const configured = __moduleTransportTest.currentManagedDemandStart();
+        configureManagedDemandStart(undefined);
+        const asked: unknown[] = [];
+        try {
+            for (const directory of directories)
+                mkdirSync(join(root, directory), { recursive: true });
+            await body(
+                root,
+                async ({ deadlineMs }) => {
+                    asked.push(deadlineMs);
+                    throw new WaiterDetachedError("deadline");
+                },
+                asked,
+            );
+        } finally {
+            configureManagedDemandStart(configured);
+            if (saved === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = saved;
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    /** A session's first pass in a process, over `transport`. */
+    const firstPass = (transport: HostModuleTransport, source?: Partial<TransformPassSource>) =>
+        passesOver(transport)(source);
+
+    /** The passes of one session, one behind the other, over `transport`. */
+    function passesOver(transport: HostModuleTransport) {
+        const client = createTransformSessionClient({ moduleClient: transport });
+        const values = [{ id: "m1", text: "a made-up line" }];
+        return async (source?: Partial<TransformPassSource>) => {
+            const admitted = new TransformCaptureAdmission().admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            return client.run("ses", admitted.lease, { ...sourceOf(values), ...source });
+        };
+    }
+
+    // Rejects the three seconds of a first pass, a pass that goes without asking, as one whose tenth of a second runs from
+    // its beginning does behind a slow step, and an answer that is read from another directory of the root.
+    test.each([
+        ["nothing of the daemon's", ["eidnara/context/rpc"], 0],
+        ["an unfinished copy", [UNFINISHED], 0],
+        ["nothing of the daemon's, behind a slow step", [], 150],
+    ])("is asked for once by a pass that does not wait for it, over %s", async (_root, holds, stepMs) => {
+        await onStoppedClock({ jest, spyOn }, (advance) =>
+            underRoot(holds, async (root, demandStart, asked) => {
+                const transport = new HostModuleTransport({ demandStart });
+                const outcome = await firstPass(transport, {
+                    preflight: async () => {
+                        advance(stepMs);
+                        return "/tmp";
+                    },
+                });
+                expect(asked).toEqual([expect.any(Number)]);
+                expect(asked[0]).toBeGreaterThan(0);
+                expect(asked[0]).toBeLessThanOrEqual(100);
+                expect(outcome).toMatchObject({ kind: "declined", isNotUp: true });
+                expect(transport.awaitsFirstStart()).toBe(true);
+                mkdirSync(join(root, FINISHED), { recursive: true });
+                expect(transport.awaitsFirstStart()).toBe(false);
+            }),
+        );
+    });
+
+    // Rejects a short budget at every first pass, which would cost each restart of the daemon its first window.
+    test.each([
+        ["a finished copy lies there", [FINISHED], "managed"],
+        ["a finished copy lies beside an unfinished one", [UNFINISHED, FINISHED], "managed"],
+        ["a file stands in the place of the copies", ["eidnara/lifecycle"], "a file"],
+        ["a client is connected", [], "connected"],
+        ["the connection file is named", [], "named"],
+        ["the transport has no start to ask for", [], "no start"],
+        ["the data root is refused", [], "refused"],
+    ])("is not what a pass waits for where %s", async (_case, holds, kind) => {
+        await onStoppedClock({ jest, spyOn }, () =>
+            underRoot(holds, async (root, demandStart) => {
+                if (kind === "a file") writeFileSync(join(root, GENERATIONS), "");
+                if (kind === "refused") process.env.XDG_DATA_HOME = `${root}/data/..`;
+                const transport = new HostModuleTransport({
+                    ...(kind === "no start" ? {} : { demandStart }),
+                    ...(kind === "named" ? { connectionFile: join(root, "connection.json") } : {}),
+                });
+                if (kind === "connected")
+                    internals(transport).client = closeRouteOnlyClient(async () => undefined);
+                const call = spyOn(transport, "call").mockRejectedValue(
+                    new WaiterDetachedError("deadline"),
+                );
+                await firstPass(transport);
+                expect(call).toHaveBeenCalledTimes(1);
+                expect(call.mock.calls[0]?.[0].timeoutMs).toBe(3_000);
+                expect(transport.awaitsFirstStart()).toBe(false);
+            }),
+        );
+    });
+
+    /**
+     * Runs `body` over a new data root with the real start policy and a launcher that gives `answer`. `pass` runs a pass
+     * of the session, whose start answers at once or, until `answers`, not at all.
+     */
+    async function withLauncher(
+        answer: object,
+        body: (launched: {
+            pass: (
+                answersAtOnce: boolean,
+                hasMs?: number,
+            ) => ReturnType<ReturnType<typeof passesOver>>;
+            answers: () => Promise<void>;
+            starts: () => number;
+            told: string[];
+            advance: (ms: number) => void;
+            root: string;
+        }) => Promise<void>,
+    ): Promise<void> {
+        await onStoppedClock({ jest, spyOn }, (advance) =>
+            underRoot([], async (root) => {
+                const calls = join(root, "calls");
+                const go = (start: number) => writeFileSync(join(root, `go-${start}`), "");
+                const binary = join(root, "launcher.sh");
+                writeFileSync(calls, "");
+                writeFileSync(join(root, "answer.json"), JSON.stringify(answer));
+                writeFileSync(
+                    binary,
+                    `#!/bin/sh
+cd "$XDG_DATA_HOME" || exit 1
+echo "$1" >> calls
+go="go-$(grep -c . calls)"
+until [ -e "$go" ] || ! kill -0 "$PPID" 2>/dev/null; do sleep 0.01; done
+cat answer.json
+grep -q '"ok":true' answer.json`,
+                );
+                chmodSync(binary, 0o700);
+                const policy = new HostLifecyclePolicy({
+                    launchTarget: { kind: "test-binary", path: binary },
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.1.0",
+                        glibcVersion: () => "2.34",
+                        procSelfFdUsable: () => true,
+                    },
+                    compatibilityProbe: async () => ({
+                        authenticatedPeer: {
+                            daemonVer: hostRelease.versions.daemon,
+                            daemonId: Uint8Array.of(1),
+                            proof: "current",
+                        },
+                        wireDigest: WIRE_DIGEST,
+                        catalog: ["context", "local_embeddings", "model_execution"].map((id) => ({
+                            module_id: id,
+                            module_version: "0.1.0",
+                            roles: [],
+                            control_ops: [],
+                        })),
+                        epochs: { ...hostRelease.epochs },
+                    }),
+                    storageProbe: async () => "ready",
+                });
+                const made = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+                    policy,
+                );
+                const asked = spyOn(policy, "demandStart");
+                const told: string[] = [];
+                const announcer = createStartRefusalAnnouncer(() => ({}), "opencode");
+                announcer.listen((notice) => void told.push(notice));
+                const starts = () => readFileSync(calls, "utf8").split("\n").length - 1;
+                const until = async (holds: () => boolean) => {
+                    // Fake timers stop every clock of the process, so the bound is one of turns, some seconds long.
+                    for (let turn = 0; !holds(); turn += 1) {
+                        if (turn > 4_000_000) throw new Error(`never: ${holds}`);
+                        await new Promise((resolve) => setImmediate(resolve));
+                    }
+                };
+                try {
+                    const transport = new HostModuleTransport({
+                        demandStart: createLazyManagedDemandStart({
+                            declaringModuleUrl: import.meta.url,
+                            parentPackageName: "@eidnara/opencode",
+                            startedEnvironment: () => ({}),
+                            onRefusal: announcer.refused,
+                        }),
+                    });
+                    const passes = passesOver(transport);
+                    await body({
+                        told,
+                        advance,
+                        root,
+                        starts,
+                        pass: async (answersAtOnce, hasMs = 100) => {
+                            const before = starts();
+                            const asks = asked.mock.calls.length;
+                            const joins = policy.inflightStartCount > 0;
+                            const isHeld = () =>
+                                asked.mock.calls.length > asks && (joins || starts() > before);
+                            if (answersAtOnce) go(before + 1);
+                            let hasEnded = false;
+                            const pass = passes().finally(() => {
+                                hasEnded = true;
+                            });
+                            await until(() => hasEnded || (!answersAtOnce && isHeld()));
+                            if (!hasEnded) advance(hasMs);
+                            await until(() => hasEnded);
+                            return pass;
+                        },
+                        answers: async () => {
+                            go(starts());
+                            await until(() => policy.inflightStartCount === 0);
+                        },
+                    });
+                } finally {
+                    made.mockRestore();
+                    for (let start = 0; start <= starts() + 1; start += 1) go(start);
+                    await until(() => policy.inflightStartCount === 0);
+                }
+            }),
+        );
+    }
+
+    const VERSIONS = {
+        release: "0.38.0",
+        proof: null,
+        daemon: null,
+        context: null,
+        local_embeddings: null,
+        model_execution: null,
+    };
+    const REFUSED = {
+        schema: "eidnara.daemon/v1",
+        command: "start",
+        ok: false,
+        state: "stopped",
+        reason: "insufficient_storage",
+        remediation: remediationForReason("insufficient_storage"),
+        effects: null,
+        checks: [],
+        versions: VERSIONS,
+    };
+
+    // Rejects a pass that leaves the start to nobody: its refusal is never told then, and each request starts it again.
+    test.each([
+        ["behind the pass", false, [true, false, true, false, false, false]],
+        ["inside the pass", true, [false, false, false, false, false, false]],
+    ])("that is refused %s is told once and begins the pause", async (_when, atOnce, isNotUp) => {
+        await withLauncher(REFUSED, async ({ pass, answers, starts, told, advance }) => {
+            const said: boolean[] = [];
+            for (let request = 0; request < 6; request += 1) {
+                const before = starts();
+                const outcome = await pass(atOnce);
+                expect(outcome?.kind).toBe("declined");
+                said.push(outcome?.kind === "declined" && outcome.isNotUp === true);
+                if (!atOnce && starts() > before) {
+                    await pass(false);
+                    advance(200);
+                    await answers();
+                }
+                advance(600);
+            }
+            expect(told).toHaveLength(1);
+            expect(told[0]).toContain(
+                "Eidnara is off in this process: its daemon did not start (insufficient_storage).",
+            );
+            expect(told[0]).toContain("doctor --harness opencode");
+            expect(starts()).toBe(2);
+            expect(said).toEqual(isNotUp);
+        });
+    });
+
+    test("that runs out of its time behind three passes counts once, and is told at the third", async () => {
+        const reason = "startup_timeout";
+        const late = { ...REFUSED, reason, remediation: remediationForReason(reason) };
+        await withLauncher(late, async ({ pass, answers, starts, told, advance }) => {
+            for (const start of [1, 2, 3]) {
+                expect(told).toEqual([]);
+                for (const _ of [1, 2, 3]) await pass(false);
+                expect(starts()).toBe(start);
+                await answers();
+                advance(10_000);
+            }
+            expect(told).toEqual([expect.stringContaining("in 3 attempts (startup_timeout)")]);
+        });
+    });
+
+    test.each([
+        [
+            "is refused, where the notice fails",
+            { ok: false, reason: "insufficient_storage" },
+            false,
+        ],
+        [
+            "is refused, where the notice fails later",
+            { ok: false, reason: "insufficient_storage" },
+            true,
+        ],
+        ["ends with an error", new Error("a start that threw"), false],
+    ])("begins the pause behind the pass where it %s", async (_case, end, failsLater) => {
+        await onStoppedClock({ jest, spyOn }, (advance) =>
+            underRoot([], async () => {
+                const start = Promise.withResolvers<never>();
+                const demand = mock(async () => {
+                    throw Object.assign(new WaiterDetachedError("deadline"), {
+                        start: start.promise,
+                    });
+                });
+                const made = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+                    hasLaunchTarget: true,
+                    demandStart: demand,
+                    obstacle: () => undefined,
+                } as never);
+                try {
+                    const onRefusal = mock(() => {
+                        if (failsLater) return Promise.reject(new Error("no terminal"));
+                        throw new Error("no terminal");
+                    });
+                    const transport = new HostModuleTransport({
+                        demandStart: createLazyManagedDemandStart({
+                            declaringModuleUrl: import.meta.url,
+                            parentPackageName: "@eidnara/opencode",
+                            startedEnvironment: () => ({}),
+                            onRefusal,
+                        }),
+                    });
+                    const pass = passesOver(transport);
+                    await pass();
+                    if (end instanceof Error) start.reject(end);
+                    else start.resolve(end as never);
+                    await new Promise((resolve) => setImmediate(resolve));
+                    expect(onRefusal).toHaveBeenCalledTimes(end instanceof Error ? 0 : 1);
+                    advance(999);
+                    await pass();
+                    expect(demand).toHaveBeenCalledTimes(1);
+                    advance(1);
+                    await pass();
+                    expect(demand).toHaveBeenCalledTimes(2);
+                } finally {
+                    made.mockRestore();
+                }
+            }),
+        );
+    });
+
+    test("alone is heard behind a pass: a later one under the root is told to nobody and asked for again", async () => {
+        await withLauncher(REFUSED, async ({ pass, answers, starts, told, root }) => {
+            mkdirSync(join(root, FINISHED), { recursive: true });
+            for (const start of [1, 2]) {
+                await pass(false, 3_000);
+                await answers();
+                expect(starts()).toBe(start);
+            }
+            expect(told).toEqual([]);
+        });
+    });
+
+    // Rejects a word on a start that a pass has left and that then succeeds.
+    test("that ends well behind the pass tells nothing, and the next request is served", async () => {
+        const served: unknown[] = [];
+        const connect = spyOn(HostClient, "connect").mockResolvedValue({
+            isClosed: false,
+            ...ownBuild,
+            closeAsync: async () => undefined,
+            closeRoute: async () => undefined,
+            routeOpen: async () => new RouteHandle(7, 1),
+            request: async (_route: RouteHandle, body: Record<string, unknown>) => {
+                served.push(body.method);
+                if (body.method === "transform.boundary") return { anchors: [] };
+                return {
+                    base_revision: body.base_revision,
+                    output_revision: "out-1",
+                    boundary: null,
+                    operations: [{ op: "keep", source: "input", start: 0, count: 1 }],
+                };
+            },
+        } as unknown as HostClient);
+        const started = {
+            ...REFUSED,
+            ok: true,
+            state: "running",
+            reason: "started",
+            remediation: null,
+            readiness: { transport: { state: "ready", reason: "healthy" } },
+            versions: { ...VERSIONS, proof: "current", daemon: "eidnara-host/0.1.0" },
+        };
+        try {
+            await withLauncher(started, async ({ pass, answers, starts, told, advance, root }) => {
+                expect(await pass(false)).toMatchObject({ kind: "declined", isNotUp: true });
+                advance(3_000);
+                mkdirSync(join(root, FINISHED), { recursive: true });
+                await answers();
+                expect(await pass(true)).toMatchObject({ kind: "applied" });
+                expect(served).toEqual(["transform.boundary", "transform"]);
+                expect(told).toEqual([]);
+                expect(starts()).toBe(2);
+            });
+        } finally {
+            connect.mockRestore();
+            closeProcessHostClients();
+        }
+    });
+});
+
 describe("module identity and send deadline", () => {
     test("the default module id is the daemon's default module id", () => {
         const rustSource = readFileSync(join(REPO_ROOT, "crates/daemon/src/lib.rs"), "utf8");
@@ -5195,19 +5625,9 @@ describe("a failed call that can be made again", () => {
                 const admitted = new TransformCaptureAdmission().admit("ses");
                 if (!("lease" in admitted)) throw new Error("admission declined");
                 await client.run("ses", admitted.lease, {
-                    serializerProfile: "pi",
-                    invocationProfile: "pi-heuristic",
-                    host: { length: 1, idAt: () => "m1" },
-                    preflight: async () => "/tmp",
-                    readWindow: (start, end) => values.slice(start, end),
-                    liveWindow: (start, end) => values.slice(start, end),
-                    idOf: () => "m1",
+                    ...sourceOf(values),
                     measure: () => () => ({ bytes: 1, blocks: 1 }),
                     longestInput: () => 1_000,
-                    contextLimit: () => undefined,
-                    prepare: async () => ({ fields: {} }),
-                    publicationRejection: () => null,
-                    publish: () => undefined,
                     waits: (wait) => told.push(wait),
                 });
                 expect([end, told, outcomes]).toEqual([end, ["starting", end], []]);

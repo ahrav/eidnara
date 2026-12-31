@@ -50,6 +50,7 @@ import {
 } from "../../shared/host-lifecycle";
 import { evaluateWire } from "../../shared/host-lifecycle/compatibility";
 import {
+    type DaemonResultV1,
     isDaemonReason,
     isPersistentStartRefusal,
     remediationForReason,
@@ -64,6 +65,7 @@ import {
     connectionFilePath,
     defaultConnectionFilePath,
     defaultConnectionFileSelector,
+    holdsFinishedCopy,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
 import { startingEnvironment } from "../../shared/host-lifecycle/starting-environment";
@@ -138,6 +140,8 @@ export interface ManagedDemandResult {
     authenticatedDaemonId?: Uint8Array;
 }
 
+type RefusedDemand = Pick<ManagedDemandResult, "reason" | "state">;
+
 export interface ManagedDemandStart {
     (request: {
         origin: ConnectionOrigin;
@@ -145,6 +149,8 @@ export interface ManagedDemandStart {
         signal?: AbortSignal;
         deadlineMs?: number;
         startupEnvelope?: NativeStartupEnvelope;
+        /** Hears that the start was refused after this caller had let go of it. Without it nobody is told of that. */
+        onLateRefusal?: (refused: RefusedDemand) => void;
     }): Promise<ManagedDemandResult>;
     /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
     reportRefusedRoot?: (obstacle?: string) => void;
@@ -444,15 +450,35 @@ export function createLazyManagedDemandStart(
             if (typeof code === "string") options.onRefusal?.(code, null);
             throw error;
         }
-        const outcome = await attempt.demandStart({ ...request, cameAt, startupEnvelope });
-        if (!outcome.result.ok) {
+        const tellRefusal = (result: DaemonResultV1, shared?: object): void =>
             options.onRefusal?.(
-                outcome.result.reason,
-                outcome.result.remediation ?? null,
-                outcome.attempt,
-                outcome.result.state,
-                attempt.obstacle(outcome.result),
+                result.reason,
+                result.remediation ?? null,
+                shared,
+                result.state,
+                attempt.obstacle(result),
             );
+        const { onLateRefusal, ...asked } = request;
+        const outcome = await attempt
+            .demandStart({ ...asked, cameAt, startupEnvelope })
+            .catch((error: unknown) => {
+                if (onLateRefusal && error instanceof WaiterDetachedError)
+                    // The pause comes ahead of the notice, which can fail. No caller is left to hear of either.
+                    void error.start
+                        ?.then(
+                            (result) => {
+                                if (result.ok) return;
+                                onLateRefusal(result);
+                                return tellRefusal(result, error.start);
+                            },
+                            // What the policy says of such a start to a caller that still waits.
+                            () => onLateRefusal({ reason: "startup_timeout" }),
+                        )
+                        .catch(() => log.warn("[managed-start] a refused start was not told"));
+                throw error;
+            });
+        if (!outcome.result.ok) {
+            tellRefusal(outcome.result, outcome.attempt);
         } else {
             leftOutRunner = outcome.result.checks.find(
                 ({ id }) => id === "artifact.harness_copy",
@@ -1795,6 +1821,16 @@ export class HostModuleTransport {
         return this.connectionOrigin === "managed-default" && this.demandStart !== undefined;
     }
 
+    /**
+     * Whether a call could only wait for the daemon's first start under its data root. That start copies the daemon's
+     * files first, which takes longer than a request waits.
+     */
+    awaitsFirstStart(): boolean {
+        if (this.client !== null || !this.canDemandStart()) return false;
+        const resolution = this.selectDefaultConnectionFile?.resolution();
+        return resolution?.ok === true && !holdsFinishedCopy(resolution.root);
+    }
+
     /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. The close is not awaited: `HostClient.closeRoute` flushes under its own shutdown deadline, and the caller's deadline does not reach here, so waiting could hold a cancelled kernel call open for seconds. */
     forgetRoute(sessionId: string, rawProjectRoot: string): void {
         const routeKey = `${sessionId}\0${this.canonicalRoot(rawProjectRoot)}`;
@@ -1940,17 +1976,23 @@ export class HostModuleTransport {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
         if (this.startsNone) throw new Error("no daemon is started while the instance closes");
+        const refusedStart = ({ reason: code, state }: RefusedDemand): Error => {
+            const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
+            return Object.assign(new Error(said), { code, state });
+        };
+        const onLateRefusal = (refused: RefusedDemand): void => {
+            if (performance.now() >= this.nextProbeMs) this.beginBackoff(refusedStart(refused));
+        };
         const outcome = await this.demandStart({
             origin: this.connectionOrigin,
             capability: "context",
+            // A pass is mostly gone ahead of a first start's end. A refusal behind it begins the pause here, once for all
+            // callers that were let go.
+            ...(this.awaitsFirstStart() ? { onLateRefusal } : {}),
             ...(signal ? { signal } : {}),
             ...(deadline ? { deadlineMs: Math.max(0, deadline.remainingMs()) } : {}),
         });
-        if (!outcome.ok) {
-            const { reason: code, state } = outcome;
-            const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
-            throw Object.assign(new Error(said), { code, state });
-        }
+        if (!outcome.ok) throw refusedStart(outcome);
         if (outcome.storage !== "ready") {
             const code =
                 outcome.storage === "starting" ? "storage_starting" : "storage_unavailable";
@@ -2404,6 +2446,7 @@ export function createHostModuleClient(
         generation: () => transport.generation,
         captureQueue: () => transport.captureQueue(),
         endBackoff: () => transport.endBackoff(),
+        awaitsFirstStart: () => transport.awaitsFirstStart(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),
     };

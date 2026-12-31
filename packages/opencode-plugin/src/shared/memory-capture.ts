@@ -340,13 +340,16 @@ const WAITING_HERE_CAN_BE_DROPPED =
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
-function waitingIn(status: unknown) {
+/** What `member` of a `session.status` counts, and the words for a count of the route's own queue; `undefined` where none waits. */
+function waitingIn(
+    status: unknown,
+    member: "waiting_messages" | "waiting_under_no_name" = "waiting_messages",
+) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
-    } = record(record(status)?.waiting_messages) ?? {};
+    } = record(record(status)?.[member]) ?? {};
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
     const since = shownMoment(oldest);
     const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
@@ -413,10 +416,11 @@ export function captureNoStands(
 }
 
 /**
- * What a status says of memory, and last what capture gave up on, ahead of which it says by `queue` how many messages of
- * every project rest behind failed tries, unless capture is off here. Where messages wait: how many and since when, by
- * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
- * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
+ * What a status says of memory, then what waits under no name, then by `queue` how many messages of every project rest
+ * behind failed tries, unless capture is off here, and last what capture gave up on. Where messages wait: how many and
+ * since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or,
+ * where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these
+ * is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
  * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
@@ -445,10 +449,35 @@ export function memoryStatusText(
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
     const texts = [
         waitingStatusText(status, noticeBeside(status, notice), projectOff, isSummarized),
+        waitingUnderNoNameText(status),
         saysCaptureOff(status) ? undefined : triedMessagesText(queue)?.status,
         loss,
     ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+/**
+ * `status` for {@link memoryStatusText} where the daemon was asked under a folder that OpenCode did not name for the
+ * session: what waits under no name there can be another project's, so nothing is said of it.
+ */
+export function statusOfRoot(status: object | undefined, isRootKnown: boolean): object | undefined {
+    return isRootKnown ? status : { ...status, waiting_under_no_name: undefined };
+}
+
+/** What a session of a named person is told of `waiting_under_no_name`: no session of the name reads these. */
+function waitingUnderNoNameText(status: unknown): string | undefined {
+    const waits = waitingIn(status, "waiting_under_no_name");
+    if (waits === undefined) return undefined;
+    const { count, since } = waits;
+    const [messages, are, wait, oldest, them] =
+        count === 1
+            ? ["message from a session", "is", "waits", "", "it"]
+            : ["messages from sessions", "are", "wait", "the oldest ", "them"];
+    const what = `${count} ${messages} here with no name set ("principal" in your eidnara.jsonc)`;
+    const way = `take the name out, restart and open a session here; what comes of ${them} is kept for the project.`;
+    if (saysCaptureOff(status))
+        return `${what} ${are} still stored for memory, ${oldest}since ${since}.${countsParts(count)} No session reads ${them} while capture is off. To have ${them} read, turn capture on (or have the project's memory restored, if its operator archived it), ${way}`;
+    return `${what} still ${wait} to be read for memory, ${oldest}since ${since}.${countsParts(count)} A session with a name does not read ${them}. To have ${them} read, ${way}`;
 }
 
 /**

@@ -703,15 +703,15 @@ The `context` component MAY also carry a sanitized `metrics.memory_reviewer` obj
 describing MemoryReviewer review work in the Memory Store, produced by its own
 sampler with its own sample time and staleness. Like `kernel`, the block is
 sanitized field by field: it survives when `memory_reviewer_state` is valid, and every
-counter is kept or dropped on its own. Every counter is content-free: a count
-of rows in one closed state, or a byte total. No field carries an identity, a
+counter is kept or dropped on its own. Every counter is content-free: a count of rows in one closed state, a byte total, or, for the three counters of the session review, a count of events that is process-local and starts at zero when the daemon starts. Those three and `session_given_up_at_ms` come from no sample: the daemon sets them at each health answer, so a block carries them whatever its `memory_reviewer_state`. No field carries an identity, a
 payload, a reason string, or a project.
 
 | field | type | rule |
 | --- | --- | --- |
 | `memory_reviewer_state` | `"ready" \| "starting" \| "unavailable"` | required; any other value, a non-string, or a non-object block drops `memory_reviewer` whole |
-| `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass found a project to review under the user tier's `memory_reviewer.enabled`; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
+| `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass listed a project under the user tier's `memory_reviewer.enabled` without a latched rejection, even if the project turns the review off; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
 | `sampled_at_ms` | unsigned integer or `null` | `null` means no sample yet; a `ready` block older than five minutes reports as `unavailable` |
+| `session_given_up_at_ms` | unsigned integer or `null` | when the session review last gave up a session's messages (`sessions_given_up`, below), in Unix milliseconds; `null` where it has given up none since the daemon started; any other value drops the field |
 | `swept_jobs`, `swept_selections` | unsigned integer | jobs and frozen selections the last expiry sweep closed |
 | `jobs_reserved`, `jobs_ready` | unsigned integer | pending review jobs by state |
 | `jobs_expired`, `jobs_expired_unseen`, `jobs_nonadmitted`, `jobs_failed`, `jobs_unknown`, `jobs_completed`, `jobs_abstained` | unsigned integer | terminal jobs by outcome; `jobs_expired_unseen` are expired jobs no receipt ever claimed |
@@ -722,6 +722,9 @@ payload, a reason string, or a project.
 | `projects_at_metadata_quota` | unsigned integer | projects whose review metadata leaves less than one job's charge and allowance under the per-project quota, so the store refuses a new review job for each until its pending jobs settle and release room for one job's charge and allowance, or older jobs retire |
 | `nonadmissions`, `sessions_with_reservation` | unsigned integer | producer-owned History Summarizer nonadmissions summed over sessions, and sessions whose producer state records a MemoryReviewer reservation |
 | `latest_nonadmission_memory_reviewer_unavailable`, `latest_nonadmission_capacity_full`, `latest_nonadmission_evidence_unavailable`, `latest_nonadmission_fact_set_rejected`, `latest_nonadmission_subject_refused` | unsigned integer | sessions whose latest nonadmission carries each closed code |
+| `session_passes` | unsigned integer | passes of the session review that read a session and went on with it, whether or not they sent a request; a pass is not counted if it finds the session still waiting after a failed attempt, or if at the session read it finds the project archived (Section 7.20), cannot tell whether the project is archived, gets no answer about capture from the user's configuration, or cannot settle the capture time with the store |
+| `session_requests` | unsigned integer | requests of those passes that went to a model; a request that failed is counted unless the daemon judges that no model received it, as where the daemon could not connect to the host or open its route, the harness could not reach its provider, a check held the request back, or the host refused it before a run; a request that the daemon's own stop cut off is not counted even if a model received it |
+| `sessions_given_up` | unsigned integer | times the session review gave up messages of a session: it recorded the messages a pass considered as covered without completing their review, after reaching the limit of counted failures at the pass's receipt block (see "Change detection at a session's end" in Section 2 of `docs/memory-reviewer-operations.md`); one session can be given up more than once |
 
 The same integer rules as `kernel` apply: every counter MUST be no greater
 than 2^53; a larger, negative, non-integer, or `null` counter is dropped to
@@ -775,12 +778,22 @@ The `context` component MAY also carry a sanitized
 contradiction candidates: derived rows naming a live memory decision a
 published source descriptor overlaps lexically, written and reclaimed only
 while the user-only `contradiction_candidates.enabled` (default false) or
-`memory_reviewer.enabled` is on;
-the daemon ignores a project-tier value with a warning, and each plugin strips
-it from the project tier before merging. The counters are process-local, start
+`memory_reviewer.enabled` is on. The daemon ignores
+`contradiction_candidates.enabled` in the project's own file with a warning;
+for `memory_reviewer.enabled` it warns only when that file gives `true` and the
+user tier does not. A `false` turns the review off for that project and
+gives the routes whose bind takes it no candidates that the review alone turned
+on; a route that was bound ahead of it keeps those it was bound with. A value
+equal to what the user tier gives, which is `false` where that names none, and
+one that is no boolean set nothing and get no warning. Each plugin strips the
+value from the project tier before merging.
+The counters are process-local, start
 at zero when the daemon starts, and stay at zero until the flag is first on;
 turning the flag off pauses the sweep and leaves the held rows and the counts
-reached so far in place. Every field is a count, a byte total, or
+reached so far in place.
+The sweep goes by the user tier alone, so a project's `false` neither pauses it
+nor removes the rows that the project holds.
+Every field is a count, a byte total, or
 milliseconds; no field carries descriptor text, an id, a digest, or a per-row
 score. The block
 is sanitized field by field under the `kernel` integer rules: a non-object
@@ -840,7 +853,9 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+`waiting_messages` is absent where none waits.
+On a route that names a principal (Section 7.2), `waiting_under_no_name` gives only `count` and `oldest_at_ms` as defined for `waiting_messages`, but for the queue of the same project and harness whose routes name none; only those routes can lease its sources (Section 7.9), and any memories capture stores from them are kept for the project. The member is reported even with capture off on this route, but is absent on a route that names no principal, when no such source waits, or when the daemon cannot read the count.
+`given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, counts of settled model runs that the daemon observed or that a harness reported to it under a capture lease. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting`, `review` and `extraction` rows for its bound project, one per kind. The project rows combine counts for the bound Kernel project across sessions, harnesses and principals, and deleting a session does not clear those rows. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No counted call means no row, not a zero measurement.
@@ -1661,10 +1676,15 @@ gets, of what waited when the daemon was started, its own sources alone
 `pending` beside `ready` counts what is left to the others. It does not count
 saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
-produce `pending`. A lease that expired or was replaced while its work was
-being prepared produces `stale`. Clients treat `pending` and `stale` as work
-left for a later drain, not as failures; a bound in a `work` response above
-the documented ceiling is refused by releasing the lease with `cancelled`.
+produce `pending`. If preparation of queued work stops because the Kernel store
+is still opening, the call releases its reservation on the queue and waits up to
+three seconds for the open to finish, skipping the wait if 16 other calls are
+already waiting for it. If the store is then open, the same call tries once more
+to claim work; otherwise it returns its first result, normally `pending`. A lease
+that expired or was replaced while its work was being prepared produces `stale`.
+Clients treat `pending` and `stale` as work left for a later drain, not as
+failures; a bound in a `work` response above the documented ceiling is refused by
+releasing the lease with `cancelled`.
 
 A `ready` reply, and a `pending` one that read the queue, hold the counts
 `pending`, `failed`, and `completed` of `memory.capture.status` (below). Where the
@@ -2385,8 +2405,13 @@ offers of the same message is a new source. The store of sources is not touched 
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
 read it there, send it and change a memory by it. A review asks the user's own file ahead of each
 request of a session review, ahead of what that writes, and ahead of each memory that it reviews by
-itself. So behind a switch that is turned off, only what is at a model, and the review of the one
-memory that is under way, can still send it. What `memory.capture.next` issued ahead of the drop can
+itself.
+So behind a switch turned off in the user's own file, only what is at a model, and the review of the
+one memory that is under way, can still send it. A project's `false`, in its own file or in the one
+at its checkout's root, is asked for ahead of each session review and ahead of each memory that is
+reviewed by itself, for open sessions as for new ones; a session review that is under way then still
+sends the rest of its requests, at most four in all, and writes what they find.
+What `memory.capture.next` issued ahead of the drop can
 still reach a provider. What it issues behind the drop holds no dropped source,
 also where the call began ahead of it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
 up, and the capture switches are not asked. The answer is
@@ -2498,7 +2523,11 @@ warning, unless this daemon holds the object that an earlier load admitted from 
 the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
 where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
 settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
-three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+three still holds.
+While a project's own file gives no JSON object, or the daemon refuses it for another of its settings,
+`memory_reviewer.enabled` starts no new review of that project, also where an object that the daemon admitted earlier
+stands in for the file; a review that is under way goes on.
+The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
 each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
@@ -2516,18 +2545,23 @@ hold, and changes nothing for it, but can turn capture off for one in the user's
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
 warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
 `memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
-tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
-opt-outs and nothing
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled`, `memory.auto_capture`
+and `memory_reviewer.enabled` opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
-route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
+route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
+there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
+cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
 `.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
 project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
 each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.
 `source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier value with a warning, and
-each plugin strips it from the project tier before merging. The user-only `memory_reviewer.enabled` (default false) also
-turns it on, together with `contradiction_candidates.enabled`, because a memory review reads the message blocks a memory
-cites and the source text recorded after it. `source_capture.enabled` consents to a different capture: the daemon
+each plugin strips it from the project tier before merging.
+`memory_reviewer.enabled` (default false), which the user tier alone turns on and a project tier can turn off for its
+project, also turns `source_capture.enabled` on, together with `contradiction_candidates.enabled`, because a memory
+review reads the message blocks a memory cites and the source text recorded after it. A project's `false` takes each
+of the two back for the routes whose bind takes it, unless the user tier turns that one on by its own key.
+`source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
 supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no result
@@ -4418,7 +4452,8 @@ The response `state` is one of:
   route loaded at its bind leaves the review switch off or without a model to
   name, names no classifier, or names another one than `classifier`, or the load
   refused the root's own configuration file. A route bound after a change to the
-  user tier answers by the changed value. The check precedes the checks on
+  user tier, or to a project's `false` for the review switch, answers by the
+  changed value. The check precedes the checks on
   `lease`, `answers`, and `error`, so a `submit` on such a route answers
   `disabled` whatever those fields hold.
 
@@ -5276,7 +5311,7 @@ The production inputs lock governs whether a missing runner can be added after a
 
 The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join shows each of the selection's `credential_identities`, and its `aws_source` where it has one: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness for which the launcher gets no copy, or that it may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The copy of an install in which one file is not the pinned one, or cannot be read, fails. A fresh start, and a join that may add the harness, then selects the copy of the newest other digest that the store has, by the same rule, and none where the store and not the install is at fault. The store keeps the copies that the release qualifies through every start. A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.
 
-Such an owner's routes carry its own claims (section 7.2), and the host compares them at each model call, for the provider that the call names. Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; where the claims are the host's and Section 7.2 allows no call by the route's entry of `identity.provider_addresses`, with `provider_address_mismatch`, which says nothing against the credential; this check refuses no call of any other provider. The host asks first whether it has a credential, then for the claim, then for the entry. It asks this of a new run alone: a `session.send` that is the resend of one that made a run, `session.subscribe`, `run.status`, `run.cancel` and `session.delete` are answered without it. The context module binds a route with what the host found when it compared: where a provider that the module's configuration asks reads `differs` in `credential_differences` or has a member in `address_differences`, no text of the route's session goes into the capture queue, the source descriptors, the named files or the failed commands, `memory.capture`, `memory.capture.next` and `memory.review.classify.next` answer `disabled`, and the route's memory and passes are those of any other. The providers asked are those of the summarizer chain, and of the memory reviewer's and the statement reading's models where these are on. While the summarizer chain names no model, `differs` in either member has this same effect for any of the four providers, asked or not, since the text would wait for a model that the user names later, of a provider that nobody knows yet; `absent_on_route` of `address_differences` has it then only for a provider that is asked. `absent_on_route` and `absent_on_host` of `credential_differences` change nothing there, but for one thing: a claim does not outlive the host, so where the provider of a model of the summarizer chain, or of the statement reading's where that is on, reads `absent_on_host`, `memory.capture.next` gives the route, of the sources that waited when the store was opened, those of its own session alone. The others answer `pending` there until their own session asks or they expire.
+Such an owner's routes carry its own claims (section 7.2), and the host compares them at each model call, for the provider that the call names. Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; where the claims are the host's and Section 7.2 allows no call by the route's entry of `identity.provider_addresses`, with `provider_address_mismatch`, which says nothing against the credential; this check refuses no call of any other provider. The host asks first whether it has a credential, then for the claim, then for the entry. It asks this of a new run alone: a `session.send` that is the resend of one that made a run, `session.subscribe`, `run.status`, `run.cancel` and `session.delete` are answered without it. The context module binds a route with what the host found when it compared: where a provider that the module's configuration asks reads `differs` in `credential_differences` or has a member in `address_differences`, no text of the route's session goes into the capture queue, the source descriptors, the named files or the failed commands, `memory.capture`, `memory.capture.next` and `memory.review.classify.next` answer `disabled`, and the route's memory and passes are those of any other. The providers asked are those of the summarizer chain, and of the memory reviewer's and the statement reading's models where these are on. Those of the reviewer's models are among them wherever the user's own file has the review on, also where a project's file turns it off. While the summarizer chain names no model, `differs` in either member has this same effect for any of the four providers, asked or not, since the text would wait for a model that the user names later, of a provider that nobody knows yet; `absent_on_route` of `address_differences` has it then only for a provider that is asked. `absent_on_route` and `absent_on_host` of `credential_differences` change nothing there, but for one thing: a claim does not outlive the host, so where the provider of a model of the summarizer chain, or of the statement reading's where that is on, reads `absent_on_host`, `memory.capture.next` gives the route, of the sources that waited when the store was opened, those of its own session alone. The others answer `pending` there until their own session asks or they expire.
 
 ## 14. Conformance scenario matrix
 

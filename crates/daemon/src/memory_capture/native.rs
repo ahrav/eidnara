@@ -11,6 +11,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
+/// How long a claim waits for a Kernel store that is still opening. An OpenCode that closes waits for a claim under way, and
+/// its terminal ends it five seconds into a quit. Behind this the message waits for a later claim.
+const STORE_OPENING_WAIT: Duration = Duration::from_secs(3);
+/// What a preparation says that met the Kernel store while it was opening. No other failure of it is waited for.
+pub(super) const STORE_OPENING: &str = "kernel_store_opening";
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
 mod compact_references;
@@ -555,6 +560,8 @@ impl Drop for DeliveryWatch {
 enum NextStep {
     Work(Box<NativePlan>, String),
     Done(Value),
+    /// The preparation met the Kernel store while it was opening. The caller waits for the end of that.
+    StoreOpening,
 }
 
 impl HandlerCore {
@@ -659,13 +666,34 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        let answer = self.claim_native_capture(channel, request).await;
+        let met_opening = Arc::new(AtomicBool::new(false));
+        let mut answer = self
+            .claim_native_capture(channel, request, &met_opening)
+            .await;
+        // At a daemon's first start a message can come ahead of the store, and no harness asks again before the next
+        // message. The first claim has given its lease back, so another one of the queue finds none in its way.
+        if met_opening.load(Ordering::Acquire) {
+            let _ = tokio::time::timeout(STORE_OPENING_WAIT, self.kernel.open_ended()).await;
+            if self.kernel.state() == kernel_routes::KernelState::Ready {
+                answer = self
+                    .claim_native_capture(channel, request, &met_opening)
+                    .await;
+            } else {
+                reportln!("daemon: native memory capture preparation failed: kernel_unavailable");
+            }
+        }
         self.telling_of_given_up(answer, request)
     }
 
     /// Claims one bounded batch for a connected harness. Expired leases can be
     /// replaced; stale replies cannot publish against the replacement lease.
-    async fn claim_native_capture(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
+    /// Sets `met_opening` where the preparation met the Kernel store while it was opening, and answers `pending` then.
+    async fn claim_native_capture(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        met_opening: &Arc<AtomicBool>,
+    ) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
@@ -769,6 +797,7 @@ impl HandlerCore {
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
+        let met_opening = Arc::clone(met_opening);
         // The guard travels with the blocking work: a request future dropped
         // mid-claim keeps the reservation until that work has finished, and
         // the batch's model dispatch is recorded only once the work is
@@ -794,6 +823,10 @@ impl HandlerCore {
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
+                NextStep::StoreOpening => {
+                    met_opening.store(true, Ordering::Release);
+                    return respond(work.left_waiting());
+                }
                 // A caller that went away, or whose drain failed, is told nothing, so its repeats
                 // stay held.
                 NextStep::Done(answer)
@@ -1756,6 +1789,7 @@ impl CaptureWork {
 
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
+            Err(STORE_OPENING) => NextStep::StoreOpening,
             Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
@@ -1781,13 +1815,26 @@ impl CaptureWork {
             }),
             Err(code) => {
                 reportln!("daemon: native memory capture preparation failed: {code}");
-                NextStep::Done(json!({"state": if code == "store_failed" {
-                    "store_failed"
+                NextStep::Done(if code == "store_failed" {
+                    json!({"state": "store_failed"})
                 } else {
-                    "pending"
-                }}))
+                    self.left_waiting()
+                })
             }
         }
+    }
+
+    /// `pending` with what the queue holds, for a claim that read the queue and prepared nothing of it.
+    fn left_waiting(&self) -> Value {
+        let Ok(status) = self.store.memory_capture_status(&self.project()) else {
+            return json!({"state":"store_failed"});
+        };
+        let mut answer = json!({"state":"pending", "pending":status.pending,
+            "failed":status.failed, "completed":status.completed});
+        if self.binding.config.model_chain.is_empty() {
+            self.date_what_waits(&mut answer);
+        }
+        answer
     }
 
     fn settle(
@@ -2158,10 +2205,18 @@ impl CaptureWork {
         // the extraction window by that budget at most. A plan the budget
         // does not reach stays ripe for the next call.
         let budget = Instant::now() + self.plan_commit_budget;
+        // While the store opens they are left for the claim behind that, which has the whole budget then.
+        let is_opening = self.kernel.state() == kernel_routes::KernelState::Starting;
+        let leaves_plans = is_opening && jobs.iter().any(|job| job.prepared.is_some());
+        let nothing_new = if leaves_plans {
+            Err(STORE_OPENING)
+        } else {
+            Ok(None)
+        };
         for job in jobs {
             if job.prepared.is_none() {
                 unprepared.push(job);
-            } else if Instant::now() < budget {
+            } else if !is_opening && Instant::now() < budget {
                 // A replayed plan reads its session's record without waiting.
                 let settlement = super::cite::settlement_key(&job)
                     .map_or(SettlementOutcome::Settled, |key| {
@@ -2172,7 +2227,7 @@ impl CaptureWork {
             }
         }
         if unprepared.is_empty() {
-            return Ok(None);
+            return nothing_new;
         }
         // Only the configured summarizer chain reads captured text. An empty
         // chain leaves unprepared sources queued, but for those of an
@@ -2180,7 +2235,7 @@ impl CaptureWork {
         // the summarizer off. `claim` reports `pending` when the store reports
         // pending work.
         if self.models.is_empty() && !self.runs_its_own {
-            return Ok(None);
+            return nothing_new;
         }
         // A source that goes behind the others waits while there are any, so such
         // sources come to be the oldest and can fill the window. Then a window of

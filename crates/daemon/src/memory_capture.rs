@@ -3186,6 +3186,21 @@ impl HandlerCore {
         Some(waiting)
     }
 
+    /// `waiting_under_no_name` of `session.status`, on a route that names a principal: what waits in the queue of its
+    /// project and harness that names none, which no route of the principal leases. `None` on a route that names none,
+    /// where no source waits there without a frozen plan, and where the count cannot be read.
+    pub(crate) fn waiting_under_no_name(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
+        binding.principal.as_ref()?;
+        let project = binding.kernel_project.digest();
+        let queue = store.unprepared_in_queue(project, &binding.harness);
+        let (count, oldest) = queue.ok()?;
+        Some(json!({"count": count, "oldest_at_ms": oldest?}))
+    }
+
     fn memory_capture_binding(
         &self,
         channel: RouteHandle,
@@ -3371,7 +3386,11 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
         let looks = Arc::new((Mutex::new(looks), Condvar::new()));
         #[cfg(test)]
         stepped_clock::wakes(&looks);
+        #[cfg(test)]
+        let clock = stepped_clock::held();
         Self(Arc::new(move || {
+            #[cfg(test)]
+            let _clock = clock.as_ref().map(stepped_clock::SteppedClock::lent_here);
             let until = look_time() + USER_FILE_ANSWERS;
             let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mine = state.begun + 1;
@@ -3507,10 +3526,16 @@ impl CaptureWork {
         sessions.sort_unstable();
         sessions.dedup();
         sessions.push(None);
-        let kernel = self
-            .kernel
-            .kernel_store()
-            .map_err(|_| "kernel_unavailable")?;
+        let opening = kernel_routes::KernelOutcome::unavailable(
+            kernel_routes::UnavailableReason::StoreStarting,
+        );
+        let kernel = self.kernel.kernel_store().map_err(|state| {
+            if state == opening {
+                native::STORE_OPENING
+            } else {
+                "kernel_unavailable"
+            }
+        })?;
         select_existing_memories(
             &kernel,
             &self.reader,
