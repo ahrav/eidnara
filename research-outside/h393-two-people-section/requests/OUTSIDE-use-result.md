@@ -11,6 +11,7 @@ RESULT: seat h393 (use, ergonomics; O2.3), 01:37 to about 04:00 UTC on 31 Decemb
 The requests, each filed as it stood:
 
 - `OUTSIDE-use-bet` (answer: taken).
+- What remains, as ideas: `OUTSIDE-use-ideas`.
 - Tables: `OUTSIDE-use-result-table-1` (the section sentence by run, the arrangements, the cases; answer: taken), `OUTSIDE-use-result-table-2` (the rows left open, the two prototypes tip against prototype, what each check ran on), `OUTSIDE-use-result-table-3` (the fold, the notice at the open, one control), `OUTSIDE-use-result-table-4` (OpenCode's sentence, walked once; a pointer for the named files).
 - Findings: `OUTSIDE-use-keep-apart-paragraph-leaves-pi-without-eidnara`, `OUTSIDE-use-one-plugin-log-for-two-data-roots`, `OUTSIDE-use-readme-sentence-on-eidnara-memory-reaching-both-is-contradicted`, `OUTSIDE-use-equal-session-id-no-name-second-person-reads-the-first-ones-note`, `OUTSIDE-use-forget-lists-the-other-persons-deleted-sessions-and-an-equal-id-blocks-ones-own-delete` (its answer's file name is cut at `-bloc`), `OUTSIDE-use-named-file-of-one-name-is-sent-to-the-other-names-sessions`, `OUTSIDE-use-connection-file-status-names-another-data-root` (answers: taken, each), and `OUTSIDE-use-equal-session-id-no-name-undoes-the-first-ones-fold`.
 
