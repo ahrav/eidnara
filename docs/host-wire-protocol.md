@@ -2835,9 +2835,11 @@ These facts join where m0 is shorter than 256 KiB with them. From there on the p
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last
 section of m0:
-one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
-has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
-The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system
+one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where a
+stored m0 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0
+starts with. This build can serve that section from a stored m0 but composes none. What an earlier build stored of the
+profile outside m0 and m1 stays in the store and is read by nothing. The text in these three sections is escaped, a
+blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
 beginning. Where one of the first two does not end and a tag of the profile stands in m0, the plugin writes nothing, and
@@ -2856,8 +2858,8 @@ is left out to the last of the last one beside it. An archive has no summary and
 line and never drops it. Where every stored summary is shown there is no such line, and m1 has none. The summaries that
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
 text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
-correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
-notes follow them. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
+correct a value in m0, and `<new-history_segments>`, each closed on a line of its own, then any stored
+`<new-user-profile>` delta and any notes. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
 `<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
 build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
 their places alone, and take a closing tag for theirs only where what m1 has
@@ -3622,11 +3624,13 @@ commit, and writes nothing, unless the Kernel answers the request from the
 receipt of an earlier commit.
 `memory.auto_inject.enabled` is user-only
 and defaults to true; the daemon ignores a project-tier value with a warning,
-and each plugin strips it from the project tier. False composes m0 with
-neither the `<project-memory>` nor the user-profile block and m1 with no
-`<new-user-profile>` delta, and turning it off rebuilds m0, while explicit
-search and capture are unchanged and the history summarizer reads the
-project's facts itself, without the `NAMED_FILES` element. While Eidnara holds
+and each plugin strips it from the project tier. False composes m0 without
+the `<project-memory>` block; with memory on, turning automatic injection off calls
+for a rebuild of a primary session's m0. Explicit search and capture are unchanged,
+and the history summarizer reads the project's facts itself, without the
+`NAMED_FILES` element. Under either value a stored m1 can still carry a
+`<new-user-profile>` delta; this build composes none on `SOFT` or `HARD`.
+While Eidnara holds
 the fold authority of a session marked `is_subagent`, that session is served the
 `<project-memory>` block alone, as its first message, with no document, profile,
 history, or second message beside it. The block is composed on the first pass that
