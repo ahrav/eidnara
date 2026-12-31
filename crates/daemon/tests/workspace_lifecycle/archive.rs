@@ -333,39 +333,63 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
 /// A statement that names the operator under `under_archive` is staged: an open workspace refuses it, an archived one
 /// stores it, and while the archive stands a binding finds nothing and reads each key as missing, behind the first
 /// wording as behind its correction and behind a record's retirement. The restore then serves the corrected wording
-/// under the record's key and nothing of the retired record. So the target of a hand-over from another data root is
+/// under the record's key and nothing of the retired record, and a record staged for one person alone, the first write
+/// of that person's scope, to her binding and to no other's. So the target of a hand-over from another data root is
 /// served whole or not at all. Rejects a build that serves a staged workspace while it is written, as an open one is
-/// served line by line, and one that takes a staged statement where readers are served.
+/// served line by line, one that takes a staged statement where readers are served, and one that stages the
+/// workspace's records and refuses a person's own.
 #[tokio::test]
 async fn a_statement_staged_under_an_archive_is_served_behind_the_restore_alone() {
     const TARGET: &str = "workspace-c";
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
-    let seed_of = |write: Value| {
-        let statement = json!({"workspace": TARGET, "write": write, "under_archive": OPERATOR});
+    let seed_of = |write: Value, own_of: Option<&str>| {
+        let mut statement = json!({"workspace": TARGET, "write": write, "under_archive": OPERATOR});
+        if let Some(author) = own_of {
+            statement["author"] = json!(author);
+            statement["own"] = json!(true);
+        }
         ended(gateway_command(&root, &["--seed", &statement.to_string()]))
     };
-    let stored = |write: Value| {
-        let (status, stdout, stderr) = seed_of(write);
+    let stored = |write: Value, own_of: Option<&str>| {
+        let (status, stdout, stderr) = seed_of(write, own_of);
         assert_eq!((status, stderr.as_str()), (0, ""), "{stdout}");
         let written = printed(&stdout);
         let key = written["object_id"].as_str().expect("an object id");
         json!({"object_id": key, "revision": written["revision"]})
+    };
+    // What a version 2 binding of `principal` reads under `key` at revision 1.
+    let read_as = |principal: &str, key: &str| {
+        let mut request = bind("b-1", TARGET);
+        request["bind"]["versions"] = json!([2]);
+        request["bind"]["principal"] = json!(principal);
+        let mut gateway = GatewayProcess::start(&root, &[]);
+        let handle = handle_of(&gateway.exchange(&request), "b-1");
+        let answer = gateway.exchange(&read("r-1", &handle, key, 1));
+        assert_eq!(gateway.finish().0, 0);
+        answer
     };
     let first = json!({"put": {"name": "moved", "memory": text("the staged harbor opens at six")}});
     let refused =
         "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written\n";
     let open_rows = rows(&root);
     assert_eq!(
-        seed_of(first.clone()),
+        seed_of(first.clone(), None),
         (1, String::new(), refused.to_owned()),
         "an open workspace takes no staged statement"
     );
     assert_eq!(rows(&root), open_rows);
 
     archive(&root, TARGET);
-    let moved = stored(first);
+    let memory = text("the staged tide table is hers alone");
+    let hers = stored(
+        json!({"put": {"name": "hers", "memory": memory}}),
+        Some("alice"),
+    );
+    let hers = hers["object_id"].as_str().expect("a key").to_owned();
+    assert!(missing(&read_as("alice", &hers)), "under the archive");
+    let moved = stored(first, None);
     let key = moved["object_id"].as_str().expect("a key").to_owned();
     let served = |revision: u64| {
         let keys = [(key.as_str(), revision)];
@@ -377,12 +401,15 @@ async fn a_statement_staged_under_an_archive_is_served_behind_the_restore_alone(
     };
     nothing(&served(1));
     let memory = text("the staged harbor opens at seven");
-    let corrected = stored(json!({"correct": {"predecessor": moved, "memory": memory}}));
+    let corrected = stored(
+        json!({"correct": {"predecessor": moved, "memory": memory}}),
+        None,
+    );
     assert_eq!(corrected["revision"], 2);
     let memory = text("the staged ferry leaves at noon");
-    let gone = stored(json!({"put": {"name": "gone", "memory": memory}}));
+    let gone = stored(json!({"put": {"name": "gone", "memory": memory}}), None);
     nothing(&served(2));
-    stored(json!({"retire": {"memory": gone.clone()}}));
+    stored(json!({"retire": {"memory": gone.clone()}}), None);
     nothing(&served(2));
 
     restore(&root, TARGET);
@@ -391,7 +418,7 @@ async fn a_statement_staged_under_an_archive_is_served_behind_the_restore_alone(
     assert_eq!(
         results.len(),
         1,
-        "the retired record is no result: {looked:?}"
+        "neither the retired record nor her own is a result: {looked:?}"
     );
     assert_eq!(
         (&results[0]["key"], &results[0]["revision"]),
@@ -405,6 +432,14 @@ async fn a_statement_staged_under_an_archive_is_served_behind_the_restore_alone(
     let gone_key = gone["object_id"].as_str().expect("a key");
     let retired = parsed(&answers(&root, TARGET, &[], &[(gone_key, 1)]));
     assert!(missing(&retired[0]), "{retired:?}");
+    let read = read_as("alice", &hers);
+    let served = (&read["content"]["summary"], &read["provenance"]["scope"]);
+    let own = (
+        &json!("the staged tide table is hers alone"),
+        &json!("principal"),
+    );
+    assert_eq!(served, own, "{read}");
+    assert!(missing(&read_as("bob", &hers)), "another person's binding");
     daemon.shutdown();
 }
 
