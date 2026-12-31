@@ -182,7 +182,8 @@ Dependencies:
   whatever the result says by then, also where a completed result has become a
   failed one: `kind_tag` is `tool_result` for both. The chunk fingerprint counts
   no byte of such a block. The summary holds none of the result's text: the
-  summarizer is shown the call, the status and the size. Where a pass
+  summarizer is shown the call, the status, the size and the fixed words
+  `output withheld` (#2491), which an edit cannot make stale. Where a pass
   under a changed list takes the message in between the fire and the commit, the
   entries differ, a word against a digest, and the commit is rejected. A pass
   that meets the message with a late blank stores the entries of the new list
@@ -200,3 +201,7 @@ Dependencies:
   #2073 the same holds of a transient answer: its text, its reasoning and its calls
   have the fixed word, and the chunk fingerprint counts no byte of them
   (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
+  Since #2362 it holds of a shell line that the user ran in Pi while the list takes `bash`
+  (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
+  stale command or end of the line, which the summarizer is shown beside the output's size
+  (`crates/daemon/src/transient_tests.rs#a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is`).
