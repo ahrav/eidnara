@@ -1136,8 +1136,9 @@ impl Run<'_> {
                     self.stage_one_by_review_model = true;
                     return Ok(Classified::Spent);
                 }
-                // The attempt was charged and ended without an answer. The project's other reviews wait out the failure, and this run pauses before its next attempt, at the head of the next round where the host classed the failure as transient, so an outage of the decider spends this job's attempts alone.
+                // The attempt was charged and ended without an answer. The project's other reviews wait out the failure, and this run pauses before its next attempt, so an outage of the decider spends this job's attempts alone.
                 stage.book.note_failure(&stage.project);
+                // Behind a transient one the next round waits instead, where `resend_wait` gives it a wait.
                 if self.resend_by.is_some() {
                     return Ok(Classified::Spent);
                 }

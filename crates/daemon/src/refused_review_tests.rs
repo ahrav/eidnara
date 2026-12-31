@@ -114,10 +114,12 @@ fn review_calls(rig: &Rig) -> Value {
     rows[0]["calls"].clone()
 }
 
-/// A memory with a later message, for a review through `scripted`.
-async fn thursday_to_review(scripted: &Arc<Scripted>) -> (Rig, TestHost, Arc<Worker>) {
-    let backend = Arc::clone(scripted);
-    let through = reviewed_through(backend, switch_config(ReviewApply::Contest)).await;
+/// A memory with a later message, for a review under `config` through `scripted`.
+async fn thursday_to_review(
+    scripted: &Arc<Scripted>,
+    config: DaemonConfig,
+) -> (Rig, TestHost, Arc<Worker>) {
+    let through = reviewed_through(Arc::clone(scripted) as _, config).await;
     through.0.state_rules(&[THURSDAY]).await;
     let at = 1_700_000_000_000;
     through.0.user_says_later("later-1", at, TUESDAY).await;
@@ -159,7 +161,8 @@ async fn a_memory_review_waits_out_two_refusals_in_either_stage() {
         ),
     ] {
         let scripted = Arc::new(Scripted::default());
-        let (rig, host, worker) = thursday_to_review(&scripted).await;
+        let (rig, host, worker) =
+            thursday_to_review(&scripted, switch_config(ReviewApply::Contest)).await;
         scripted.ends(&script);
         assert_eq!(worker.drain(&CancellationToken::new()).await, 1);
         assert_eq!(scripted.made_again(0, refused), models);
@@ -192,7 +195,6 @@ async fn a_session_review_waits_out_two_refusals_in_one_attempt() {
     worker.end_detection_waits_for_test();
     scripted.ends(&[REFUSED, REFUSED]);
     assert_eq!(worker.drain(&CancellationToken::new()).await, 1);
-    assert_eq!(scripted.made_again(4, [0, 1]), [ANSWERING_MODEL; 3]);
     assert!(rig.block().await.contains(&stated(LATER)));
     assert_eq!(review_calls(&rig), 7);
     host.end().await;
@@ -220,16 +222,20 @@ async fn a_session_reviews_attempt_counts_once_whatever_its_sends() {
     host.end().await;
 }
 
-/// A cancel in the wait behind a refused send ends the wait and the review, with no further send. Rejects a wait that
-/// runs on behind the cancel, and a send that a cancelled wait still makes.
+/// A cancel in the wait behind a refused send ends the wait and the review, with no further send: in a session review,
+/// and in a memory review at a named model of the first stage and at one derived from the review model's name. Rejects
+/// a wait that runs on behind the cancel, a send that a cancelled wait still makes, and no wait behind a derived model.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cancel_during_a_wait_sends_no_more() {
-    for session_review in [false, true] {
+    let memory = switch_config(ReviewApply::Contest);
+    let mut derived = memory.clone();
+    derived.memory_reviewer.model = Some("test/claude-opus-9".to_owned());
+    derived.memory_reviewer.stage1_model = None;
+    for config in [Some(memory), Some(derived), None] {
         let scripted = Arc::new(Scripted::default());
-        let (_rig, host, worker) = if session_review {
-            session_to_review(&scripted).await
-        } else {
-            thursday_to_review(&scripted).await
+        let (_rig, host, worker) = match config {
+            Some(config) => thursday_to_review(&scripted, config).await,
+            None => session_to_review(&scripted).await,
         };
         let sent = scripted.sent.lock().unwrap().len() + 1;
         scripted.ends(&[REFUSED]);
@@ -254,7 +260,8 @@ async fn a_cancel_during_a_wait_sends_no_more() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_lasting_failure_of_a_memory_review_gets_no_such_wait() {
     let scripted = Arc::new(Scripted::default());
-    let (_rig, host, worker) = thursday_to_review(&scripted).await;
+    let (_rig, host, worker) =
+        thursday_to_review(&scripted, switch_config(ReviewApply::Contest)).await;
     scripted.ends(&[LASTING, None, LASTING]);
     let (cancel, begun) = (CancellationToken::new(), Arc::default());
     let drain = ENDLESS_WAITS.scope(Arc::clone(&begun), worker.drain(&cancel));

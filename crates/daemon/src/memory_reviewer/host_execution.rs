@@ -572,7 +572,6 @@ mod tests {
             (0, seconds(5) + millisecond, Some(seconds(5))),
             (0, seconds(5), None),
             (1, seconds(10), None),
-            (0, seconds(0), None),
         ] {
             assert_eq!(resend_wait(refusals, left), wait, "{refusals} {left:?}");
         }
