@@ -222,12 +222,21 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
     );
     assert_eq!(block.matches(RULE).count(), 1, "{block}");
     assert_eq!(holding_rule(&alice.pass().await), Vec::<&str>::new());
+    // A session that names nobody resolves no person's term, so a build that serves it a scope it cannot judge fails here.
+    let nobody = Session::open(site, &project, PI, "nobody-1", None).await;
+    assert_eq!(
+        holding_rule(&nobody.pass().await),
+        Vec::<&str>::new(),
+        "probe 1.8: the pass of a session that names nobody holds alice's rule"
+    );
     table.same(
         "1.8",
         "alice types a rule for her own notes in a plugin's session of a project, whose route names her; bob's \
-         session of that project, whose route names him, and a second session of hers each send their next pass",
-        "no string of bob's answer holds the rule, and her second session is served it as `User stated:`",
-        "no string of bob's answer holds the rule, and alice is served it",
+         session of that project, whose route names him, one whose route names nobody, and a second session of hers \
+         each send their next pass",
+        "no string of bob's answer or of the unnamed session's holds the rule, and her second session is served it \
+         as `User stated:`",
+        "no string of another's answer holds the rule, and alice is served it",
     );
 
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
