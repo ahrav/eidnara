@@ -6,7 +6,6 @@ use crate::chunk_text::{
     merge_commit_hashes, normalize_text, shown_text, user_text_ranges,
 };
 use std::collections::BTreeMap;
-use std::ops::Range;
 
 use chrono::{Local, TimeZone};
 use memory_store::{
@@ -19,8 +18,6 @@ use tokenizer::estimate_tokens;
 
 use crate::boundary::BoundaryResolution;
 use crate::canonical_memory::CanonicalMemoryRead;
-use crate::codec::pi::is_reserved_id;
-use crate::harness_sources::reads_as_synthetic;
 use crate::history_summarizer::{
     ChunkSnapshotItem, HistorySummarizerFireRequest, HistorySummarizerProducerDriver,
     compute_chunk_fingerprint, retry_key,
@@ -37,7 +34,6 @@ use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
     boundary_splits_completed_tool_arc, is_host_summary,
 };
-use crate::tool_outcome::rewrite_character;
 use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::{Arc, OnceLock};
 
@@ -1473,7 +1469,7 @@ fn text_parts<'a>(
                     normalize_text(&cleaned)
                 };
                 let normalized = match not_typed_range(message, block).filter(|_| marks) {
-                    Some(Range { start, end }) => {
+                    Some(std::ops::Range { start, end }) => {
                         let marked = not_typed_mark(&clean(&shown[start..end]));
                         let pieces = [clean(&shown[..start]), marked, clean(&shown[end..])];
                         normalize_text(&pieces.join(" "))
@@ -1499,7 +1495,7 @@ fn text_parts<'a>(
 
 /// Where the text of `block` holds what nobody typed, though it stands under the user's role: by the record of its origin, never by its
 /// words. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
-fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<Range<usize>> {
+fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::ops::Range<usize>> {
     if message.role != "user" || block.transient {
         return None;
     }
@@ -1507,8 +1503,8 @@ fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<Range
         return block.text().get(output.clone()).map(|_| output.clone());
     }
     // OpenCode's synthetic part stands beside another one, while each block of a Pi prompt that nobody typed reads as such a part.
-    let is_synthetic = |block: &&FlatBlock| reads_as_synthetic(&block.wire);
-    let is_not_typed = is_reserved_id(message.mid)
+    let is_synthetic = |block: &&FlatBlock| crate::harness_sources::reads_as_synthetic(&block.wire);
+    let is_not_typed = crate::codec::pi::is_reserved_id(message.mid)
         || is_attached_by_an_editor(&block.wire)
         || (is_synthetic(&block) && !message.blocks.iter().all(is_synthetic));
     is_not_typed.then(|| 0..block.text().len())
@@ -1520,7 +1516,9 @@ fn not_typed_mark(text: &str) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let quoted: String = text.chars().map(rewrite_character).collect();
+    let quoted: String = (text.chars())
+        .map(crate::tool_outcome::rewrite_character)
+        .collect();
     format!("[not typed: \"{quoted}\"]")
 }
 
