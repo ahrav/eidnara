@@ -2122,16 +2122,7 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds() {
-    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
-    std::fs::remove_dir_all(&project).unwrap();
-    let spelled = dir.path().join("home").join(project.file_name().unwrap());
-    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
-    assert_ne!(capture_key(&spelled), capture_key(&project));
-    assert_eq!(
-        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
-        0
-    );
+    let (handler, dir) = a_links_route_holds_a_fragment().await;
 
     // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
     let hold = handler.route_hold(test_route(8)).unwrap();
@@ -2149,6 +2140,72 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
     pass(&handler, shown).await;
     assert_eq!(queued(&dir), [""; 0]);
     assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// Route 7 on a directory's own name, and route 8 bound through a link behind that directory's removal, which holds a
+/// fragment of the same session under the link's spelling.
+#[cfg(unix)]
+async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+    let spelled = dir.path().join("home").join(project.file_name().unwrap());
+    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
+    assert_ne!(capture_key(&spelled), capture_key(&project));
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
+        0
+    );
+    assert_eq!(held(&handler, 8), ["m0"]);
+    (handler, dir)
+}
+
+/// The delete's own end of the holds reaches the link's route as well: behind a deletion sent on the directory's own
+/// name that route holds nothing of the session. Fails for an end of the holds that asks for the queue of the link's
+/// spelling alone, which leaves the fragment held.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() {
+    let (handler, _dir) = a_links_route_holds_a_fragment().await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// A deletion that one project's route sent for a session with no lineage takes what that project's routes hold of it and
+/// no more: a fragment that a route of another project held under the same id ahead of it still waits, and the pass that
+/// shows its message durable queues it, with no hold left on the checkpoints' memo. Fails for a deletion that empties each
+/// hold of the id, and for a road into the queue that pins another entry of the memo than it lets go of.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_one_project_leaves_what_another_ones_route_holds() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    for route in [7, 8] {
+        offer_on(&handler, route, json!([assistant("m0", "say")])).await;
+        assert_eq!(held(&handler, route), ["m0"]);
+    }
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(held(&handler, 7), [""; 0]);
+    assert_eq!(held(&handler, 8), ["m0"]);
+
+    handler.unbind_route(test_route(7));
+    let shown = shown_as(
+        "opencode",
+        &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
+    );
+    source_capture_tests::pass_on(&handler, test_route(8), shown).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["m0"]);
+    let pins = handler.capture_memo.lock().unwrap().pins_for_test();
+    assert!(
+        !pins.is_empty() && pins.iter().all(|pins| *pins == 0),
+        "{pins:?}"
+    );
 }
 
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is
