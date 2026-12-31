@@ -4700,10 +4700,10 @@ the report read it.
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
-| `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
+| `build` | The fixture that an arm with Eidnara starts, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. It is stated also where no arm starts it, and the isolation cases run on other programs, which their records name. No reader checks this digest's form. |
 | `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
 | `host_revision` | Optional: the revision of the host. |
-| `contract_version` | Optional: the version of the portable contract under which the run's bindings were bound, a whole number; left out where they named two. |
+| `contract_version` | Optional: the version of the portable contract that the caller states for the run's bindings, a whole number; left out where they named two. The report step holds it to the versions that the isolation records bound. |
 | `checkout` | Optional: the checkout's `commit`, 40 lower-hex digits, and whether it was `clean`. |
 | `fixed` | The five fixed inputs, below. |
 | `harnesses` | The `name` and `version` of each. |
@@ -5027,13 +5027,22 @@ unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
-its report (`same`, `registered` with its class, or `not_run` with its reason). No
-reader checks that the records are of the run's build: the caller runs the target on
-that build into a new directory.
+its report (`same`, `registered` with its class, or `not_run` with its reason). A
+record also states what the case ran on: `program`, the SHA-256 of the program file
+of the daemon that the case started, a real build's as its own `--version` states it,
+and `bound_versions`, the versions of the portable contract that the case's Bind
+answers bound, each once in rising order; a record of an earlier target states
+neither. The report step refuses records of one daemon that state two programs,
+and a manifest whose `contract_version` is not the one version that the records
+bound. It prints each program and the versions bound under the cases. No reader
+checks that the program is the one that the manifest's `build` or `binaries` name:
+the command builds the target's daemons itself, behind the manifest.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,
-`prohibited_retention` and `duplicate_effects`. A case stands where its record of
+`prohibited_retention` and `duplicate_effects`. Where a case's record states a
+program or a bound version it also holds `ran`: the `program` of the real build's
+daemon, the `bound_versions` of the cases, and the manifest's `host_revision`. A case stands where its record of
 the real build stands and each probe that it reports as not run was run in a record
 of the fixture daemon; a count is the number of probes that those records report as
 registered in its class, each read from the build's record, or from the fixture's

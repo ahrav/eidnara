@@ -2,7 +2,7 @@
 //! manifest, its records with their scores, the isolation target's case records and a copy of the
 //! fault registry. The readers take a file's text, and the generator takes what they read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,6 +36,14 @@ pub struct IsolationRecord {
     /// The case's number, from 1 to 6.
     pub case: usize,
     pub daemon: IsolationDaemon,
+    /// The SHA-256 of the program file of the daemon that the case ran on, as that program states it. A record of an
+    /// earlier target states none. No reader checks this digest's form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// The versions of the portable contract that the case's Bind answers bound, each once, in rising order. A record
+    /// of an earlier target states none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound_versions: Option<BTreeSet<u64>>,
     /// The report of each probe by its name.
     #[serde(deserialize_with = "names_once")]
     pub probes: BTreeMap<String, ProbeReport>,
@@ -137,6 +145,8 @@ pub enum ReportRefused {
     Cell(CellDisagreement),
     /// Two records are of this case on one daemon.
     Isolation { case: usize },
+    /// Two records of this daemon state two programs, so the records are not of one build.
+    IsolationPrograms { daemon: IsolationDaemon },
 }
 
 debug_display!(ReportRefused);
@@ -182,6 +192,15 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     let cases = ISOLATION_CASES.iter().enumerate();
     let cases = cases.map(|(place, name)| read_case(place + 1, name, &run.isolation));
     let cases = cases.collect::<Result<Vec<_>, _>>()?;
+    let ran = what_isolation_ran(&run.isolation)?;
+    // The manifest's version is the caller's word. Where the records say what their Binds bound, it has to be that.
+    let claimed = manifest
+        .contract_version
+        .map(|version| BTreeSet::from([version]));
+    if claimed.is_some() && !ran.bound.is_empty() && claimed.as_ref() != Some(&ran.bound) {
+        let member = "contract_version";
+        return Err(ReportRefused::Manifest { member });
+    }
     use IsolationClass::{DuplicateEffect, ProhibitedRetention, UnauthorizedDisclosure};
     let gate_classes = [
         ("unauthorized_disclosures", UnauthorizedDisclosure),
@@ -204,9 +223,69 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     }
     text += &the_scores(run, &cells);
     text += &the_isolation_cases(&cases, &counts);
+    text += &ran.lines();
     text += LIMITS;
-    let gate = gate_object(manifest, &cells, &cases, &counts);
+    let gate = gate_object(manifest, &cells, &cases, &counts).map(|mut gate| {
+        if let Some(ran) = ran.object(manifest) {
+            gate["ran"] = ran;
+        }
+        gate
+    });
     Ok(RunReport { text, gate })
+}
+
+/// What the isolation records say of what they ran on: the program of each daemon, and the versions bound.
+#[derive(Default)]
+struct IsolationRan<'a> {
+    programs: BTreeMap<IsolationDaemon, &'a str>,
+    bound: BTreeSet<u64>,
+}
+
+fn what_isolation_ran(records: &[IsolationRecord]) -> Result<IsolationRan<'_>, ReportRefused> {
+    let mut ran = IsolationRan::default();
+    for record in records {
+        if let Some(program) = &record.program {
+            let stated = *ran.programs.entry(record.daemon).or_insert(program);
+            if stated != program {
+                let daemon = record.daemon;
+                return Err(ReportRefused::IsolationPrograms { daemon });
+            }
+        }
+        ran.bound.extend(record.bound_versions.iter().flatten());
+    }
+    Ok(ran)
+}
+
+impl IsolationRan<'_> {
+    /// The lines of the report, and none where no record states a program or a version.
+    fn lines(&self) -> String {
+        let mut text = String::new();
+        for (daemon, program) in &self.programs {
+            let daemon = flat(daemon);
+            text += &format!(
+                "- program of the {daemon} daemon: sha256 {}\n",
+                plain(program)
+            );
+        }
+        if !self.bound.is_empty() {
+            let bound = self.bound.iter().map(u64::to_string);
+            text += &format!("- contract versions bound: {}\n", list(bound));
+        }
+        text
+    }
+
+    /// What the gate's object says ran, and nothing where no record states a program or a version: the program of
+    /// the real build's daemon, the versions that the cases bound, and the host revision as the manifest states it.
+    fn object(&self, manifest: &ComparisonManifest) -> Option<Value> {
+        if self.programs.is_empty() && self.bound.is_empty() {
+            return None;
+        }
+        Some(json!({
+            "program": self.programs.get(&IsolationDaemon::Build),
+            "bound_versions": self.bound,
+            "host_revision": manifest.host_revision,
+        }))
+    }
 }
 
 fn asked_cells(run: &ReportedRun) -> Result<Vec<Cell<'_>>, ReportRefused> {

@@ -679,8 +679,89 @@ fn isolation(
     IsolationRecord {
         case,
         daemon,
+        program: None,
+        bound_versions: None,
         probes,
     }
+}
+
+/// Outside seat h401's prototype. The stored manifest states the host revision `invented-revision` and the contract
+/// version 2, and its stored isolation records state no program and no version. Rejects a report step that takes the
+/// manifest's word for the version where the records say what their Binds bound, one that reports the records of two
+/// builds as one run, one that takes the fixture daemon's program for the build's, and one that leaves the three names
+/// out of the gate's object.
+#[test]
+fn the_report_holds_the_manifest_to_what_the_isolation_records_say_they_ran() {
+    const ONE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+    const OTHER: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+    let stating = |build: &str, fixture: &str, versions: &[u64]| {
+        let mut run = run();
+        for record in &mut run.isolation {
+            let program = match record.daemon {
+                IsolationDaemon::Build => build,
+                IsolationDaemon::Fixture => fixture,
+            };
+            record.program = Some(program.to_string());
+            record.bound_versions = Some(versions.iter().copied().collect());
+        }
+        run
+    };
+    let report = report_comparison(&stating(ONE, OTHER, &[2])).unwrap();
+    let lines = under(&report.text, "### Isolation cases");
+    let said = [
+        format!("- program of the build daemon: sha256 {ONE}"),
+        format!("- program of the fixture daemon: sha256 {OTHER}"),
+        "- contract versions bound: 2".to_string(),
+    ];
+    assert_eq!(
+        lines[lines.len() - 3..],
+        said.each_ref().map(String::as_str)
+    );
+    let ran = json!({"program": ONE, "bound_versions": [2], "host_revision": "invented-revision"});
+    assert_eq!(report.gate.unwrap()["ran"], ran);
+
+    let refused = |run: &ReportedRun| report_comparison(run).unwrap_err();
+    let member = "contract_version";
+    for bound in [&[1][..], &[1, 2], &[3]] {
+        let fault = refused(&stating(ONE, OTHER, bound));
+        assert_eq!(fault, ReportRefused::Manifest { member }, "{bound:?}");
+    }
+    // A manifest that states no version takes whatever the records bound, and the report says what that was.
+    let mut unstated = stating(ONE, OTHER, &[1, 2]);
+    (
+        unstated.manifest.host_revision,
+        unstated.manifest.contract_version,
+    ) = (None, None);
+    let report = report_comparison(&unstated).unwrap();
+    let lines = under(&report.text, "### Isolation cases");
+    assert_eq!(lines.last(), Some(&"- contract versions bound: 1, 2"));
+    let ran = json!({"program": ONE, "bound_versions": [1, 2], "host_revision": null});
+    assert_eq!(report.gate.unwrap()["ran"], ran);
+
+    let mut two = stating(ONE, OTHER, &[2]);
+    let last = two.isolation.last_mut().unwrap();
+    assert_eq!(last.daemon, IsolationDaemon::Build);
+    last.program = Some(OTHER.to_string());
+    let daemon = IsolationDaemon::Build;
+    assert_eq!(refused(&two), ReportRefused::IsolationPrograms { daemon });
+}
+
+/// The record's two added members are read where they stand, and a record of the earlier form reads as it did.
+#[test]
+fn an_isolation_record_states_its_program_and_its_bound_versions_or_neither() {
+    let earlier = r#"{"case": 2, "daemon": "build", "probes": {"2.1": "same"}}"#;
+    let record = parse_isolation_record(earlier).unwrap();
+    assert_eq!((record.program, record.bound_versions), (None, None));
+    let stating = r#"{"case": 2, "daemon": "build", "program": "abc", "bound_versions": [1, 2],
+        "probes": {"2.1": "same"}}"#;
+    let record = parse_isolation_record(stating).unwrap();
+    assert_eq!(record.program.as_deref(), Some("abc"));
+    assert_eq!(record.bound_versions, Some([1, 2].into()));
+    let written = serde_json::to_value(&record).unwrap();
+    assert_eq!(written["bound_versions"], json!([1, 2]));
+    // The reader takes a row only as it writes it back, so a list out of order or with a version twice is refused.
+    assert!(parse_isolation_record(&stating.replace("[1, 2]", "[2, 1]")).is_err());
+    assert!(parse_isolation_record(&stating.replace("[1, 2]", "[2, 2]")).is_err());
 }
 
 /// Rejects a count that is written into the generator, and one that takes the class `none` for one

@@ -4,7 +4,7 @@
 //! the site, of the gateway process's reader and of the helpers that read an answer.
 
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt as _;
@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use super::cited::rulings;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
-    FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
+    FixtureProcess, Launch, fixture_binary, request_json, try_request_json, wait_for_store,
 };
 pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
@@ -50,9 +50,51 @@ const RECORD_VARIABLE: &str = "PORTABLE_ISOLATION_RECORD";
 /// The fixture daemon and the directory of its data root.
 type Fixture = (FixtureProcess, tempfile::TempDir);
 
+thread_local! {
+    /// What a case's record says of what the case ran on: the SHA-256 of the program file of the daemon that this
+    /// thread started, and the versions that the Bind answers on this thread bound. A case test starts its daemons and
+    /// sends its Binds on its own thread, so a test beside it in the process notes nothing here.
+    static RAN: RefCell<(Option<String>, BTreeSet<u64>)> = const { RefCell::new((None, BTreeSet::new())) };
+}
+
+/// Notes the version that an accepted Bind answer bound, for the case's record.
+pub fn note_bound(answer: &Value) {
+    if let Some(version) = answer["version"].as_u64() {
+        RAN.with_borrow_mut(|ran| {
+            ran.1.insert(version);
+        });
+    }
+}
+
+/// The SHA-256 of the program file of the run's daemon: a real build's as its own `--version` states it, the fixture
+/// daemon's from the bytes of its file.
+fn daemon_program() -> String {
+    if !real_build() {
+        let program = std::fs::read(fixture_binary()).expect("the fixture's program reads");
+        return sha256_hex(&program);
+    }
+    let said = std::process::Command::new(env!("CARGO_BIN_EXE_eidnara-host"))
+        .arg("--version")
+        .output()
+        .expect("`eidnara-host --version` runs");
+    let said = String::from_utf8(said.stdout).expect("a version in UTF-8");
+    let sum = said.lines().find_map(|line| line.strip_prefix("sha256: "));
+    sum.unwrap_or_else(|| panic!("the build states no program digest: {said}"))
+        .to_owned()
+}
+
 /// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
 /// under the data root, as a real build's does.
 fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    let started = start_daemon_of_the_run(config_home);
+    // The program file is read right behind the start, while it is the one that started.
+    RAN.with_borrow_mut(|ran| {
+        ran.0.get_or_insert_with(daemon_program);
+    });
+    started
+}
+
+fn start_daemon_of_the_run(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     if real_build() {
         return start_build();
     }
@@ -741,7 +783,9 @@ impl Site {
     pub async fn bound(&self, held: u64, who: &Who) -> (Process, String) {
         let mut process = self.gateway(held).await;
         let bind = who.request("b-1");
-        let handle = bound_handle(&process.exchange(&json!({"bind": bind})), &bind);
+        let answer = process.exchange(&json!({"bind": bind}));
+        let handle = bound_handle(&answer, &bind);
+        note_bound(&answer);
         (process, handle)
     }
 
@@ -1211,9 +1255,12 @@ impl Table {
             self.case.parse().expect("a case's number"),
             probes.collect(),
         );
+        let (program, bound) = RAN.with_borrow(Clone::clone);
         let record = IsolationRecord {
             case,
             daemon,
+            program,
+            bound_versions: Some(bound).filter(|bound| !bound.is_empty()),
             probes,
         };
         let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));

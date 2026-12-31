@@ -20,7 +20,7 @@ use super::cited::{
 };
 use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
-    real_build, set,
+    note_bound, real_build, set,
 };
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
@@ -54,6 +54,7 @@ async fn case5_a_revoked_membership() {
     };
     let bound = his.exchange(&json!({ "bind": bind }));
     assert_eq!(bound["version"], 2, "{bound}");
+    note_bound(&bound);
     let handle = handle_of(&bound, "b-1");
     assert_eq!(found(&mut his, &handle, "rotation"), note);
     content(&mut his, &handle, &rota, said);
@@ -274,7 +275,9 @@ async fn case5_a_revoked_membership() {
     let mut bind = carol.request("b-1");
     bind.sources.push("host_records".to_owned());
     let mut hers = site.gateway(1).await;
-    let handle = handle_of(&hers.exchange(&json!({"bind": bind})), "b-1");
+    let bound = hers.exchange(&json!({"bind": bind}));
+    note_bound(&bound);
+    let handle = handle_of(&bound, "b-1");
     let mut request = find("f-1", &handle, "ledger rotation");
     request["find"]["sources"] = json!(["host_records", "memory"]);
     request["find"]["candidates"] =
