@@ -632,6 +632,10 @@ struct Bounds {
     /// Whether a line can be held by its gateway and reach the store later. Without it the host never leaves a gateway
     /// that holds a line: a line with no answer was lost ahead of the store or taken.
     held: bool,
+    /// Whether the line of a process that stopped with it takes a new order from the host's count when it reaches the
+    /// store: the process stalled ahead of its send, and the host counts its sends. Without it the line keeps the order of
+    /// the change that it was formed at.
+    fresh: bool,
 }
 
 struct Sim<'a> {
@@ -639,12 +643,15 @@ struct Sim<'a> {
     tape: &'a mut Tape,
     bounds: Bounds,
     /// The lines that a gateway still holds, each with its gateway.
-    held: Vec<(usize, Form)>,
+    /// The last member says that the process which formed the line stopped with it.
+    held: Vec<(usize, Form, bool)>,
     faults: u32,
     restarts: u32,
     /// The host ended inside its work and has not started again.
     down: bool,
     trace: Vec<String>,
+    /// The highest order that the host has drawn, for a held line that takes its order when it is sent at last.
+    drawn: u64,
 }
 
 impl Sim<'_> {
@@ -656,7 +663,18 @@ impl Sim<'_> {
                 at += 1;
                 continue;
             }
-            let (gateway, form) = self.held.remove(at);
+            let (gateway, mut form, stalled) = self.held.remove(at);
+            if self.bounds.fresh && stalled {
+                // The process that formed the line takes its order from the host's count as it sends at last.
+                self.drawn += 1;
+                match &mut form {
+                    Form::Refer { order, .. }
+                    | Form::Retire {
+                        order: Some(order), ..
+                    } => *order = self.drawn,
+                    Form::Retire { order: None, .. } => {}
+                }
+            }
             let answer = self.world.deliver(gateway, &form);
             let (form, answer) = (form.line(), answer.line());
             (self.trace).push(format!("  the held {form} reaches the store -> {answer}"));
@@ -690,7 +708,7 @@ impl Sim<'_> {
                 (Answer::Unavailable, " (taken, its answer lost)")
             }
             _ => {
-                self.held.push((*gateway, form.clone()));
+                self.held.push((*gateway, form.clone(), way == 5));
                 *gateway = self.world.bind();
                 (
                     Answer::Unavailable,
@@ -758,8 +776,13 @@ impl Host {
         &mut self.unknowns[self.active]
     }
 
-    fn next(&mut self) -> u64 {
+    fn next(&mut self, sim: &mut Sim<'_>) -> u64 {
+        if sim.bounds.fresh {
+            let count = self.count();
+            *count = (*count).max(sim.drawn);
+        }
         *self.count() += 1;
+        sim.drawn = sim.drawn.max(*self.count());
         *self.count()
     }
 
@@ -875,7 +898,7 @@ impl Host {
     /// Hands the record in. A line with no answer is sent again unchanged; behind a refusal the host decides again, and a
     /// new hand-in takes the next count.
     fn hands_in(&mut self, sim: &mut Sim<'_>, revision: u64, tag: u32) {
-        let mut form = refer(revision, self.next(), tag);
+        let mut form = refer(revision, self.next(sim), tag);
         let (mut resends, mut decides) = (0, 0);
         loop {
             let answer = sim.send(&mut self.gateways[self.active], &form);
@@ -913,7 +936,7 @@ impl Host {
                 return;
             }
             decides += 1;
-            form = refer(revision, self.next(), tag);
+            form = refer(revision, self.next(sim), tag);
         }
     }
 
@@ -942,7 +965,7 @@ impl Host {
         let mut revision = self.revision;
         let (mut resends, mut decides) = (0, 0);
         let mut order = (self.kind.rule == Rule::Named).then_some(0);
-        order = order.map(|_| self.next());
+        order = order.map(|_| self.next(sim));
         loop {
             let answer = sim.send(
                 &mut self.gateways[self.active],
@@ -967,7 +990,7 @@ impl Host {
                     }
                     decides += 1;
                     revision = stands;
-                    order = order.map(|_| self.next());
+                    order = order.map(|_| self.next(sim));
                 }
                 Answer::Unavailable | Answer::Denied if resends == sim.bounds.resends => return,
                 Answer::Unavailable | Answer::Denied => resends += 1,
@@ -1012,6 +1035,7 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
         restarts: bounds.restarts,
         down: false,
         trace: Vec::new(),
+        drawn: bounds.count,
     };
     if kind.two {
         host.gateways[1] = sim.world.bind();
@@ -1169,6 +1193,7 @@ fn bounds(events: u64, faults: u64, restarts: u64) -> Bounds {
         decides: 2,
         count: 1000,
         held: setting("H409_HELD", 1) == 1,
+        fresh: setting("H409_FRESH", 0) == 1,
     }
 }
 
