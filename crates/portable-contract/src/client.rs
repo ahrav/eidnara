@@ -331,7 +331,8 @@ impl Client {
     ///
     /// [`Reply::Unavailable`] leaves open whether the `write` took effect or still will, also behind a cancel. The caller
     /// settles one of `memory` by the same `write`, sent again in the same store and under the same workspace identity,
-    /// principal and `write_id`, with any answer but `unavailable` and `denied`.
+    /// principal and `write_id`, with `written` or `write_id_reused`, and with `changed` where its pair is one that the
+    /// caller read in that store.
     ///
     /// An answer that says that the record is gone, `missing` or the `written` of a `retire`, withdraws what is held of the
     /// request's key in its source, as [`Client::held`] says.

@@ -1249,7 +1249,8 @@ pub enum WriteOutcome {
     /// with the same `write_id` may have taken effect.
     Denied,
     /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
-    /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
+    /// it, in the same store and under the same workspace identity, principal and `write_id`. A `missing` or a
+    /// `record_protected` to that resend leaves open an earlier send that is still being worked. One of `host_references`, sent
     /// again a bounded number of times, is judged against what stands then and does not settle whether the first send took
     /// effect: a `retire` can take out a later hand-in of the same revision.
     #[serde(other)]

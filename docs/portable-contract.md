@@ -1030,7 +1030,7 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 `record_protected`. `written` names a `key` and a `revision`: for a `put` a new key and its first revision, for a
 `correct` the same key and the new revision, and for a `retire` or a `refer` the request's pair. For a `correct` or a
 `retire` of `memory`, `changed` and `missing` are the answers that a Read of the pair would give, or would give had
-Bind's `operations` listed `read`, and the write wrote nothing. For `host_references` the section on references gives
+Bind's `operations` listed `read`, and this send wrote nothing. For `host_references` the section on references gives
 `changed` and `missing`; neither changes what stands. A `put` names no pair in its request and answers neither. The
 provider, and no field of the write, chooses the source kind and the lineage of the record that a `put` starts, and a
 `correct` keeps the source kind and the lineage of the record it corrects: no `write` makes a record approved as the
@@ -1068,7 +1068,10 @@ they send one `workspace` and neither holds `existing_project: true`, or where t
 project. In a store that never held a write under that identity,
 the write is a first write. Bind's answer names no store, so the host keeps which data root each `write` was sent to and
 sends it again only where it knows that the same store still stands. A caller chooses a `write_id` it will not choose twice by accident,
-such as 128 random bits.
+such as 128 random bits. For `memory`, a `write_id`, the `key` of a pair and each string of `content` are compared byte for
+byte as decoded values, without normalization, trimming or folding letter case. Under one workspace identity, principal
+and `write_id`, neither the `request_id`, the `handle`, the `deadline_ms` nor the order of any object's members tells
+one write from another.
 
 ### References
 
@@ -1088,14 +1091,21 @@ whatever key or `write_id` it names, that of a write that took effect among them
 a lost daemon answers first. A `write` to an archived workspace, as the section on deployment gives it, is answered so
 too, on a binding made before the archive as on one made under it, until a restore ends the archive; from then on each
 binding answers a `write` as it would had there been no archive. An archive that lands while the provider works a
-`write`, or that the daemon has not read yet after its start, can leave that `write` `unavailable` instead. The `denied`
-names no cause and tells nothing of what the project or the store holds.
+`write`, or that the daemon has not read yet after its start, can leave that `write` `unavailable` instead. Where a
+restore ends such an archive before the provider answers, a `correct` or a `retire` can answer `missing` or
+`record_protected` for a record that stands and that nothing protects. That send wrote nothing. The same write sent again
+follows the rules under [A write sent again](#a-write-sent-again). The `denied` names no cause and tells nothing of what
+the project or the store holds.
 
 The deadline ends the provider's work ahead of the write and its wait for the write, and it takes back no write that has
 begun. So an `unavailable`, the provider's or the client's own, leaves open whether the write took effect or still will.
 For `memory`, the same write, sent again in the same store and under the same workspace identity, principal and
-`write_id`, settles it with any answer but `unavailable` and `denied`. For `host_references`, a resend is judged as the
-section on references gives and does not settle whether the first send took effect.
+`write_id`, settles it with `written` or `write_id_reused`. Where its pair is one that the caller read in that store,
+`changed` settles it too: no send of that write took effect or can still take effect. A `missing` or a
+`record_protected` speaks of the store as the provider read it: where an earlier send of the same write is still being
+worked, that send can still take effect behind the answer. If it does, a later send follows the rules under
+[A write sent again](#a-write-sent-again). For `host_references`, a resend is judged as the section on references gives
+and does not settle whether the first send took effect.
 
 ## Capture
 
@@ -1235,7 +1245,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
 | `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. |
-| `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. |
+| `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. Where the same write was sent before and answered `unavailable`, this `missing` leaves open whether that send still takes effect. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. |
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stands under the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
@@ -1254,7 +1264,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind, `reach` | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
 | `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
-| `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
+| `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. Where the same write was sent before and answered `unavailable`, this refusal leaves open whether that send still takes effect. |
 | `accepted` | `capture` | The offer was acknowledged; ask for `work`. |
 | `idle` | `capture` | No work now; ask again after the next `offer`, or later. |
 | `work` | `capture` | Run the piece and hand back a `result` under its `work_id` within `lease_ms`. |
@@ -1928,7 +1938,10 @@ says so.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
-  a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
+  a record that the product's explicit memory tools write, and the label `inferred` at its write; a mark of that revision
+  as stale or disputed changes it to `outdated` or `disputed`, and the next revision that a `correct` writes starts at
+  `inferred` again. A mark changes the label of a memory that an integration commits in the same way, as the section
+  above gives for `mark_stale` and `mark_disputed`. The product's
   integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
   that such a record contradicts a statement of the user, the line of that statement in the memory that a session is

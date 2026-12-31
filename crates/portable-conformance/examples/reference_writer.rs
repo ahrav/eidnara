@@ -13,9 +13,10 @@
 //! binding's principal is `reference-writer`, whoever starts the example.
 //!
 //! A write that its gateway answers `unavailable` may stand all the same. The example sends it again under the same
-//! `write_id`, up to three times, which takes no second effect. Where the last send is answered so too, where a `denied`
-//! comes behind one that was, which does not settle it, or where the gateway gives no answer, the example says on standard
-//! error that the outcome is unknown. The same command then sends the same write again, on a new gateway.
+//! `write_id`, up to three times, which takes no second effect. Where the last send is answered so too, where a `denied`,
+//! a `missing` or a `record_protected` comes behind one that was, which does not settle it, or where the gateway gives no
+//! answer, the example says on standard error that the outcome is unknown. The same command then sends the same write
+//! again, on a new gateway.
 //!
 //! It prints each answer to the write or the Read as one JSON line, and the answer of a refused Bind; that of a Bind that
 //! bound holds the handle, and it prints none. It exits with 0 behind `written` or `content`, with 2 for a usage error
@@ -29,7 +30,7 @@ use std::time::Duration;
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION_2, Client, CorrectForm, DEADLINE_MS,
     MAX_CHANGED_FOLLOWS, MemoryContent, Operation, PutForm, ReadBody, ReadOutcome, ReadRequest,
-    Reply, RetireForm, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    Refusal, Reply, RetireForm, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde::Serialize;
 
@@ -221,8 +222,11 @@ fn write(client: &mut Client, handle: String, write_id: String, form: WriteForm)
         match answer.body {
             WriteBody::Answered(WriteOutcome::Written { .. }) => return true,
             WriteBody::Answered(WriteOutcome::Unavailable) => is_unknown = true,
-            // This says nothing of an earlier send.
-            WriteBody::Answered(WriteOutcome::Denied) => break,
+            // These say nothing of an earlier send.
+            WriteBody::Answered(WriteOutcome::Denied | WriteOutcome::Missing)
+            | WriteBody::Refused {
+                refusal: Refusal::RecordProtected,
+            } => break,
             _ => return false,
         }
     }
