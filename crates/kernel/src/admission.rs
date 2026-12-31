@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "6373c0440dbabc3359019538dc5ac1e7c8ad77a57a10682a5207a9d95cb198be";
+    "cd2f015b1d29b2964c3d0c02bffd646b62bdd15675112855ee0d7c07b577f159";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -2852,8 +2852,8 @@ fn validate_approval(
 }
 
 /// Whether the stored rows of the approval's chain are valid. The gates of the cascade ask this alone, so a withdrawal
-/// demotes the dependents also where a project's class has ended the approval's support. A later approval of a member, or
-/// the end of the class, could give that support back to a dependent that the withdrawal had passed over.
+/// demotes the dependents also where a project's class has ended the approval's support. Once a later decision makes the
+/// rows valid again, a dependent that the withdrawal had passed over could regain that support when the class ends.
 fn chain_rows_valid(
     envelope: &Envelope<'_>,
     approval_object_id: &str,
