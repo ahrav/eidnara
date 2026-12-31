@@ -282,9 +282,6 @@ pub enum Rows<'a> {
         ids: &'a [&'a str],
         as_of: Option<u64>,
     },
-    /// The rows at the tip that were made behind the commit that made `revision` of the record of `object_id`, newest
-    /// first: the page of a mark (a prototype of the outside seat h447).
-    Since { object_id: &'a str, revision: u64 },
 }
 
 impl Rows<'_> {
@@ -344,6 +341,19 @@ pub trait Daemon: Sync {
         rows: Rows<'_>,
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// The ungated `kernel.read` of the explicit-search surface at the tip for the rows that were made behind the commit
+    /// that made `revision` of the record of `object_id`, newest first: the page of a mark (a prototype of the outside
+    /// seat h447). The default, for an implementation that serves no mark, answers as a daemon that refuses the call.
+    fn since(
+        &self,
+        _route: &Self::Route,
+        _object_id: &str,
+        _revision: u64,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::Answered) }
+    }
 
     /// `kernel.chain` for `ids`, 1 to 64 of them. The answer holds one entry per id, in the order of `ids`, and Find
     /// pairs entries with ids by position.
@@ -444,13 +454,21 @@ impl Daemon for Wire {
                     body["as_of"] = json!(as_of);
                 }
             }
-            Rows::Since {
-                object_id,
-                revision,
-            } => {
-                body["since"] = json!({"object_id": object_id, "revision": revision});
-            }
         }
+        route.call(&body, limit).await
+    }
+
+    async fn since(
+        &self,
+        route: &Route,
+        object_id: &str,
+        revision: u64,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.read");
+        body["surface"] = json!(SURFACE);
+        body["gated"] = json!(false);
+        body["since"] = json!({"object_id": object_id, "revision": revision});
         route.call(&body, limit).await
     }
 

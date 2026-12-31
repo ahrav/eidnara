@@ -1035,11 +1035,14 @@ pub(crate) async fn since<D: Daemon>(
     ) {
         return answer;
     }
-    let rows = Rows::Since {
-        object_id: mark.key,
-        revision: mark.revision,
-    };
-    let Ok(Some(page)) = page(daemon, source, &budget, rows).await else {
+    // The page of the mark, asked once: a call that fails leaves the source `unavailable`.
+    let left = budget.left();
+    if left.is_zero() {
+        return answer;
+    }
+    let asked = daemon.since(source.route, mark.key, mark.revision, left);
+    let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
+    let Ok(Some(page)) = decoded(&budget, source.is_own, asked.await, keep) else {
         return answer;
     };
     if page.is_empty_at(0) {
