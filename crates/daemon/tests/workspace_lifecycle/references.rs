@@ -765,7 +765,8 @@ async fn a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it
 }
 
 /// A deadline that passes behind the commit does not take the checkpoint, since it bounds the commit's admission alone and
-/// no repeat would run the checkpoint. The step ahead of it waits here until the request's deadline has passed.
+/// no repeat would run the checkpoint. The step ahead of it waits here until just behind the request's deadline, which
+/// stands midway in the checkpoint's own five seconds, so that a slow host fails neither the commit nor the checkpoint.
 #[tokio::test]
 async fn a_deadline_that_passes_behind_the_commit_leaves_no_word() {
     let daemon = KernelDaemon::start().await;
@@ -773,7 +774,7 @@ async fn a_deadline_that_passes_behind_the_commit_leaves_no_word() {
     let words = ["lanternquay", "cobaltmooring"];
     told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
     assert_stands(root, &words);
-    let passed = Instant::now() + Duration::from_secs(4);
+    let passed = Instant::now() + Duration::from_millis(2_600);
     let step = ArtifactStorageStep::LogTruncate;
     daemon.store().on_storage_step_for_test(step, move || {
         std::thread::sleep(passed.saturating_duration_since(Instant::now()));
@@ -781,7 +782,7 @@ async fn a_deadline_that_passes_behind_the_commit_leaves_no_word() {
     });
     let operation = vec![retire(words[0], 3)];
     let mut request = commit_request(daemon.project(), "retire", "retire", operation);
-    request["deadline_ms"] = json!(3_000);
+    request["deadline_ms"] = json!(2_500);
     let answer = daemon.call_on(alice, request).await;
     assert!(Instant::now() > passed, "no checkpoint ran");
     assert_eq!(answer["reference"], gone(7), "{answer}");
