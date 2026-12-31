@@ -224,6 +224,35 @@ describe("detectConflicts", () => {
             // `OPENCODE_DISABLE_AUTOCOMPACT=1` from `beforeEach` rules out a compaction conflict.
             expect(result.disposition).toBe(expected.dcp || expected.omo ? "disable" : "none");
         });
+
+        // OpenCode 1.19.6 loads a package that a `file:` URL or a path names as it loads the registry's: `opencode debug
+        // config` lists it under `plugin_origins` and its hooks run, DCP 3.2.2's among them (outside seat h462, record
+        // b04 and the session `dcp-path`).
+        it("finds a copy of DCP that is named by its path", () => {
+            const copy = join(root, "copies", "dcp");
+            mkdirSync(join(copy, "dist"), { recursive: true });
+            writeFileSync(
+                join(copy, "package.json"),
+                JSON.stringify({ name: "@tarquinen/opencode-dcp" }),
+            );
+            writeFileSync(join(copy, "dist", "index.js"), "");
+            for (const entry of [
+                `file://${copy}`,
+                copy,
+                `file://${join(copy, "dist", "index.js")}`,
+            ]) {
+                writeProjectConfig(["@eidnara/opencode@latest", entry]);
+                expect(detectConflicts(projectDir).conflicts.dcpPlugin).toBe(true);
+            }
+        });
+
+        it("passes a package of another name at a path, whatever the path is called", () => {
+            const other = join(root, "copies", "opencode-dcp");
+            mkdirSync(other, { recursive: true });
+            writeFileSync(join(other, "package.json"), JSON.stringify({ name: "my-own-plugin" }));
+            writeProjectConfig([`file://${other}`, other]);
+            expect(detectConflicts(projectDir).conflicts.dcpPlugin).toBe(false);
+        });
     });
 
     describe("OMO detection", () => {

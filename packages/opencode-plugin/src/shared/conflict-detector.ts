@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
 import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
@@ -409,20 +410,43 @@ function checkDcpPlugin(directory: string): boolean {
 }
 
 /**
+ * The `name` in the `package.json` that a `file:` URL or an absolute path leads to: that of the directory itself, or
+ * the nearest above a file in it. A copy of a package under a path is that package to OpenCode, which loads its hooks
+ * as it loads the registry's. `null` where the path leads to no package.
+ */
+function packageNameAtPath(entry: string): string | null {
+    let path: string;
+    try {
+        path = entry.startsWith("file:") ? fileURLToPath(entry) : entry;
+    } catch {
+        return null;
+    }
+    for (let dir = path, depth = 0; depth < 4; dir = dirname(dir), depth += 1) {
+        const manifest = readJsoncFile<unknown>(join(dir, "package.json"));
+        if (isRecord(manifest)) return typeof manifest.name === "string" ? manifest.name : null;
+        if (dirname(dir) === dir) break;
+    }
+    return null;
+}
+
+/**
  *
  *   - "pkg-name"
  *   - "pkg-name@version"
  *   - "@scope/pkg-name"
  *   - "@scope/pkg-name@version"
+ *   - "file:///path/of/a/copy", "/path/of/a/copy": by the `name` of the package there
  *
  */
 export function matchesPackageName(entry: string, canonicalNames: Set<string>): boolean {
-    // The canonical matcher skips URL and path entries because only npm-style entries have canonical package names.
+    if (entry.startsWith("file:") || entry.startsWith("/")) {
+        const name = packageNameAtPath(entry);
+        return name !== null && canonicalNames.has(name);
+    }
+    // A URL has no package name here, and a relative path is relative to the file that lists it, which this is not given.
     if (
-        entry.startsWith("file:") ||
         entry.startsWith("http:") ||
         entry.startsWith("https:") ||
-        entry.startsWith("/") ||
         entry.startsWith("./") ||
         entry.startsWith("../")
     ) {
