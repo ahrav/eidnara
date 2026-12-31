@@ -365,10 +365,13 @@ impl Gateway {
                 if named.contains(&found.key) {
                     continue;
                 }
-                // A key that the first half did not see can lead to the record that the task used.
-                if let (_, Some(record)) = self.read(&found.source, &found.key, found.revision)?
-                    && record.key != used.key
-                {
+                // A key that the first half did not see can lead to the record that the task used. A Read that is not
+                // served takes nothing from the task's result either.
+                let Ok((_, record)) = self.read(&found.source, &found.key, found.revision) else {
+                    say("a record that the saved query names since was not read");
+                    continue;
+                };
+                if let Some(record) = record.filter(|record| record.key != used.key) {
                     let ahead = at < place;
                     let alike = alike(&used.content.summary, &record.content.summary);
                     named_since.push(Since {
