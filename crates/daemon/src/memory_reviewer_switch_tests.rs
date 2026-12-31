@@ -6451,7 +6451,7 @@ async fn a_name_that_ends_the_cited_message_and_a_later_value_are_not_sent() {
     );
 }
 
-/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request. The replaced rule stated again is delivered again, and the next pass changes it by no message that an earlier pass covered.
+/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request. The replaced rule stated again is delivered again. The message that states it was written before the covered one and is published after the pass, so the covered message is later than the restated rule and is not its source: only that an earlier pass covered it keeps the next pass from changing the rule by it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {
     let rig = thursday_stated().await;
@@ -6526,10 +6526,10 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         "the receipt in the Kernel keeps a restarted worker from reading the session again"
     );
 
-    rig.user_states_later("later-2", 1_700_000_100_000, THURSDAY)
+    rig.user_states_later("later-2", 1_699_999_900_000, THURSDAY)
         .await;
     let on_covered = ["s1", "s2"].map(|statement| {
-        json!({"statement": statement, "effect": "replaced", "message": "m1",
+        json!({"statement": statement, "effect": "replaced", "message": "m2",
                "sentence": later, "speaker": "user", "confidence": "high"})
     });
     rig.answers(&[&json!({ "changes": on_covered }).to_string()]);
@@ -6537,13 +6537,13 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     let attempts = detection_attempts(&rig);
     assert_eq!(attempts.len(), sent + 1, "the restated rule is read");
     let request: Value = serde_json::from_str(&attempts[sent].prompt).unwrap();
-    assert_eq!(request["messages"][0]["text"], later);
-    assert_eq!(request["messages"][1]["text"], THURSDAY);
+    assert_eq!(request["messages"][0]["text"], THURSDAY);
+    assert_eq!(request["messages"][1]["text"], later);
     let lists = |text: &str, from: &str| {
         let mut entries = request["statements"].as_array().unwrap().iter();
         entries.any(|entry| entry["text"] == stated(text) && entry["from"] == from)
     };
-    assert!(lists(later, "m1") && lists(THURSDAY, "m2"), "{request}");
+    assert!(lists(later, "m2") && lists(THURSDAY, "m1"), "{request}");
     let block = rig.block().await;
     assert!(
         block.contains(&stated(THURSDAY)) && !block.contains("; contested "),
