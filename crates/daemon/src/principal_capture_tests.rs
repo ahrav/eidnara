@@ -2523,4 +2523,22 @@ async fn outside_h424_a_persons_own_word_shares_her_typed_rule_and_keeps_her_nam
         "available"
     );
     assert_eq!(kernel.tip().unwrap(), tip, "a repeat writes nothing");
+
+    // What her next typing of the same sentence under her name leaves, behind the share, where the model reads it as a
+    // new statement: a repeat is judged by her own records, as at the default branch, so the rule stands twice again.
+    rig.state(ALICE, ("m2", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    let rows = stored(&rig, "typed again under her name, behind the share");
+    let hers = lines(
+        &rig,
+        "typed again under her name, behind the share",
+        ALICE_LATER,
+    )
+    .await;
+    println!(
+        "H424 share | typed again under her name, behind the share | rows that hold the rule: {}; lines in her block: {}",
+        rows.len(),
+        hers.len()
+    );
+    assert_eq!([rows.len(), hers.len()], [4, 2]);
 }
