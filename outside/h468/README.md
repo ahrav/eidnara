@@ -39,6 +39,7 @@ its fixture daemon and scripted model. No provider and no key.
 - `runs/run12a`, `run12b`: the order `l`, twelve runs at one root.
 - `runs/run13a`, `run13b`: the flag `:early` with an earlier form of the extractor, which named a late sentence under
   `duplicate_of` its own earlier record for search; `runs/run14a`, `run14b`: the flag with the extractor as it stands.
+- `runs/run15a`, `run15b`: twelve runs with one reject behind the ninth (`:reject:once`).
 
 In each directory `stdout.log` has one line a run, `<sequence>.json` every reading, and `requests/<sequence>-run<n>-
 <before|after|cured>.txt` the system text and the messages of the second harness's first request, of the first

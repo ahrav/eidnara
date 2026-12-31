@@ -1,0 +1,13 @@
+sequence literal:new:l:reject:once
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-2.json, 13 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 3, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-3.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 4, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-4.json, 13 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 5, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-5.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 6, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-6.json, 13 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 7, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-7.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 8, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-8.json, 13 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 9, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-9.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 10, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-10.json, 13 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 11, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-11.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 12, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-12.json, 13 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET

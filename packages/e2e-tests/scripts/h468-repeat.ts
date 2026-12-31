@@ -29,7 +29,8 @@
  *   `:erase` and `:delete`: behind each run the person cleans up the rule that the run left, by the list's own
  *   `mark_stale` or `explicit_reject` with `--yes`, or by the README's `eidnara-host workspace erase-record` or
  *   `delete-memory`; and `:early`: the first session of each run ends before its sentence is read for memory, as in
- *   the typed walk's cells of that name, and the task, which finds nothing at its first start, begins behind the story.
+ *   the typed walk's cells of that name, and the task, which finds nothing at its first start, begins behind the story;
+ *   and `:once` beside a tidying up: the person does it behind the ninth run alone.
  *
  * Run it from `packages/e2e-tests`, built as the header of `typed-walk.ts` says, with `TMPDIR` set to a directory of
  * the run whose real path has 41 bytes at most, and `H468_OUT` to a directory for the records:
@@ -116,7 +117,7 @@ type Sessions = "fresh" | "resumed" | "open";
  * window itself; `cure`: in each run the person says the correction once more in the first harness's session, behind
  * its first request there, and asks again.
  */
-type Flag = "unmanaged" | "cure" | "early" | Clean;
+type Flag = "unmanaged" | "cure" | "early" | "once" | Clean;
 /**
  * What the person does behind each run, with the rule that the run left: `stale` and `reject` are the list's own
  * `mark_stale` and `explicit_reject` with `--yes`, typed in the run's last session; `erase` and `delete` are the
@@ -947,7 +948,9 @@ async function walk(
             }
             const read = await readByTools(env.dataDir, dir, queryOf(run.noun));
             const list = await running().command("list");
-            const clean = CLEANS.find((way) => flags.includes(way));
+            // With the flag `once`, the person tidies up behind the ninth run alone.
+            const tidies = !flags.includes("once") || at === 8;
+            const clean = tidies ? CLEANS.find((way) => flags.includes(way)) : undefined;
             const left = (await storedRows(host, identity())).find(
                 ({ summary }) => summary === `User stated: ${run.correction}`,
             );
@@ -1103,7 +1106,7 @@ async function main(): Promise<number> {
     const names = process.argv.length > 2 ? process.argv.slice(2) : first;
     // A name is one of `all`, then the sessions where they are not begun anew, then flags.
     const NAME =
-        /^[a-z]+:[a-z]+:[a-gl](:(fresh|resumed|open))?(:(unmanaged|cure|early|stale|reject|erase|delete))*$/;
+        /^[a-z]+:[a-z]+:[a-gl](:(fresh|resumed|open))?(:(unmanaged|cure|early|once|stale|reject|erase|delete))*$/;
     for (const name of names)
         if (!NAME.test(name) || !all.includes(name.split(":").slice(0, 3).join(":")))
             throw new Error(`no sequence ${name}`);
@@ -1137,8 +1140,8 @@ async function main(): Promise<number> {
                 ...string[],
             ];
             const sessions = (["resumed", "open"] as const).find((kind) => rest.includes(kind));
-            const flags = (["unmanaged", "cure", "early", ...CLEANS] as const).filter((flag) =>
-                rest.includes(flag),
+            const flags = (["unmanaged", "cure", "early", "once", ...CLEANS] as const).filter(
+                (flag) => rest.includes(flag),
             );
             console.log(`sequence ${name}`);
             const { readings, log, fault } = await walk(

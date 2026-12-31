@@ -1,0 +1,13 @@
+sequence next:new:l:reject:once
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, OpenCode first, at a checkout's root, mh25 then tb64 of "temporary", task-2.json, 13 s | second harness [mh25]; first harness behind the correction [tb64]; Read [tb64]; task tb64, told `changed` | MET
+run 3, Pi first, at a checkout's root, xr39 then gp71 of "temporary", task-3.json, 10 s | second harness [xr39]; first harness behind the correction [gp71]; Read [gp71]; task gp71, told `changed` | MET
+run 4, OpenCode first, at a checkout's root, nv52 then cj86 of "temporary", task-4.json, 13 s | second harness [nv52]; first harness behind the correction [cj86]; Read [cj86]; task cj86, told `changed` | MET
+run 5, Pi first, at a checkout's root, dx55 then cy56 of "temporary", task-5.json, 10 s | second harness [dx55]; first harness behind the correction [cy56]; Read [cy56]; task cy56, told `changed` | MET
+run 6, OpenCode first, at a checkout's root, dx65 then cy66 of "temporary", task-6.json, 13 s | second harness [dx65]; first harness behind the correction [cy66]; Read [cy66]; task cy66, told `changed` | MET
+run 7, Pi first, at a checkout's root, dx75 then cy76 of "temporary", task-7.json, 10 s | second harness [dx75]; first harness behind the correction [cy76]; Read [cy76]; task cy76, told `changed` | MET
+run 8, OpenCode first, at a checkout's root, dx85 then cy86 of "temporary", task-8.json, 13 s | second harness [dx85]; first harness behind the correction [cy86]; Read [cy86]; task cy86, told `changed` | MET
+run 9, Pi first, at a checkout's root, dx95 then cy96 of "temporary", task-9.json, 11 s | second harness [dx95]; first harness behind the correction [cy96]; Read [cy96]; task cy96, told `changed` | MET
+run 10, OpenCode first, at a checkout's root, dx105 then cy106 of "temporary", task-10.json, 13 s | second harness [dx105]; first harness behind the correction [cy106]; Read [cy106]; task cy106, told `changed` | MET
+run 11, Pi first, at a checkout's root, dx115 then cy116 of "temporary", task-11.json, 10 s | second harness [dx115]; first harness behind the correction [cy116]; Read [cy116]; task cy116, told `changed` | MET
+run 12, OpenCode first, at a checkout's root, dx125 then cy126 of "temporary", task-12.json, 13 s | second harness [dx125]; first harness behind the correction [cy126]; Read [cy126]; task cy126, told `changed` | MET
