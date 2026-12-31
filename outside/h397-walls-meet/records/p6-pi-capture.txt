@@ -1,0 +1,22 @@
+acme: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6; the scripted provider answered 2 requests; the extractor was offered 2 texts
+globex: session 0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6; the scripted provider answered 2 requests; the extractor was offered 2 texts
+files that hold the rule typed by acme: in its own directories=3 in the shared temporary directory, home and project=0 in the directories of globex=0
+  own > <its Pi home>/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T03-57-46-754Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl
+  own > <its data root>/data/eidnara/context/store.db-wal
+  own > <its data root>/data/eidnara/context/kernel/kernel.sqlite-wal
+files that hold the rule typed by globex: in its own directories=3 in the shared temporary directory, home and project=0 in the directories of acme=0
+  own > <its Pi home>/.pi/agent/sessions/--data-tsw-tmp-h397.pwuEH0-proj-pi-repo--/2026-12-31T03-57-47-068Z_0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6.jsonl
+  own > <its data root>/data/eidnara/context/store.db-wal
+  own > <its data root>/data/eidnara/context/kernel/kernel.sqlite-wal
+entries of the shared temporary directory behind the run: 7
+  tmp > eidnara-1001
+  tmp > eidnara-1001/pi
+  tmp > eidnara-1001/pi/data-home-e51ef2e99cbc
+  tmp > eidnara-1001/pi/data-home-e51ef2e99cbc/eidnara.log
+  tmp > eidnara-1001/pi/data-home-f2a2ac709f0f
+  tmp > eidnara-1001/pi/data-home-f2a2ac709f0f/eidnara.log
+  tmp > jiti
+log eidnara-1001/pi/data-home-e51ef2e99cbc/eidnara.log: lines=31 that name capture=1 with a marker=0
+  capture > [2026-12-31T03:57:46.997Z] [eidnara][0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6] transform stage: stage=rust.prefix_guard elapsed=1.8ms phase=capture boundary_index=0 verified=0 taped=false
+log eidnara-1001/pi/data-home-f2a2ac709f0f/eidnara.log: lines=31 that name capture=1 with a marker=0
+  capture > [2026-12-31T03:57:47.455Z] [eidnara][0197a0b0-4d2a-7c3e-8f10-a1b2c3d4e5f6] transform stage: stage=rust.prefix_guard elapsed=1.8ms phase=capture boundary_index=0 verified=0 taped=false
