@@ -1,0 +1,10 @@
+    thread 'tests::memory_auto_delivery_tests::the_generic_commit_route_bounds_a_decisions_object_id_and_lineage' (469132) panicked at crates/daemon/src/./memory_auto_delivery_tests.rs:16449:9:
+    assertion `left == right` failed: id-past-bound: {"known_as_of":3,"merged":[],"receipt":{"commit_seq":3,"replayed":false},"state":{"kind":"available"},"tokens":[{"known_as_of":3,"object_id":"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+    thread 'a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes' (917123) panicked at crates/daemon/tests/portable_gateway_wrong_bytes_once.rs:388:5:
+    11 of 12 commits over the whole log were refused, while Find answered ("complete", 25) and Read "content"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+    thread 'claims::a_backups_pin_keeps_the_address_and_the_artifact_beside_a_live_twin' (961984) panicked at crates/daemon/tests/workspace_lifecycle/route.rs:27:5:
+    assertion `left == right` failed: {"state":{"kind":"invalid","reason":"not_found"}}
+      left: "invalid"
+     right: "available"

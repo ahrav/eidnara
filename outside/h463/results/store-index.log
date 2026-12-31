@@ -1,0 +1,13 @@
+## the index, made with the daemon stopped
+create index exit=0
+index bytes: 1716224
+live rows: 10001
+QUERY PLAN
+|--SEARCH decisions USING INDEX h463_live_words (scope_id=? AND decision_kind=? AND <expr>=? AND <expr>=?)
+`--USE TEMP B-TREE FOR ORDER BY
+## the patched daemon started again on the store
+store not ready: eidnara-host gateway: seeding outcome unknown (unavailable: store_unsupported); sending the statement again replays it, unless its memory was erased
+up exit=1
+2026-12-31T19:26:38Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T19:27:47Z daemon: the user's configuration file /data/tsw/tmp/h463.uiyQLE/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T19:27:47Z daemon: kernel store open failed after 0.09s: kernel store identity does not match this build: "/data/tsw/tmp/h463.uiyQLE/r/idx/eidnara/context/kernel/kernel.sqlite"; to run without it, close every harness, stop the daemon, move the kernel directory aside, then open a harness again, or start the daemon where no harness does; the store then starts empty

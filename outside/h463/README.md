@@ -41,7 +41,7 @@ take: the same key inside the store.
 equal scope, category, summary and rationale, inside the envelope's transaction), 50 in
 `crates/daemon/src/kernel_routes/commit.rs` (where one stands and is not stale, the insert writes nothing and the
 commit's token names it) and 13 in the default branch's `execute.ts` (the tool reads that token). It applies to
-`decead2c2a` and is on no commit of code, since it turns 25 tests of the daemon that it does not mend. The request
+`decead2c2a` and is on no commit of code, since it turns 36 tests of the daemon that it does not mend. The request
 `OUTSIDE-explore-store-form-patch` holds its table: all thirteen roads store one, the seeding roads among them.
 
 ## What stands here
@@ -68,8 +68,9 @@ commit's token names it) and 13 in the default branch's `execute.ts` (the tool r
   a memory, run once at the prototype's bundles (80 pass, 10 skip, 0 fail).
 - `results/limits-masked.log`: a made-up value of a token's shape, which the store kept as sent in both builds.
 - `results/said-again-store.*`, `results/race-store-*`, `results/cost-store-*`, `results/real-harnesses-store-*`,
-  `results/store-form-rust-tests-*.txt`: the store form's table, races, times, end-to-end runs and the daemon's tests
-  that it turns.
+  `results/store-form-rust-tests-*.txt`, `results/store-form-daemon-suite-*.txt`, `results/store-index.log`: the store
+  form's table, races, times, end-to-end runs, the daemon's tests (four files, then the whole crate) and an index made by hand
+  that the daemon refused.
 - `results/limits-erase.log`, `results/limits-builds.log`: the id of an erased memory against three guesses of its text,
   and a create across the tip's build and the prototype.
 - `results/real-harnesses-*.log`: the end-to-end test, three runs at the tip's `execute.ts`, three at `39c2a7641e`
@@ -96,11 +97,11 @@ commit's token names it) and 13 in the default branch's `execute.ts` (the tool r
 - A key of the words in the store, on a copy of a real store: a lookup of 12 to 26 ms without an index, 1.4
   microseconds with a partial index of 204 bytes a live row; nothing of an erased memory stays in it.
 - The store form as a patch: all thirteen roads store one; 1 row in 40 of 40 races; a create of 4.5 ms at 1,000 rows
-  and 10.1 ms at 10,000 with no index; 25 of 620 tests of four of the daemon's test files fail with it.
+  and 10.1 ms at 10,000 with no index; 36 of the daemon's 8,427 tests fail with it, and pass without it.
 
 ## What the runs leave unestablished
 
 The texts were equal in bytes but for blanks at their ends: nothing here measures how often a model's own retry is.
 The daemon is the fixture, with the plugins' snapshot scan as its search. The store-level key is measured as SQL and
-built as a patch that leaves 25 of the daemon's tests failing and has no index. One host, one volume; the times are of
+built as a patch that leaves 36 of the daemon's tests failing and has no index. One host, one volume; the times are of
 one operation and belong to no file of the tree.
