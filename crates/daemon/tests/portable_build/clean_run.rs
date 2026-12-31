@@ -648,12 +648,24 @@ fn paraphrase_set() -> (Vec<String>, Vec<(String, usize)>) {
 /// What the listing names where nothing was corrected: the repository's sixty memories of one web service and its 24
 /// questions in other words. In a project that holds the first 12, 24, 36 or 48 memories, a task with the listing is begun
 /// for each question whose memory is among them; the other memories are stated; and each task is started again. Every
-/// record that a task names since is one that no correction made.
+/// record that a task names since is one that no correction made. With `H399_KEYWORDS` set, each task asks the two
+/// longest words of its question's memory in the question's place, as a host that keeps a short query would.
 #[test]
 #[ignore = "a measurement of outside seat h399: run it by name"]
 fn the_listing_on_the_repository_s_paraphrase_set() {
-    let (memories, questions) = paraphrase_set();
+    let (memories, mut questions) = paraphrase_set();
     assert_eq!((memories.len(), questions.len()), (60, 24));
+    if std::env::var_os("H399_KEYWORDS").is_some() {
+        for (asks, answer) in &mut questions {
+            let mut words: Vec<&str> = (memories[*answer].split(|c: char| !c.is_alphanumeric()))
+                .filter(|word| word.len() >= 4)
+                .collect();
+            // The longest first, and of two of one length the one that stands first.
+            words.sort_by_key(|word| std::cmp::Reverse(word.len()));
+            words.dedup();
+            *asks = words[..2].join(" ");
+        }
+    }
     let mut world = World::open();
     let program = world.program.clone();
     let data_root = world.build.data_root();
