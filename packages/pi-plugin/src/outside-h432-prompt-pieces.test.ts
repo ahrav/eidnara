@@ -5,7 +5,8 @@
 // usage that a prompt cache gives by the rule that Anthropic publishes for its own: a request is kept up to each
 // block that carries a marker, and a later request reads the longest kept part that it opens with, looked for at
 // the ends of its blocks up to its last marker. Bytes over four stand for tokens. It is this file's model of a
-// provider's cache and no measurement of a provider. Nothing here leaves the host.
+// provider's cache and no measurement of a provider: a kept part lives for five minutes, or for an hour where its
+// marker asks for that, from the last request that marked it. Nothing here leaves the host.
 //
 //   PATH=/opt/node/line-24/bin:$PATH bun test src/outside-h432-prompt-pieces.test.ts          (in packages/pi-plugin)
 //   H432_WORKS=<file> ... the same, with the works that the daemon's test `h432_works_of_one_session_for_the_replay`
@@ -22,19 +23,21 @@ import {
     withoutConversationCacheMarkers,
 } from "./memory-capture-native";
 
-type Block = { text: string; marked: boolean };
+/** A block of a request, whether it carries a marker, and the seconds for which the marker asks the cache to keep it. */
+type Block = { text: string; marked: boolean; life: number };
 
 /** The blocks of a Messages request in the order a cache reads them: the system's, then each message's. */
 function blocksOf(body: Record<string, unknown>): Block[] {
     const blocks: Block[] = [];
     const take = (content: unknown) => {
-        if (typeof content === "string") blocks.push({ text: content, marked: false });
+        if (typeof content === "string") blocks.push({ text: content, marked: false, life: 0 });
         for (const block of Array.isArray(content) ? content : []) {
             const { text, cache_control: marker } = block as {
                 text?: string;
-                cache_control?: unknown;
+                cache_control?: { ttl?: string };
             };
-            blocks.push({ text: text ?? "", marked: marker !== undefined });
+            const life = marker?.ttl === "1h" ? 3600 : 300;
+            blocks.push({ text: text ?? "", marked: marker !== undefined, life });
         }
     };
     take(body.system);
@@ -48,7 +51,10 @@ const tokens = (bytes: number) => Math.ceil(bytes / 4);
 
 /** A provider's place: a listener that answers every request and keeps a prompt cache by the published rule. */
 function provider() {
-    const kept = new Set<string>();
+    // Each kept part, and the second at which the cache lets go of it. A test steps the clock.
+    const kept = new Map<string, number>();
+    const clock = { now: 0 };
+    const holds = (part: string) => (kept.get(part) ?? -1) > clock.now;
     const requests: {
         body: Record<string, unknown>;
         read: number;
@@ -72,13 +78,13 @@ function provider() {
             const lastMark = blocks.map((block) => block.marked).lastIndexOf(true);
             let read = 0;
             for (let at = lastMark; at >= 0 && read === 0; at--)
-                if (kept.has(upTo[at] ?? "")) read = Buffer.byteLength(upTo[at] ?? "");
+                if (holds(upTo[at] ?? "")) read = Buffer.byteLength(upTo[at] ?? "");
             const marked = lastMark < 0 ? 0 : Buffer.byteLength(upTo[lastMark] ?? "");
             const written = tokens(marked) >= LEAST_KEPT_TOKENS ? Math.max(0, marked - read) : 0;
             blocks.forEach((block, at) => {
                 const part = upTo[at] ?? "";
                 if (block.marked && tokens(Buffer.byteLength(part)) >= LEAST_KEPT_TOKENS)
-                    kept.add(part);
+                    kept.set(part, clock.now + block.life);
             });
             const fresh = total - read - written;
             requests.push({ body, read, written, fresh });
@@ -138,7 +144,7 @@ function provider() {
             return new Response(stream, { headers: { "content-type": "text/event-stream" } });
         },
     });
-    return { server, requests };
+    return { server, requests, clock };
 }
 
 const model = (port: number): Model<Api> => ({
@@ -346,40 +352,67 @@ it("replays the works of a daemon's session through Pi's executor and counts wha
     if (!path) return;
     const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
     const works = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    // The price of a kept byte and of a read one, as parts of the price of a new one, that Anthropic publishes for a
+    // cache of five minutes and of one hour. The equivalents are arithmetic on them, not a measurement.
+    const prices = { short: 1.25, long: 2, read: 0.1 };
+    const chosen = process.env.PI_CACHE_RETENTION;
     console.log(
-        "H432|B|order|calls|request_bytes|read_bytes|written_bytes|fresh_bytes|reported_input|reported_cache_read|reported_cache_write|blocks_most",
+        "H432|B|retention|seconds_between_works|order|calls|request_bytes|read_bytes|written_bytes|fresh_bytes|equivalents|reported_input|reported_cache_read|reported_cache_write|blocks_most",
     );
-    for (const order of [...new Set(works.map((sent) => sent.order))]) {
-        const { server, requests } = provider();
-        const run = executor(server.port ?? 0);
-        const reported = { input: 0, cache_read: 0, cache_write: 0 };
-        try {
-            for (const sent of works.filter((sent) => sent.order === order)) {
-                const cuts = sent.prompt_cuts as number[] | null;
-                await run(
-                    work({
-                        system: sent.system as string,
-                        prompt: sent.prompt as string,
-                        ...(cuts
-                            ? { promptCuts: cuts, promptMarks: sent.prompt_marks as number[] }
-                            : {}),
-                    }),
-                    new AbortController().signal,
-                    (counts) => {
-                        reported.input += counts.input;
-                        reported.cache_read += counts.cache_read;
-                        reported.cache_write += counts.cache_write;
-                    },
-                );
+    try {
+        for (const retention of ["short", "long"] as const) {
+            // How long a cache is asked to keep a prompt is the user's own choice in Pi.
+            process.env.PI_CACHE_RETENTION = retention;
+            for (const pace of [0, 90, 240, 360, 900, 4000]) {
+                for (const order of [...new Set(works.map((sent) => sent.order))]) {
+                    const { server, requests, clock } = provider();
+                    const run = executor(server.port ?? 0);
+                    const reported = { input: 0, cache_read: 0, cache_write: 0 };
+                    try {
+                        for (const sent of works.filter((sent) => sent.order === order)) {
+                            clock.now += pace;
+                            const cuts = sent.prompt_cuts as number[] | null;
+                            await run(
+                                work({
+                                    system: sent.system as string,
+                                    prompt: sent.prompt as string,
+                                    ...(cuts
+                                        ? {
+                                              promptCuts: cuts,
+                                              promptMarks: sent.prompt_marks as number[],
+                                          }
+                                        : {}),
+                                }),
+                                new AbortController().signal,
+                                (counts) => {
+                                    reported.input += counts.input;
+                                    reported.cache_read += counts.cache_read;
+                                    reported.cache_write += counts.cache_write;
+                                },
+                            );
+                        }
+                    } finally {
+                        await server.stop(true);
+                    }
+                    const sum = (of: (request: (typeof requests)[number]) => number) =>
+                        requests.reduce((all, request) => all + of(request), 0);
+                    const [read, written, fresh] = [
+                        sum((request) => request.read),
+                        sum((request) => request.written),
+                        sum((request) => request.fresh),
+                    ];
+                    const equivalents = Math.round(
+                        prices.read * read + prices[retention] * written + fresh,
+                    );
+                    const most = Math.max(...requests.map(({ body }) => blocksOf(body).length));
+                    console.log(
+                        `H432|B|${retention}|${pace}|${order}|${requests.length}|${read + written + fresh}|${read}|${written}|${fresh}|${equivalents}|${reported.input}|${reported.cache_read}|${reported.cache_write}|${most}`,
+                    );
+                }
             }
-        } finally {
-            await server.stop(true);
         }
-        const sum = (of: (request: (typeof requests)[number]) => number) =>
-            requests.reduce((all, request) => all + of(request), 0);
-        const most = Math.max(...requests.map(({ body }) => blocksOf(body).length));
-        console.log(
-            `H432|B|${order}|${requests.length}|${sum((r) => r.read + r.written + r.fresh)}|${sum((r) => r.read)}|${sum((r) => r.written)}|${sum((r) => r.fresh)}|${reported.input}|${reported.cache_read}|${reported.cache_write}|${most}`,
-        );
+    } finally {
+        if (chosen === undefined) delete process.env.PI_CACHE_RETENTION;
+        else process.env.PI_CACHE_RETENTION = chosen;
     }
-}, 120_000);
+}, 600_000);

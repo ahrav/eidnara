@@ -57,17 +57,25 @@ stored rule and those whose rule the work offered, the memories the project serv
 the ones the tip's order leaves.
 
 Table B (`table-b-replay.txt`), the 60 works of one session (200 rules seeded, four turns a subject) sent by Pi's
-executor: the order, the requests, their bytes, what the listener's cache read, was made to keep and got new, the
-three counts the executor reported for the submit, and the most blocks of a request.
+executor: how long the user has Pi ask a cache to keep a prompt (`short`, five minutes; `long`, an hour), the seconds
+that the test lets the listener's clock run between two works, the order, the requests, their bytes, what the
+listener's cache read, was made to keep and got new, those three at the prices Anthropic publishes (a read 0.1, a
+write 1.25 for five minutes and 2.0 for an hour, of a new byte's price), the three counts the executor reported for
+the submit, and the most blocks of a request. The works were written with no time between them, so their `Held`
+rows carry marks at every pace; a daemon names a mark only where its queue's last work lies at most five minutes
+back.
 
 `derive.sh` prints the shares that the findings quote. `lib-tests-*.txt`: the tests of the daemon's library that
-failed in one whole run under the tip's order and under `held` while the tables ran beside them, and each of the
-latter run again by itself.
+failed in one whole run of the final build under the tip's order (5,103 passed, 11 failed) and under `held` (5,091
+passed, 23 failed), with nothing else of the seat's running, and each of them run again by itself under the same
+order: all pass alone but three under `held`, which hold the tip's order or its crowding-out as their expectation.
 
 ## Limits
 
 The texts are made up and short (a typed message, one assistant text of 400 to 3,200 bytes a turn, one drain a
 turn), and the scripted extractor stores what the script says. No model read a prompt in either order, so nothing
 here says what the order or a held row does to an extraction's answer. No provider was called: the listener's cache
-follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. A
-cache's lifetime is not played. OpenCode's executor is not changed and was not run.
+follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. The
+listener's clock is stepped by the replay; the daemon's own five minutes (it holds rows and names marks only that
+long behind a queue's last work) are in the code and not exercised, since no run of the daemon plays time.
+OpenCode's executor is not changed and was not run.
