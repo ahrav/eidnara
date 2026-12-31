@@ -581,7 +581,8 @@ fn write_step(word: &str) -> &'static str {
         }
         "missing" => {
             "For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new \
-             `write_id` if you decide to make a new write."
+             `write_id` if you decide to make a new write. Where the same write was sent before and answered `unavailable`, \
+             this `missing` leaves open whether that send still takes effect."
         }
         "denied" => {
             "Do not resend; the binding does not allow the request. For a `write`: the binding does \
@@ -593,7 +594,10 @@ fn write_step(word: &str) -> &'static str {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
              earlier write."
         }
-        "record_protected" => "Not retryable: this change is not allowed for the requested pair.",
+        "record_protected" => {
+            "Not retryable: this change is not allowed for the requested pair. Where the same write was sent before and \
+             answered `unavailable`, this refusal leaves open whether that send still takes effect."
+        }
         _ => {
             "For a `write`: its outcome is unknown; send it again a bounded number of times, each with the same \
              `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace \
