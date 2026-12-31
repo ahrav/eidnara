@@ -67,7 +67,7 @@ End-to-end host matrix that exists:
 
 - `packages/e2e-tests/tests/payload-fused-search.test.ts:74`
   `fused search through a built payload` starts a built payload host
-  (`PayloadHost`, `src/rust-runner/payload-host.ts:184`) under the OpenCode
+  (`PayloadHost`, `src/rust-runner/payload-host.ts#PayloadHost`) under the OpenCode
   harness (`RustTestHarness`, `src/rust-harness.ts:239`) and a Pi harness,
   creates one memory before and one after admission in each host, and
   asserts each ranks through `expectDenseOnly`
@@ -137,7 +137,7 @@ is unset.
 ### Q: Does any existing host test reach a lexical contribution?
 
 - Sources examined: `payload-fused-search.test.ts:20`, `:34`, `:41`, `:47`,
-  `:54`, `:55`, `:173-184`; `payload-gateway-memory.test.ts:54-57`;
+  `:54`, `:55`, `:173-184`; `payload-gateway-memory.test.ts:53-56`;
   `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
   `eidnara-search.test.ts:126`, `:146`; `wire.test.ts:585`;
   `query_route_handler.rs:319`.
@@ -147,7 +147,7 @@ is unset.
   beside prose its `lanes` field starts with `exact` and admits `lexical` or
   `dense` after it (`:54`, `:173-184`); no assertion requires `lexical`. The
   gateway payload suite searches with a word its memories hold
-  (`payload-gateway-memory.test.ts:54-57`) through both plugins, with no
+  (`payload-gateway-memory.test.ts:53-56`) through both plugins, with no
   search admission installed, so its results come from the plugins' own
   scan of the stored rows (`payload-fused-search.test.ts:17`, `:139`) and from no fused lane. The Pi unit test
   scripts a dense-only entry; the wire test parses lexical status only; the
