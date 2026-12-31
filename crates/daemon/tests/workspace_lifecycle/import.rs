@@ -202,16 +202,23 @@ async fn an_import_keeps_keys_and_revisions() {
 }
 
 /// With one person named under a new name and the other not, the new name is served the first one's four records, with
-/// that name as their author, and the old names are served none of the eight. No line of the target holds the second one's
-/// records, and the operator is told that four are left.
+/// that name as their author, and the old names are served none of the eight. The commit log names her as the actor of her
+/// four lines. No line of the target holds the second one's records, and the operator is told that four are left.
 ///
-/// Rejects a carry under the same name with no word of the operator's, since that name can be another person here, and one
-/// that stores a person's record for the whole workspace.
+/// Rejects a carry under the same name with no word of the operator's, since that name can be another person here, one
+/// that stores a person's record for the whole workspace, and an audit that names the program where a person's route wrote.
 #[tokio::test]
 async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
     let roots = Roots::lay().await;
     let imported = import_of(&roots.second, &NAMED, &roots.file, &["alice=ada=1"]);
     assert_eq!(imported, done(11, 13, 4, 4));
+    // The commit log names the new person as the actor of each of her four lines, and the program for the ten others.
+    let commits = |of: &str| {
+        let sql = "SELECT COUNT(*) FROM commit_log WHERE producer='eidnara-host' AND cause='workspace_import'";
+        count(&roots.second, &format!("{sql}{of}"))
+    };
+    let by_actor = [" AND actor='ada=1'", " AND actor='eidnara-host'", ""].map(commits);
+    assert_eq!(by_actor, [4, 10, 14]);
     let own = [keys_of("hers", 4), keys_of("his", 4)].concat();
     let hers = read_as(&roots.second, "ada=1", &own);
     for (at, answer) in hers[..4].iter().enumerate() {
@@ -325,16 +332,17 @@ fn assert_refused(root: &Path, named: &[&str], file: &Path, people: &[&str], exp
     assert_eq!(standing_in(root), ahead, "{expected:?}");
 }
 
-/// A file that is cut or has another byte, one of another form, of another version, with a word that the form does not know
-/// or with a corrected line that nothing replaces, one with an id on two lines, with an id, a lineage or a text that no
-/// commit takes, and one that is not there; a target that is archived, that holds a key with another text or for another
-/// person, or that holds more than a page or would with the file; a run behind the erase of an imported memory; the file's
-/// own data root, into another workspace and, behind a delete, into the same one and into that other one, which brings
-/// nothing back; and a daemon that is gone. Each ends with status 1 and its own line, and no row changes.
+/// A file that is cut or has another byte, a whole file ahead of further bytes or a byte past the bound, one of another
+/// form, of another version, with a word that the form does not know or with a corrected line that nothing replaces, one
+/// with an id on two lines, with an id, a lineage or a text that no commit takes, and one that is not there; a target that
+/// is archived, that holds a key with another text, as the correction of another line or for another person, or that
+/// holds more than a page or would with the file; a run behind the erase of an imported memory; the file's own data root,
+/// into another workspace and, behind a delete, into the same one and into that other one, which brings nothing back; and
+/// a daemon that is gone. Each ends with status 1 and its own line, and no row changes.
 ///
 /// Rejects a reader that takes a part of a file for the whole, one that finds a line's fault behind the first write, a
-/// second text or a second person under one key in silence, a page bound that is asked of the file or of the target alone,
-/// and an erased or a deleted memory that comes back.
+/// second text, a second predecessor or a second person under one key in silence, a page bound that is asked of the file
+/// or of the target alone, and an erased or a deleted memory that comes back.
 #[tokio::test]
 async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let roots = Roots::lay().await;
@@ -424,10 +432,18 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         let digest = sha256_hex(body.as_bytes());
         format!("{body}{{\"lines\":17,\"sha256\":\"{digest}\"}}\n")
     };
-    let most = portable_gateway::MOST_BYTES;
+    // The page of an export holds at most 8 MiB of lines, and the first and the last line of its file stand in a ninth.
+    let most = 9 << 20;
     assert_eq!(whole(most).len(), most);
-    let longer = roots.file_with("longer", whole(most + 1) + "a further line\n");
-    assert_refused(second, &NAMED, &longer, &BOTH, not_taken(not_whole));
+    let further = "a further line\n";
+    for longer in [
+        whole(most + 1) + further,
+        whole(most) + further,
+        whole(most + 1),
+    ] {
+        let longer = roots.file_with("longer", longer);
+        assert_refused(second, &NAMED, &longer, &BOTH, not_taken(not_whole));
+    }
     let longest = roots.file_with("longest", whole(most));
     assert_eq!(import_of(second, &NAMED, &longest, &BOTH), done);
     let ahead = |text: String| {
@@ -447,6 +463,13 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         let another = ahead(changed(3, member, value));
         assert_refused(second, &NAMED, &another, &BOTH, text.clone());
     }
+    // The shown line as the correction of one that the target lacks.
+    let mut before = line_of("before");
+    before["state"] = json!("corrected");
+    let mut corrects = [vec![before], lines.clone()].concat();
+    corrects[4]["replaces"] = json!("before");
+    let corrects = roots.file_with("another", file_of(&corrects));
+    assert_refused(second, &NAMED, &corrects, &BOTH, text);
     let person = not_taken("the workspace holds a memory of the file for another person");
     let again = ahead(roots.text.clone());
     assert_refused(second, &NAMED, &again, &["alice=ada"], person);
@@ -575,12 +598,13 @@ const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb
 /// memory tool; an author whom no `--principal` names is left out. A line of a lower class than the one before it stands
 /// at that one's class, and one of another category in its own. A line that stands live where the file retires it, as
 /// behind a run that stopped there, is retired by the next run. An id that is the daemon's own stops the run at its line.
-/// A run that names an author whom an earlier one did not finds that one's receipt for a memory that no read shows since.
+/// A run that names an author whom an earlier one did not finds that one's receipt for a memory that no read shows since,
+/// and counts a record as without its author where any of its lines lacks the author.
 ///
 /// Rejects a correction sent on the route of a person whom the daemon refuses it, an author's old name or term under the
 /// new data root, a line number among the carried lines alone, a run that takes a line for done by its text alone, one
-/// that can never carry a person's records once their shared memory is rejected, and a memory stored without its author
-/// where the daemon refused that author's name.
+/// that can never carry a person's records once their shared memory is rejected, a memory stored without its author
+/// where the daemon refused that author's name, and a count of lost authors by each record's last line alone.
 #[tokio::test]
 async fn a_line_is_stored_by_the_rules_of_the_target() {
     let state = private_dir();
@@ -686,13 +710,51 @@ async fn a_line_is_stored_by_the_rules_of_the_target() {
         line("open2", ALICE, tool, behind("open")),
         line("both", ALICE, tool, json!({"state": "corrected"})),
         line("both2", BOB, tool, behind("both")),
+        line("mixed", BOB, tool, json!({"state": "corrected"})),
+        line("mixed2", ALICE, tool, behind("mixed")),
         line("kept", ALICE, tool, json!({"own": ALICE})),
     ];
-    assert_eq!(import(&lines, &[]), without_author(2, done(2, 4, 0, 1)));
+    assert_eq!(import(&lines, &[]), without_author(3, done(3, 6, 0, 1)));
     let reject = vec![mark("open2", "explicit_reject")];
     put(&daemon, &unmapped_root(SUBJECT), "reject", reject).await;
-    let told = without_author(1, done(3, 5, 1, 0));
+    // Of `both` the last line lacks its author, of `mixed` the first one.
+    let told = without_author(2, done(4, 7, 1, 0));
     assert_eq!(import(&lines, &["alice=ada"]), told);
+    daemon.shutdown();
+}
+
+/// The term of the name of 256 bytes `n`, in the way of [`ALICE`]: `printf 'eidnara.principal.v1\0\0\0\0\0\0\1\0'` and the
+/// name.
+const LONGEST: &str = "principal:741fa2293209eb06d3be8a6076a77184836a80ef5298e6b7ea126c61fd9acb7f";
+
+/// A key of 512 bytes, a lineage of 8,192, a text of 512 KiB and a name of 256 bytes are the longest that a commit and a
+/// Bind take. A file that holds them is stored whole, the record of the person with the longest name among them, and the
+/// target gives the file's lines again.
+///
+/// Rejects a bound that is asked one byte early: it refuses a memory that the daemon of the first data root stored, or a
+/// name that a Bind takes.
+#[tokio::test]
+async fn a_memory_of_the_longest_lengths_is_carried() {
+    let state = private_dir();
+    let root = root_of(&state);
+    let daemon = start_for_seeding(&root).await;
+    let mut keyed = line_of(&"k".repeat(512));
+    keyed["lineage"] = json!("l".repeat(8192));
+    let mut wide = line_of("wide");
+    wide["summary"] = json!("x".repeat(512 << 10));
+    let mut hers = line_of("hers");
+    (hers["own"], hers["author"]) = (json!(ALICE), json!(ALICE));
+    hers["rationale"] = json!("x".repeat(512 << 10));
+    let mut lines = [keyed, wide, hers];
+    let file = root.join("memories");
+    std::fs::write(&file, file_of(&lines)).unwrap();
+    let name = "n".repeat(256);
+    let people = [format!("alice={name}"), format!("{name}=bob")];
+    let people = people.each_ref().map(String::as_str);
+    assert_eq!(import_of(&root, &NAMED, &file, &people), done(3, 3, 1, 0));
+    (lines[2]["own"], lines[2]["author"]) = (json!(LONGEST), json!(LONGEST));
+    let shown = revisions(&hand_out(&root, &NAMED, &root.join("again")));
+    assert_eq!(shown, lines);
     daemon.shutdown();
 }
 
@@ -816,9 +878,11 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
 }
 
 /// A wrong argument is a usage error with status 2 that repeats no value: a pair with no `=`, with an empty side or with a
-/// name past a Bind's bound, one old name twice, and `--principal` in the place of another value.
+/// name past a Bind's bound, one old name twice, `--principal` in the place of another value, and a workspace, a directory
+/// or an operator that no other act of the entry takes.
 ///
-/// Rejects a parser that takes the last of two new names, and one that drops a pair which it cannot read.
+/// Rejects a parser that takes the last of two new names, one that drops a pair which it cannot read, and one that sends
+/// on an id which the entry refuses everywhere else.
 #[test]
 fn a_wrong_argument_of_import_is_a_usage_error() {
     let state = tempfile::tempdir().expect("a data root");
@@ -832,11 +896,33 @@ fn a_wrong_argument_of_import_is_a_usage_error() {
         "zebrine",
     ];
     let wide = format!("zebrine={}", "n".repeat(257));
+    let (wide_id, wide_operator) = ("w".repeat(257), "o".repeat(513));
+    let operator = "--operator requires 1 to 512 bytes that are not all blank";
     let pair = "--principal requires <old>=<new>, each of 1 to 256 bytes";
     for (args, further, reason) in [
         (&whole[..4], &[][..], "workspace import requires --from"),
         (&whole[..2], &[], "workspace import requires --operator"),
         (&whole[2..], &[], "workspace import requires --workspace"),
+        (
+            &whole[2..],
+            &["--workspace", &wide_id],
+            "--workspace requires 1 to 256 bytes",
+        ),
+        (
+            &whole,
+            &["--directory", "zebrine"],
+            "--directory requires an absolute path of at most 4096 bytes",
+        ),
+        (
+            &whole[4..],
+            &["--workspace", "w", "--operator", " "],
+            operator,
+        ),
+        (
+            &whole[4..],
+            &["--workspace", "w", "--operator", &wide_operator],
+            operator,
+        ),
         (&whole, &["--principal", "zebrine"], pair),
         (&whole, &["--principal", "zebrine="], pair),
         (&whole, &["--principal", "=zebrine"], pair),
