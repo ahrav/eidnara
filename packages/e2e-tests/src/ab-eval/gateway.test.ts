@@ -1188,5 +1188,99 @@ describe("what a request offers and what its turn did", () => {
                     expect(gateway.scriptMismatches).toBe(0);
                 },
             ));
+
+        describe("behind a compaction of the harness's own", () => {
+            const says = (role: string, value: string) => ({ role, content: text(value) });
+            const summary = [
+                says("user", "An invented question."),
+                says("assistant", "An invented summary."),
+            ];
+            const followUp = says("user", "An invented word to go on.");
+            const listed = [
+                { role: "assistant", content: [use("t1", "bash", { command: "ls one" })] },
+                { role: "user", content: [result("t1", "one")] },
+            ];
+            const bashStep = (command: string) => ({
+                kind: "tool" as const,
+                tool: "bash" as const,
+                command,
+                description: "Lists.",
+            });
+
+            /** The answer to `messages` in a turn of history with `steps`, who asked, and what was counted and forwarded. */
+            async function answered(steps: Turn["steps"], messages: object[]) {
+                let forwarded = 0;
+                let met = {};
+                await withGateway(
+                    async () => ({ usage: {}, forwarded: ++forwarded }),
+                    async (gateway, _, heard) => {
+                        const lived = { ...turn(prompt), steps };
+                        gateway.scope = { ...(gateway.scope as TurnScope), turn: lived };
+                        const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                            method: "POST",
+                            body: JSON.stringify({ messages, toolConfig: bash }),
+                        });
+                        const events = await sent.text();
+                        const callers = heard.map(({ record }) => record.caller);
+                        met = { events, callers, count: gateway.scriptMismatches, forwarded };
+                    },
+                );
+                return met;
+            }
+
+            it("serves the last text again to a turn whose steps are done", async () => {
+                const steps = [bashStep("ls one"), { kind: "text" as const, text: "One file." }];
+                const messages = [
+                    ...summary,
+                    says("user", "An earlier prompt."),
+                    says("assistant", "An earlier answer."),
+                    ask,
+                    ...listed,
+                    says("assistant", "One file."),
+                    followUp,
+                ];
+                expect(await answered(steps, messages)).toEqual({
+                    events: expect.stringContaining('"text":"One file."'),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+            });
+
+            it("answers a turn that is done as ended where its last step is a tool call", async () => {
+                const messages = [...summary, ask, ...listed, followUp];
+                expect(await answered([bashStep("ls one")], messages)).toEqual({
+                    events: expect.stringContaining('"text":"Done."'),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+            });
+
+            it("goes on with the next step of a turn that it stands in", async () => {
+                const steps = [
+                    bashStep("ls one"),
+                    bashStep("ls two"),
+                    { kind: "text" as const, text: "Two files." },
+                ];
+                const messages = [...summary, ask, ...listed, followUp];
+                expect(await answered(steps, messages)).toEqual({
+                    events: expect.stringContaining("ls two"),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+            });
+
+            it("forwards and counts a request that holds the turn's prompt nowhere", async () => {
+                const steps = [{ kind: "text" as const, text: "Going on." }];
+                expect(await answered(steps, [...summary, followUp])).toEqual({
+                    events: expect.not.stringContaining("Going on."),
+                    callers: ["main"],
+                    count: 1,
+                    forwarded: 1,
+                });
+            });
+        });
     });
 });
