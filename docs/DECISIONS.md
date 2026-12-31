@@ -2982,10 +2982,10 @@ exception and no precedent.
   read for memory only where the user opened that very session again.
 - A mark holds no text. It holds a digest, under a random salt, of the credentials in the environment, of the address
   that is found first of each provider that the harness calls elsewhere, of the project's path and of the user's
-  `principal`. An opening offers only what is marked under its own. So what is typed behind a gateway, of which the daemon would take
-  nothing (D89), stays out of the next session without one or behind another one, also where no daemon was there to say
-  so. A digest without a salt, as the plugin uses it in memory, could be compared from one file to the next, so none is
-  written. Pi's mark also names the session, the project's path and the messages.
+  `principal`. An opening offers only what is marked under its own. So what is typed behind a gateway, of which the
+  daemon would take nothing (D89), stays out of the next session without one or behind another one, also where no daemon
+  was there to say so. A digest without a salt, as the plugin uses it in memory, could be compared from one file to the
+  next, so none is written. Pi's mark also names the session, the project's path and the messages.
 - OpenCode's mark stands on each message as it is typed, since the plugin cannot change a message later. So an opening
   offers again there what the daemon has had. Pi's plugin can write into the session at any time, and marks the messages
   of an offer that failed, so that not every prompt gets a record.
