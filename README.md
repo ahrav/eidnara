@@ -121,8 +121,9 @@ sessions, and a long session keeps working inside its context window where the h
   since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
   and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
   returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
-  exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
-  `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
+  exits with 1 on a failure, and where it finds neither harness and has no terminal to ask in. Where both are installed
+  and there is no terminal, it checks both. `eidnara doctor --force` writes, so there it repairs nothing until you name
+  one. To check one alone, add `--harness opencode` or `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
   the early part of a long session away from the model. It says so and changes nothing. `/eidnara-wrapup` has Eidnara
   summarize the older part of the session now, with effect from your next message, and leaves at least the newest 20
   messages as they are; a number behind it says another number to leave at least. It runs in a session of your own and
@@ -1972,8 +1973,8 @@ plugins refuse to start over a key that the schema does not hold, and name it an
 alone they drop with a warning. They follow your own `enabled`, and read one that is no boolean as `true` with a
 warning, while the daemon takes it for a no: memory is off, and a session gets no new summary. They ignore a project's
 `enabled` with a warning in the plugin's log, in `eidnara doctor`, which prints the first four warnings of a
-configuration, and in a notice of OpenCode's terminal at its start, which lists the first five, and go on, while the
-daemon keeps that project's memory off unless the value is `true`. The
+configuration, and in a notice at the start, where OpenCode's terminal lists the first five and Pi shows each one, and
+go on, while the daemon keeps that project's memory off unless the value is `true`. The
 pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
 
 A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its

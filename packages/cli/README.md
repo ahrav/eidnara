@@ -21,7 +21,10 @@ eidnara --help
 ```
 
 `doctor` checks the only installed harness, or asks which ones when several are
-installed. Where it has to ask and has no terminal, it checks nothing and fails.
+installed. With no terminal to ask in, it checks each installed one, and where
+it finds none it checks nothing and fails.
+`doctor --force` writes, so without a terminal it needs `--harness` where
+several are installed.
 `doctor --issue` asks for the title of its report, so without a terminal it
 writes none and fails, also with `--harness`.
 `setup` configures one harness per run: it uses the only installed harness, or
