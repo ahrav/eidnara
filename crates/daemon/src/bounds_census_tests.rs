@@ -180,22 +180,198 @@ async fn bounds_census_another_persons_first_page_parks_the_owners_passes() {
     a_parked_first_page(Some("alice"), 9, "same root, another person").await;
 }
 
-/// A first page of a foreign route ends the series that the owner has under way, and the owner's next page is refused.
+/// The count of series that stand at once is one for the data root: 64 sessions of one tenant that each hold a first
+/// page refuse the first page of a session that used nothing, and its unpaged pass goes on.
 #[tokio::test(flavor = "current_thread")]
-async fn bounds_census_a_foreign_first_page_ends_the_owners_series() {
+async fn bounds_census_sixty_four_parked_series_refuse_the_next_sessions_first_page() {
+    let bound = "page-collector/64 series a data root";
+    let (handler, _store, dir, _roots) = page_site(None).await;
+    let loud = dir.path().join("loud-project");
+    std::fs::create_dir_all(&loud).unwrap();
+    let quiet = pass_of("quiet", "q1", 1, "q");
+    let mine = page(&quiet, quiet["messages"].clone(), "mine", 0, 2);
+    for index in 0..TRANSFORM_PAGE_MAX_PENDING as u16 {
+        let session = format!("loud-{index}");
+        bind_under(&handler, 100 + index, &loud, &session, None);
+        let pass = pass_of(&session, "l1", 1, "loud");
+        let first = page(&pass, pass["messages"].clone(), "series", 0, 2);
+        let answer = passed(&handler, 100 + index, first).await;
+        if index == 0 || index + 1 == TRANSFORM_PAGE_MAX_PENDING as u16 {
+            out(
+                bound,
+                &format!("1 the loud tenant's session {index}: page 0 of 2"),
+                &answer,
+            );
+        }
+        assert!(answer.contains("\"staged\":true"), "{answer}");
+    }
+    {
+        let pages = handler.transform_pages.lock().unwrap();
+        println!(
+            "BOUND\t{bound}\t2 the coordinator\tpending_transform_count={} total_staged_bytes={}",
+            pages.pending_transform_count, pages.total_staged_bytes
+        );
+    }
+    out(
+        bound,
+        "3 the quiet tenant's page 0 of 2 (another root, another id)",
+        &passed(&handler, 12, mine.clone()).await,
+    );
+    out(
+        bound,
+        "4 the quiet tenant's unpaged pass",
+        &passed(&handler, 12, quiet).await,
+    );
+    let own = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]);
+    let halves = own["messages"].as_array().unwrap().clone();
+    out(
+        bound,
+        "5 the first root's session: page 0 of 2",
+        &passed(&handler, 7, page(&own, json!([halves[0]]), "own", 0, 2)).await,
+    );
+}
+
+/// One series may hold the whole of the bytes that every session's pages share.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_one_series_takes_the_staged_bytes_of_every_session() {
+    let bound = "page-collector/128 MiB of pages a data root";
+    let (handler, _store, dir, _roots) = page_site(None).await;
+    let loud = dir.path().join("loud-project");
+    std::fs::create_dir_all(&loud).unwrap();
+    bind_under(&handler, 100, &loud, "loud", None);
+    let filler = "x".repeat(500 * 1024);
+    let pass = pass_of("loud", "l1", 1, &filler);
+    let (mut staged, mut last) = (0usize, String::new());
+    for index in 0..400 {
+        let next = page(&pass, pass["messages"].clone(), "big", index, 400);
+        last = passed(&handler, 100, next).await;
+        if !last.contains("\"staged\":true") {
+            break;
+        }
+        staged += 1;
+    }
+    let (count, bytes) = {
+        let pages = handler.transform_pages.lock().unwrap();
+        (pages.pending_transform_count, pages.total_staged_bytes)
+    };
+    println!(
+        "BOUND\t{bound}\t1 the loud session's series\tpages staged={staged} pending_transform_count={count} total_staged_bytes={bytes}"
+    );
+    out(bound, "2 the loud session's next page", &last);
+    {
+        let pages = handler.transform_pages.lock().unwrap();
+        println!(
+            "BOUND\t{bound}\t2a the coordinator behind the refusal\tpending_transform_count={} total_staged_bytes={}",
+            pages.pending_transform_count, pages.total_staged_bytes
+        );
+    }
+}
+
+/// The same, with the series stopped one page short of the bound: what a session that used nothing is answered.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_a_long_series_refuses_the_next_sessions_first_page() {
+    let bound = "page-collector/128 MiB of pages a data root";
+    let (handler, _store, dir, _roots) = page_site(None).await;
+    let loud = dir.path().join("loud-project");
+    std::fs::create_dir_all(&loud).unwrap();
+    bind_under(&handler, 100, &loud, "loud", None);
+    let filler = "x".repeat(500 * 1024);
+    let pass = pass_of("loud", "l1", 1, &filler);
+    let one = serde_json::to_vec(&page(&pass, pass["messages"].clone(), "big", 0, 400))
+        .unwrap()
+        .len();
+    let fit = TRANSFORM_PAGE_MAX_STAGED_BYTES / one;
+    for index in 0..fit {
+        let next = page(&pass, pass["messages"].clone(), "big", index, 400);
+        let answer = passed(&handler, 100, next).await;
+        assert!(answer.contains("\"staged\":true"), "{index}: {answer}");
+    }
+    let (count, bytes) = {
+        let pages = handler.transform_pages.lock().unwrap();
+        (pages.pending_transform_count, pages.total_staged_bytes)
+    };
+    println!(
+        "BOUND\t{bound}\t3 the loud session's series, one page short\tpages staged={fit} of {one} bytes each, pending_transform_count={count} total_staged_bytes={bytes}"
+    );
+    let quiet = pass_of("quiet", "q1", 1, &filler);
+    out(
+        bound,
+        "4 the quiet tenant's page 0 of 2, of the same size",
+        &passed(
+            &handler,
+            12,
+            page(&quiet, quiet["messages"].clone(), "mine", 0, 2),
+        )
+        .await,
+    );
+    let small = pass_of("quiet", "q1", 1, "q");
+    out(
+        bound,
+        "5 the quiet tenant's page 0 of 2, of one short message",
+        &passed(
+            &handler,
+            12,
+            page(&small, small["messages"].clone(), "mine", 0, 2),
+        )
+        .await,
+    );
+    out(
+        bound,
+        "6 the quiet tenant's unpaged pass",
+        &passed(&handler, 12, small).await,
+    );
+}
+
+/// Sixteen passes at once for the data root: with the sixteen places taken, a session that used nothing is refused.
+/// The places are taken here by their permits and by no pass: what holds a place for how long is not measured.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_sixteen_passes_at_once_for_the_data_root() {
+    let bound = "transform admission/16 passes a data root";
+    let (handler, _store, _dir, _roots) = page_site(None).await;
+    let quiet = pass_of("quiet", "q1", 1, "q");
+    out(
+        bound,
+        "1 the quiet tenant's pass, no place taken",
+        &passed(&handler, 12, quiet.clone()).await,
+    );
+    let taken: Vec<_> = (0..crate::transform_unit::TRANSFORM_ADMISSION_PERMITS)
+        .map(|_| {
+            Arc::clone(&handler.transform_admission)
+                .try_acquire_owned()
+                .unwrap()
+        })
+        .collect();
+    println!("BOUND\t{bound}\t2 places taken\t{}", taken.len());
+    let mut next = pass_of("quiet", "q2", 2, "r");
+    next["messages"] = json!([ck("q1", 1, "q"), ck("q2", 2, "r")]);
+    out(
+        bound,
+        "3 the quiet tenant's pass",
+        &passed(&handler, 12, next.clone()).await,
+    );
+    drop(taken);
+    out(
+        bound,
+        "4 the quiet tenant's pass, the places free again",
+        &passed(&handler, 12, next).await,
+    );
+}
+
+/// A first page of a foreign route against a series that the owner has under way, and the owner's first page against
+/// a series that the foreign route has parked. Each attempt of the owner has an id of its own and a longer window.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_a_foreign_first_page_and_the_owners_series() {
     let bound = "page-collector/owner's series";
     let (handler, _store, _dir, _roots) = page_site(None).await;
     let own = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]);
     let halves = own["messages"].as_array().unwrap().clone();
-    let first = page(&own, json!([halves[0]]), "own", 0, 2);
-    let last = page(&own, json!([halves[1]]), "own", 1, 2);
-    out(
-        bound,
-        "1 the owner's page 0 of 2",
-        &passed(&handler, 7, first.clone()).await,
-    );
     let theirs = pass_of("ses", "x1", 1, "another conversation");
     let foreign = page(&theirs, theirs["messages"].clone(), "theirs", 0, 2);
+    out(
+        bound,
+        "1 the owner's page 0 of 2, series own-1",
+        &passed(&handler, 7, page(&own, json!([halves[0]]), "own-1", 0, 2)).await,
+    );
     out(
         bound,
         "2 the second root's page 0 of 2",
@@ -203,32 +379,36 @@ async fn bounds_census_a_foreign_first_page_ends_the_owners_series() {
     );
     out(
         bound,
-        "3 the owner's page 1 of 2",
-        &passed(&handler, 7, last.clone()).await,
+        "3 the owner's page 1 of 2, series own-1",
+        &passed(&handler, 7, page(&own, json!([halves[1]]), "own-1", 1, 2)).await,
     );
     out(
         bound,
-        "4 the owner's page 0 of 2, sent again",
-        &passed(&handler, 7, first.clone()).await,
-    );
-    out(
-        bound,
-        "5 the second root's page 0 of 2, sent again",
+        "4 the second root's page 0 of 2, sent again",
         &passed(&handler, 8, foreign).await,
     );
+    let longer = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b"), ck("m3", 3, "c")]);
+    let thirds = longer["messages"].as_array().unwrap().clone();
     out(
         bound,
-        "6 the owner's page 1 of 2",
-        &passed(&handler, 7, last.clone()).await,
+        "5 the owner's page 0 of 2, series own-2",
+        &passed(
+            &handler,
+            7,
+            page(&longer, json!([thirds[0], thirds[1]]), "own-2", 0, 2),
+        )
+        .await,
     );
     out(
         bound,
-        "7 the owner's page 0 of 2, a third time",
-        &passed(&handler, 7, first).await,
+        "6 the owner's page 1 of 2, series own-2",
+        &passed(
+            &handler,
+            7,
+            page(&longer, json!([thirds[2]]), "own-2", 1, 2),
+        )
+        .await,
     );
-    out(
-        bound,
-        "8 the owner's page 1 of 2",
-        &passed(&handler, 7, last).await,
-    );
+    let logs = handler.transform_page_discard_logs.lock().unwrap().clone();
+    println!("BOUND\t{bound}\t7 the daemon's lines of ended series\t{logs:?}");
 }
