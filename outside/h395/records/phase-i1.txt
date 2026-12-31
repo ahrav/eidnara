@@ -1,0 +1,37 @@
+## I1
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-6 /eidnara-memory-mark explicit_reject mem_3d94cd29415926cc6de40dfbcfbfbdbf   (a dialog answers yes)
+outcome: applied
+questions: ["The memory, as the list shows it:\n- mem_3d94cd29415926cc6de40dfbcfbfbdbf\n  not in block: Always run the tests before committing.\n\nexplicit_reject on mem_3d94cd29415926cc6de40dfbcfbfbdbf changes what is served (active -> rejected):\n- explicit_search: labeled -> hidden\n\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back."]
+answer: ## Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_3d94cd29415926cc6de40dfbcfbfbdbf
+The memory's text stays in the store and is hidden from every read.
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+Receipt #23.
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## I2
+call: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-6 toolCallId=call-i2 action=create args={"content":"Always run the tests before committing.","category":"PROJECT_RULES"}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":24,\"knownAsOf\":24,\"objectId\":\"mem_e5818d96bb3e3b41861bf45eb6bee64e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e5818d96bb3e3b41861bf45eb6bee64e\"]}"}
+count: {"memories":10,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## I3
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-6 toolCallId=call-i3 action=create args={"content":"Always run the tests before committing.","category":"PROJECT_RULES","forProject":true}
+{"atMs":31,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":25,\"knownAsOf\":25,\"objectId\":\"mem_0254a7bfca7e62b18143ca438fc9cac2\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0254a7bfca7e62b18143ca438fc9cac2\"]}"}
+count: {"memories":11,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## I4
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-6 toolCallId=call-i4 action=create args={"content":"Before a commit, the tests are run.","category":"PROJECT_RULES"}
+{"atMs":27,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":26,\"knownAsOf\":26,\"objectId\":\"mem_b6c84dcbced690984720bd9a33452c39\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_b6c84dcbced690984720bd9a33452c39\"]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## I5
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-6 /eidnara-memory-mark list tests
+parsedAs: {"page":1,"words":["tests"]}
+list: 3 of 9 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "tests".
+
+- mem_b6c84dcbced690984720bd9a33452c39
+  not in block (written with the memory tool; a search finds it): Before a commit, the tests are run.
+- mem_0254a7bfca7e62b18143ca438fc9cac2
+  not in block (written with the memory tool; a search finds it): Always run the tests before committing.
+- mem_e5818d96bb3e3b41861bf45eb6bee64e
+  not in block (written with the memory tool; a search finds it): Always run the tests before committing.
+
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

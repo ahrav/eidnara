@@ -1,0 +1,16 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tmp-h395-explore2.test.ts:
+create: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_5612c9aeb15d70c895e00893a7625b67","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5612c9aeb15d70c895e00893a7625b67"]}
+requests of turn 1: 1 has <project-memory>: true has the disagreement sentence: false has the note's words: false has the file's words: true
+published: true the search's result as the model is given it: Found 1 result for \"indent tabs spaces\":\n\n[1] [memory] score=1.00 id=mem_5612c9aeb15d70c895e00893a7625b67 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Indent with tabs, never with spaces.","is_error":false,"cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"max_tokens":8192,"stream":true,"system":[{"type":"text","text":"You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, 
+turn 2 has the disagreement sentence: false disagree anywhere: false
+seeded: {"effectiveMaturity":"verified","disposition":"active","visibility":"automatic"}
+control, requests: 1 has the disagreement sentence: true has the rule in a block: true <project-memory>\n<PROJECT_RULES>\nmem_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: Indent with tabs, never with spaces.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"}]},{"role":"user","content":[{"type":"text","text":"(no new content since last materialization)"}]},{"role":"user","content":[{"type":"text","text":"Reformat src/main.rs, please.","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"max_tokens":8192,"stream":true,"system":[{"type":"text","text":"You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tool
+(pass) a note that disagrees with the rule file > prints what the model is given [1877.65ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [3.00s]
+END status=0

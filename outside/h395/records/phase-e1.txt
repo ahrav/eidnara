@@ -1,0 +1,36 @@
+## E1
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list
+parsedAs: {"page":1,"words":[]}
+list: 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor, page 1 of 2.
+
+- mem_3d94cd29415926cc6de40dfbcfbfbdbf
+  not in block: Always run the tests before committing.
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+- mem_4dfe766066db680202011d06eee2d701
+  not in block (written with the memory tool; a search finds it): Indent with tabs, never with spaces.
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E2
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list linter
+parsedAs: {"page":1,"words":["linter"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "linter".
+
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

@@ -1,0 +1,52 @@
+## G1
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-4 toolCallId=call-g1 action=revise args={"objectId":"mem_cef5d11604c323903382c1334a333699","content":"Run the linter and the formatter before each commit."}
+{"atMs":30,"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":17,\"knownAsOf\":17,\"objectId\":\"mem_e4b32f3cccf41e4ea64ea09409abcff4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_cef5d11604c323903382c1334a333699\",\"mem_e4b32f3cccf41e4ea64ea09409abcff4\"]}"}
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## G2
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-5 /eidnara-memory-mark list linter
+parsedAs: {"page":1,"words":["linter"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "linter".
+
+- mem_e4b32f3cccf41e4ea64ea09409abcff4
+  not in block (written with the memory tool; a search finds it): Run the linter and the formatter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## G3
+search: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-5 query=linter
+{"atMs":36,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"linter\":\n\n[1] [memory] score=1.00 id=mem_e4b32f3cccf41e4ea64ea09409abcff4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Run the linter and the formatter before each commit."}
+## G4
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-4 /eidnara-memory-mark explicit_reject mem_4dfe766066db680202011d06eee2d701   (a dialog answers yes)
+outcome: applied
+questions: ["The memory, as the list shows it:\n- mem_4dfe766066db680202011d06eee2d701\n  not in block (written with the memory tool; a search finds it): Indent with tabs, never with spaces.\n\nexplicit_reject on mem_4dfe766066db680202011d06eee2d701 changes what is served (active -> rejected):\n- explicit_search: labeled -> hidden\n\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back."]
+answer: ## Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_4dfe766066db680202011d06eee2d701
+The memory's text stays in the store and is hidden from every read.
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+Receipt #18.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## G5
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-4 /eidnara-memory-mark list tabs
+parsedAs: {"page":1,"words":["tabs"]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/harbor has "tabs". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## G6
+call: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-5 toolCallId=call-g6 action=create args={"content":"Indent with tabs, never with spaces.","category":"PROJECT_RULES"}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":19,\"knownAsOf\":19,\"objectId\":\"mem_d8a128b93e1c1138256942bc99462b04\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d8a128b93e1c1138256942bc99462b04\"]}"}
+count: {"memories":8,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## G7
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-4 toolCallId=call-g7 action=create args={"content":"Indent with tabs, never with spaces.","category":"PROJECT_RULES"}
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":20,\"knownAsOf\":20,\"objectId\":\"mem_af8ea4e6679e5ad489ae6d11b5250c33\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_af8ea4e6679e5ad489ae6d11b5250c33\"]}"}
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## G8
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-4 /eidnara-memory-mark list tabs
+parsedAs: {"page":1,"words":["tabs"]}
+list: 2 of 7 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "tabs".
+
+- mem_af8ea4e6679e5ad489ae6d11b5250c33
+  not in block (written with the memory tool; a search finds it): Indent with tabs, never with spaces.
+- mem_d8a128b93e1c1138256942bc99462b04
+  not in block (written with the memory tool; a search finds it): Indent with tabs, never with spaces.
+
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

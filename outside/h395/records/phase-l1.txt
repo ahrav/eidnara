@@ -1,0 +1,98 @@
+## L1
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list tests
+parsedAs: {"page":1,"words":["tests"]}
+list: 12 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "tests". The first 3 are listed; add a word to narrow them.
+
+- mem_cdeab035e4719c9834414f7e012f53f3
+  not in block (written with the memory tool; a search finds it): Golden tests are regenerated with make golden.
+- mem_b637d1e88d115242098b15be61cd37e2
+  not in block (written with the memory tool; a search finds it): End-to-end tests start the service on port 18080.
+- mem_8692bae86e4fa883e613d05fa13609e4
+  not in block (written with the memory tool; a search finds it): Load tests run nightly against the staging cluster.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L2
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark mark_stale mem_cdeab035e4719c9834414f7e012f53f3   (a dialog answers yes)
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_cdeab035e4719c9834414f7e012f53f3
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #42.
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L3
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark mark_stale mem_b637d1e88d115242098b15be61cd37e2   (a dialog answers yes)
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_b637d1e88d115242098b15be61cd37e2
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #43.
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L4
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark mark_stale mem_8692bae86e4fa883e613d05fa13609e4   (a dialog answers yes)
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_8692bae86e4fa883e613d05fa13609e4
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #44.
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L5
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list tests
+parsedAs: {"page":1,"words":["tests"]}
+list: 12 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "tests". The first 3 are listed; add a word to narrow them.
+
+- mem_cdeab035e4719c9834414f7e012f53f3
+  stale, not in block: Golden tests are regenerated with make golden.
+- mem_b637d1e88d115242098b15be61cd37e2
+  stale, not in block: End-to-end tests start the service on port 18080.
+- mem_8692bae86e4fa883e613d05fa13609e4
+  stale, not in block: Load tests run nightly against the staging cluster.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L6
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=oc-p-1 /eidnara-memory-mark list tests
+parsedAs: {"page":1,"words":["tests"]}
+list: 12 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "tests". The first 3 are listed; add a word to narrow them.
+
+- mem_cdeab035e4719c9834414f7e012f53f3
+  stale, not in block: Golden tests are regenerated with make golden.
+- mem_b637d1e88d115242098b15be61cd37e2
+  stale, not in block: End-to-end tests start the service on port 18080.
+- mem_8692bae86e4fa883e613d05fa13609e4
+  stale, not in block: Load tests run nightly against the staging cluster.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L7
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list tests 2
+parsedAs: {"page":1,"words":["tests","2"]}
+list: 11 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "tests 2". The first 3 are listed; add a word to narrow them.
+
+- mem_cdeab035e4719c9834414f7e012f53f3
+  stale, not in block: Golden tests are regenerated with make golden.
+- mem_b637d1e88d115242098b15be61cd37e2
+  stale, not in block: End-to-end tests start the service on port 18080.
+- mem_8692bae86e4fa883e613d05fa13609e4
+  stale, not in block: Load tests run nightly against the staging cluster.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L8
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list 2 tests
+parsedAs: {"page":1,"words":["2","tests"]}
+list: 11 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "2 tests". The first 3 are listed; add a word to narrow them.
+
+- mem_cdeab035e4719c9834414f7e012f53f3
+  stale, not in block: Golden tests are regenerated with make golden.
+- mem_b637d1e88d115242098b15be61cd37e2
+  stale, not in block: End-to-end tests start the service on port 18080.
+- mem_8692bae86e4fa883e613d05fa13609e4
+  stale, not in block: Load tests run nightly against the staging cluster.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}

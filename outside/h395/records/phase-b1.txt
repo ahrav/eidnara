@@ -1,0 +1,16 @@
+## B1
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-1 toolCallId=call-b1 action=revise args={"objectId":"mem_70cb3feb03d281a5113233bbb501886d","content":"The deploy script lives in scripts/ship.sh."}
+{"atMs":23,"threw":"MemoryInputError: mem_70cb3feb03d281a5113233bbb501886d is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true."}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B2
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-1 toolCallId=call-b2 action=revise args={"objectId":"mem_70cb3feb03d281a5113233bbb501886d","content":"The deploy script lives in scripts/ship.sh.","forProject":true}
+{"atMs":28,"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":6,\"knownAsOf\":6,\"objectId\":\"mem_b951ea55d46bf857e7148e06ba3f6cf4\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_70cb3feb03d281a5113233bbb501886d\",\"mem_b951ea55d46bf857e7148e06ba3f6cf4\"]}"}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B3
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-1 toolCallId=call-b2 action=revise args={"objectId":"mem_70cb3feb03d281a5113233bbb501886d","content":"The deploy script lives in scripts/ship.sh.","forProject":true}
+{"atMs":24,"answer":"{\"action\":\"revise\",\"outcome\":\"already applied\",\"commitSeq\":6,\"knownAsOf\":6,\"objectId\":\"mem_b951ea55d46bf857e7148e06ba3f6cf4\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_70cb3feb03d281a5113233bbb501886d\",\"mem_b951ea55d46bf857e7148e06ba3f6cf4\"]}"}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B4
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-1 toolCallId=call-b4 action=revise args={"objectId":"mem_70cb3feb03d281a5113233bbb501886d","content":"The deploy script lives in scripts/ship.sh.","forProject":true}
+{"atMs":21,"threw":"MemoryInputError: memory not found or not visible from this project: mem_70cb3feb03d281a5113233bbb501886d"}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

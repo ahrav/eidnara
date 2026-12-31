@@ -1,0 +1,123 @@
+## L9
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list 8080
+parsedAs: {"page":8080,"words":[]}
+list: 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger, page 14 of 14.
+
+- mem_cb12b1983c09671b7c82083b24b62549
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L10
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=oc-p-1 /eidnara-memory-mark list 24
+parsedAs: {"page":24,"words":[]}
+list: 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger, page 14 of 14.
+
+- mem_cb12b1983c09671b7c82083b24b62549
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L11
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list node 24
+parsedAs: {"page":1,"words":["node","24"]}
+list: 1 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "node 24".
+
+- mem_57436bdcbce84daf8a8e7fa11aa2ce1b
+  not in block (written with the memory tool; a search finds it): Target Node 24.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L12
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list db
+parsedAs: {"page":1,"words":["db"]}
+list: 9 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "db". The first 3 are listed; add a word to narrow them.
+
+- mem_27b4bed8ea42bb12e83db3eb48c2beef
+  not in block (written with the memory tool; a search finds it): The sandbox environment resets every Sunday.
+- mem_c012599cdce6dbf08c2586fdae3a82fa
+  not in block (written with the memory tool; a search finds it): Decimal arithmetic uses the money package.
+- mem_cf365e840550e834312f4e90c8525469
+  not in block (written with the memory tool; a search finds it): The db schema is owned by the ledger team.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L13
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list add
+parsedAs: {"page":1,"words":["add"]}
+list: 1 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "add".
+
+- mem_6483d2f0b4358d980331ce8669bac617
+  not in block (written with the memory tool; a search finds it): Add a changelog entry for each user-visible change.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L14
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=oc-p-1 /eidnara-memory-mark list ad
+parsedAs: {"page":1,"words":["ad"]}
+list: 6 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "ad". The first 3 are listed; add a word to narrow them.
+
+- mem_fc45f0adedef50f745dddd3492606bba
+  not in block (written with the memory tool; a search finds it): Error messages name the account and never the balance.
+- mem_0f2c24eb89f256233811fbbb02d8ada3
+  not in block (written with the memory tool; a search finds it): Secrets come from the vault and never from files.
+- mem_44537de51b3061e59d2e5a6fada83fd0
+  not in block (written with the memory tool; a search finds it): The cache is invalidated on every ledger write.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L15
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list "unit tests"
+parsedAs: {"page":1,"words":["\"unit","tests\""]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/ledger has ""unit tests"". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L16
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list - Run the unit tests before each commit.
+parsedAs: {"page":1,"words":["-","run","the","unit","tests","before","each","commit."]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/ledger has "- run the unit tests before each commit.". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L17
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list Use `make lint` before pushing.
+parsedAs: {"page":1,"words":["use","`make","lint`","before","pushing."]}
+list: 1 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "use `make lint` before pushing.".
+
+- mem_c0e39495f3aac4b7b88d889e8f1c1f53
+  not in block (written with the memory tool; a search finds it): Use `make lint` before pushing.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L18
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list make lint
+parsedAs: {"page":1,"words":["make","lint"]}
+list: 1 of 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger with "make lint".
+
+- mem_c0e39495f3aac4b7b88d889e8f1c1f53
+  not in block (written with the memory tool; a search finds it): Use `make lint` before pushing.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L19
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list 14
+parsedAs: {"page":14,"words":[]}
+list: 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger, page 14 of 14.
+
+- mem_cb12b1983c09671b7c82083b24b62549
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L20
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list 15
+parsedAs: {"page":15,"words":[]}
+list: 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger, page 14 of 14.
+
+- mem_cb12b1983c09671b7c82083b24b62549
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}
+## L21
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/ledger session=pi-p-1 /eidnara-memory-mark list 0
+parsedAs: {"page":0,"words":[]}
+list: 40 memories of /data/tsw/tmp/h395.WZkjwy/p/ledger, page 1 of 14.
+
+- mem_3baea11f67c01e16653355465677e013
+  not in block (written with the memory tool; a search finds it): Webhooks are signed with the tenant key.
+- mem_27b4bed8ea42bb12e83db3eb48c2beef
+  not in block (written with the memory tool; a search finds it): The sandbox environment resets every Sunday.
+- mem_41491797ea470e97d9bb4d4e7df0f8af
+  not in block (written with the memory tool; a search finds it): Interest is computed daily at 00:05 UTC.
+
+Next page:
+/eidnara-memory-mark list 2
+count: {"memories":40,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/ledger"}

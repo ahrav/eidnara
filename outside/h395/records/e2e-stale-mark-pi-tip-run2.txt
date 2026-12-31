@@ -1,0 +1,51 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/stale-mark-and-the-agents-revise-pi.test.ts:
+129 |     });
+130 | 
+131 |     it("tells the agent that reads the note by its id that the person marked it stale", async () => {
+132 |         const got = await agent("ses-reads", "call-h395-2", "get", { objectIds: [id] });
+133 |         expect(got).toContain(NOTE);
+134 |         expect(got, got).toMatch(/stale/i);
+                               ^
+error: {"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_dd8b706720d67d9bf87b7abe2ed1d72d","category":"PROJECT_RULES","content":"Run the linter before each commit.","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}
+
+Expected substring or pattern: /stale/i
+Received: "{\"action\":\"get\",\"knownAsOf\":2,\"memories\":[{\"objectId\":\"mem_dd8b706720d67d9bf87b7abe2ed1d72d\",\"category\":\"PROJECT_RULES\",\"content\":\"Run the linter before each commit.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2}],\"missingObjectIds\":[]}"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/stale-mark-and-the-agents-revise-pi.test.ts:134:26)
+(fail) a person's mark_stale on a note of the agent's, in Pi > tells the agent that reads the note by its id that the person marked it stale [7.64ms]
+144 |         }
+145 |         const listed = await typed("/eidnara-memory-mark list linter");
+146 |         const rows = listed.split("\n- ").slice(1);
+147 |         expect(rows, listed).toHaveLength(1);
+148 |         // The one memory with the word is listed as stale, whichever version of it stands.
+149 |         expect(rows[0], `the revise answered: ${answer}\n\n${listed}`).toContain("\n  stale, ");
+                                                                             ^
+error: the revise answered: {"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_dd829a31640a0aac4437c23353237796","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_dd829a31640a0aac4437c23353237796","mem_dd8b706720d67d9bf87b7abe2ed1d72d"]}
+
+## Eidnara Memory
+
+1 of 1 memory of /data/tsw/tmp/opencode-e2e-h395-QoecJT/work with "linter".
+
+- mem_dd829a31640a0aac4437c23353237796
+  not in block (written with the memory tool; a search finds it): Run the linter and the formatter before each commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+Expected to contain: "\n  stale, "
+Received: "mem_dd829a31640a0aac4437c23353237796\n  not in block (written with the memory tool; a search finds it): Run the linter and the formatter before each commit.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/stale-mark-and-the-agents-revise-pi.test.ts:149:72)
+(fail) a person's mark_stale on a note of the agent's, in Pi > keeps the person's mark behind the agent's revise of the note [19.79ms]
+
+ 0 pass
+ 2 fail
+ 4 expect() calls
+Ran 2 tests across 1 file. [1.92s]
+END status=1

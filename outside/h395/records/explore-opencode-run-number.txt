@@ -1,0 +1,120 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tmp-h395-explore.test.ts:
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list" "2"
+exit=1
+stdout: 
+stderr: Error: Unexpected error
+
+t.includes is not a function. (In 't.includes(" ")', 't.includes' is undefined)
+
+
+=== opencode run "--command" "eidnara-memory-mark" "list" "2"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory
+
+5 memories of /data/tsw/tmp/opencode-e2e-myay3d7g1n7v/work, page 2 of 2.
+
+- mem_fb466c67941b058ee83cdd24008ae0ed
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+- mem_6aebf820bdd3df540371f2d16fd1b009
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+
+=== opencode run "--command" "eidnara-memory-mark" "list 2"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory: Invalid Arguments
+
+Unknown event ""list". Usage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>
+show: says where the memory came from and what replaced it. It changes nothing.
+Or /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` 
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list 2"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory: Invalid Arguments
+
+Unknown event ""list". Usage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>
+show: says where the memory came from and what replaced it. It changes nothing.
+Or /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` 
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list" "8080"
+exit=1
+stdout: 
+stderr: Error: Unexpected error
+
+t.includes is not a function. (In 't.includes(" ")', 't.includes' is undefined)
+
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list" "port" "8080"
+exit=1
+stdout: 
+stderr: Error: Unexpected error
+
+t.includes is not a function. (In 't.includes(" ")', 't.includes' is undefined)
+
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory
+
+5 memories of /data/tsw/tmp/opencode-e2e-myay3d7g1n7v/work, page 1 of 2.
+
+- mem_0d03e8f836c532bbe8b9963e768cfd4c
+  not in block (written with the memory tool; a search finds it): Dates are stored in UTC.
+- mem_13bd813985450fbc4ac3654013f608c7
+  not in block (written with the memory tool; a search finds it): Indent with tabs.
+- mem_c32cafcb8afaa787b38b235f13d014bf
+  not in block (written with the memory tool; a search finds it): Target Node 24.
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You c
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list" "tests"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory
+
+1 of 5 memories of /data/tsw/tmp/opencode-e2e-myay3d7g1n7v/work with "tests".
+
+- mem_fb466c67941b058ee83cdd24008ae0ed
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+
+=== opencode run "--version"
+exit=0
+stdout: 1.19.6
+
+stderr: 
+(pass) opencode run --command with a number > prints each variant [9696.23ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [17.32s]
+END status=0

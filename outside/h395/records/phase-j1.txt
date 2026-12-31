@@ -1,0 +1,37 @@
+## J1
+call: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-7 toolCallId=call-j1 action=revise args={"objectId":"mem_b03e2aeb65ad08c5685e237a6d7a0b84","content":"The staging host is stage3.example.invalid."}
+{"atMs":27,"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":27,\"knownAsOf\":27,\"objectId\":\"mem_59230f576c0adb22ba256f7e3944130e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_59230f576c0adb22ba256f7e3944130e\",\"mem_b03e2aeb65ad08c5685e237a6d7a0b84\"]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J2
+statement: {"workspace":"w","directory":"/data/tsw/tmp/h395.WZkjwy/p/harbor","existing_project":true,"write":{"put":{"name":"typed-2","memory":{"category":"PROJECT_RULES","summary":"Never push to main on a Friday.","rationale":"","source_kind":"user","lineage":"memory_capture"}}}}
+stdout: {"object_id":"mem_5769731b8a1fac5606340f465cda65c6","revision":1}
+stderr: 
+status: 0
+## J3
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-7 toolCallId=call-j3 action=revise args={"objectId":"mem_5769731b8a1fac5606340f465cda65c6","content":"Never push to main on a Friday or a Thursday."}
+{"atMs":23,"answer":"Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore. If memory is on for this session, the likely cause is that mem_5769731b8a1fac5606340f465cda65c6 rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_5769731b8a1fac5606340f465cda65c6 takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_5769731b8a1fac5606340f465cda65c6 hides it from every list and search. Its text stays in the store either way."}
+count: {"memories":13,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J4
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-7 toolCallId=call-j4 action=revise args={"objectId":"mem_5769731b8a1fac5606340f465cda65c6","content":"Never push to main on a Friday or a Thursday.","forProject":true}
+{"atMs":23,"answer":"Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore. If memory is on for this session, the likely cause is that mem_5769731b8a1fac5606340f465cda65c6 rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_5769731b8a1fac5606340f465cda65c6 takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_5769731b8a1fac5606340f465cda65c6 hides it from every list and search. Its text stays in the store either way."}
+count: {"memories":13,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J5
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-7 toolCallId=call-j5 action=merge args={"objectIds":["mem_bb32b5eb9bca727a08af8dbdd48cc7b9","mem_7c9b28e99ee4f1e0690ee79794839378"],"content":"Alice prefers one-line commit messages; the service listens on port 8080.","category":"PROJECT_RULES","forProject":true}
+{"atMs":21,"threw":"MemoryInputError: merge targets span categories (CONFIG_VALUES, PROJECT_RULES); one survivor cannot replace facts from different categories. Merge same-category memories only."}
+count: {"memories":13,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J6
+call: harness=pi principal=bob project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-bob-7 toolCallId=call-j6 action=archive args={"objectId":"mem_8605bb5918aaeb1518d53e38f4b9d6cd","reason":"the build moved","forProject":true}
+{"atMs":25,"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":29,\"knownAsOf\":29,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_8605bb5918aaeb1518d53e38f4b9d6cd\"]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J7
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-7 toolCallId=call-j7 action=archive args={"objectId":"mem_59230f576c0adb22ba256f7e3944130e"}
+{"atMs":21,"threw":"MemoryInputError: mem_59230f576c0adb22ba256f7e3944130e is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true."}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J8
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-7 toolCallId=call-j7 action=archive args={"objectId":"mem_59230f576c0adb22ba256f7e3944130e","forProject":true}
+{"atMs":25,"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":30,\"knownAsOf\":30,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_59230f576c0adb22ba256f7e3944130e\"]}"}
+count: {"memories":11,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## J9
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-7 toolCallId=call-j7 action=archive args={"objectId":"mem_59230f576c0adb22ba256f7e3944130e","forProject":true}
+{"atMs":22,"answer":"{\"action\":\"archive\",\"outcome\":\"already applied\",\"commitSeq\":30,\"knownAsOf\":30,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_59230f576c0adb22ba256f7e3944130e\"]}"}
+count: {"memories":11,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

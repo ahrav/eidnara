@@ -1,0 +1,18 @@
+## D1
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-1 toolCallId=call-d1 action=create args={"content":"Run the linter before each commit.","category":"PROJECT_RULES"}
+{"atMs":37,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":12,\"knownAsOf\":12,\"objectId\":\"mem_cef5d11604c323903382c1334a333699\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_cef5d11604c323903382c1334a333699\"]}"}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## D2
+call: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-2 toolCallId=call-d2 action=create args={"content":"Indent with tabs, never with spaces.","category":"PROJECT_RULES"}
+{"atMs":24,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":13,\"knownAsOf\":13,\"objectId\":\"mem_4dfe766066db680202011d06eee2d701\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4dfe766066db680202011d06eee2d701\"]}"}
+count: {"memories":5,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## D3
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-1 toolCallId=call-d3 action=create args={"content":"The service listens on port 8080.","category":"CONFIG_VALUES"}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":14,\"knownAsOf\":14,\"objectId\":\"mem_7c9b28e99ee4f1e0690ee79794839378\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_7c9b28e99ee4f1e0690ee79794839378\"]}"}
+count: {"memories":6,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## D4
+statement: {"workspace":"w","directory":"/data/tsw/tmp/h395.WZkjwy/p/harbor","existing_project":true,"write":{"put":{"name":"typed-1","memory":{"category":"PROJECT_RULES","summary":"Always run the tests before committing.","rationale":"","source_kind":"user","lineage":"memory_capture"}}}}
+stdout: {"object_id":"mem_3d94cd29415926cc6de40dfbcfbfbdbf","revision":1}
+stderr: 
+status: 0
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

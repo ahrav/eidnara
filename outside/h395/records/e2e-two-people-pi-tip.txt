@@ -1,0 +1,29 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/two-people-pi.test.ts:
+(pass) two named people of one project in Pi > gives the first person's block the rule that person typed and the project's [0.32ms]
+(pass) two named people of one project in Pi > finds nothing of the other's by the first person's search [0.05ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the first person [0.04ms]
+(pass) two named people of one project in Pi > gives the first person nothing of the other's by its id [0.04ms]
+(pass) two named people of one project in Pi > gives the second person's block the rule that person typed and the project's [0.01ms]
+(pass) two named people of one project in Pi > finds nothing of the other's by the second person's search [0.01ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the second person [0.01ms]
+(pass) two named people of one project in Pi > gives the second person nothing of the other's by its id [0.01ms]
+(pass) two named people of one project in Pi > gives the new person's block the rule that person typed and the project's [0.03ms]
+(pass) two named people of one project in Pi > finds nothing of the other's by the new person's search [0.01ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the new person [0.01ms]
+(pass) two named people of one project in Pi > gives the new person nothing of the other's by its id [0.01ms]
+(pass) two named people of one project in Pi > gives the unnamed person's block the rule that person typed and the project's [0.01ms]
+(pass) two named people of one project in Pi > finds nothing of the other's by the unnamed person's search [0.01ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the unnamed person [0.01ms]
+(pass) two named people of one project in Pi > gives the unnamed person nothing of the other's by its id [0.01ms]
+(pass) two named people of one project in Pi > shows the extractor her preferences beside the first person's sentence, and not beside the second's [0.12ms]
+(pass) two named people of one project in Pi > sends the second person's model neither preference [0.39ms]
+(skip) two named people, in Pi: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 18 pass
+ 1 skip
+ 0 fail
+ 23 expect() calls
+Ran 19 tests across 1 file. [123.49s]
+END status=0

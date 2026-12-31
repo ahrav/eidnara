@@ -1,0 +1,28 @@
+## B5
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b5 action=archive args={"objectId":"mem_d1a98e7edc9f17877152f35653a2f203","reason":"the Makefile is gone"}
+{"atMs":21,"threw":"MemoryInputError: mem_d1a98e7edc9f17877152f35653a2f203 is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true."}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B6
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b6 action=archive args={"objectId":"mem_d1a98e7edc9f17877152f35653a2f203","reason":"the Makefile is gone","forProject":true}
+{"atMs":25,"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":7,\"knownAsOf\":7,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_d1a98e7edc9f17877152f35653a2f203\"]}"}
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B7
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b6 action=archive args={"objectId":"mem_d1a98e7edc9f17877152f35653a2f203","reason":"the Makefile is gone","forProject":true}
+{"atMs":22,"answer":"{\"action\":\"archive\",\"outcome\":\"already applied\",\"commitSeq\":7,\"knownAsOf\":7,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_d1a98e7edc9f17877152f35653a2f203\"]}"}
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B8
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b8 action=merge args={"objectIds":["mem_b951ea55d46bf857e7148e06ba3f6cf4","mem_57c5229125ab162cdd3853838cfa68b8"],"content":"The deploy script lives in scripts/ship.sh and ships to stage.example.invalid.","category":"ARCHITECTURE"}
+{"atMs":23,"threw":"MemoryInputError: merge targets span categories (ARCHITECTURE, CONFIG_VALUES); one survivor cannot replace facts from different categories. Merge same-category memories only."}
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B9
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b9 action=merge args={"objectIds":["mem_b951ea55d46bf857e7148e06ba3f6cf4","mem_57c5229125ab162cdd3853838cfa68b8"],"content":"The deploy script lives in scripts/ship.sh and ships to stage.example.invalid.","category":"ARCHITECTURE","forProject":true}
+{"atMs":22,"threw":"MemoryInputError: merge targets span categories (ARCHITECTURE, CONFIG_VALUES); one survivor cannot replace facts from different categories. Merge same-category memories only."}
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B10
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b9 action=merge args={"objectIds":["mem_b951ea55d46bf857e7148e06ba3f6cf4","mem_57c5229125ab162cdd3853838cfa68b8"],"content":"The deploy script lives in scripts/ship.sh and ships to stage.example.invalid.","category":"ARCHITECTURE","forProject":true}
+{"atMs":22,"threw":"MemoryInputError: merge targets span categories (ARCHITECTURE, CONFIG_VALUES); one survivor cannot replace facts from different categories. Merge same-category memories only."}
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## B11
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-2 toolCallId=call-b11 action=revise args={"objectId":"mem_34b819014e90b8882354cfeeddd163b4","content":"Alice prefers commit messages of one line.","forProject":true}
+{"atMs":28,"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_bb32b5eb9bca727a08af8dbdd48cc7b9\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_34b819014e90b8882354cfeeddd163b4\",\"mem_bb32b5eb9bca727a08af8dbdd48cc7b9\"]}"}
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

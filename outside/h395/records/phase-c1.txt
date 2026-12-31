@@ -1,0 +1,4 @@
+## C1
+call: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-3 toolCallId=call-c1 action=create args={"content":"The API server is built from cmd/api.","category":"ARCHITECTURE","forProject":true}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":9,\"knownAsOf\":9,\"objectId\":\"mem_00986a18d05ced59ac574d42c2239dfe\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_00986a18d05ced59ac574d42c2239dfe\"]}"}
+count: {"memories":4,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

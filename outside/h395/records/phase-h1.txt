@@ -1,0 +1,52 @@
+## H1
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-5 /eidnara-memory-mark show mem_cef5d11604c323903382c1334a333699
+show: mem_cef5d11604c323903382c1334a333699 is an earlier version of mem_e4b32f3cccf41e4ea64ea09409abcff4; this answer is for the newest.
+- mem_e4b32f3cccf41e4ea64ea09409abcff4
+  not in block (written with the memory tool; a search finds it): Run the linter and the formatter before each commit.
+
+No source is kept: the memory tool or a gateway wrote this memory.
+
+It cannot enter the block: written with the memory tool; a search finds it.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## H2
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-5 /eidnara-memory-mark list mem_cef5d11604c323903382c1334a333699
+parsedAs: {"page":1,"words":["mem_cef5d11604c323903382c1334a333699"]}
+list: mem_cef5d11604c323903382c1334a333699 is an earlier version of mem_e4b32f3cccf41e4ea64ea09409abcff4; this answer is for the newest.
+- mem_e4b32f3cccf41e4ea64ea09409abcff4
+  not in block (written with the memory tool; a search finds it): Run the linter and the formatter before each commit.
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## H3
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-5 /eidnara-memory-mark mark_stale mem_e4b32f3cccf41e4ea64ea09409abcff4   (a dialog answers yes)
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_e4b32f3cccf41e4ea64ea09409abcff4
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #21.
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## H4
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-5 toolCallId=call-h4 action=get args={"objectIds":["mem_e4b32f3cccf41e4ea64ea09409abcff4"]}
+{"atMs":21,"answer":"{\"action\":\"get\",\"knownAsOf\":21,\"memories\":[{\"objectId\":\"mem_e4b32f3cccf41e4ea64ea09409abcff4\",\"category\":\"PROJECT_RULES\",\"content\":\"Run the linter and the formatter before each commit.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":21}],\"missingObjectIds\":[]}"}
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## H4b
+search: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-5 query=linter formatter
+{"atMs":36,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"linter formatter\":\n\n[1] [memory] score=1.00 id=mem_e4b32f3cccf41e4ea64ea09409abcff4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n  Run the linter and the formatter before each commit."}
+## H5
+call: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-5 toolCallId=call-h5 action=revise args={"objectId":"mem_e4b32f3cccf41e4ea64ea09409abcff4","content":"Run the linter, the formatter and the type check before each commit.","forProject":true}
+{"atMs":27,"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":22,\"knownAsOf\":22,\"objectId\":\"mem_dd860a4f1f68670b37ecff57d86fdbd9\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_dd860a4f1f68670b37ecff57d86fdbd9\",\"mem_e4b32f3cccf41e4ea64ea09409abcff4\"]}"}
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## H6
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-5 /eidnara-memory-mark list linter
+parsedAs: {"page":1,"words":["linter"]}
+list: 1 of 7 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "linter".
+
+- mem_dd860a4f1f68670b37ecff57d86fdbd9
+  not in block (written with the memory tool; a search finds it): Run the linter, the formatter and the type check before each commit.
+
+count: {"memories":9,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## H7
+search: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-5 query=linter
+{"atMs":36,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"linter\":\n\n[1] [memory] score=1.00 id=mem_dd860a4f1f68670b37ecff57d86fdbd9 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Run the linter, the formatter and the type check before each commit."}

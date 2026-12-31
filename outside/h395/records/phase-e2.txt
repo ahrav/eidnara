@@ -1,0 +1,137 @@
+## E3
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list Run the linter before each commit.
+parsedAs: {"page":1,"words":["run","the","linter","before","each","commit."]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "run the linter before each commit.".
+
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E4
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list "linter"
+parsedAs: {"page":1,"words":["\"linter\""]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/harbor has ""linter"". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E5
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list 8080
+parsedAs: {"page":8080,"words":[]}
+list: 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor, page 2 of 2.
+
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+- mem_b03e2aeb65ad08c5685e237a6d7a0b84
+  not in block (written with the memory tool; a search finds it): The staging host is stage2.example.invalid.
+- mem_8605bb5918aaeb1518d53e38f4b9d6cd
+  not in block (written with the memory tool; a search finds it): The deploy script lives in scripts/ship.sh; the API server is built from cmd/api.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E6
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list port 8080
+parsedAs: {"page":1,"words":["port","8080"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "port 8080".
+
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E7
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-3 /eidnara-memory-mark list TABS
+parsedAs: {"page":1,"words":["tabs"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "tabs".
+
+- mem_4dfe766066db680202011d06eee2d701
+  not in block (written with the memory tool; a search finds it): Indent with tabs, never with spaces.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E8
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-3 /eidnara-memory-mark list spaces tabs
+parsedAs: {"page":1,"words":["spaces","tabs"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "spaces tabs".
+
+- mem_4dfe766066db680202011d06eee2d701
+  not in block (written with the memory tool; a search finds it): Indent with tabs, never with spaces.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E9
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-3 /eidnara-memory-mark list tabs, not spaces
+parsedAs: {"page":1,"words":["tabs,","not","spaces"]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/harbor has "tabs, not spaces". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E10
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-3 /eidnara-memory-mark list commit
+parsedAs: {"page":1,"words":["commit"]}
+list: 2 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "commit".
+
+- mem_3d94cd29415926cc6de40dfbcfbfbdbf
+  not in block: Always run the tests before committing.
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E11
+typed: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-3 /eidnara-memory-mark list commit
+parsedAs: {"page":1,"words":["commit"]}
+list: 3 of 7 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "commit".
+This session reads as "alice": 1 of them are kept under that name, 2 for the project.
+
+- mem_3d94cd29415926cc6de40dfbcfbfbdbf
+  not in block, the project's: Always run the tests before committing.
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it), the project's: Run the linter before each commit.
+- mem_bb32b5eb9bca727a08af8dbdd48cc7b9
+  not in block (written with the memory tool; the list and get show it, a ranked search does not), yours: Alice prefers commit messages of one line.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E12
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list the
+parsedAs: {"page":1,"words":["the"]}
+list: 5 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "the". The first 3 are listed; add a word to narrow them.
+
+- mem_3d94cd29415926cc6de40dfbcfbfbdbf
+  not in block: Always run the tests before committing.
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E13
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list the 2
+parsedAs: {"page":1,"words":["the","2"]}
+list: 4 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "the 2". The first 3 are listed; add a word to narrow them.
+
+- mem_3d94cd29415926cc6de40dfbcfbfbdbf
+  not in block: Always run the tests before committing.
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E14
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list 2 the
+parsedAs: {"page":1,"words":["2","the"]}
+list: 4 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "2 the". The first 3 are listed; add a word to narrow them.
+
+- mem_3d94cd29415926cc6de40dfbcfbfbdbf
+  not in block: Always run the tests before committing.
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E15
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark LIST Linter
+parsedAs: {"page":1,"words":["linter"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "linter".
+
+- mem_cef5d11604c323903382c1334a333699
+  not in block (written with the memory tool; a search finds it): Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## E16
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-2 /eidnara-memory-mark list tools/ship.sh
+parsedAs: {"page":1,"words":["tools/ship.sh"]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/harbor has "tools/ship.sh". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

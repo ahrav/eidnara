@@ -1,0 +1,56 @@
+## F0
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-3 /eidnara-memory-mark list - Run the linter before each commit.
+parsedAs: {"page":1,"words":["-","run","the","linter","before","each","commit."]}
+list: No memory of /data/tsw/tmp/h395.WZkjwy/p/harbor has "- run the linter before each commit.". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## F1
+search: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-4 query=linter before commit
+{"atMs":36,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 2 results for \"linter before commit\":\n\n[1] [memory] score=1.00 id=mem_cef5d11604c323903382c1334a333699 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Run the linter before each commit.\n\n[2] [memory] score=0.67 id=mem_3d94cd29415926cc6de40dfbcfbfbdbf category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Always run the tests before committing."}
+## F2
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-4 /eidnara-memory-mark mark_stale mem_cef5d11604c323903382c1334a333699
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_cef5d11604c323903382c1334a333699
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #16.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## F3
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-4 /eidnara-memory-mark mark_stale mem_cef5d11604c323903382c1334a333699 --yes
+outcome: unchanged
+questions: []
+answer: ## Eidnara Memory: Unchanged
+
+mem_cef5d11604c323903382c1334a333699 is stale already, so mark_stale changes nothing. Nothing was written.
+To have it back, state the rule again. A rule stored again has a new id.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## F4
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-4 /eidnara-memory-mark mark_stale mem_cef5d11604c323903382c1334a333699 --yes
+outcome: unchanged
+questions: []
+answer: ## Eidnara Memory: Unchanged
+
+mem_cef5d11604c323903382c1334a333699 is stale already, so mark_stale changes nothing. Nothing was written.
+To have it back, state the rule again. A rule stored again has a new id.
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## F5
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-3 /eidnara-memory-mark list linter
+parsedAs: {"page":1,"words":["linter"]}
+list: 1 of 6 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "linter".
+
+- mem_cef5d11604c323903382c1334a333699
+  stale, not in block: Run the linter before each commit.
+
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## F6
+search: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-3 query=linter before commit
+{"atMs":36,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 2 results for \"linter before commit\":\n\n[1] [memory] score=0.67 id=mem_3d94cd29415926cc6de40dfbcfbfbdbf category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Always run the tests before committing.\n\n[2] [memory] score=1.00 id=mem_cef5d11604c323903382c1334a333699 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n  Run the linter before each commit."}
+## F7
+search: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-4 query=linter
+{"atMs":36,"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"linter\":\n\n[1] [memory] score=1.00 id=mem_cef5d11604c323903382c1334a333699 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n  Run the linter before each commit."}
+## F8
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-3 toolCallId=call-f8 action=get args={"objectIds":["mem_cef5d11604c323903382c1334a333699"]}
+{"atMs":21,"answer":"{\"action\":\"get\",\"knownAsOf\":16,\"memories\":[{\"objectId\":\"mem_cef5d11604c323903382c1334a333699\",\"category\":\"PROJECT_RULES\",\"content\":\"Run the linter before each commit.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":16}],\"missingObjectIds\":[]}"}
+count: {"memories":7,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

@@ -1,0 +1,130 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rule-file-list-by-words-pi.test.ts:
+169 |             const lines = answer.split("\n");
+170 |             const at = lines.indexOf("Next page:");
+171 |             line = at < 0 ? undefined : lines[at + 1];
+172 |         }
+173 |         expect(answers[0]).toContain(`12 of ${ids.size} memories`);
+174 |         expect(reached.size, `the answers:\n${answers.join("\n---\n")}`).toBe(12);
+                                                                               ^
+error: the answers:
+## Eidnara Memory
+
+12 of 15 memories of /data/tsw/tmp/opencode-e2e-h395-TDooqq/work with "tests". The first 3 are listed; add a word to narrow them.
+
+- mem_1a4a55b22f774913ac7827b29929002d
+  not in block (written with the memory tool; a search finds it): The tests directory mirrors the src directory.
+- mem_333b727fff8e08b6bc19fb94dece38d2
+  not in block (written with the memory tool; a search finds it): Golden tests are regenerated with make golden.
+- mem_23be2994488d626f05b2e552cff82a80
+  not in block (written with the memory tool; a search finds it): Property tests use a fixed seed in CI.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+Expected: 12
+Received: 3
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-list-by-words-pi.test.ts:174:74)
+(fail) the list by words that the rule-file section names, in Pi > leads to every memory that holds the word, by the commands its answers name [736.55ms]
+183 |                 "Applied",
+184 |             );
+185 |         const again = await typed("/eidnara-memory-mark list tests");
+186 |         // A person who has dealt with three is shown the next three of the twelve, or the command for them.
+187 |         const isSame = rows(again).join() === rows(first).join();
+188 |         expect(!isSame || again.includes("Next page:"), again).toBe(true);
+                                                                     ^
+error: ## Eidnara Memory
+
+12 of 15 memories of /data/tsw/tmp/opencode-e2e-h395-TDooqq/work with "tests". The first 3 are listed; add a word to narrow them.
+
+- mem_1a4a55b22f774913ac7827b29929002d
+  stale, not in block: The tests directory mirrors the src directory.
+- mem_333b727fff8e08b6bc19fb94dece38d2
+  stale, not in block: Golden tests are regenerated with make golden.
+- mem_23be2994488d626f05b2e552cff82a80
+  stale, not in block: Property tests use a fixed seed in CI.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-list-by-words-pi.test.ts:188:64)
+(fail) the list by words that the rule-file section names, in Pi > goes on to the next three once the person has marked the first three stale [52.78ms]
+189 |     }, 300_000);
+190 | 
+191 |     it("looks for a number typed alone, or says that it read a page", async () => {
+192 |         const answer = await typed("/eidnara-memory-mark list 8080");
+193 |         const saysPage = /8080[^\n]*page|page[^\n]*8080/.test(answer);
+194 |         expect(answer.includes(PORT) || saysPage, answer).toBe(true);
+                                                                ^
+error: ## Eidnara Memory
+
+15 memories of /data/tsw/tmp/opencode-e2e-h395-TDooqq/work, page 5 of 5.
+
+- mem_2635d69e46a7df9a93edb6882d0636f8
+  not in block (written with the memory tool; a search finds it): Slow tests are tagged @slow and skipped in CI.
+- mem_7fc399e48e2f96a710c4927b012c4ae7
+  not in block (written with the memory tool; a search finds it): The integration tests need a running Postgres.
+- mem_b60da1807f70e475bf40587194e193c6
+  not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-list-by-words-pi.test.ts:194:59)
+(fail) the list by words that the rule-file section names, in Pi > looks for a number typed alone, or says that it read a page [9.53ms]
+196 | 
+197 |     it("counts the memories whose text holds the word", async () => {
+198 |         const inText = [...ids.keys()].filter((text) => text.toLowerCase().includes("db")).length;
+199 |         const answer = await typed("/eidnara-memory-mark list db");
+200 |         const counted = Number(/^(\d+) of \d+ memor/m.exec(answer.slice(HEADING.length))?.[1]);
+201 |         expect(counted, answer).toBe(inText);
+                                      ^
+error: ## Eidnara Memory
+
+3 of 15 memories of /data/tsw/tmp/opencode-e2e-h395-TDooqq/work with "db".
+
+- mem_3d4c6d319c746ed518dc8464269b9412
+  not in block (written with the memory tool; a search finds it): Every db change ships with a rollback script.
+- mem_a3e9e52778dd81b1d1727bc88d4d5307
+  not in block (written with the memory tool; a search finds it): The db schema is owned by the ledger team.
+- mem_2635d69e46a7df9a93edb6882d0636f8
+  not in block (written with the memory tool; a search finds it): Slow tests are tagged @slow and skipped in CI.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+Expected: 2
+Received: 3
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-list-by-words-pi.test.ts:201:33)
+(fail) the list by words that the rule-file section names, in Pi > counts the memories whose text holds the word [8.95ms]
+
+ 0 pass
+ 4 fail
+ 9 expect() calls
+Ran 4 tests across 1 file. [2.03s]
+END status=1
