@@ -914,6 +914,65 @@ describe("detectConflicts", () => {
         });
     });
 
+    // OpenCode 1.19.6 reads the project files of every directory from the checkout's root down to the one a session
+    // starts in, and `~/.opencode/` behind them. Each expectation is what `opencode debug config` printed for the same
+    // files, run in `<project>/packages/app` or with the home below: `"auto": true` over the user's `"auto": false`,
+    // and the plugin under `plugin_origins` (outside seat h462, records a06, a12, a10, b06, b14, b08, p01, p02).
+    describe("a layer above the session's directory, and ~/.opencode", () => {
+        let sessionDir: string;
+
+        beforeEach(() => {
+            execFileSync("git", ["init", "-q", projectDir]);
+            sessionDir = join(projectDir, "packages", "app");
+            mkdirSync(sessionDir, { recursive: true });
+            writeFileSync(
+                join(userConfigDir, "opencode.json"),
+                JSON.stringify({ compaction: { auto: false, prune: false } }),
+            );
+            delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
+        });
+
+        const detect = (directory: string) =>
+            detectConflicts(directory, { compactionEnabled: true });
+        const layer = (dir: string, config: unknown) => {
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "opencode.json"), JSON.stringify(config));
+        };
+
+        it("finds compaction.auto=true in the project file of the checkout's root", () => {
+            layer(projectDir, { compaction: { auto: true } });
+            expect(detect(projectDir).conflicts.compactionAuto).toBe(true);
+            expect(detect(sessionDir).conflicts.compactionAuto).toBe(true);
+        });
+
+        it("finds compaction.prune=true in .opencode/ of the checkout's root", () => {
+            layer(join(projectDir, ".opencode"), { compaction: { prune: true } });
+            expect(detect(sessionDir).conflicts.compactionPrune).toBe(true);
+        });
+
+        it("finds DCP where `opencode plugin`, run below the root, wrote it", () => {
+            layer(join(projectDir, ".opencode"), { plugin: ["@tarquinen/opencode-dcp@latest"] });
+            expect(detect(sessionDir).conflicts.dcpPlugin).toBe(true);
+        });
+
+        it("lets the nearer project file win over the root's", () => {
+            layer(projectDir, { compaction: { auto: true } });
+            layer(sessionDir, { compaction: { auto: false } });
+            expect(detect(sessionDir).conflicts.compactionAuto).toBe(false);
+        });
+
+        it("finds compaction.auto=true in ~/.opencode/opencode.json, over the project's files", () => {
+            layer(join(homeDir, ".opencode"), { compaction: { auto: true } });
+            layer(join(projectDir, ".opencode"), { compaction: { auto: false } });
+            expect(detect(projectDir).conflicts.compactionAuto).toBe(true);
+        });
+
+        it("finds DCP in ~/.opencode/opencode.json", () => {
+            layer(join(homeDir, ".opencode"), { plugin: ["@tarquinen/opencode-dcp@latest"] });
+            expect(detect(projectDir).conflicts.dcpPlugin).toBe(true);
+        });
+    });
+
     describe("OPENCODE_DISABLE_PROJECT_CONFIG removes the project layers, like the host", () => {
         function withFlag<T>(run: () => T): T {
             const prev = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
@@ -928,9 +987,12 @@ describe("detectConflicts", () => {
 
         it("lists only the user layers", () => {
             const user = getOpenCodeConfigPaths({ binary: "opencode" });
+            // `~/.opencode/` is no project file: OpenCode 1.19.6 reads it under the flag too (record p10).
             expect(withFlag(() => openCodeConfigLayerPaths(projectDir))).toEqual([
                 user.configJson,
                 user.configJsonc,
+                join(homeDir, ".opencode", "opencode.json"),
+                join(homeDir, ".opencode", "opencode.jsonc"),
             ]);
         });
 
@@ -970,6 +1032,8 @@ describe("detectConflicts", () => {
         it("places the custom file after the user layers and before the project layers", () => {
             const custom = join(root, "custom.jsonc");
             const user = getOpenCodeConfigPaths({ binary: "opencode" });
+            // The project is a checkout's root, so its file is the first project file.
+            mkdirSync(join(projectDir, ".git"));
             const layers = withCustom(custom, () => openCodeConfigLayerPaths(projectDir));
             expect(layers.slice(0, 3)).toEqual([user.configJson, user.configJsonc, custom]);
             expect(layers[3]).toBe(join(projectDir, "opencode.json"));

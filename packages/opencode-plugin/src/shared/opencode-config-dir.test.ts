@@ -52,7 +52,14 @@ beforeEach(() => {
     own = join(root, "xdg", "opencode");
     named = join(root, "named");
     project = join(root, "project");
-    for (const dir of [own, named, join(project, ".opencode"), join(root, "home")]) {
+    // The project is a checkout's root, so no directory above it is read.
+    for (const dir of [
+        own,
+        named,
+        join(project, ".opencode"),
+        join(project, ".git"),
+        join(root, "home"),
+    ]) {
         mkdirSync(dir, { recursive: true });
     }
     for (const key of KEYS) {
@@ -82,6 +89,8 @@ function write(path: string, value: unknown): string {
 /** Whether OpenCode's auto-compaction is on, by the files alone. */
 const auto = () => detectConflicts(project).nativeCompaction.auto;
 const filesOf = (dir: string) => [join(dir, "opencode.json"), join(dir, "opencode.jsonc")];
+/** The two files of `~/.opencode/`, which OpenCode reads behind the project's and ahead of the variable's directory. */
+const ofHome = () => filesOf(join(root, "home", ".opencode"));
 
 describe("OpenCode's configuration in two directories", () => {
     // Rejects a reading of the variable's directory alone, and one that places its files directly behind the person's.
@@ -118,12 +127,14 @@ describe("OpenCode's configuration in two directories", () => {
             custom,
             ...filesOf(project),
             ...filesOf(join(project, ".opencode")),
+            ...ofHome(),
             ...filesOf(named),
         ]);
         process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "true";
         expect(openCodeConfigLayerPaths(project)).toEqual([
             ...filesOf(own),
             custom,
+            ...ofHome(),
             ...filesOf(named),
         ]);
     });
@@ -168,6 +179,7 @@ describe("OpenCode's configuration in two directories", () => {
                 ...filesOf(project),
                 ...(last ? [] : again),
                 ...filesOf(dotOpenCode),
+                ...ofHome(),
                 ...(last ? again : []),
             ]);
             expect(pluginEntriesOutside(project)).toEqual(["a"]);
@@ -177,7 +189,9 @@ describe("OpenCode's configuration in two directories", () => {
             write(join(dotOpenCode, "opencode.json"), { compaction: { auto: false } });
             expect(auto()).toBe(last);
             process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "true";
-            expect(openCodeConfigLayerPaths(project)).toEqual(again);
+            expect(openCodeConfigLayerPaths(project)).toEqual(
+                last ? [...ofHome(), ...again] : [...again, ...ofHome()],
+            );
             delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         }
     });
@@ -213,7 +227,11 @@ describe("OpenCode's configuration in two directories", () => {
     test("with_the_variable_unset_every_path_is_the_tips", () => {
         delete process.env.OPENCODE_CONFIG_DIR;
         const project_ = [...filesOf(project), ...filesOf(join(project, ".opencode"))];
-        expect(openCodeConfigLayerPaths(project)).toEqual([...filesOf(own), ...project_]);
+        expect(openCodeConfigLayerPaths(project)).toEqual([
+            ...filesOf(own),
+            ...project_,
+            ...ofHome(),
+        ]);
         expect(getOpenCodeConfigPaths({ binary: "opencode" }).configDir).toBe(own);
         // The place of the project's value over the person's.
         write(join(own, "opencode.json"), { compaction: { auto: true } });
@@ -223,6 +241,7 @@ describe("OpenCode's configuration in two directories", () => {
         expect(openCodeConfigLayerPaths(project)).toEqual([
             ...filesOf(join(os.homedir(), ".config", "opencode")),
             ...project_,
+            ...ofHome(),
         ]);
 
         // The preload names one place by both variables, and no file beside it.
@@ -231,6 +250,10 @@ describe("OpenCode's configuration in two directories", () => {
             else process.env[key] = PRELOAD[key];
         }
         const within = join(PRELOAD.XDG_CONFIG_HOME as string, "..");
+        // The preload names no home, and a directory in no checkout has the directories above it read: the place is
+        // one only for a home within it and a checkout's root.
+        process.env.HOME = join(within, "home");
+        mkdirSync(join(within, "work", ".git"), { recursive: true });
         const layers = openCodeConfigLayerPaths(join(within, "work"));
         expect(layers.filter((path) => !path.startsWith(`${within}/`))).toEqual([]);
         expect(new Set(layers).size).toBe(layers.length);

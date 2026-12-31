@@ -83,9 +83,13 @@ describe("the environment of an OpenCode child", () => {
             for (const key of keys) put(key, child[key]);
             expect(child.OPENCODE_CONFIG_CONTENT).toBeUndefined();
             const layers = openCodeConfigLayerPaths(env.workdir);
-            expect(layers.filter((path) => !path.startsWith(`${join(root, "run")}/`))).toEqual([]);
-            expect(new Set(layers).size).toBe(8);
-            expect(layers).toHaveLength(8);
+            // No variable of the child's moves two kinds of file that OpenCode reads: those of the directories above a
+            // working directory that lies in no checkout, and those of `~/.opencode/` under the home it was given.
+            // Within the run: the eight of the two configuration directories and of the working directory, and the
+            // four of the run's own directory above it.
+            const isolated = layers.filter((path) => path.startsWith(`${join(root, "run")}/`));
+            expect(isolated).toHaveLength(12);
+            expect(new Set(layers).size).toBe(layers.length);
         } finally {
             for (const [key, value] of saved) put(key, value);
             rmSync(root, { recursive: true, force: true });

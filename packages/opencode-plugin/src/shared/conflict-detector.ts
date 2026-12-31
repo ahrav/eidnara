@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
 import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
@@ -294,9 +295,21 @@ function hostFlagEnabled(
 }
 
 /**
- * OpenCode config files in host merge order, lowest precedence first: `opencode.json` and `opencode.jsonc` of the person's own directory, the `OPENCODE_CONFIG` file, project root, `.opencode/`, then the two files of the directory that `OPENCODE_CONFIG_DIR` names. `openCodeConfigDirs` says where the person's own directory stands when the variable names it.
- * Later entries override earlier ones key by key, but the `plugin` lists of all layers are united. Of OpenCode's layers it omits `~/.opencode/`, the project files and `.opencode/` of the directories above `directory`, `config.json` of the person's own directory, and managed, organization and remote configurations, and it holds no `OPENCODE_CONFIG_CONTENT`, which is no file. The list contains candidate paths; callers decide whether a missing file matters.
- * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project-root and `.opencode/` layers.
+ * The directories whose project files OpenCode reads for a session in `directory`, the outermost first: from the
+ * root of the checkout down to `directory`, and every directory above it where it lies in no checkout.
+ */
+function projectConfigDirs(directory: string): string[] {
+    const dirs: string[] = [];
+    for (let dir = resolve(directory); ; dir = dirname(dir)) {
+        dirs.unshift(dir);
+        if (existsSync(join(dir, ".git")) || dirname(dir) === dir) return dirs;
+    }
+}
+
+/**
+ * OpenCode config files in host merge order, lowest precedence first: `opencode.json` and `opencode.jsonc` of the person's own directory, the `OPENCODE_CONFIG` file, the project files and then `.opencode/` of each directory from the checkout's root down to `directory`, `~/.opencode/`, then the two files of the directory that `OPENCODE_CONFIG_DIR` names. `openCodeConfigDirs` says where the person's own directory stands when the variable names it.
+ * Later entries override earlier ones key by key, but the `plugin` lists of all layers are united. Of OpenCode's layers it omits `config.json` of the person's own directory, and managed, organization and remote configurations, and it holds no `OPENCODE_CONFIG_CONTENT`, which is no file. The list contains candidate paths; callers decide whether a missing file matters.
+ * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project files and their `.opencode/` layers, and leaves `~/.opencode/`.
  */
 export function openCodeConfigLayerPaths(directory: string): string[] {
     const { own, again, named } = openCodeConfigDirs();
@@ -306,14 +319,15 @@ export function openCodeConfigLayerPaths(directory: string): string[] {
     const customConfig = process.env.OPENCODE_CONFIG;
     if (customConfig) layers.push(customConfig);
     if (!hostFlagEnabled("OPENCODE_DISABLE_PROJECT_CONFIG")) {
+        const dirs = projectConfigDirs(directory);
         layers.push(
-            join(directory, "opencode.json"),
-            join(directory, "opencode.jsonc"),
+            ...dirs.flatMap(filesOf),
             ...filesOf(again),
-            join(directory, ".opencode", "opencode.json"),
-            join(directory, ".opencode", "opencode.jsonc"),
+            ...dirs.flatMap((dir) => filesOf(join(dir, ".opencode"))),
         );
     } else layers.push(...filesOf(again));
+    const home = userHomeDir();
+    if (home !== null) layers.push(...filesOf(join(home, ".opencode")));
     layers.push(...filesOf(named));
     return layers;
 }
@@ -535,15 +549,20 @@ function activeOmoConfigFile(dir: string, basenames: readonly string[]): string 
 
 /**
  * `homedir()` throws for a UID without a passwd entry when `HOME` is unset; that process has
- * no user-level `.omo` location, so the lookup reports none instead of failing.
+ * no user-level location, so the lookup reports none instead of failing.
  */
-function userOmoDir(): string | null {
-    if (process.env.HOME) return join(process.env.HOME, ".omo");
+function userHomeDir(): string | null {
+    if (process.env.HOME) return process.env.HOME;
     try {
-        return join(homedir(), ".omo");
+        return homedir();
     } catch {
         return null;
     }
+}
+
+function userOmoDir(): string | null {
+    const home = userHomeDir();
+    return home === null ? null : join(home, ".omo");
 }
 
 /** Shared by the detector and the fixer so their read and write sets cannot drift. */
