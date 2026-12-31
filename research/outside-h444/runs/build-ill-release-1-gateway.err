@@ -1,0 +1,10 @@
+{"event":"answered","request_id":"ill-1","outcome":"bound","duration_us":2033,"wait_us":389}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"not_json"},"duration_us":20,"wait_us":13}
+{"event":"answered","request_id":"ill-2","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":10,"wait_us":8}
+{"event":"answered","request_id":"ill-3","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":5,"wait_us":5}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":5,"wait_us":15}
+{"event":"answered","request_id":"ill-5","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":13}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"unread"},"duration_us":2,"wait_us":8}
+{"event":"answered","request_id":"ill-7","outcome":"malformed_request","fault":{"what":"wrong_type","member":"candidates"},"duration_us":11,"wait_us":8}
+{"event":"answered","request_id":"zqRAW18x7f3a9c","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":9}
+{"event":"input_ended"}

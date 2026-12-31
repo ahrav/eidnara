@@ -1,0 +1,10 @@
+{"event":"answered","request_id":"ill-1","outcome":"bound","duration_us":8872,"wait_us":770,"data_root":"$S/tip/data"}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"not_json"},"duration_us":38,"wait_us":29}
+{"event":"answered","request_id":"ill-2","outcome":"malformed_request","fault":{"what":"wrong_type","member":"refer"},"duration_us":61,"wait_us":16}
+{"event":"answered","request_id":"ill-3","outcome":"malformed_request","fault":{"what":"repeated_member"},"duration_us":33,"wait_us":10}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"not_json"},"duration_us":34,"wait_us":16}
+{"event":"answered","request_id":"ill-5","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":19,"wait_us":14}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"unread"},"duration_us":4,"wait_us":5}
+{"event":"answered","request_id":"ill-7","outcome":"malformed_request","fault":{"what":"wrong_type","member":"candidates"},"duration_us":39,"wait_us":5}
+{"event":"answered","request_id":"zqRAW18x7f3a9c","outcome":"denied","duration_us":78,"wait_us":6}
+{"event":"input_ended"}

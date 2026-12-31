@@ -1,0 +1,31 @@
+answer	bind	bound
+answer	a line that is no JSON	malformed_request (no request id)
+answer	a refer whose revision and fields are strings	malformed_request
+answer	a refer with its key twice	malformed_request
+answer	a refer cut short	malformed_request (no request id)
+answer	an operation that the contract does not define	malformed_request
+answer	a line that is not UTF-8	malformed_request (no request id)
+answer	a Find whose candidate holds a string for its fields	malformed_request
+answer	a refer whose request id holds a marker	malformed_request
+marker	found	in
+RAW01	0	
+RAW02	0	
+RAW03	0	
+RAW04	0	
+RAW05	0	
+RAW06	0	
+RAW07	0	
+RAW08	0	
+RAW09	0	
+RAW10	0	
+RAW11	0	
+RAW12	0	
+RAW13	0	
+RAW14	0	
+RAW15	0	
+RAW16	0	
+RAW17	0	
+RAW18 (a request id)	1	gateway-ill.err
+RAW19	0	
+RAW20	0	
+files 23, bytes 54504029, markers that stand against the documents: 0
