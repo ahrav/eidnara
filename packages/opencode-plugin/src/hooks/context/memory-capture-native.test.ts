@@ -1392,6 +1392,7 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         await expect(executor(reading, new AbortController().signal)).rejects.toMatchObject({
             code: "provider_unavailable",
         });
+        expect(h.calls).toContain("prompt native-child-1");
     });
 });
 
