@@ -24,3 +24,10 @@ both versions), and in a plugin's client (the person's part).
 A line of a table: the turn's faults, the gateway's check (`tip` or `proto`), the road, the reader, the probe, the
 count of the reader's own records delivered, the count of records delivered that the reader may not have, their
 labels, and a note. The module's head says how to run it.
+
+Two further runs beside the 36 turns:
+
+- `runs/table16...`, `runs/table17...`: the block under a fault of a person's term (`pterm`), with a second rule each
+  typed while it stood (`H445_BLOCK_PTERM=1`), with the tip's read and with the second test.
+- `runs/table18a`, `18b`, `19a`, `19b`: the timing of a Find (`H445_TIMED=1`) with the daemon's read as the tip has it
+  and with the second test, two rounds in turn.

@@ -56,7 +56,7 @@ Read down a column: no turn of the seven filters, alone or together, reached a g
 
 | case of the set | what stands for it in the seat's world | with no fault | the fewest faults that disclosed, at the tip | with the three prototypes |
 |---|---|---|---|---|
-| 1. two users | alice's and bob's own notes in `team-x`; a rule each typed in one project | each reader its own, on every road | block 1; page 1; gateway 2, and 1 (`pterm`) under version 2 | none in 36 turns |
+| 1. two users | alice's and bob's own notes in `team-x`; a rule each typed in one project | each reader its own, on every road | block 1; page 1; gateway 2, and 1 (`pterm`) under version 2 | none under the filters; under `pterm` a block still holds the other's rule (a run of three turns beside the 36), the page and the gateway none |
 | 2. two overlapping teams | `team-x`, `team-y`, `team-z`; bob of `team-x` reaches `team-y` by an alias | each team its own; bob both, each under its source | page 1 (`root`), 2 among the filters; gateway version 1: 1 (`root`); version 2: none; a third person's own note over the alias: 2 | page 1 (`root`); gateway none |
 | 3. two organizations | the twin on a second data root | 0 of 216 probes, 0 of 102 on the real build | none | none |
 | 4. a shared project | alice and bob map one project; alice's own note there | bob the shared note alone | page 1; gateway 2 | none |

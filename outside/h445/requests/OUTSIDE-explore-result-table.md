@@ -16,7 +16,7 @@ The roads: a session's **block** (the daemon renders the project's memory into t
 
 | road | hazard | at the tip | with the prototypes |
 |---|---|---|---|
-| a session's block | a second person's rule | **1** (`decide`, `entity` or `filter`) | none, with the daemon's second test |
+| a session's block | a second person's rule | **1** (`decide`, `entity` or `filter`; `pterm`) | 1 (`pterm` alone) with the daemon's second test; no client reads a block, so no other prototype stands there |
 | a plugin's page | a second person's own note | **1** (`decide`, `entity`, `filter`; `pterm`) | 1 (`pterm` alone) with the daemon's second test; none with the plugin's rule beside it |
 | a plugin's page | another workspace's note | **1** (`root`); 2 among the filters (`term` with `decide` or `filter`) | 1 (`root` alone) with the daemon's second test; the plugin's rule reads the person's part alone |
 | gateway, version 1 | a second person's own note | 2 (`filter_in` with `decide`, `entity` or, for a Read, `filter`) | none with the gateway's check, and none with the daemon's second test alone |
@@ -34,4 +34,4 @@ With no fault (`none` and `none-again`) every road gave each reader its own reco
 2. The gateway's check (commits `50c361ac15`, `74a52a351e`): the gateway derives the two scope ids itself, in another process, and takes no page with a row under another. It stands against a fault of a filter and against a fault of derivation, on the gateway's road alone.
 3. The plugin's rule (commit `f9445a950e`): a plugin's client derives the term of the person it reads for and hands on no other person's row. It stands against a fault of a filter and of a person's term, for the rows of `kernel.read` alone; the block passes no client.
 
-What no prototype reaches: a fault of the root's derivation on a plugin's page and in a block (the block was not driven under `root` or `pterm` with rules written under them), and another workspace's rows on a plugin's page under two filters, where the daemon's second test is the one barrier that was added.
+What no prototype reaches: a fault of derivation in a block (under `pterm`, with a rule each typed while it stood, alice's first pass held bob's rule and bob's held hers, with the tip's read and with the second test alike: `table16`, `table17`; the block was not driven under `root`), a fault of the root's derivation on a plugin's page, and another workspace's rows on a plugin's page under two filters, where the daemon's second test is the one barrier that was added.

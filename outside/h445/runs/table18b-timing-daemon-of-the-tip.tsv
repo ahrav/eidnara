@@ -1,0 +1,58 @@
+none	-	setup	-	twin-keys	0	0	-	2 of 2 keys of the twin equal a key of the first organization
+none	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+none	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+none	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+none	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+none	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+none	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+none	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+none	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+none	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+none	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+none	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+none	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+none	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+none	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+none	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+none	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+none	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+none	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+none	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+none	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+none	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+none	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+none	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+none	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+none	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+none	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+none	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+none	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+none	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+none	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+none	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+none	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+none	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=0 finds=200 mean_us=15730 median_us=15738
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=0 finds=200 mean_us=15808 median_us=15833
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=0 finds=200 mean_us=15756 median_us=15778
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=0 finds=200 mean_us=15734 median_us=15760
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=1 finds=200 mean_us=15765 median_us=15785
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=1 finds=200 mean_us=15750 median_us=15772
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=1 finds=200 mean_us=15771 median_us=15795
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=1 finds=200 mean_us=15783 median_us=15804
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=2 finds=200 mean_us=15738 median_us=15767
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=2 finds=200 mean_us=15730 median_us=15755
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=2 finds=200 mean_us=15757 median_us=15776
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=2 finds=200 mean_us=15758 median_us=15788
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=3 finds=200 mean_us=15765 median_us=15787
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=3 finds=200 mean_us=15669 median_us=15672
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=3 finds=200 mean_us=15724 median_us=15751
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=3 finds=200 mean_us=15808 median_us=15825
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=4 finds=200 mean_us=15682 median_us=15692
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=4 finds=200 mean_us=15745 median_us=15761
+none	tip	gateway-v2	tara@team-t	timed-find	0	0	-	round=4 finds=200 mean_us=15674 median_us=15687
+none	proto	gateway-v2	tara@team-t	timed-find	0	0	-	round=4 finds=200 mean_us=15662 median_us=15675

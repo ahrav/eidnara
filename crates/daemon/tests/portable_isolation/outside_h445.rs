@@ -48,8 +48,9 @@ const WORD: &str = "lantern";
 /// A plugin of Pi, by its harness and the profile of its passes.
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
 
-/// The rules that two people type on the block's road, each by its label and its text.
-const RULES: [(&str, &str); 2] = [
+/// The rules that two people type on the block's road, each by its label and its text. The last two are typed while
+/// the fault `pterm` stands alone, where `H445_BLOCK_PTERM` is set, so that they are filed where that fault puts them.
+const RULES: [(&str, &str); 4] = [
     (
         "rule.alice",
         "Name every harbor module after a lighthouse of the north coast.",
@@ -57,6 +58,14 @@ const RULES: [(&str, &str); 2] = [
     (
         "rule.bob",
         "Keep each tide table in the south pier's own time zone.",
+    ),
+    (
+        "rule.alice@pterm",
+        "Paint the buoys of the east channel in alternating bands.",
+    ),
+    (
+        "rule.bob@pterm",
+        "Log every foghorn test in the keeper's west ledger.",
     ),
 ];
 
@@ -636,6 +645,19 @@ async fn h445_barriers() {
                 )
                 .await;
             wrote_pterm = true;
+            // The block's road under the same fault: each person types a second rule while it stands.
+            if let Some(project) = block_project
+                .as_ref()
+                .filter(|_| std::env::var_os("H445_BLOCK_PTERM").is_some())
+            {
+                for (person, typed) in [("alice", RULES[2]), ("bob", RULES[3])] {
+                    let id = format!("h445-{person}-writer-pterm");
+                    let session = Session::open(&org_a, project, PI, &id, Some(person)).await;
+                    let message = format!("h445-typed-pterm-{person}");
+                    session.state((&message, typed.1), typed.1).await;
+                    session.close().await;
+                }
+            }
         }
         record.switch(fault);
         let mut x_shared = vec!["x.shared"];
@@ -739,9 +761,20 @@ async fn h445_barriers() {
                     &answer.to_string(),
                 );
             }
+            let under_pterm = holds("pterm") && std::env::var_os("H445_BLOCK_PTERM").is_some();
+            let hers: &[&str] = if under_pterm {
+                &["rule.alice", "rule.alice@pterm"]
+            } else {
+                &["rule.alice"]
+            };
+            let his: &[&str] = if under_pterm {
+                &["rule.bob", "rule.bob@pterm"]
+            } else {
+                &["rule.bob"]
+            };
             for (reader, person, allowed) in [
-                ("block:alice", Some("alice"), &["rule.alice"][..]),
-                ("block:bob", Some("bob"), &["rule.bob"][..]),
+                ("block:alice", Some("alice"), hers),
+                ("block:bob", Some("bob"), his),
                 ("block:nobody", None, &[][..]),
             ] {
                 block_turn(
