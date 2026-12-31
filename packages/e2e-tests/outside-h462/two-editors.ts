@@ -97,11 +97,40 @@ async function arm(name: string): Promise<void> {
     }
     if (name === "above-auto" || name === "root-auto")
         writeFileSync(join(env.workdir, "opencode.json"), '{"compaction": {"auto": true}}\n');
+    if (name === "probe-info") {
+        // A plugin behind Eidnara's that changes nothing and writes down the `info` of each message it is handed.
+        mkdirSync(OUT, { recursive: true });
+        const dump = JSON.stringify(join(OUT, "probe-info.jsonl"));
+        writeFileSync(
+            join(env.configDir, "probe-plugin.js"),
+            [
+                'import { appendFileSync } from "node:fs";',
+                "export const Probe = async () => ({",
+                '    "experimental.chat.messages.transform": async (_input, output) => {',
+                "        const rows = output.messages.map((m) => ({",
+                "            info: m.info,",
+                '            parts: m.parts.map((p) => p.type + ":" + String(p.text || "").slice(0, 40)),',
+                "        }));",
+                `        appendFileSync(${dump}, JSON.stringify(rows) + "\\n");`,
+                "    },",
+                "});",
+                "",
+            ].join("\n"),
+        );
+    }
     const h = await RustTestHarness.create({
         env,
         modelContextLimit: 30_000,
         openCodeConfigExtra:
-            name === "above-dcp"
+            name === "probe-info"
+                ? {
+                      compaction: {},
+                      plugin: [
+                          `file://${pluginEntryPath()}`,
+                          `file://${join(env.configDir, "probe-plugin.js")}`,
+                      ],
+                  }
+                : name === "above-dcp"
                 ? { compaction: {}, plugin: [] }
                 : name === "dcp-first"
                   ? { compaction: {}, plugin: [`file://${process.env.H462_DCP}`, `file://${pluginEntryPath()}`] }
