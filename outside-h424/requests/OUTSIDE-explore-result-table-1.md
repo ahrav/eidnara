@@ -43,6 +43,7 @@ Commands: `cargo test --locked -p daemon --lib outside_h424 -- --nocapture --tes
 | B4 prototype `share_decision`, alice's own word | `available` | 2: memory and statement record under the project's scope, `author=Some("alice") applies_to=None`; her two retired | 1 line: `User stated: ...` | 1 line: `User stated: ...` | 1 line |
 | B5 the same word under another key; under the same key | `invalid:not_found`; `available` from the receipt, nothing written | unchanged | | | |
 | B6 behind B4 she types the sentence again under her name, the model reading it as new | stored | 4 again (a repeat is judged by her own records, as at the tip) | 2 lines | | |
+| B7 prototype `share_decision`, her own word on a second rule of hers that she had rejected by her own mark | `invalid:admission_policy`, nothing written | unchanged | | | |
 
 Through the gateway: behind B1 `alice-v2` finds two records (`... scope="workspace" author=- applies_to=-; ... scope="principal" author="alice" applies_to="alice"`) and `bob-v2` one, `scope="workspace" author=- applies_to=-`. Behind B4 `alice-v2` and `bob-v2` each find one, `scope="workspace" author="alice" applies_to=-`, `bob-v1` finds it without provenance, and the old key reads `missing` to all three.
 

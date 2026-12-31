@@ -26,8 +26,9 @@ Seat h424 (explore, system; statement O2.5). Build: the branch `eid-outside/eid-
     H424 share | her word on the project's statement | invalid:admission_policy
     H424 share | her word on her agent's note | invalid:admission_policy
     H424 share | typed again under her name, behind the share | rows that hold the rule: 4; lines in her block: 2
+    H424 share | her word on a statement that she rejected | invalid:admission_policy
 
-The five refusals wrote nothing (the store's tip did not move). The last line is a limit and no fault of the share: where the model reads her later typing of the same sentence as a new statement (the test's model does), the rule stands twice again, since a repeat is judged by her own records, as at the tip for any rule of the project that a named person types.
+The six refusals wrote nothing (the store's tip did not move); the last of them is of a second rule of hers that she had taken out by her own mark (`3f442540f9`). The line before it is a limit and no fault of the share: where the model reads her later typing of the same sentence as a new statement (the test's model does), the rule stands twice again, since a repeat is judged by her own records, as at the tip for any rule of the project that a named person types.
 
 **The same through the gateway**, on the fixture daemon's process with the test in the capture's model's place (`77b94eb14b`; `cargo test --locked -p daemon --test portable_gateway outside_h424_a_typed -- --nocapture --test-threads=1`, 1 passed in 34.6 s). Bindings of version 2 for alice and for bob and one of version 1 for bob; a Find's results as key@revision with the three stored values:
 
@@ -58,7 +59,7 @@ So a host of a second person reads, under version 2, who made the statement: `au
 
 **The size.** `crates/daemon/src/memory_capture.rs` +103 (`share_statement`), `crates/daemon/src/kernel_routes/commit.rs` +29 (the operation, its place among the operator's orders and the reserved ids, its arm), `docs/host-wire-protocol.md` +1 paragraph, and its test. `cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings` and `cargo fmt --all --check`: clean. `cargo test --locked -p daemon --test principal_records`: 22 passed. The daemon's whole package, `cargo nextest run --profile ci -p daemon --all-features --locked`: 8,294 tests run, 8,294 passed, 111 skipped.
 
-**What it must not do, and what the run holds of it.** Move another reader's row (bob, a nameless route: `not_found`, as an id never written); let an agent widen its user's statement (`admission_policy`); move what is no statement of her own (the project's statement, a note that her agent keeps for her: `admission_policy`); take effect twice (a repeat under another key finds no row of hers; under the same key it is the receipt's answer); leave the person with two lines (1 of 1). Not run: a statement that is contested or labeled (the code refuses one that the Kernel does not serve as approved), an archived project, a route with memory off.
+**What it must not do, and what the run holds of it.** Move another reader's row (bob, a nameless route: `not_found`, as an id never written); let an agent widen its user's statement (`admission_policy`); move what is no statement of her own (the project's statement, a note that her agent keeps for her: `admission_policy`); take effect twice (a repeat under another key finds no row of hers; under the same key it is the receipt's answer); leave the person with two lines (1 of 1). A statement that she rejected is not moved (`admission_policy`). Not run: a statement that is contested or labeled by another road, an archived project, a route with memory off; by my reading of `handle_kernel_commit` its own checks ahead of every operation refuse the last two, and I did not run them.
 
 **What is not built, each a thing the lead would have to weigh.**
 

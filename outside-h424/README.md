@@ -5,7 +5,7 @@ target: the one deliberate step from a memory that is kept for one person to a m
 directory stands on the seat's own branch and in no tree that a ticket lands.
 
 - `requests/`: the seat's requests to the lead as they stood at its end: the bet, four findings, the result table in
-  two parts and the result note.
+  two parts, the ideas that it left and the result note.
 - `runs/`: the lines that the seat's tests printed, one file a run. Each line that begins `H424` is a cell of the
   result table.
 - `cross-scope-switch-and-tests.patch`: the alternative that the seat tried and does not keep, a switch in the
