@@ -1606,7 +1606,8 @@ pub enum HistorySummarizerDriveError {
     MemoryReviewerHandoff(HandoffError),
     /// The session was deleted, or its window archived, while its firing or the reattach of its run was at work. A run
     /// that had a name by then was sent one cancel within `CANCELLED_RUN_BOUND`, which can fail or go unanswered; a run
-    /// without one was not. Nothing is written from then on. A summary that was stored just ahead of it stays stored.
+    /// without one was not. Nothing is written from then on. A summary that was stored just ahead of it is not taken back
+    /// by this end: behind an archive it stays stored, and a delete has removed it with the session's rows.
     Cancelled,
 }
 
@@ -2743,12 +2744,13 @@ where
             let cancelled = request.cancelled;
             cancelled.is_some_and(CancellationToken::is_cancelled)
         };
-        // No first send is handed to the connection once the session is deleted, by the cancel or by the row, which goes a
-        // moment ahead of it. A start whose first send is out can have begun a run, and its second send is what names that
-        // run for the cancel.
+        // No first send is handed to the connection where this gate, asked just ahead of it, finds the session deleted or
+        // cannot tell: by the cancel, or by the row, which goes a moment ahead of the cancel, and a read of the row that
+        // fails shows none. A delete that commits behind this look is left to the cancel. A start whose first send is out
+        // can have begun a run, and its second send is what names that run for the cancel.
         let is_out = AtomicBool::new(false);
-        let row = || request.store.load(request.session_id);
-        let is_gone = || is_ended() || row().is_ok_and(|row| row.row_version.is_none());
+        let has_row = |id| request.store.has_cache_state(id).unwrap_or(false);
+        let is_gone = || is_ended() || !has_row(request.session_id);
         let gate = || is_out.swap(true, Ordering::Relaxed) || !is_gone();
         let (session, system, prompt) = (&producer_session_id, request.system, request.prompt);
         let max_tokens = crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;

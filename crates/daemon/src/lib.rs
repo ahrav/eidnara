@@ -8737,7 +8737,7 @@ impl HandlerCore {
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session, but for a refusal behind step 1. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
     ///
-    /// The summarizer run that a firing of this process has at the model runner is sent one cancel, and the answer waits for the firing's end, for at most [`history_summarizer::CANCELLED_RUN_BOUND`]. A run of an earlier process that this one follows again is cancelled too, if its producer has connected by then, and the answer does not wait for it. One that no route has taken up again is not cancelled. `ok` says that the stores hold the session no more, and not that the runner has ended the run.
+    /// The summarizer run that a firing of this process has at the model runner is sent one cancel, and the answer waits for the firing's end, for at most [`history_summarizer::CANCELLED_RUN_BOUND`]. A run of an earlier process that this one follows again is cancelled too, if its producer has connected by then, and the answer does not wait for it. One that no route has taken up again is not cancelled. A request that waits at the full window for the run that is cancelled can store the session anew and begin a run of its own, which this delete does not cancel. `ok` says that both steps and the checkpoint completed, as above, and not that the runner has ended the run.
     ///
     /// The lineage check and the deletion are one task of the daemon's, with the binding as it stood when the request came: a request dropped ahead of the answer, as by a closed route, ends neither. Once shutdown has closed the admission of tasks, both run in the request. The store is taken ahead of the check, since one that opens behind it was not asked.
     async fn handle_session_delete_value(
@@ -58107,6 +58107,42 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
         assert!(producer.cancels.lock().unwrap().is_empty());
         assert_eq!(session_rows(&store), []);
+    }
+
+    /// The read of the session's row fails at the first send, and no token is fired: nothing shows that the session
+    /// stands, so nothing of it is sent.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_send_whose_read_of_the_session_s_row_fails_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let live = handler
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .get("ses")
+            .cloned()
+            .expect("a live firing");
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .unwrap();
+        // Another connection takes the table of the sessions' rows away, so each read of one fails from here on.
+        let data = dir.path().join("data");
+        let database = sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID);
+        let away = rusqlite::Connection::open(&database).unwrap();
+        away.execute_batch("DROP TABLE cache_state").unwrap();
+        assert!(store.has_cache_state("ses").is_err());
+        producer.block_route.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+            .await
+            .expect("the firing never ended");
+        assert!(!live.cancel.is_cancelled());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
     }
 
     /// The delete comes while the start opens its route, so nothing of the session is out. Its text is not sent then.
