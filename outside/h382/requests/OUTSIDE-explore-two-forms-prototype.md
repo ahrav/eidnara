@@ -37,4 +37,4 @@ PROBE rows=802 bytes=3319445 answers=1 decode_ms(min,median,max)=(2.40, 2.43, 2.
 PROBE rows=4002 bytes=16600249 answers=1 decode_ms(min,median,max)=(14.93, 15.14, 15.47) cut_from_ms(min,median,max)=(16.74, 16.89, 18.08)
 ```
 
-So the further decode is about 0.9 ms for each megabyte of the window and is nine tenths of what `cut_from` then takes (0.28 ms at 332 KB, 2.7 ms at 3.3 MB, 16.9 ms at 16.6 MB); it runs in source capture's offer behind the answered pass and only for a window that holds an answer, since `cut_from` returns at once where there is none. Not measured: a release build, and a window with many answers (the decode is one for the window whatever their number).
+So the further decode is 0.7 to 0.9 ms for each megabyte of the window and is about nine tenths of what `cut_from` then takes (0.28 ms at 332 KB, 2.7 ms at 3.3 MB, 16.9 ms at 16.6 MB); it runs in source capture's offer behind the answered pass and only for a window that holds an answer, since `cut_from` returns at once where there is none. Not measured: a release build, and a window with many answers (the decode is one for the window whatever their number).
