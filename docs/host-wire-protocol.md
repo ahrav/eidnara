@@ -869,7 +869,7 @@ replay, or is a fragment that can enter the queue only after a pass classifies i
 message, which none has yet (Section 7.9).
 The member says `"refused"` in every status that the session gets while such an
 identity is kept, the first one included, with `"looks"` or without, also where
-nothing was handed in yet; a session that Section 7.2 refuses on the route gets no
+nothing was handed in yet, but not for a session whose id the daemon knows as deleted for the route's project (Section 7.9); a session that Section 7.2 refuses on the route gets no
 status. `"off"` stands ahead of it, and it stands ahead of `"on"`, of `"unanswered"`
 and of an absent member. A consumer that does not know the value says nothing of
 capture. Otherwise it is `"on"` where the file says
