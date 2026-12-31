@@ -2202,21 +2202,32 @@ fn copy_source_into(
     let dest_fd = openat(
         &parent,
         basename.as_str(),
-        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::CREATE | OFlags::EXCL | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::from_raw_mode(raw_mode(mode)),
     )
     .map_err(|e| classify_errno(e, "staging output creation failed"))?;
     rustix::fs::fchmod(&dest_fd, Mode::from_raw_mode(raw_mode(mode)))
         .map_err(|_| invalid("staging output chmod failed"))?;
 
-    let (total, sha256) =
-        hash_copy(source_fd, Some(&dest_fd), before.st_size as u64).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::InvalidData {
-                invalid("staging source grew during copy")
-            } else {
-                storage_or(e, "staging output write failed")
-            }
-        })?;
+    // Where the file system can give the staged file the source's blocks, as XFS and Btrfs can within one file
+    // system, the staged file takes them and costs its data root no block of its own until one of the two files is
+    // written. Its bytes are then hashed as they stand in the staged file, which shares no page of the system's cache
+    // with its source: that first read is from the volume. A clone that is refused leaves the copy.
+    let cap = before.st_size as u64;
+    let staged = if rustix::fs::ioctl_ficlone(&dest_fd, source_fd).is_ok() {
+        hash_copy(&dest_fd, None, cap)
+    } else {
+        rustix::fs::ftruncate(&dest_fd, 0)
+            .map_err(std::io::Error::from)
+            .and_then(|()| hash_copy(source_fd, Some(&dest_fd), cap))
+    };
+    let (total, sha256) = staged.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::InvalidData {
+            invalid("staging source grew during copy")
+        } else {
+            storage_or(e, "staging output write failed")
+        }
+    })?;
 
     let after = rustix::fs::fstat(source_fd).map_err(|_| invalid("source stat failed"))?;
     if !same_snapshot(before, &after) || total != before.st_size as u64 {
