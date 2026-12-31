@@ -537,8 +537,10 @@ Build them from the newest [release](https://github.com/ahrav/eidnara/releases):
 tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
 hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
-Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, and
-`npm`.
+Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, `npm`,
+and a C compiler that answers to the name `cc`, with its linker, as `gcc` with binutils, which Rust needs to link.
+
+The blocks below are bash: in another shell, start `bash` first.
 
 ```bash
 bun install --frozen-lockfile
@@ -608,7 +610,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.
 6. Do the steps of your harness below, with two harnesses those of both, and only then open it, which starts the new
-   daemon.
+   daemon. The first message behind an update can go out without the project's memory while the new daemon starts: a
+   notice says so, and a second one says when a request carries it again. For an update of Eidnara alone, the restart
+   below, in the place of the stops of steps 3 and 5, has the daemon up before you open the harness.
 
 Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
@@ -647,7 +651,10 @@ there are no new summaries and no new memories. A notice says so once, with Open
 client `/eidnara-status` names the key. To have both, take the key out.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
-Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
+Before you open the harness, take out of your own file each key that the earlier release does not read. A build does not
+start over a key that it does not know: Eidnara is off in every session there, and a notice or Eidnara's log names the
+key and the file. Take that key out, and start the harness again.
+Once you go on with a session, or with a fork of it in Pi, that release can read for memory what was said there while
 `memory.auto_capture` was off: the messages of the last 48 hours, and in Pi any reply of the assistant that is still in
 the context window, however old. It can also read a message with more than 16 KiB of text that you dropped with
 `/eidnara-memory-mark drop-waiting`. To prevent that, begin a new session in its place. Or set `memory.auto_capture` to
@@ -662,7 +669,9 @@ directory you start in, or in your own. Releases up to `eidnara-2026.12.29` do n
 [another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
 the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
-you use the newer release again.
+you use the newer release again. The gateway of a release before `eidnara-2026.12.29` serves no memory that is kept for
+one principal, and that release's `erase-record`, where it has one, answers for such a memory as for an id never
+written. To have one erased, do it with the newer release before you go back.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does: answer `Choose a summarizer
@@ -878,11 +887,15 @@ What a fresh install does:
   window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed.
 
-  From a shell, `eidnara projects` shows up to 256 projects of your data root, with their stored memory counts and what
+  From a shell, `eidnara projects` shows up to 256 projects of your data root, with their memory counts and what
   waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
-  root's path, and the command prints the path where the store keeps one. Moving a project leaves its memories under the
-  old project's digest, and the command shows the old path if the store still keeps it. The count is of the memories
-  stored, also those that you rejected. It asks the daemon of the shell's own data home: for a harness that has another
+  root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
+  OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
+  named by its digest alone. `eidnara-host workspace show` prints its count, with the workspace's id, or with any id and
+  the project's root as `--directory`. Moving a project leaves its memories under the
+  old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
+  that stand, also those that you rejected. It leaves out a memory that the agent archived, whose text stays stored until
+  you erase it. The command asks the daemon of the shell's own data home: for a harness that has another
   `XDG_DATA_HOME`, set the same one, and a daemon that `host.connection_file` names is asked only where that daemon has
   this data home. What waits in projects that are not shown is not told. Of what waits, the count holds what waits under
   every name and under none, and a session reads only what waits under its own.
@@ -977,8 +990,8 @@ What a fresh install does:
   change of your file on, and at most its last 48 hours. The memory tool, the notes and the search go on. The same holds
   for as long as OpenCode has not said where it calls its providers, which can take a moment after its start. A notice
   names the address or the library once, and so does the status behind a summary that was not made. Where `eidnara
-  setup` turned OpenCode's own compaction off, OpenCode does not compact such a session either: type `/compact` when the
-  conversation is too long for the model, or name no summarizer model: run `eidnara setup --harness opencode` and answer
+  setup` turned OpenCode's own compaction off, OpenCode does not compact such a session either: type `/compact` before
+  the conversation is too long for the model, or name no summarizer model: run `eidnara setup --harness opencode` and answer
   `No summarizer`. If nothing may leave but through your gateway, do the latter. A first summarizer model whose provider
   you call by its own library at its own address makes the summaries, and that provider gets the text of the session
   there. A second model of the chain does not step in for the first one here. Messages that an earlier version queued in
@@ -1154,7 +1167,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
     `stopped` and run `host start` again before you bind: the file holds the daemon's key, which is good until the
     daemon ends;
   - `another_build`, from a gateway built from this checkout's source: the daemon is of another build than the gateway:
-    stop that daemon, start the daemon of the gateway's own build with its `--payload-dir`, and bind again;
+    start the gateway of that daemon's build and bind there, or, where this build is to serve the root, close every
+    harness of the other build, stop its daemon, start this build's with its `--payload-dir`, and bind again;
   - any other word: read the daemon's log.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
@@ -1455,7 +1469,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
-- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed; and a revision, an archive and a merge refuse an earlier id and name the newest version while it stands; a revision and a merge say so where that version already reads as they ask.
+- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed, or you rejected, contradicted or quarantined that newest version: the mark is then refused with `not_found` and names no command, and that version's id is shown in the answer of the mark that you gave it; and a revision, an archive and a merge refuse an earlier id and name the newest version while it stands; a revision and a merge say so where that version already reads as they ask.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration. Where your configuration names a `principal`, take the launch that maps the project in which the rules were captured, and write that name as its `principal`, escaped as `<project root>` is, and `"versions":[1,2]`. In a build from this checkout's source it then reads the rules kept under your name in that project and the project's own. The launch is your statement of who you are, as the name in your configuration is: whoever maps that project and writes the same name is served the same rules.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
@@ -1478,11 +1492,14 @@ These are the names that the model sees; a headless run denies a call that needs
 
 ## Turning Eidnara off
 
-In OpenCode, run `/compact` first, while Eidnara is still on, in each long session that you want to go on with. Without
-Eidnara OpenCode sends the whole conversation again, also the part that only Eidnara had summarized. Where that is more
-than the model takes, the request is refused, and OpenCode's own summary can be refused for the same reason. If you meet
-that, turn Eidnara on again, run `/compact` there once it has answered, and turn it off. Pi needs none of this: its
-session file holds the summaries.
+In OpenCode, `/compact` sends the whole conversation, also the part that only Eidnara had summarized, with Eidnara on as
+without it. Without Eidnara each request sends it too, and the model refuses one that is too long. So `/compact` helps
+only while the conversation still fits the model: run it before you turn Eidnara off, in each long session that you want
+to go on with. In a run with OpenCode 1.19.6 it was refused in three of three sessions that Eidnara had folded past the
+model's window. Where the model refuses it, nothing is lost: with `/fork`, choose an earlier prompt, so that what stands
+ahead of it fits the model, and run `/compact` in the new session; in that run this went on in the one session where it
+was tried. The prompts behind the one you chose stay readable in the old session. Pi needs none of this: its session
+file holds the newest summaries and keeps every message.
 
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
@@ -1567,9 +1584,11 @@ oh-my-opencode's own config files, which that command does not read.
    `compaction` where they are `false` and you had not set them yourself. Setup writes them for Eidnara, and while
    `auto` is `false` OpenCode compacts no session by itself. The list above names what else Eidnara can have changed.
 4. If you mean to delete what Eidnara stored as well, do the next section first: its two commands lie in this directory.
-   Delete the directory that you installed into. What Eidnara stored stays until you delete it, as the next section
-   says. A later install finds what Eidnara stored and uses it again, if its build can open that store and your user
-   file does not have Eidnara off.
+   Delete the directory that you installed into. Take the `export PATH` line of the [Install](#install) out of your
+   shell's profile. What Eidnara stored stays until you delete it, as the next section says. A later install finds what
+   Eidnara stored and uses it again, if its build can open that store and your user
+   file does not have Eidnara off. What you typed in the last 48 hours while the plugin was out is read for memory once
+   you go on with that session, unless you changed your user file in between.
 
 If that directory is gone already, do steps 2 and 3 all the same, and close every OpenCode and Pi. Then restart the
 machine, or stop the daemon with its own copy, by `payload/bin/eidnara-host stop`. Behind either,
@@ -1608,7 +1627,15 @@ Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three a
 directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
-Eidnara's files are removed. While the plugin is on, the next session begins to store again. npm's cache,
+Eidnara's files are removed. While the plugin is on, the next session begins to store again.
+A session from before the delete that goes on within 48 hours offers its messages for memory again, so a rule that you
+deleted with the store can come back. To keep them out, change a value in your user file behind the delete and before
+you open the harness, or begin new sessions. OpenCode's database keeps what was deleted in its free pages. To clear
+them, close OpenCode, keep a copy of `opencode/opencode.db`, with its `-wal` where one stands, and run OpenCode's own
+`opencode db "VACUUM"` and
+`opencode db "PRAGMA wal_checkpoint(TRUNCATE)"`: they rewrite the file, which can need twice its size in free disk, and
+keep the sessions (one run with OpenCode 1.19.6). Delete the copy once your sessions open: it holds what you cleared.
+npm's cache,
 `~/.npm/_cacache` where you set no other, keeps the five tarballs of the install too, about 550 MB, until you clear it.
 It holds nothing that Eidnara stored, and it holds what npm fetched for your other projects.
 
