@@ -30,6 +30,7 @@ is `crates/kernel/examples/store_position_cost.rs`; no check runs either. The pr
 `crates/kernel/src/position.rs` with its test `crates/kernel/tests/kernel_store_position.rs`, and the lines marked
 "Prototype of the outside seat h458" in `crates/daemon/src/kernel_routes/show.rs`,
 `crates/daemon/src/bin/eidnara-host.rs` and `crates/portable-gateway/src/` (`route.rs`, `lib.rs`, `serve.rs`,
-`show.rs`). Fourteen tests of `crates/daemon/tests/workspace_lifecycle` that hold `workspace show` to its exact
-members fail on this branch, by the prototype's added members; the request `OUTSIDE-explore-position-prototype`
-lists them.
+`show.rs`). Sixteen tests of the daemon fail on this branch by the prototype: fourteen of
+`crates/daemon/tests/workspace_lifecycle` that hold `workspace show` to its exact members, and two of
+`crates/daemon/tests/portable_gateway` that hold the gateway to no request beside the ones they name; the
+request `OUTSIDE-explore-position-prototype` lists them. `portable_isolation` passes.
