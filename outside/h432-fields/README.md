@@ -79,7 +79,8 @@ kept and new, the equivalents at the five-minute prices, and the tokens of the l
 behind a marker, as the listener counts them (bytes over four).
 
 `opencode-tip-requests.txt`: the 40 requests of the repository's own OpenCode scenario
-(`packages/e2e-tests/tests/bedrock-only-opencode.test.ts`, OpenCode 1.19.6, the default branch's plugin) as they
+(`packages/e2e-tests/tests/bedrock-only-opencode.test.ts`, OpenCode 1.19.6, this branch's plugin and daemon, whose
+OpenCode executor is the default branch's and whose daemon had no variable set) as they
 arrived at the test's Bedrock peer on this host, one line a request: the model, how the system text opens, the
 system's blocks (a text's characters, `P` for a cache point), the messages, the blocks of each message (`t` a text,
 `P` a cache point), the tools, and the body's bytes. For that one run the peer wrote each request down as it
