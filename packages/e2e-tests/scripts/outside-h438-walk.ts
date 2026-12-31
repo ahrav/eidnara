@@ -1185,6 +1185,37 @@ async function walk(world: World, homes: Homes): Promise<void> {
     await waiting("behind mirel's drop-waiting all --yes, typed in c");
     await projects("behind mirel's drop-waiting all --yes, typed in c");
 
+    section(
+        "8g. The repair, by what each surface asks: the same correction and the same mark in a and in c",
+    );
+    // One act is a line typed into a shell or a session, a session opened, or a confirmation given.
+    const acts = { "shell commands": 0, "sessions opened": 0, "typed lines": 0, confirmations: 0 };
+    await projects("to learn which projects there are");
+    acts["shell commands"] += 1;
+    for (const place of ["a", "c"] as const) {
+        const repair = await open("mirel", place);
+        acts["sessions opened"] += 1;
+        await repair.command("/eidnara-memory-mark list short sentences");
+        acts["typed lines"] += 1;
+        await repair.type("the repair, in a and c", FIX.typed);
+        acts["typed lines"] += 1;
+        const named = await repair.command("/eidnara-memory-mark list Doctor Varn");
+        acts["typed lines"] += 1;
+        const old = /mem_[0-9a-f]{32}/.exec(named)?.[0];
+        // The walk gives the confirmation as the line that ends in --yes; in Pi's terminal it is a dialog.
+        if (old) await repair.command(`/eidnara-memory-mark mark_stale ${old} --yes`);
+        acts["typed lines"] += 1;
+        acts.confirmations += 1;
+    }
+    await look(homes, await open("mirel", "a"), "8h. Behind the repair: mirel in a");
+    await look(homes, await open("mirel", "c"), "8i. Behind the repair: mirel in c");
+    const total = Object.values(acts).reduce((sum, count) => sum + count, 0);
+    out(
+        `The repair took ${total} acts: ${Object.entries(acts)
+            .map(([kind, count]) => `${count} ${kind}`)
+            .join(", ")}.\n`,
+    );
+
     section("9. What the reading model was shown of memory beside each typed sentence");
     verbatim("capture's prompts, in order", shownBeside.join("\n"));
 
