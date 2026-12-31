@@ -48,6 +48,18 @@
 | claude-code | d | sonnet-5-5 | t4 | 5 | 5 | 4 | 5 | 5 | - | 5 | 0.173 |
 | claude-code | d | sonnet-5-5 | t5 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.240 |
 | claude-code | d | sonnet-5-5 | all | 25 | 20 | 19 | 20 | 20 | - | 20 | 0.835 |
+| claude-code | e | haiku-5-5 | t1 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.017 |
+| claude-code | e | haiku-5-5 | t2 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.011 |
+| claude-code | e | haiku-5-5 | t3 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.014 |
+| claude-code | e | haiku-5-5 | t4 | 5 | 4 | 5 | 5 | 5 | - | 5 | 0.013 |
+| claude-code | e | haiku-5-5 | t5 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.021 |
+| claude-code | e | haiku-5-5 | all | 25 | 24 | 25 | 25 | 25 | - | 25 | 0.076 |
+| claude-code | e | sonnet-5-5 | t1 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.190 |
+| claude-code | e | sonnet-5-5 | t2 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.156 |
+| claude-code | e | sonnet-5-5 | t3 | 5 | 5 | 4 | 5 | 5 | - | 5 | 0.162 |
+| claude-code | e | sonnet-5-5 | t4 | 5 | 5 | 3 | 5 | 5 | - | 5 | 0.161 |
+| claude-code | e | sonnet-5-5 | t5 | 5 | 5 | 5 | 5 | 5 | - | 5 | 0.239 |
+| claude-code | e | sonnet-5-5 | all | 25 | 25 | 22 | 25 | 25 | - | 25 | 0.908 |
 | pi | native | haiku-5-5 | t1 | 5 | 5 | - | - | - | 0 | 0 | 0.007 |
 | pi | native | haiku-5-5 | t2 | 5 | 5 | - | - | - | 0 | 0 | 0.002 |
 | pi | native | haiku-5-5 | t3 | 5 | 5 | - | - | - | 0 | 0 | 0.006 |
@@ -67,4 +79,4 @@
 | pi | native (no Python on the machine) | sonnet-5-5 | t5 | 5 | 5 | - | - | - | 0 | 0 | 0.103 |
 | pi | native (no Python on the machine) | sonnet-5-5 | all | 25 | 25 | - | - | - | 0 | 0 | 0.249 |
 
-runs: 275; cost as the harnesses print it: 3.786 USD; runs that ended with another status than 0: 0; Claude Code runs with a denied call: 0; Claude Code runs that left a file in its own memory: 0
+runs: 325; cost as the harnesses print it: 4.770 USD; runs that ended with another status than 0: 0; Claude Code runs with a denied call: 0; Claude Code runs that left a file in its own memory: 0

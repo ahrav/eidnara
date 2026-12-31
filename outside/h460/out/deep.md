@@ -8,5 +8,7 @@
 | c | sonnet-5-5 | 25 | 25 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | d | haiku-5-5 | 25 | 9 | 0 | 16 | 0 | 0 | 0 | 0 | 0 |
 | d | sonnet-5-5 | 25 | 20 | 0 | 5 | 0 | 0 | 0 | 0 | 0 |
+| e | haiku-5-5 | 25 | 24 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+| e | sonnet-5-5 | 25 | 25 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Runs with a search: 129; their finds 248, pointers returned 415, reads 277, tool searches 207.
+Runs with a search: 179; their finds 311, pointers returned 531, reads 385, tool searches 254.

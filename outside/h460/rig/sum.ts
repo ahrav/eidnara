@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 const S = "/data/tsw/tmp/h460.7n0T02";
 const MARK: Record<string, string> = { t1: "`tide:`", t2: "npm test", t3: "tidelog:", t4: "SHIPPED.txt", t5: "@deprecated" };
-const lanes = (process.argv[2] ?? "ah,bh,ch,dh,as,bs,cs,ds,ph,ps").split(",");
+const lanes = (process.argv[2] ?? "ah,bh,ch,dh,eh,as,bs,cs,ds,es,ph,ps").split(",");
 interface Row { cell: string; house: string; lane: string; model: string; arm: string; task: string; rep: number; exit: number; secs: number; followed: boolean; toolSearch: number; find: number; read: number; search: number; otherMemory: number; ruleReached: boolean; anyRuleReached: boolean; queries: string[]; cost: number; turns: number; denials: number; ownAfter: number; score: unknown; final: string }
 const rows: Row[] = [];
 const lines = (file: string): Array<Record<string, any>> => readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });

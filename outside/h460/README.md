@@ -10,7 +10,7 @@ standing rules typed in Pi, five small tasks whose right act one rule decides, o
 `ea0815e01d` installed by the README's Install block: in Pi 1.12.0 as the native host and in Claude Code 2.1.358 with
 the tool mode registered by the README word for word. Models: Amazon Bedrock, `global.anthropic.claude-haiku-5-5` and
 `global.anthropic.claude-sonnet-5-5`, through the worker's own account. Host x86_64, Node.js 24.24.0, Bun 1.3.14.
-Walked from 20:09 to 20:44 UTC.
+Walked from 20:09 to 20:59 UTC.
 
 ## What is here
 
@@ -26,7 +26,7 @@ Walked from 20:09 to 20:44 UTC.
 - `out/runs.tsv`: one row a run. `out/table.md`: by house, arm, model and task. `out/deep.tsv`, `out/deep.md`: for each
   Claude Code run the queries, the pointers handed back, the reads, and where the rule was lost.
   `out/keys-<lane>.json`: the five records of each lane as the tool mode reads them. `out/2356-tools.diff`: the change
-  of ticket #2356's branch to `crates/portable-gateway/src/tools.rs`, as applied to the tip for arm d.
+  of ticket #2356's branch to `crates/portable-gateway/src/tools.rs`, as applied to the tip for arm d; `out/arm-e-tools.diff`: the same with one sentence of the handshake text rewritten by `rig/arm-e.ts`, for arm e.
   `out/build.log`, `out/build2.log`, `out/setup-pi.txt`, `out/cc-mcp-*.txt`, `out/lane-*.log`, `out/loop-*.log`.
 - `records.tar.gz`: `out/cc/` (each Claude Code run's `stream-json`, its standard error and its score), `out/pi/` (each
   Pi session's events and score), `out/cc-pilot/` (92 earlier runs with a narrower list of allowed shell commands, kept
@@ -35,7 +35,7 @@ Walked from 20:09 to 20:44 UTC.
 
 ## Lanes
 
-`ah`, `bh`, `ch`, `dh`: Claude Code, arms a to d, Haiku 5.5. `as`, `bs`, `cs`, `ds`: the same on Sonnet 5.5. `ph`, `ps`:
+`ah`, `bh`, `ch`, `dh`, `eh`: Claude Code, arms a to e, Haiku 5.5. `as`, `bs`, `cs`, `ds`, `es`: the same on Sonnet 5.5. `ph`, `ps`:
 Pi on the two models (`ps` runs 6 to 10 are the second set, with no Python on the `PATH`). `dev` and `p`: trials.
 
 ## What is scripted
