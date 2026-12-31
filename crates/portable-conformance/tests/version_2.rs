@@ -2562,12 +2562,13 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
 }
 
 /// The loader refuses the erase of a principal's own memory, and a delete leaves her own Read of it `missing`, as it does
-/// one of a memory that a `write` put, whose erase the loader refuses too. An erase of the workspace's memory holds on a
-/// binding of version 2. Rejects a loader or a scripted provider whose delete takes the memories of the whole workspace
-/// alone, a loader whose delete takes those of its statements alone, and an erase of a memory that a provider's seeding
-/// holds no pair of.
+/// one of a memory that a `write` put, which an erase takes too (prototype of outside seat h440: the run holds the pair of
+/// such a memory from the `written` answer). An erase of the workspace's memory holds on a binding of version 2. Rejects a
+/// loader or a scripted provider whose delete takes the memories of the whole workspace alone, and a loader whose delete
+/// takes those of its statements alone.
 #[test]
-fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase_neither() {
+fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase_the_second_alone()
+{
     let case = |act: Value, taken: &[&str]| {
         let bind = json!({"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2],
             "sources": ["memory"], "operations": ["read", "write"], "expect": {"bound": {}}}});
@@ -2594,16 +2595,11 @@ fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase
         serde_json::from_value::<Case>(json!({"name": "t", "steps": steps})).expect("it decodes")
     };
     let erase = |memory| case(json!({"erase": {"memory": memory}}), &[memory]);
-    for (memory, words) in [
-        ("hers", "an erase names no principal"),
-        ("written", "seeding holds no pair of it"),
-    ] {
-        let refused = erase(memory).check().expect_err(memory);
-        assert!(refused.contains(words), "{refused}");
-    }
+    let refused = erase("hers").check().expect_err("hers");
+    assert!(refused.contains("an erase names no principal"), "{refused}");
     let all = ["hers", "shared", "written"];
     let deleted = case(json!({"delete": {"workspace": "a"}}), &all);
-    for case in [erase("shared"), deleted] {
+    for case in [erase("shared"), erase("written"), deleted] {
         let report = run(&mut serving_a_write(), &[case], "t");
         assert_eq!(report.cases[0].result, CaseResult::Pass);
     }

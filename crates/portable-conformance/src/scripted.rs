@@ -154,6 +154,9 @@ struct Store {
     /// What each `write` of `memory` that took effect sent and was answered, by the memory, the principal and the
     /// `write_id`.
     receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
+    /// The keys of the records whose text an operator's erase or delete took. A receipt outlives the text: the `write_id`
+    /// of a `put` or a `correct` that wrote one of them is refused from there on, whatever is sent under it.
+    erased: HashSet<String>,
     /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
     /// `write_id` tells none of them. Each stands on any gateway and behind a restart, as the order of a retired one does.
     references: HashMap<(Owner, String, String), Reference>,
@@ -915,16 +918,24 @@ impl Provider for ScriptedProvider {
                     return Err(ProviderError(ERASES_NO_OWN.into()));
                 }
                 row.live = false;
+                self.store.erased.insert(key.clone());
                 Ok(None)
             }
             Statement::Delete { workspace } => {
-                let Store { owners, rows, .. } = &mut self.store;
+                let Store {
+                    owners,
+                    rows,
+                    erased,
+                    ..
+                } = &mut self.store;
                 let owner = (owners.get(workspace))
                     .filter(|owner| matches!(owner, Owner::Workspace(_)))
                     .ok_or_else(|| ProviderError(DELETES_NO_PROJECT.into()))?;
-                (rows.iter_mut())
-                    .filter(|row| row.owner == *owner)
-                    .for_each(|row| row.live = false);
+                // Each memory of the workspace, a retired one among them.
+                for row in rows.iter_mut().filter(|row| row.owner == *owner) {
+                    row.live = false;
+                    erased.insert(row.key.clone());
+                }
                 Ok(None)
             }
             Statement::Caution {
@@ -1114,7 +1125,11 @@ impl Provider for ScriptedProvider {
                 let identity = (owner, author, request.write_id.clone());
                 // The first effect answers for its `write_id`, ahead of every judgment of the pair.
                 if let Some((form, written)) = self.store.receipts.get(&identity) {
-                    let body = if *form == request.form {
+                    // Behind an erase of the text that a `put` or a `correct` wrote, its `write_id` is refused whatever
+                    // is sent: the answer tells no text. A `retire` wrote none, and is answered as it was.
+                    let is_erased = !matches!(form, WriteForm::Retire(_))
+                        && self.store.erased.contains(&written.key);
+                    let body = if *form == request.form && !is_erased {
                         let Stored { key, revision } = written.clone();
                         WriteBody::Answered(WriteOutcome::Written { key, revision })
                     } else {

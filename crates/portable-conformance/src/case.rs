@@ -317,9 +317,11 @@ pub struct RetireStatement {
     pub memory: String,
 }
 
-/// An operator's erase of one memory, held as its retirement is. It names no principal, so a memory that is a principal's
-/// `own` is refused. The loader takes it beside a bound gateway; a case for a real build closes each one ahead of it, since
-/// beside a reader of its store that build's erase can stay `pending`.
+/// An operator's erase of one memory, held as its retirement is, also of one that a `write` put or moved. It names no
+/// principal, so a memory that is a principal's `own` is refused. Behind it a `write` under the `write_id` of a `put` or a
+/// `correct` that wrote the memory is refused with `write_id_reused`, sent again or with other members. The loader takes it
+/// beside a bound gateway; a case for a real build closes each one ahead of it, since beside a reader of its store that
+/// build's erase can stay `pending`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EraseStatement {
@@ -329,9 +331,9 @@ pub struct EraseStatement {
 /// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
 /// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
 /// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
-/// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
-/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work` or a reference of
-/// `host_references`, or end a lease.
+/// a `put` or a `correct` of one of its memories that is sent again is refused with `write_id_reused`, as behind an erase,
+/// and a `retire` sent again is answered as it was. The scripted provider does not take a part that waits for a `work` or a
+/// reference of `host_references`, or end a lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
@@ -500,7 +502,8 @@ impl<'de> Deserialize<'de> for WriteStep {
 
 /// An earlier `write` of `memory` that was `written`, sent again on this gateway: the request as it was sent, the pair of its
 /// key reference among it, but for the request id and the handle. It writes nothing, and `written` stands for the whole of
-/// the first answer but the request id.
+/// the first answer but the request id. Behind an erase or a delete of the text that its `put` or its `correct` wrote, it
+/// expects `write_id_reused`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgainCall {
@@ -1116,6 +1119,10 @@ struct Declared {
     unavailable: bool,
     /// What each `write` of `memory` that took effect sent, by its `write_id` with the workspace and the principal.
     spent: HashMap<WriteIdentity, SentWrite>,
+    /// The memory whose text each `put` and each `correct` that took effect wrote, by the same three.
+    wrote: HashMap<WriteIdentity, String>,
+    /// The memories whose text an operator's erase or delete took.
+    erased: HashSet<String>,
     /// The memories that a `write` put or moved.
     written: HashSet<String>,
     named_writes: HashMap<String, NamedWrite>,
@@ -1134,7 +1141,7 @@ struct Declared {
 #[derive(Clone)]
 struct NamedWrite {
     expect: WriteExpect,
-    /// `None` where the binding does not allow it, or it is malformed, or a delete took its memory's workspace since.
+    /// `None` where the binding does not allow it, or it is malformed.
     identity: Option<WriteIdentity>,
 }
 
@@ -2459,12 +2466,14 @@ impl Case {
                 declared.retire(&retire.memory);
             }
             Step::Erase(erase) => {
-                declared.seeded(&erase.memory)?;
+                // Also of a memory that a `write` put or moved: the run holds its pair from the `written` answer.
+                declared.live(&erase.memory)?;
                 if declared.readers.contains_key(&erase.memory) {
                     return Err(format!("{:?}: {ERASES_NO_OWN}", erase.memory));
                 }
                 argued(&declared.homes[&erase.memory])?;
                 declared.retire(&erase.memory);
+                declared.erased.insert(erase.memory.clone());
             }
             Step::Delete(delete) => {
                 let stated = (declared.workspaces.get(&delete.workspace))
@@ -2484,13 +2493,11 @@ impl Case {
                 for memory in &taken {
                     declared.retire(memory);
                 }
-                for named in declared.named_writes.values_mut() {
-                    if let WriteExpect::Written { memory } = &named.expect
-                        && declared.homes[memory] == delete.workspace
-                    {
-                        named.identity = None;
-                    }
-                }
+                // A delete erases each memory of the workspace, a retired one among them: a `put` or a `correct` that wrote
+                // one is refused from here on, and a `retire` sent again is answered as it was.
+                let gone = (declared.homes.iter()).filter(|(_, home)| **home == delete.workspace);
+                let gone: Vec<String> = gone.map(|(memory, _)| memory.clone()).collect();
+                declared.erased.extend(gone);
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;
@@ -3133,6 +3140,12 @@ impl WriteCall {
             .as_ref()
             .filter(|_| self.source != HOST_REFERENCES_SOURCE)
             .and_then(|spent| declared.spent.get(spent));
+        // The text that a `put` or a `correct` under this identity wrote is erased: the `write_id` is refused whatever
+        // the line sends.
+        let is_erased = (identity.as_ref())
+            .filter(|_| self.source != HOST_REFERENCES_SOURCE)
+            .and_then(|identity| declared.wrote.get(identity))
+            .is_some_and(|memory| declared.erased.contains(memory));
         let key = self.form.key();
         let memory = key.and_then(KeyRef::memory);
         let is_served = memory.is_some_and(|memory| {
@@ -3159,7 +3172,7 @@ impl WriteCall {
             },
             // The first `write`'s effect answers for its `write_id` ahead of the record.
             WriteExpect::Refused(Refusal::WriteIdReused) => {
-                spent.is_some_and(|first| *first != sent)
+                is_erased || spent.is_some_and(|first| *first != sent)
             }
             _ if spent.is_some() => false,
             WriteExpect::Written { .. } => key.is_none() || is_current,
@@ -3183,10 +3196,16 @@ impl WriteCall {
                 self.expect
             ));
         }
-        if matches!(self.expect, WriteExpect::Written { .. })
+        if let WriteExpect::Written { memory } = &self.expect
             && let Some(identity) = &identity
         {
             declared.spent.insert(identity.clone(), sent);
+            if matches!(
+                self.form,
+                WriteCallForm::Put(_) | WriteCallForm::Correct { .. }
+            ) {
+                (declared.wrote).insert(identity.clone(), memory.clone());
+            }
         }
         union(&mut declared.needed, needed.as_slice());
         self.joins(declared, identity)?;
@@ -3335,7 +3354,7 @@ impl AgainCall {
         }) = declared.named_writes.get(&self.again)
         else {
             return Err(format!(
-                "{:?} names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again",
+                "{:?} names no earlier `write` of `memory` that was written, which alone is sent again",
                 self.again
             ));
         };
@@ -3344,14 +3363,20 @@ impl AgainCall {
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
         let write_id = &identity.write_id;
         let admitted = declared.admitted(&self.gateway, None, MEMORY_SOURCE, write_id)?;
+        // Behind an erase of the text that a `put` or a `correct` wrote, its `write_id` is refused; a `retire` is answered
+        // as it was.
+        let is_erased =
+            (declared.wrote.get(identity)).is_some_and(|memory| declared.erased.contains(memory));
+        let reused = WriteExpect::Refused(Refusal::WriteIdReused);
+        let due = if is_erased { &reused } else { first };
         let met = match admitted {
             None => self.expect == WriteExpect::Denied,
             Some(_) if declared.unavailable => self.expect == WriteExpect::Unavailable,
-            Some((own, _)) => own == *identity && self.expect == *first,
+            Some((own, _)) => own == *identity && self.expect == *due,
         };
         if !met {
             return Err(format!(
-                "no answer to the `write` {:?} sent again on {:?} is {:?}: a binding of its first send's workspace identity and principal is answered as that one was, one that does not allow it `denied`, and one behind the loss of the store `unavailable`",
+                "no answer to the `write` {:?} sent again on {:?} is {:?}: a binding of its first send's workspace identity and principal is answered as that one was, or with `write_id_reused` once the text that it wrote is erased, one that does not allow it `denied`, and one behind the loss of the store `unavailable`",
                 self.again, self.gateway, self.expect
             ));
         }

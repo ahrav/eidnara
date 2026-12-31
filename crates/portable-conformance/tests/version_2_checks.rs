@@ -1318,13 +1318,23 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
             ],
             None,
         ),
+        // Behind a delete of its workspace's memory a `put` sent again is refused, and nothing else answers it (prototype
+        // of outside seat h440).
         (
             vec![
                 first(),
                 json!({"delete": {"workspace": "a"}}),
                 again("written"),
             ],
-            unnamed,
+            unmet,
+        ),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "a"}}),
+                again("write_id_reused"),
+            ],
+            None,
         ),
         (
             vec![
