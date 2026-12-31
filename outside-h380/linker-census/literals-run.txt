@@ -1,0 +1,19 @@
+expected | literal | target/debug/eidnara-host | target/release/eidnara-host
+absent | INSERT INTO artifact_purge_tombstones | 0 | 0
+absent | INSERT INTO deletion_backfill_barriers | 0 | 0
+absent | deletion_barrier_abandon | 0 | 0
+absent | INSERT INTO outbox_publication | 0 | 0
+absent | applicability.stale | 0 | 0
+absent | applicability.historical | 0 | 0
+absent | eidnara-daemon/git-reconcile | 0 | 0
+absent | git inventory reconciliation | 0 | 0
+absent | kernel-backup- | 0 | 0
+absent | pin_kind='backup' | 0 | 0
+present | INSERT INTO anchors | 1 | 1
+present | source-session-retire | 2 | 1
+present | source-document-retire | 1 | 1
+present | repository document left the list | 1 | 1
+present | tool re-run retirement | 1 | 1
+present | source-citation-end | 1 | 1
+present | INSERT INTO alignment_projection_state | 1 | 1
+present | eidnara-kernel-restore-marker-v1 | 1 | 1

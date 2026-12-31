@@ -1,0 +1,57 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.54s
+     Running tests/claim_sources.rs (target/debug/deps/claim_sources-7eaf536ba31b3ee0)
+
+running 48 tests
+test a_statement_record_publishes_no_units_and_its_memory_publishes_all_three ... ok
+test claim_crash_child_reexecuted_by_the_parent ... ignored, re-executed by the claim crash-cut test with its environment set
+test mismatched_object_and_decision_are_refused ... ok
+test a_failing_scan_read_still_lets_change_pages_advance_the_checkpoint ... ok
+test unregistered_consumer_blocks_the_episode ... ok
+test unadmitted_decision_publishes_nothing_and_blocks_the_episode ... ok
+test malformed_object_id_is_excluded_on_insert_and_ignored_on_retire ... ok
+test lost_and_skipped_acknowledgements_replay_from_receipts ... ok
+test legacy_episode_reads_pages_without_a_budget ... ok
+test anchor_commits_pass_through_the_claim_materializer ... ok
+test registration_starts_after_its_own_commit ... ok
+test approval_revocation_retires_descriptors ... ok
+test a_purged_representation_splits_row_verdicts_and_both_accounting_sets_keep_the_object ... ok
+test an_overwritten_text_retires_descriptors ... ok
+test unresolved_acknowledgement_blocks_and_the_next_episode_recovers ... ok
+test a_page_applies_in_one_commit_until_a_change_touches_a_decision_already_in_the_batch ... ok
+test fold_then_retire_in_one_commit_retires_and_reaches_target ... ok
+test domain_name_is_not_an_input ... ok
+test a_selected_judgement_reads_permitted_objects_and_only_their_selected_occurrences ... ok
+test a_selected_read_refuses_a_selection_past_its_row_bound ... ok
+test claim_facts_for_rows_projected_at_s_match_the_seed_ledger_despite_later_writes ... ok
+test a_descriptor_retired_after_classification_is_denied_at_the_fresh_snapshot ... ok
+test a_row_whose_digest_disagrees_with_its_canonical_occurrence_is_not_permitted ... ok
+test a_released_consumer_catches_up_first_and_the_next_start_rebuilds_from_the_inventory ... ok
+test an_uninterpretable_canonical_maturity_refuses_classification_instead_of_defaulting ... ok
+test an_admission_marked_stale_after_classification_is_denied_at_the_fresh_snapshot ... ok
+test use_accounting_reads_causality_at_the_validation_snapshot ... ok
+test a_removed_consumer_is_registered_again_and_the_scan_resumes ... ok
+test a_refused_claim_commit_leaves_rows_jobs_and_both_checkpoints_until_it_is_repaired ... ok
+test the_export_at_a_held_snapshot_matches_the_ledger_and_ignores_later_writes ... ok
+test validation_refuses_a_kernel_of_another_incarnation ... ok
+test merge_retires_every_predecessor_before_publishing_the_successor ... ok
+test correction_retirement_and_replay_cannot_resurrect_stale_rows ... ok
+test an_exhausted_budget_stops_between_decisions_and_commits_and_keeps_completed_work ... ok
+test a_permanently_refused_publication_is_excluded_and_the_checkpoint_moves_past_it ... ok
+test final_use_is_judged_per_surface_from_current_canonical_policy ... ok
+test cancellation_exclusions_and_missing_history_are_reported_not_completed ... ok
+test bootstrap_and_replay_publish_memories_from_before_and_after_registration ... ok
+test a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms ... ok
+test ledger_predicts_inventory_exclusions_and_dense_work ... ok
+test a_fold_into_a_survivor_ahead_of_the_scan_never_serves_both_revisions ... ok
+test lagging_projection_classifies_claims_from_canonical_facts_and_rebuild_agrees ... ok
+test a_corrupt_projection_or_a_foreign_identity_stops_claim_catch_up_without_acknowledging ... ok
+test restarts_during_bootstrap_and_before_acknowledgement_replay_idempotently ... ok
+test claim_catch_up_crash_cuts_recover_to_the_seed_ledger_and_never_acknowledge_early ... ok
+test changes_racing_the_bootstrap_converge_without_serving_two_revisions ... ok
+test cancelling_claim_catch_up_at_each_boundary_keeps_durable_work_and_replays_to_the_ledger ... ok
+test a_slice_reads_through_the_free_reader_while_another_is_held ... ok
+
+test result: ok. 47 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.67s
+
+exit=0

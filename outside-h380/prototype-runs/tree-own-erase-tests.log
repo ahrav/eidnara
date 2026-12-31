@@ -1,0 +1,143 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 19 tests
+test kernel_routes::erase::tests::an_erased_record_that_cannot_be_read_takes_each_start_of_its_project ... ok
+2026-12-31T00:23:13Z daemon: tool failure record left unwritten: the newest decision of the command's lineage is no record of this recorder
+2026-12-31T00:23:13Z daemon: tool failure record left unwritten: the newest decision of the command's lineage is no record of this recorder
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::an_erased_record_ends_the_recording_of_its_command ... ok
+test kernel_routes::erase::tests::a_stored_receipt_that_retired_nothing_is_no_retirement ... ok
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: project memory block of session "s1": entries served: 0; left out for room: 0; left out as the session's own statements: 1 (mem_441d7f0f2860d7051dcc22ea364f7af3)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_61597113df19d460afa28262120c1044 rejected: it repeats mem_0d6e248898a5f69f604c04f77c4599d4, a memory that was taken out
+2026-12-31T00:23:13Z daemon: project memory block of session "s3": entries served: 2; left out for room: 0; left out as the session's own statements: 0
+test tests::source_capture_tests::a_pass_takes_the_file_of_a_capture_that_an_erase_ended ... ok
+2026-12-31T00:23:13Z daemon: memory capture stored mem_0f7835d44ad51de67dff9a19b571078e rejected: it repeats mem_354346d4e70dd6e3995556411f80643c, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_1aa820c67d7f1128c7803e05b21aa2a6 rejected: it repeats mem_77cfc340736c4c1d91eecd4cc5b56788, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: project memory block of session "other": entries served: 0; left out for room: 0; left out as the session's own statements: 0
+2026-12-31T00:23:13Z eidnara-pass-timing session=s3 total=9.0 handler_total=22.0 request_observed_to_handler=0.0 pass_state_load=0.1 side_channel_drain=0.2 project_memory_read=5.9 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.3 projection_reused_messages=0 projection_projected_messages=2 store_cache_state=0.0 store_tags=0.2 store_temporal=0.0 store_user_hints=0.1 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.3 state_evolution=1.7 finalize=5.9 tag_overlay=0.0 unit_mint=0.4 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.1 tokenize_calls=3 tokenize_cache_hits=0 tokenize_cache_misses=2 tokenize_cache_bypassed=1 tokenize_bytes=101 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.4 compose_m0m1=0.8 selection=0.1 transition_detection=0.019 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=5.9 trigger_ms=5.3 trigger_boundary_build=0.1 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=2 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=2 tail_messages_emitted=2
+2026-12-31T00:23:13Z eidnara-pass-timing session=s1 total=8.2 handler_total=38.2 request_observed_to_handler=0.0 pass_state_load=0.1 side_channel_drain=0.2 project_memory_read=21.8 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.2 projection_reused_messages=0 projection_projected_messages=2 store_cache_state=0.0 store_tags=0.2 store_temporal=0.0 store_user_hints=0.1 store_channel1=0.1 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.2 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.5 planning=0.3 state_evolution=1.5 finalize=5.3 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.2 tokenize_calls=3 tokenize_cache_hits=0 tokenize_cache_misses=2 tokenize_cache_bypassed=1 tokenize_bytes=146 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.4 compose_m0m1=0.8 selection=0.1 transition_detection=0.020 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=5.2 trigger_ms=6.1 trigger_boundary_build=0.1 trigger_eval=0.3 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=2 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.2 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=2 tail_messages_emitted=2
+test kernel_routes::erase::tests::the_wait_answers_the_read_that_decides ... ok
+2026-12-31T00:23:13Z eidnara-pass-timing session=other total=12.2 handler_total=42.5 request_observed_to_handler=0.0 pass_state_load=0.1 side_channel_drain=0.2 project_memory_read=19.8 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.4 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.2 store_temporal=0.1 store_user_hints=0.1 store_channel1=0.1 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.3 state_evolution=1.4 finalize=9.1 tag_overlay=0.1 unit_mint=0.3 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.1 tokenize_calls=3 tokenize_cache_hits=0 tokenize_cache_misses=1 tokenize_cache_bypassed=2 tokenize_bytes=41 tag_mint_candidates=1 tag_mint_new=1 tag_mint_tokenized_bytes=3 decide=0.0 seed_or_sync=0.4 compose_m0m1=0.9 selection=0.1 transition_detection=0.019 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=9.0 trigger_ms=8.0 trigger_boundary_build=0.1 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=2 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=2 tail_messages_emitted=1
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_b2d352500e543cbdc8e0aeeface276e4 rejected: it repeats mem_c1e041cde42c120790d306317838cbe8, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture adapter: adapter_refused (1)
+2026-12-31T00:23:13Z daemon: project memory block of session "s3": entries served: 1; left out for room: 0; left out as the session's own statements: 0
+2026-12-31T00:23:13Z daemon: memory capture stored mem_1450868cc4cb3ba12a243fafc7cc829c rejected: it repeats mem_8997d9777d05b29a4b07de3bfa6781a7, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::an_erase_that_ends_behind_a_batch_has_taken_the_start ... ok
+2026-12-31T00:23:13Z eidnara-pass-timing session=s3 total=8.9 handler_total=18.2 request_observed_to_handler=0.0 pass_state_load=0.1 side_channel_drain=0.2 project_memory_read=1.7 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.1 projection_reused_messages=0 projection_projected_messages=2 store_cache_state=0.0 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.1 planning=0.3 state_evolution=1.1 finalize=6.6 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.1 tokenize_calls=3 tokenize_cache_hits=2 tokenize_cache_misses=0 tokenize_cache_bypassed=1 tokenize_bytes=35 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.2 compose_m0m1=0.8 selection=0.1 transition_detection=0.020 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=6.6 trigger_ms=5.7 trigger_boundary_build=0.1 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=2 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.2 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=2 tail_messages_emitted=2
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::transient_answer_tests::an_erase_of_a_project_ends_what_each_route_holds_for_it ... ok
+test tests::memory_auto_delivery_tests::a_report_behind_the_erase_of_the_rejected_rule_is_stored ... ok
+test tests::memory_auto_delivery_tests::an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_retired ... ok
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z eidnara-pass-timing session=s1 total=9.4 handler_total=13.1 request_observed_to_handler=0.0 pass_state_load=0.3 side_channel_drain=0.3 project_memory_read=0.9 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.1 projection_reused_messages=0 projection_projected_messages=3 store_cache_state=0.4 store_tags=0.2 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.1 planning=0.3 state_evolution=0.4 finalize=6.9 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.2 tokenize_calls=3 tokenize_cache_hits=3 tokenize_cache_misses=0 tokenize_cache_bypassed=0 tokenize_bytes=0 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=1.0 compose_m0m1=0.0 selection=0.1 transition_detection=0.026 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=6.9 trigger_ms=0.6 trigger_boundary_build=0.1 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=3 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.2 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=3 tail_messages_emitted=3
+test kernel_routes::erase::tests::a_step_that_cannot_reach_the_queue_leaves_the_delete_pending_with_records ... ok
+2026-12-31T00:23:13Z daemon: first_divergence session=s3 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-31T00:23:13Z daemon: project memory block of session "s3": entries served: 0; left out for room: 0; left out as the session's own statements: 0
+2026-12-31T00:23:13Z eidnara-pass-timing session=s3 total=8.5 handler_total=11.5 request_observed_to_handler=0.0 pass_state_load=0.2 side_channel_drain=0.2 project_memory_read=0.8 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.1 projection_reused_messages=0 projection_projected_messages=3 store_cache_state=0.2 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.1 planning=0.2 state_evolution=0.9 finalize=6.4 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.1 tokenize_calls=2 tokenize_cache_hits=1 tokenize_cache_misses=0 tokenize_cache_bypassed=1 tokenize_bytes=35 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.5 compose_m0m1=0.6 selection=0.1 transition_detection=0.019 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=6.3 trigger_ms=0.6 trigger_boundary_build=0.1 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=2 trigger_tokenized_blocks=1 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=3 tail_messages_emitted=3
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_ee742dba352bc51f998b812f10fb0ad0 rejected: it repeats mem_1fbe1ff8bd0db5e66d59a4d92af2f87f, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::a_session_left_open_behind_an_erase_sends_the_rule_that_it_holds ... ok
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::a_stale_rules_text_is_given_to_the_extracting_model_until_it_is_rejected_or_erased ... ok
+2026-12-31T00:23:13Z daemon: memory capture stored mem_498ee8baddcd0e0ad804bf2bddafae09 rejected: it repeats mem_19afc78e986c91f137cb3020f80a93cf, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_1258bad24f221abb356eb87ef827140c rejected: it repeats mem_c22f5925df4f7a539ff18f1250e2d6bc, a memory that was taken out
+2026-12-31T00:23:13Z daemon: memory capture stored mem_ee742dba352bc51f998b812f10fb0ad0 rejected: it repeats mem_1fbe1ff8bd0db5e66d59a4d92af2f87f, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test memory_capture::tests::retiring_a_restatement_does_not_erase_the_user_mark_beside_it ... ok
+2026-12-31T00:23:13Z daemon: memory capture stored mem_6caedeced12d08edf7d32855121ebc18 rejected: it repeats mem_a5d0df397c437862bfb40ce51a3a42c4, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of_a_batch ... ok
+test kernel_routes::erase::tests::a_deadline_between_the_overwrite_and_its_checkpoint_is_pending ... ok
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_1af0ca0c6e1069fabe95c7836e7074be rejected: it repeats mem_5427902488e13d3597c1f08421fd43f7, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone ... ok
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test kernel_routes::erase::tests::the_overwrite_gives_another_writer_a_turn_between_its_commits ... ok
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_49f0dcd950c2152fec237cb93237163f rejected: it repeats mem_08ca9fbc136b083ecde6e6bd57ec74a7, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:13Z daemon: memory capture stored mem_68d9eeff1f4133c77a45a91cbb1e7535 rejected: it repeats mem_cefd6c44f179e2fc072ed7fd5a22d7f5, a memory that was taken out
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:14Z daemon: memory capture stored mem_375e987e8c4978e876fd5b90bdfb985f rejected: it repeats mem_48f3d0c4cd3b995313cfeffddfc794ff, a memory that was taken out
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:23:14Z daemon: memory capture stored mem_f2b496b5ad8bb4e71161c6e82cae9a96 rejected: it repeats mem_8816f5a399144662cc06074f57a8e586, a memory that was taken out
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:23:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test tests::memory_auto_delivery_tests::an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told ... ok
+test kernel_routes::erase::tests::a_cancel_ends_the_overwrite_between_two_of_its_commits ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 4864 filtered out; finished in 1.67s
+
+exit=0

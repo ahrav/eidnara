@@ -1,0 +1,739 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+
+running 193 tests
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:27Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test archive::an_archive_names_the_root_that_its_route_is_pinned_to ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::a_wrong_argument_of_the_delete_is_a_usage_error ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test archive::an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test archive::an_archive_that_stands_behind_a_failure_reaches_the_routes ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test archive::any_harness_archives_and_a_cli_route_alone_restores ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test delete::a_replayed_batch_ends_the_call ... ok
+test delete::a_delete_names_the_root_that_its_route_is_pinned_to ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test command::a_wrong_argument_is_a_usage_error_with_no_value_repeated ... ok
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test archive::a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit ... ok
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test archive::an_archive_creates_no_scope_and_takes_the_key_of_an_erased_write ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:24:28Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+test delete::a_delete_under_the_key_of_an_erased_write_is_applied ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test delete::a_spent_key_under_the_links_spelling_is_refused_and_replays_nothing ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test delete::a_delete_is_refused_ahead_of_the_receipt ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test delete::a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test delete::each_end_of_a_delete_without_a_line_says_whether_anything_was_written ... ok
+test claims::a_checkpoint_above_the_tip_is_no_pass ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::an_artifact_that_a_live_record_cites_stays ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: a project's waiting messages could not be abandoned: store: storage backend: refused
+test delete::a_callers_intent_names_no_batch ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test claims::an_entry_that_is_no_file_at_the_objects_path_is_pending ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test delete::a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served ... ok
+test claims::a_receipt_from_ahead_of_the_overwrite_stands_for_none ... ok
+test claims::a_claims_commit_that_failed_is_pending ... ok
+test delete::the_delete_of_a_project_never_written_is_done_and_creates_nothing ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: a project's waiting messages could not be abandoned: store: storage backend: Query changed 0 rows
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::an_erase_is_done_with_no_claim_consumer_and_no_artifact ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::a_delete_that_an_earlier_build_answered_is_cleared_by_its_repeat ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test delete::a_delete_takes_a_decision_admitted_as_explicit_user_text ... ok
+test claims::an_overwrite_that_another_call_made_first_writes_nothing ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T00:24:28Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::an_id_that_its_writer_made_of_the_text_stays_behind_done ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test claims::evidence_that_only_a_dispute_names_goes_with_the_record ... ok
+test claims::an_ingest_in_flight_completes_across_the_erase ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test claims::a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test claims::a_classification_tells_the_address_behind_done ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test claims::an_erase_that_an_earlier_build_answered_is_cleared_by_its_repeat ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::evidence_that_a_rejected_decision_cites_stays_until_the_decision_is_retired ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test claims::behind_done_the_class_of_an_erased_text_tells_no_guess_from_another ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::a_delete_abandons_the_messages_that_wait_with_their_text_and_plan ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::a_message_that_could_not_be_abandoned_is_pending ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test claims::an_object_file_that_cannot_be_read_is_pending ... ok
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test claims::behind_done_no_retired_row_holds_the_address_or_the_length_of_an_erased_text ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::a_publication_sent_again_behind_done_leaves_no_file_and_no_address ... ok
+2026-12-31T00:24:28Z daemon: search lifecycle rebuild completed: attempt=registration-774568ae0a1b5a5503d218845326a453 consumer=search-projection cause=Registration target=4 elapsed_ms=343
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::a_citation_keeps_the_delete_pending_beside_the_same_words_of_another_project ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test archive::a_plan_frozen_ahead_of_the_archive_publishes_no_memory_under_it ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test claims::an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_correction_behind_a_session_delete_ends_the_capture_that_the_memory_cited ... ok
+test claims::an_overwrite_touches_no_history_but_the_one_that_was_read ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test command::each_end_without_a_line_says_whether_anything_was_written ... ok
+test delete::a_delete_takes_a_statement_and_the_memories_it_approved ... ok
+test delete::a_repeated_delete_is_pending_while_a_later_erase_is ... ok
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test export::a_wrong_argument_of_export_is_a_usage_error ... ok
+2026-12-31T00:24:28Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:28Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:28Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test claims::a_late_publication_is_pending_and_a_repeat_clears_it ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::a_backups_pin_keeps_the_address_and_the_artifact_beside_a_live_twin ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test evidence::a_backups_pin_keeps_the_file_of_an_ended_capture_and_not_the_capture ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_capture_that_two_memories_cite_ends_with_the_second_erase ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::beside_a_twin_the_address_waits_for_each_consumer ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-06e0fdee7be01685ba1da06e20322bf4 consumer=search-projection cause=Registration target=9 elapsed_ms=460
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: kernel staging maintenance failed: kernel operation conflicts with an existing receipt
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=5 elapsed_ms=unknown
+test evidence::a_retirement_behind_a_session_delete_ends_the_capture_that_the_memory_cited ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test claims::an_object_that_nobody_names_at_the_overwrite_is_pending_and_a_repeat_removes_it ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-884c8678848a67de6204015779ec2154 consumer=search-projection cause=Registration target=8 elapsed_ms=432
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test evidence::a_pass_that_fails_to_end_a_message_takes_the_other_files ... ok
+test evidence::a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-c57a69b67b0ad25b840649a67c514979 consumer=search-projection cause=Registration target=8 elapsed_ms=454
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-183a0102d0c52c1fcc7a4d6b55626ff3 consumer=search-projection cause=Registration target=9 elapsed_ms=457
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file /data/tsw/tmp/.tmpFYGAQp/eidnara/eidnara.jsonc was read whole and turns memory off
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test export::an_export_is_read_while_eidnara_is_disabled ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-305d2e0173a6ac054d18995f2f9e3106 consumer=search-projection cause=Registration target=9 elapsed_ms=440
+test evidence::a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test export::a_row_is_handed_over_at_the_present_class_of_its_evidence ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-e4f397e14098266b09f3ca58dcc64d0f consumer=search-projection cause=Registration target=7 elapsed_ms=409
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-1633ff329ba839501339fa868b5dc6cf consumer=search-projection cause=Registration target=8 elapsed_ms=412
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-5f702e062c55154799d8f3cc688fa198 consumer=search-projection cause=Registration target=9 elapsed_ms=431
+test export::an_export_names_the_root_that_its_route_is_pinned_to ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-e6430df7b4cd9b1e39e0cdd5d2392056 consumer=search-projection cause=Registration target=9 elapsed_ms=442
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-d6c274a12e7326bdf2fa397685eb6753 consumer=search-projection cause=Registration target=7 elapsed_ms=368
+test evidence::a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_repeat ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test evidence::an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goes ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-ac47f511de62b8b87bcd810319ca145b consumer=search-projection cause=Registration target=7 elapsed_ms=378
+test evidence::a_pass_ends_a_message_beside_a_spent_key_and_a_refused_id ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test evidence::an_erase_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-d1cb4135955e98c674205fce99942ae6 consumer=search-projection cause=Registration target=9 elapsed_ms=427
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test export::an_export_is_read_through_a_route_whose_memory_is_off ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test delete::a_cancel_ends_the_removal_of_artifacts_between_two ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-ac57876a8ab982ae5fe7c2a4306305cc consumer=search-projection cause=Registration target=7 elapsed_ms=295
+test evidence::a_message_that_is_held_or_cited_behind_the_passs_read_stays ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-10829eb118cfb0d0aa7f93d0883c6449 consumer=search-projection cause=Registration target=8 elapsed_ms=315
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test evidence::an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+test evidence::an_erase_sent_again_behind_done_commits_nothing ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test evidence::an_erase_leaves_no_digest_of_the_erased_text ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-5fcce687c95d335696268b7dc69e8115 consumer=search-projection cause=Registration target=9 elapsed_ms=349
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-fdb40deea44e097ff26b99d3f44ced1f consumer=search-projection cause=Registration target=9 elapsed_ms=362
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test evidence::an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited_it ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+memory-store: the clock moved 120 minutes since the last prune of captured turns; this one expires none
+test delete::a_citation_by_another_projects_decision_keeps_the_delete_pending ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_capture_stays_while_a_session_a_memory_or_a_review_has_it ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test route::a_marked_key_answers_for_its_producer_behind_the_checks_ahead_of_the_receipt ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test projection::a_projection_file_of_unknown_origin_is_pending ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+test delete::a_delete_whose_consumer_never_passes_is_pending_with_its_claims_retired ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+test route::a_retirement_and_a_mark_sent_again_behind_the_erase_replay ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test evidence::a_message_of_two_sessions_ends_in_each_by_itself ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test route::an_erase_and_a_delete_keep_their_stored_digests ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test route::an_erase_leaves_an_approval_that_is_no_statement_record ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=10 elapsed_ms=unknown
+test route::an_erase_is_refused_ahead_of_the_receipt ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test route::an_erase_reaches_no_statement_record_of_another_project ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test route::a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds ... ok
+test evidence::an_earlier_text_in_a_standing_session_ends_only_where_a_memory_once_cited_it ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=18 elapsed_ms=unknown
+test projection::no_address_is_overwritten_while_a_projection_is_the_cause ... ok
+test show::an_unknown_word_behind_workspace_names_the_six_acts ... ok
+test claims::an_erase_that_worked_answers_done_at_its_first_call ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=18 elapsed_ms=unknown
+test evidence::only_a_hold_that_stands_keeps_a_message ... ok
+test route::a_repeated_erase_and_a_repeated_write_take_effect_once ... ok
+test route::an_erase_names_no_joined_record_of_another_project ... ok
+test show::a_wrong_argument_of_show_is_a_usage_error ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-486d820108a7a5b9c58bb1bc4735aca7 consumer=search-projection cause=Registration target=4 elapsed_ms=279
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-b60a8ccc4644e89ab113a5a33f9d9225 consumer=search-projection cause=Registration target=4 elapsed_ms=287
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test route::an_unknown_operation_is_refused_by_an_error_and_spends_no_key ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test route::a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=registration-f28412044059d4f49223f32f7c047f8f consumer=search-projection cause=Registration target=5 elapsed_ms=292
+test show::a_count_of_a_root_that_no_string_names_answers_its_state_alone ... ok
+test evidence::a_correction_behind_a_delete_and_a_rebuild_ends_the_capture_that_the_memory_cited ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test show::a_count_names_the_root_that_its_route_is_pinned_to ... ok
+test show::show_prints_the_numbers_of_an_available_answer_alone ... ok
+test show::a_count_holds_the_root_that_its_bind_resolved ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test claims::an_erase_whose_consumer_never_passes_is_pending_with_its_claims_retired ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::only_a_project_never_written_is_done_beside_an_earlier_projection ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:29Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test show::a_routed_read_without_the_numbers_answers_its_state_alone ... ok
+test route::the_key_of_a_fold_is_marked_by_the_erase_of_its_survivor_alone ... ok
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:29Z daemon: search lifecycle did not advance: the manager is held
+test show::an_erased_and_a_deleted_memory_do_not_count ... ok
+test route::the_key_of_each_revision_is_marked ... ok
+2026-12-31T00:24:29Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+test evidence::a_pass_behind_a_rebuild_takes_a_deleted_sessions_file ... ok
+test show::the_routed_read_answers_two_numbers_and_takes_no_member ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=16 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:30Z daemon: search lifecycle did not advance: the manager is held
+test evidence::a_search_indexs_hold_keeps_the_file_of_an_ended_capture_and_not_the_capture ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=9 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=16 elapsed_ms=unknown
+test show::the_routed_read_leaves_a_waiting_message ... ok
+test route::an_erase_takes_one_record_and_names_those_joined_to_it ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=5 elapsed_ms=unknown
+test evidence::a_retirement_behind_a_delete_and_a_rebuild_ends_the_capture_that_the_memory_cited ... ok
+test evidence::a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=7 elapsed_ms=unknown
+test evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited ... ok
+test evidence::a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=13 elapsed_ms=199
+2026-12-31T00:24:30Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test route::an_erase_under_the_receipt_of_another_request_clears_nothing ... ok
+test evidence::a_pass_behind_the_rebuild_of_a_start_takes_a_deleted_sessions_file ... ok
+test evidence::a_rebuild_behind_a_session_delete_holds_nothing_of_its_text ... ok
+2026-12-31T00:24:30Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_rebuild_and_a_copy_behind_an_erase_hold_nothing_of_its_text ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=12 elapsed_ms=unknown
+test route::an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=13 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=registration-d08237c6ba50bec6a0001d69b0ff2ec3 consumer=search-projection cause=Registration target=9 elapsed_ms=315
+test projection::search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_names ... ok
+test delete::two_deletes_at_once_take_each_row_once ... ok
+test claims::a_publication_during_the_wait_is_cleared_by_the_same_call ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=10 elapsed_ms=unknown
+test delete::a_delete_takes_every_record_of_the_project_and_none_of_another ... ok
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-3 consumer=search-projection-3 cause=OperatorRequest target=16 elapsed_ms=unknown
+2026-12-31T00:24:30Z daemon: search lifecycle did not advance: the manager is held
+test projection::a_projection_that_took_up_a_late_publication_is_pending ... ok
+test delete::a_delete_that_worked_answers_done_at_its_first_call ... ok
+2026-12-31T00:24:31Z daemon: search lifecycle did not advance: the manager is held
+test projection::an_erase_waits_for_the_projection_to_be_rebuilt ... ok
+test delete::a_later_commit_of_the_overwrite_that_failed_is_pending ... ok
+2026-12-31T00:24:31Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=18 elapsed_ms=unknown
+2026-12-31T00:24:31Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:31Z daemon: a project's waiting messages could not be abandoned: store: storage operation did not complete before its deadline or was stopped by its caller
+test archive::a_restore_over_a_held_message_store_leaves_the_archive_and_a_repeat_ends_it ... ok
+2026-12-31T00:24:31Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:31Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test delete::behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_text ... ok
+test claims::a_deadline_that_passed_ahead_of_the_checkpoint_is_pending ... ok
+2026-12-31T00:24:31Z daemon: search lifecycle rebuild completed: attempt=registration-fa48e2d436a28a7a0299fb36d65c2ba6 consumer=search-projection cause=Registration target=11 elapsed_ms=299
+test delete::a_cancel_ends_the_claims_between_two_of_their_commits ... ok
+2026-12-31T00:24:32Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-31T00:24:32Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=18 elapsed_ms=unknown
+test delete::evidence_that_a_live_observation_cites_keeps_the_delete_pending ... ok
+2026-12-31T00:24:32Z daemon: search lifecycle did not advance: the manager is held
+test evidence::a_temp_that_holds_an_ended_text_goes_with_one_rebuild ... ok
+test delete::a_waiting_writer_commits_between_the_batches ... ok
+test evidence::a_pass_ends_one_page_and_with_nothing_owed_commits_nothing ... ok
+test claims::a_log_that_is_held_leaves_the_address_until_the_repeat ... ok
+test claims::an_overwrite_that_failed_and_a_log_that_holds_it_are_pending ... ok
+test claims::an_erase_removes_what_the_claim_materializer_published ... ok
+test evidence::a_deleted_message_over_the_models_limit_leaves_the_family_too ... ok
+test evidence::an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed ... ok
+test evidence::a_projects_delete_ends_each_capture_that_only_its_records_cite ... ok
+2026-12-31T00:24:39Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:39Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:39Z daemon: search lifecycle did not advance: the manager is held
+2026-12-31T00:24:39Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T00:24:39Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-31T00:24:39Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:39Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-31T00:24:39Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-31T00:24:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=21 elapsed_ms=143
+test evidence::a_standing_session_keeps_its_messages_behind_the_slice_and_the_start ... ok
+2026-12-31T00:24:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=21 elapsed_ms=148
+2026-12-31T00:24:40Z daemon: search lifecycle did not advance: the manager is held
+test evidence::a_start_behind_a_session_delete_clears_the_text_from_the_search_files ... ok
+test delete::a_delete_takes_its_rows_in_batches_of_at_most_256 ... ok
+test evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text ... ok
+test delete::a_deadline_with_rows_left_and_a_held_off_log_are_pending ... ok
+test delete::a_deadline_between_two_batches_leaves_rows_and_evidence ... ok
+test archive::a_refused_archive_and_a_refused_restore_say_what_they_would_have_done ... ok
+test export::an_export_leaves_out_and_counts_what_it_cannot_carry ... ok
+test show::show_counts_where_memory_is_off ... ok
+test show::show_with_a_directory_prints_the_resolved_root ... ok
+test export::an_export_that_cannot_take_its_file_back_says_so ... ok
+test command::an_erase_leaves_the_digest_of_the_name_in_each_revisions_scope_and_in_its_key ... ok
+test archive::an_id_under_which_nothing_is_stored_is_archived ... ok
+test show::show_counts_a_workspace_and_its_own_records_and_prints_no_name ... ok
+test command::a_seeding_statement_is_refused_behind_the_erase_of_the_memory_it_wrote ... ok
+test show::show_writes_nothing ... ok
+test show::an_id_never_written_and_the_wrong_data_root_read_zeros ... ok
+test export::an_export_holds_every_record_with_its_keys_and_revisions ... ok
+test command::a_directory_alone_names_the_project ... ok
+test command::a_done_erase_with_joined_records_exits_0 ... ok
+test export::an_export_changes_no_byte_of_the_store ... ok
+test export::an_export_of_an_open_workspace_is_refused ... ok
+test command::an_answer_lost_behind_the_commit_is_unknown_and_the_same_command_settles_it ... ok
+test archive::a_write_under_an_archive_is_refused_and_an_erase_passes ... ok
+test workspaces::an_erase_leaves_the_other_workspace_as_it_was_and_its_own_key_missing ... ok
+test delete::a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_own_memory ... ok
+test archive::archive_and_restore_sent_again_change_nothing ... ok
+test archive::an_archived_workspace_is_shown_and_deleted ... ok
+test command::with_a_principal_the_command_still_erases_a_record_of_the_whole_workspace ... ok
+test archive::an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_binding_stands ... ok
+test command::a_delete_takes_a_principals_statement_that_an_erase_left ... ok
+test export::the_file_never_holds_what_it_must_not ... ok
+test archive::a_binding_made_before_the_archive_is_answered_the_same ... ok
+test command::a_project_that_is_gone_is_named_once_a_directory_stands_at_its_path ... ok
+test delete::another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebinding_and_a_move ... ok
+test command::an_erase_leaves_a_statement_of_another_scope_than_its_records ... ok
+test isolation::a_statement_sent_again_behind_delete_memory_stores_nothing ... ok
+test command::a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist ... ok
+test command::a_captured_statement_and_its_correction_are_erased_by_the_id_of_either ... ok
+test command::the_command_erases_a_principals_own_note_where_it_names_the_principal has been running for over 60 seconds
+test command::the_command_erases_one_record_once_and_is_pending_beside_a_reader has been running for over 60 seconds
+test delete::a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_rest has been running for over 60 seconds
+test delete::the_command_deletes_a_mapped_project_whose_memory_is_off has been running for over 60 seconds
+test isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone ... ok
+test isolation::an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_changes ... ok
+test export::an_export_that_fails_leaves_no_file has been running for over 60 seconds
+test files::an_erase_leaves_no_file_with_the_text_of_any_revision has been running for over 60 seconds
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace has been running for over 60 seconds
+test command::the_command_erases_one_record_once_and_is_pending_beside_a_reader ... ok
+test delete::the_command_deletes_a_mapped_project_whose_memory_is_off ... ok
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace ... ok
+test command::the_command_erases_a_principals_own_note_where_it_names_the_principal ... ok
+test files::an_erase_leaves_no_file_with_the_text_of_any_revision ... ok
+test export::an_export_that_fails_leaves_no_file ... ok
+test delete::a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_rest ... ok
+
+test result: ok. 193 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 103.10s
+
+exit=0
