@@ -33,4 +33,6 @@ RESULT: seat outside-h385-system (explore, system; for the source's statement O2
 
 **Stops and refusals.** No tool and no provider stopped a call. One shell line of mine held a stray `python3 --version` (about 01:41 UTC); the host's shim refused it with status 126, no interpreter started, and I sent it no second time. I started no helper, no panel and no review.
 
+**The disk, once under the lead's bound.** The build of the whole workspace's tests wrote 258 GB under `target/debug` of the one build tree; when the run had ended the volume stood at 23 GiB free of 300, under the bound of 60 GiB, and the hourly look at 01:47 UTC (228 GiB free) had not seen it coming. I removed `target/debug` at 02:25 UTC (281 GiB free behind it). No text and no record was lost. A seat that runs the whole suite on a worker of this size has to count on that directory.
+
 **Left on this host.** `~/research/outside/h385/` (the scripts, the checks' logs, the records); the scratch directory is removed, the checkout stands clean on the branch, and the build tree holds the fetched inputs under `target/host-inputs`.
