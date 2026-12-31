@@ -14,13 +14,17 @@ report is decided by the run. The seat measured where that shows, and prototyped
 ## What stands where
 
 - `crates/portable-conformance/src/suite.rs`: `run_asking`, beside `run`. Where a failed case needs a version of which
-  no answer of the run has told, the run asks the build once (`ask_versions`); a rule between the answers of two cases
-  is the run's finding, named with both cases in the report's `across_cases` (`between`), and a case's own answers
-  are held to each other first, so that a case whose own bindings disagree fails by itself. `run` is as on the
-  default branch but for the order of the words in one reason (`in_one_order`).
+  no answer of the run has told, the run asks the build once (`ask_versions`): one added Bind, on a store and a
+  gateway of its own behind the last case, that offers a version no build serves; only a checked
+  `unsupported_version` refusal is heard, and a run in which no failed case needs to know sends no call more than
+  `run`. A rule between the answers of two cases is the run's finding, named with both cases in the report's
+  `across_cases` (`between`), and a case's own answers are held to each other first, so that a case whose own bindings
+  disagree fails by itself. `run` is as on the default branch but for the order of the words in one reason
+  (`in_one_order`).
 - `crates/portable-conformance/tests/outside_h427.rs`: the arrangements on the scripted provider and the pinned build,
-  the places in a run, the planted faults, and three tests that hold the prototypes in every run of the crate's tests
-  (five mutants of the prototype each fail one of them, `records/mutants/`).
+  the places in a run, the planted faults, the same through a client and through a program in a client's place, and
+  four tests that hold the prototypes in every run of the crate's tests (seven mutants of the prototype each fail one
+  of them, `records/mutants/`).
 - `crates/portable-conformance/tests/outside_h427/arrange.rs` and `planted.rs`: the arrangements, the tables, the shards'
   merge, and the scripted provider with one planted fault.
 - `crates/daemon/tests/outside_h427_real.rs`: the same on a real build of this crate's `eidnara-host`, the time of a
@@ -36,6 +40,7 @@ Each measurement does nothing unless `H427_OUT` names a directory for its tables
     H427_OUT=<dir> H427_PHASE=pinned cargo test --locked -p portable-conformance --test outside_h427 -- --exact a_case_keeps_its_verdict_in_every_arrangement_on_the_pinned_build
     H427_OUT=<dir> H427_PHASE=planted cargo test --locked --release -p portable-conformance --test outside_h427 -- --exact a_fault_between_two_bindings_by_the_arrangement_that_shows_it
     H427_OUT=<dir> H427_PHASE=position cargo test --locked --release -p portable-conformance --test outside_h427 -- --exact a_case_keeps_its_verdict_at_every_place_of_a_run_on_the_scripted_provider
+    H427_OUT=<dir> H427_PHASE=wrappers cargo test --locked --release -p portable-conformance --test outside_h427 -- --exact the_arrangements_through_a_client_and_through_a_program
     cargo build --locked -p daemon --features test-support --example test_seeder
     export EIDNARA_TEST_SEEDER_BIN=$PWD/target/debug/examples/test_seeder
     H427_OUT=<dir> H427_PHASE=arrange cargo test --locked -p daemon --test outside_h427_real -- --exact a_case_keeps_its_verdict_in_every_arrangement_on_a_real_build

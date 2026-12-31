@@ -1,0 +1,105 @@
+wrapper	provider	fault	dir	arrangement	runs	runs_that_passed	cases	failed	verdicts_not_as_in_the_whole_run	runs_whose_program_did_not_end
+client	serves every case	handles numbered in each store	fixtures	whole	1	0	51	0	0	0
+client	serves every case	handles numbered in each store	fixtures	reverse	1	0	51	0	0	0
+client	serves every case	handles numbered in each store	fixtures	shuffle	2	0	102	0	0	0
+client	serves every case	handles numbered in each store	fixtures	alone	51	51	51	0	0	0
+program	serves every case	handles numbered in each store	fixtures	whole	1	0	51	0	0	0
+program	serves every case	handles numbered in each store	fixtures	reverse	1	0	51	0	0	0
+program	serves every case	handles numbered in each store	fixtures	shuffle	2	0	102	0	0	0
+program	serves every case	handles numbered in each store	fixtures	alone	51	51	51	0	0	0
+program	serves every case	handles numbered in each store	fixtures-version-2	whole	1	0	83	0	0	0
+program	serves every case	handles numbered in each store	fixtures-version-2	reverse	1	0	83	0	0	0
+program	serves every case	handles numbered in each store	fixtures-version-2	shuffle	2	0	166	0	0	0
+program	serves every case	handles numbered in each store	fixtures-version-2	alone	83	83	83	0	0	0
+client	serves every case	lists what the Bind allows	fixtures	whole	1	1	51	0	0	0
+client	serves every case	lists what the Bind allows	fixtures	reverse	1	1	51	0	0	0
+client	serves every case	lists what the Bind allows	fixtures	shuffle	2	2	102	0	0	0
+client	serves every case	lists what the Bind allows	fixtures	alone	51	51	51	0	0	0
+program	serves every case	lists what the Bind allows	fixtures	whole	1	1	51	0	0	0
+program	serves every case	lists what the Bind allows	fixtures	reverse	1	1	51	0	0	0
+program	serves every case	lists what the Bind allows	fixtures	shuffle	2	2	102	0	0	0
+program	serves every case	lists what the Bind allows	fixtures	alone	51	51	51	0	0	0
+program	serves every case	lists what the Bind allows	fixtures-version-2	whole	1	0	83	12	0	0
+program	serves every case	lists what the Bind allows	fixtures-version-2	reverse	1	0	83	12	0	0
+program	serves every case	lists what the Bind allows	fixtures-version-2	shuffle	2	0	166	24	0	0
+program	serves every case	lists what the Bind allows	fixtures-version-2	alone	83	62	83	12	0	0
+client	serves every case	binds the lower of two versions	fixtures	whole	1	1	51	0	0	0
+client	serves every case	binds the lower of two versions	fixtures	reverse	1	1	51	0	0	0
+client	serves every case	binds the lower of two versions	fixtures	shuffle	2	2	102	0	0	0
+client	serves every case	binds the lower of two versions	fixtures	alone	51	51	51	0	0	0
+program	serves every case	binds the lower of two versions	fixtures	whole	1	1	51	0	0	0
+program	serves every case	binds the lower of two versions	fixtures	reverse	1	1	51	0	0	0
+program	serves every case	binds the lower of two versions	fixtures	shuffle	2	2	102	0	0	0
+program	serves every case	binds the lower of two versions	fixtures	alone	51	51	51	0	0	0
+program	serves every case	binds the lower of two versions	fixtures-version-2	whole	1	0	83	2	0	0
+program	serves every case	binds the lower of two versions	fixtures-version-2	reverse	1	0	83	2	0	0
+program	serves every case	binds the lower of two versions	fixtures-version-2	shuffle	2	0	166	4	0	0
+program	serves every case	binds the lower of two versions	fixtures-version-2	alone	83	81	83	2	0	0
+client	serves every case	lists write under version 2 alone	fixtures	whole	1	1	51	0	0	0
+client	serves every case	lists write under version 2 alone	fixtures	reverse	1	1	51	0	0	0
+client	serves every case	lists write under version 2 alone	fixtures	shuffle	2	2	102	0	0	0
+client	serves every case	lists write under version 2 alone	fixtures	alone	51	51	51	0	0	0
+program	serves every case	lists write under version 2 alone	fixtures	whole	1	1	51	0	0	0
+program	serves every case	lists write under version 2 alone	fixtures	reverse	1	1	51	0	0	0
+program	serves every case	lists write under version 2 alone	fixtures	shuffle	2	2	102	0	0	0
+program	serves every case	lists write under version 2 alone	fixtures	alone	51	51	51	0	0	0
+program	serves every case	lists write under version 2 alone	fixtures-version-2	whole	1	0	83	7	0	0
+program	serves every case	lists write under version 2 alone	fixtures-version-2	reverse	1	0	83	7	0	0
+program	serves every case	lists write under version 2 alone	fixtures-version-2	shuffle	2	0	166	14	0	0
+program	serves every case	lists write under version 2 alone	fixtures-version-2	alone	83	76	83	7	0	0
+client	serves every case	a handle made from the principal	fixtures	whole	1	0	51	22	0	0
+client	serves every case	a handle made from the principal	fixtures	reverse	1	0	51	22	0	0
+client	serves every case	a handle made from the principal	fixtures	shuffle	2	0	102	44	0	0
+client	serves every case	a handle made from the principal	fixtures	alone	51	29	51	22	0	0
+program	serves every case	a handle made from the principal	fixtures	whole	1	0	51	22	0	0
+program	serves every case	a handle made from the principal	fixtures	reverse	1	0	51	22	0	0
+program	serves every case	a handle made from the principal	fixtures	shuffle	2	0	102	44	0	0
+program	serves every case	a handle made from the principal	fixtures	alone	51	29	51	22	0	0
+program	serves every case	a handle made from the principal	fixtures-version-2	whole	1	0	83	53	0	0
+program	serves every case	a handle made from the principal	fixtures-version-2	reverse	1	0	83	53	0	0
+program	serves every case	a handle made from the principal	fixtures-version-2	shuffle	2	0	166	106	0	0
+program	serves every case	a handle made from the principal	fixtures-version-2	alone	83	30	83	53	0	0
+client	serves every case	work ids numbered in each store	fixtures	whole	1	1	51	0	0	0
+client	serves every case	work ids numbered in each store	fixtures	reverse	1	1	51	0	0	0
+client	serves every case	work ids numbered in each store	fixtures	shuffle	2	2	102	0	0	0
+client	serves every case	work ids numbered in each store	fixtures	alone	51	51	51	0	0	0
+program	serves every case	work ids numbered in each store	fixtures	whole	1	1	51	0	0	0
+program	serves every case	work ids numbered in each store	fixtures	reverse	1	1	51	0	0	0
+program	serves every case	work ids numbered in each store	fixtures	shuffle	2	2	102	0	0	0
+program	serves every case	work ids numbered in each store	fixtures	alone	51	51	51	0	0	0
+program	serves every case	work ids numbered in each store	fixtures-version-2	whole	1	0	83	0	0	0
+program	serves every case	work ids numbered in each store	fixtures-version-2	reverse	1	0	83	0	0	0
+program	serves every case	work ids numbered in each store	fixtures-version-2	shuffle	2	0	166	0	0	0
+program	serves every case	work ids numbered in each store	fixtures-version-2	alone	83	83	83	0	0	0
+client	serves every case	one work id for every lease	fixtures	whole	1	1	51	0	0	0
+client	serves every case	one work id for every lease	fixtures	reverse	1	1	51	0	0	0
+client	serves every case	one work id for every lease	fixtures	shuffle	2	2	102	0	0	0
+client	serves every case	one work id for every lease	fixtures	alone	51	51	51	0	0	0
+program	serves every case	one work id for every lease	fixtures	whole	1	1	51	0	0	0
+program	serves every case	one work id for every lease	fixtures	reverse	1	1	51	0	0	0
+program	serves every case	one work id for every lease	fixtures	shuffle	2	2	102	0	0	0
+program	serves every case	one work id for every lease	fixtures	alone	51	51	51	0	0	0
+program	serves every case	one work id for every lease	fixtures-version-2	whole	1	0	83	1	0	0
+program	serves every case	one work id for every lease	fixtures-version-2	reverse	1	0	83	1	0	0
+program	serves every case	one work id for every lease	fixtures-version-2	shuffle	2	0	166	2	0	0
+program	serves every case	one work id for every lease	fixtures-version-2	alone	83	82	83	1	0	0
+client	serves every case	names a class where the Bind names one source	fixtures	whole	1	1	51	0	0	0
+client	serves every case	names a class where the Bind names one source	fixtures	reverse	1	1	51	0	0	0
+client	serves every case	names a class where the Bind names one source	fixtures	shuffle	2	2	102	0	0	0
+client	serves every case	names a class where the Bind names one source	fixtures	alone	51	51	51	0	0	0
+program	serves every case	names a class where the Bind names one source	fixtures	whole	1	1	51	0	0	0
+program	serves every case	names a class where the Bind names one source	fixtures	reverse	1	1	51	0	0	0
+program	serves every case	names a class where the Bind names one source	fixtures	shuffle	2	2	102	0	0	0
+program	serves every case	names a class where the Bind names one source	fixtures	alone	51	51	51	0	0	0
+program	serves every case	names a class where the Bind names one source	fixtures-version-2	whole	1	0	83	11	0	0
+program	serves every case	names a class where the Bind names one source	fixtures-version-2	reverse	1	0	83	11	0	0
+program	serves every case	names a class where the Bind names one source	fixtures-version-2	shuffle	2	0	166	22	0	0
+program	serves every case	names a class where the Bind names one source	fixtures-version-2	alone	83	72	83	11	0	0
+client	version 1 alone	no fault	fixtures-version-2	whole	1	1	83	0	0	0
+client	version 1 alone	no fault	fixtures-version-2	reverse	1	1	83	0	0	0
+client	version 1 alone	no fault	fixtures-version-2	shuffle	2	2	166	0	0	0
+client	version 1 alone	no fault	fixtures-version-2	alone	83	2	83	0	0	0
+program	version 1 alone	no fault	fixtures-version-2	whole	1	1	83	0	0	0
+program	version 1 alone	no fault	fixtures-version-2	reverse	1	1	83	0	0	0
+program	version 1 alone	no fault	fixtures-version-2	shuffle	2	2	166	0	0	0
+program	version 1 alone	no fault	fixtures-version-2	alone	83	2	83	0	0	0
