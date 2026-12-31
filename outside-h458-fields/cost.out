@@ -1,0 +1,15 @@
+-- run 1
+commits=1000 file_bytes=618496 whole_chain_us=[721, 1912, 2029] tail_1000_us=[236, 240, 1772] point_us=[5, 5, 8]
+commits=10000 file_bytes=5926912 whole_chain_us=[5094, 6289, 6527] tail_1000_us=[236, 243, 1973] point_us=[5, 5, 14]
+commits=100000 file_bytes=59805696 whole_chain_us=[38773, 40072, 41617] tail_1000_us=[235, 238, 1761] point_us=[5, 5, 13]
+commits=1000000 file_bytes=597942272 whole_chain_us=[372167, 377689, 395231] tail_1000_us=[231, 234, 940] point_us=[5, 5, 13]
+-- run 2
+commits=1000 file_bytes=618496 whole_chain_us=[718, 1181, 1234] tail_1000_us=[234, 236, 1027] point_us=[5, 5, 8]
+commits=10000 file_bytes=5926912 whole_chain_us=[5088, 5333, 6282] tail_1000_us=[235, 238, 984] point_us=[5, 5, 12]
+commits=100000 file_bytes=59805696 whole_chain_us=[38474, 39617, 40368] tail_1000_us=[231, 235, 1901] point_us=[5, 5, 12]
+commits=1000000 file_bytes=597942272 whole_chain_us=[375122, 375726, 392466] tail_1000_us=[231, 237, 1160] point_us=[5, 5, 14]
+-- run 3
+commits=1000 file_bytes=618496 whole_chain_us=[730, 1305, 1490] tail_1000_us=[236, 238, 1116] point_us=[5, 5, 7]
+commits=10000 file_bytes=5926912 whole_chain_us=[5014, 5211, 5448] tail_1000_us=[235, 237, 987] point_us=[5, 5, 12]
+commits=100000 file_bytes=59805696 whole_chain_us=[38007, 39366, 40238] tail_1000_us=[236, 238, 1814] point_us=[5, 5, 12]
+commits=1000000 file_bytes=597942272 whole_chain_us=[372832, 375735, 391216] tail_1000_us=[233, 235, 1267] point_us=[5, 5, 13]
