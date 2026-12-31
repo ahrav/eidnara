@@ -13,10 +13,13 @@ where the same workflow is lived at a pace with that wait taken out?
 
 | file | what it is |
 | --- | --- |
-| `lag-compare.ts` | Lives a scripted comparison through `compare()`: the invented workflow of `tests/compare-scripted.test.ts` (`--workflow invented`) or the seat's own (`--workflow lag`: three sessions state three facts each in their last three turns, the last a correction, and the next session asks for them in its first three turns). `--wait paced` takes the driver's wait out, `--pace-ms` and `--gap-ms` are the run's two pauses, `--product-delay-ms` holds every answer to a call of the product's own back, `--harness pi` lives it in Pi. It scores and reports the run with `eval_runner` and writes `lag.json`: each turn's two times, each step of an arm and each call that the gateways forwarded, on one clock. |
+| `lag-compare.ts` | Lives a scripted comparison through `compare()`: the invented workflow of `tests/compare-scripted.test.ts` (`--workflow invented`) or the seat's own (`--workflow lag`: three sessions state three facts each in their last three turns, the last a correction, and the next session asks for them in its first three turns). `--wait paced` takes the driver's wait out, `--pace-ms` and `--gap-ms` are the run's two pauses, `--product-delay-ms` holds every answer to a call of the product's own back, `--harness pi` lives it in Pi, and `--workflow gen:<seed>:<tier>` takes a pair of the repository's generator. It scores and reports the run with `eval_runner` and writes `lag.json`: each turn's two times, each step of an arm and each call that the gateways forwarded, on one clock. |
 | `table.sh <dir>` | One line an arm of every run under `<dir>`, from `lag.json` and `scores.json`. |
 | `timeline.jq` | A run's Eidnara arms as one timeline of steps, turns and the product's calls. |
 | `lagstat.jq` | For a waited run: of each turn, the time from its end to the end of the capture call behind it. |
+| `late.sh <run>` | Of each Eidnara record of a run: the tasks whose `capture` text lacks their value, and those of them whose value a later row's `capture` text holds. |
+| `curve.sh <run>` | Of each task of the seat's workflow in a paced run: the time since the turn that stated its evidence ended, the part of it in which a harness process was alive, and the grade. |
+| `calls.jq`, `reads.jq` | Of each Eidnara arm of a run: the extractor's calls in its life, their request bytes, those that a session's close cut, and how many messages of the user they read once, twice and more often. |
 | `pertask.sh <run>` | Of each task of the seat's workflow in a run's Eidnara arms: the time since the turn that stated its evidence ended, how many messages capture still held when the task began, the answer and its grade. |
 
 ```
