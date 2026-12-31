@@ -1649,7 +1649,9 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         let line = format!("eidnara-host workspace: {line}\n");
         assert_eq!((status, stdout.as_str(), stderr), (1, "", line));
     };
-    check("delete refused with daemon_unreachable; nothing was written");
+    check(&format!(
+        "delete refused with {NO_DAEMON}; nothing was written"
+    ));
     let mut rootless = delete_command(&root, &args);
     rootless.env("XDG_DATA_HOME", "relative");
     let (status, _, stderr) = ended(rootless);

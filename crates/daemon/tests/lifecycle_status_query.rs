@@ -1388,6 +1388,39 @@ async fn stop_says_that_each_connection_of_the_daemon_is_taken() {
     drop(clients);
 }
 
+/// A `status` at such a daemon keeps the probe's verdict and warns with the reason and the step that `stop` has for it.
+/// The daemon answered the connect and serves its clients, so the warning of a daemon that gave no report, whose
+/// documented way on ends at `kill -KILL`, is the wrong one: a `status` that reads every query without a reply alike
+/// fails here. Once a connection is given back, the same command reads the reply and warns of nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_says_that_each_connection_of_the_daemon_is_taken() {
+    let mut host = TestHost::start("healthy").await;
+    let mut clients = take_each_connection(host.root.path()).await;
+    let (code, result, elapsed) = host.run("status");
+    assert!(elapsed < ANSWER_BOUND, "{elapsed:?}: {result}");
+    assert_eq!(code, 0, "{result}");
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["state"], "running", "{result}");
+    assert_eq!(result["reason"], "healthy", "{result}");
+    assert_eq!(
+        check(&result, "readiness.transport"),
+        Some(&serde_json::json!({
+            "id": "readiness.transport",
+            "status": "warn",
+            "reason": "connections_full",
+            "remediation": "close_a_terminal",
+        })),
+        "{result}"
+    );
+    let closed = clients.pop().expect("a client").close().await;
+    closed.expect("the connection is given back");
+    let (code, result, _) = host.run("status");
+    assert_eq!(code, 0, "{result}");
+    assert_eq!(check(&result, "readiness.transport"), None, "{result}");
+    assert_standing(&mut host);
+    drop(clients);
+}
+
 /// So do `start`, which a terminal runs ahead of its first message, and `restart`, with both effects false. Gated as
 /// the other tests of the two.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]

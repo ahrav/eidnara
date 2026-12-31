@@ -844,7 +844,7 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
         assert_eq!(ended, (1, String::new(), line));
     };
     for act in ["archive", "restore", "export"] {
-        refused(act, None, "refused with daemon_unreachable".to_owned());
+        refused(act, None, format!("refused with {NO_DAEMON}"));
     }
     let daemon = start(&root);
     let (from, to, below) = (turned.display(), above.join("plain"), below.as_path());

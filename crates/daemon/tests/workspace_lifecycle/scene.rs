@@ -17,6 +17,16 @@ pub const KERNEL_LOG: &str = "eidnara/context/kernel/kernel.sqlite-wal";
 
 pub const OPERATOR: &str = "operator-1";
 
+/// What stands behind `refused with` in a line of a command that reached no daemon because discovery read no
+/// publication, as under a root where none runs: the word up to the `;`, then the cause that the README lists under
+/// that word for a Bind, and where to look.
+pub const NO_DAEMON: &str =
+    "daemon_unreachable; the cause is discovery_failed, so read `eidnara-host status`";
+
+/// What stands there beside a daemon of another build: the word, and the way on that the seeding statement prints.
+pub const OTHER_BUILD: &str =
+    "another_build; stop the daemon under this data root and start this build's";
+
 /// `count` words that no other text of the tests holds and no secret scanner knows.
 pub fn prose(tag: &str, count: usize) -> String {
     let words: Vec<String> = (0..count).map(|word| format!("{tag}{word:04}")).collect();

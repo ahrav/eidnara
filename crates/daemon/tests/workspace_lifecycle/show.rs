@@ -139,7 +139,7 @@ async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
     send_as(&other, &project, None, read).await;
     assert_eq!(show_in(&wrong, &right), shown(NOTHING));
     other.shutdown();
-    assert_eq!(show_in(&wrong, &right), refused("daemon_unreachable"));
+    assert_eq!(show_in(&wrong, &right), refused(NO_DAEMON));
     name_a_second_project(&root);
     assert_eq!(show_in(&root, &right), refused("store_unsupported"));
     daemon.shutdown();
@@ -485,7 +485,7 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     };
     let args = ["--workspace", "workspace-a"];
     let (stop, running) = host.serve(&root, Some("0".repeat(64))).await;
-    assert_eq!(show_in(&root, &args), refused("another_build"));
+    assert_eq!(show_in(&root, &args), refused(OTHER_BUILD));
     assert_eq!(*host.routes.lock().unwrap(), Vec::<String>::new());
     stop.cancel();
     running.await.unwrap().expect("the host ends");
@@ -594,7 +594,7 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
     }
     let (longest, deepest) = ("w".repeat(256), "/d".repeat(2048));
     let unreached = show_in(root, &["--workspace", &longest]);
-    assert_eq!(unreached, refused("daemon_unreachable"));
+    assert_eq!(unreached, refused(NO_DAEMON));
     let unresolved = show_in(root, &["--workspace", "w", "--directory", &deepest]);
     assert_eq!(unresolved, refused("directory_unresolved"));
 }

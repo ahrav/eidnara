@@ -1123,25 +1123,33 @@ fn workspace_line(said: &str) {
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
 /// for an answer that says `done` alone. One line on standard error says the next step of any other answer and what an
 /// applied erase leaves, or why there is no line on standard output. The command puts no value of the arguments into that line.
+/// A run that SIGINT or SIGTERM ends while the erase is at the daemon has that line too, since the daemon can have applied
+/// it, and the status 128 and the signal's number.
 fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
-    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let unwritten = |reason: String| (1, format!("{reason}; nothing was written"));
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let answer = runtime.inner.block_on(erase.send(&config));
+        let answer = runtime.unless_signalled(erase.send(&config));
         runtime.inner.shutdown_background();
-        let answer = answer?;
+        let answer = answer.map_err(|signal| {
+            let line =
+                "erase ended by a signal; the erase may be applied, so run the same command again";
+            (128 + signal, line.to_owned())
+        })?;
+        let answer = answer.map_err(|line| (1, line))?;
         print_line(&answer).map_err(|error| {
             let kind = error.kind();
-            format!("the erase was applied, and its line was not printed: {kind}")
+            let line = format!("the erase was applied, and its line was not printed: {kind}");
+            (1, line)
         })?;
         Ok(step_behind(&answer))
     })();
     let (status, line) = match done {
         Ok(None) => (0, ERASE_DONE.to_owned()),
         Ok(Some(step)) => (1, format!("{step}; {ERASE_PENDING}")),
-        Err(line) => (1, line),
+        Err(ended) => ended,
     };
     workspace_line(&line);
     status
@@ -1170,15 +1178,18 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
 /// directory below a checkout's root names the directory and the root.
+/// A run that SIGINT or SIGTERM ends while the order is at the daemon says that the act may have begun, with the status
+/// 128 and the signal's number: the daemon goes on with a request that it has.
 fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
-    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let unwritten = |reason: String| (1, format!("{reason}; nothing was written"));
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let settled = runtime.inner.block_on(order.send(&config));
+        let settled = runtime.unless_signalled(order.send(&config));
         runtime.inner.shutdown_background();
-        let (line, done) = settled?;
+        let settled = settled.map_err(|signal| (128 + signal, ended_by_signal(order.act)))?;
+        let (line, done) = settled.map_err(|line| (1, line))?;
         let (begun, status, said) = match order.act {
             MemoryAct::Delete if done => ("the delete has begun", 0, DELETE_DONE),
             MemoryAct::Delete => ("the delete has begun", 1, DELETE_PENDING),
@@ -1192,24 +1203,38 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         };
         print_line(&line).map_err(|error| {
             let kind = error.kind();
-            format!("{begun}, and its line was not printed: {kind}")
+            (1, format!("{begun}, and its line was not printed: {kind}"))
         })?;
         Ok((status, step, said))
     })();
     let (status, line) = match done {
         Ok((status, None, line)) => (status, line.to_owned()),
         Ok((status, Some(step), line)) => (status, format!("{step}; {line}")),
-        Err(line) => (1, line),
+        Err(ended) => ended,
     };
     workspace_line(&line);
     status
 }
 
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
+
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
 const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+
+/// The line of an order that SIGINT or SIGTERM ended while it was at the daemon, which can have the request and then goes
+/// on with it: a delete is not taken back, so the line says where to look and asks for no second run.
+fn ended_by_signal(act: MemoryAct) -> String {
+    let (act, may_have) = match act {
+        MemoryAct::Delete => ("delete", "begun, and nothing takes it back"),
+        MemoryAct::Archive => ("archive", "been written"),
+        MemoryAct::Restore => ("restore", "been written"),
+    };
+    format!(
+        "{act} ended by a signal; the {act} may have {may_have}, so read the workspace with `workspace show`"
+    )
+}
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
@@ -1850,6 +1875,26 @@ struct Runtime {
 }
 
 impl Runtime {
+    /// Runs `act`, an operator's act on a route of its own, until it answers or SIGINT or SIGTERM reaches the process,
+    /// whichever is first; the error is the signal's number. The handlers stand before the act is first polled, so no
+    /// signal behind the act's request ends the process without its line. Where they cannot be set the act runs as it
+    /// does without them.
+    fn unless_signalled<T>(&self, act: impl Future<Output = T>) -> Result<T, i32> {
+        use tokio::signal::unix::{SignalKind, signal};
+        self.inner.block_on(async {
+            let kinds = [SignalKind::interrupt(), SignalKind::terminate()];
+            let [Ok(mut interrupt), Ok(mut terminate)] = kinds.map(signal) else {
+                return Ok(act.await);
+            };
+            tokio::select! {
+                biased;
+                _ = interrupt.recv() => Err(kinds[0].as_raw_value()),
+                _ = terminate.recv() => Err(kinds[1].as_raw_value()),
+                answer = act => Ok(answer),
+            }
+        })
+    }
+
     fn new() -> Result<Self, &'static str> {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -1946,27 +1991,27 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is; `None` where no usable reply came before `deadline`,
-    /// or discovery read another daemon's id than `daemon`, the probe's. After the call the client closes within
-    /// [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is. The error is why no usable reply came before
+    /// `deadline`: [`Unconnected::Full`] where the daemon authenticated the connect and had no connection left, and
+    /// [`Unconnected::Unanswered`] for a reply that did not come behind a connect that stood; a connect that discovery
+    /// refused, as for another daemon's id than `daemon`, the probe's, reads as [`connect_by`] gives it. After the call
+    /// the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
     fn host_status(
         &self,
         publication: &Path,
         daemon: u128,
         deadline: Instant,
-    ) -> Option<host_runtime::HostStatusSnapshot> {
+    ) -> Result<host_runtime::HostStatusSnapshot, Unconnected> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
+            let client = connect_by(&path, deadline, Some(daemon)).await?;
             let deadline = tokio::time::Instant::from_std(deadline);
-            let judged = |info: &ConnectionInfo| u128::from_be_bytes(info.daemon_id) == daemon;
-            let client =
-                tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
-                    .await
-                    .ok()?
-                    .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-            status.ok()?.ok()
+            match status {
+                Ok(Ok(status)) => Ok(status),
+                Ok(Err(_)) | Err(_) => Err(Unconnected::Unanswered),
+            }
         })
     }
 }
@@ -2134,7 +2179,8 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
 /// [`STATUS_QUERY_BOUND`]. Each of the reply's [`readiness_findings`] adds its check, and the first that fails gives the
 /// result its reason and remedy; a warning leaves the verdict. A query with no usable reply adds a warning of its own,
-/// and one that could not be set up (no publication path, no runtime) reads as one with no usable
+/// which is `connections_full` where the daemon authenticated the connect and had no connection left, since that
+/// daemon is at work, and one that could not be set up (no publication path, no runtime) reads as one with no usable
 /// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
@@ -2153,8 +2199,15 @@ fn cmd_status() -> DaemonResult {
         let runtime = Runtime::for_gateway().ok()?;
         let status = runtime.host_status(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        status
+        Some(status)
     });
+    // A daemon that has no connection left answered and is at work: the warning then names that, and the step that
+    // `stop` names for it, and not the one for a daemon that gave no report.
+    let unobserved = match observed {
+        Some(Err(Unconnected::Full)) => CONNECTIONS_FULL,
+        _ => HOST_STATUS_UNOBSERVED,
+    };
+    let observed = observed.and_then(Result::ok);
     if let Some(status) = &observed
         && !host_runtime::is_own_wire(status.wire_digest.as_deref())
     {
@@ -2170,7 +2223,7 @@ fn cmd_status() -> DaemonResult {
     });
     let findings = match observed {
         Some(context) => readiness_findings(&context),
-        None => vec![("readiness.transport", "warn", HOST_STATUS_UNOBSERVED)],
+        None => vec![("readiness.transport", "warn", unobserved)],
     };
     for (id, status, reason) in findings {
         if status == "fail" && result.ok {

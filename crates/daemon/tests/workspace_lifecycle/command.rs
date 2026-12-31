@@ -1033,7 +1033,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     assert_eq!(made, 0, "a usage error lays nothing under the data root");
     // Each at its bound passes the parser, and the run ends where it would with any other value: a directory of one
     // name that long resolves to none, and no daemon runs.
-    let unreachable = "daemon_unreachable";
+    let unreachable = NO_DAEMON;
     for (name, value, word) in [
         ("--operator", "o".repeat(512), unreachable),
         ("--workspace", "w".repeat(256), unreachable),
@@ -1068,32 +1068,37 @@ pub struct Scripted {
 impl Scripted {
     /// Runs the host on the data root `root` with `wire` as its word for the wire it speaks: once it answers, the token
     /// that stops it and its task.
-    pub async fn serve(
-        &self,
-        root: &Path,
-        wire: Option<String>,
-    ) -> (
-        CancellationToken,
-        tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
-    ) {
-        let config = HostConfig {
-            data_dir: Some(root.to_owned()),
-            wire_digest: wire,
-            ..HostConfig::default()
-        };
-        let stop = CancellationToken::new();
-        let running = tokio::spawn(host_runtime::run(self.clone(), config, stop.clone()));
-        let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
-        let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
-        let up = async {
-            while host_runtime::Client::connect(&publication).await.is_err() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        };
-        let up = tokio::time::timeout(Duration::from_secs(20), up).await;
-        up.expect("the host answers");
-        (stop, running)
+    pub async fn serve(&self, root: &Path, wire: Option<String>) -> Serving {
+        serve(self.clone(), root, wire).await
     }
+}
+
+/// The token that stops a host that [`serve`] runs, and its task.
+type Serving = (
+    CancellationToken,
+    tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
+);
+
+/// Runs `host` in the daemon's place on the data root `root` with `wire` as its word for the wire it speaks: once it
+/// answers, the token that stops it and its task.
+async fn serve(host: impl HostHandler, root: &Path, wire: Option<String>) -> Serving {
+    let config = HostConfig {
+        data_dir: Some(root.to_owned()),
+        wire_digest: wire,
+        ..HostConfig::default()
+    };
+    let stop = CancellationToken::new();
+    let running = tokio::spawn(host_runtime::run(host, config, stop.clone()));
+    let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
+    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+    let up = async {
+        while host_runtime::Client::connect(&publication).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let up = tokio::time::timeout(Duration::from_secs(20), up).await;
+    up.expect("the host answers");
+    (stop, running)
 }
 
 impl HostHandler for Scripted {
@@ -1173,7 +1178,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     check(
         Some(&root),
         erase_command(&root, &args),
-        &nothing("erase refused with daemon_unreachable"),
+        &nothing(&format!("erase refused with {NO_DAEMON}")),
     );
     check(
         Some(&root),
@@ -1210,7 +1215,9 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     check(
         Some(&lower),
         erase_command(&lower, &args),
-        &nothing("erase refused with daemon_unreachable"),
+        &nothing(
+            "erase refused with daemon_unreachable; the cause is discovery_insecure, so read `eidnara-host status`",
+        ),
     );
 
     let host = Scripted {
@@ -1223,9 +1230,12 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     // A daemon that names another wire, or none, is asked for no route, and neither is one that refuses the question.
     let own = Some(host_runtime::wire_digest().to_owned());
     for (wire, word) in [
-        (Some("0".repeat(64)), "another_build"),
-        (None, "another_build"),
-        (own.clone(), "daemon_unreachable"),
+        (Some("0".repeat(64)), OTHER_BUILD),
+        (None, OTHER_BUILD),
+        (
+            own.clone(),
+            "daemon_unreachable; the cause is route_not_opened, so read `eidnara-host status`",
+        ),
     ] {
         let named = wire == own;
         let (stop, running) = host.serve(&root, wire).await;
@@ -1456,6 +1466,98 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "deadline_ms": 25_000,
         })
     );
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
+}
+
+/// A host in the daemon's place that takes each request, says that one came, and answers it only once the test lets go.
+#[derive(Clone)]
+struct Holding {
+    host: Scripted,
+    came: Arc<tokio::sync::Notify>,
+    let_go: Arc<tokio::sync::Semaphore>,
+}
+
+impl HostHandler for Holding {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        self.host.manifests()
+    }
+
+    async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
+        self.host.initialize(init).await
+    }
+
+    async fn bind(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        by: RouteIdentity,
+    ) -> BindOutcome {
+        self.host.bind(route, target, by).await
+    }
+
+    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
+        let request = serde_json::from_slice(&ctx.body).unwrap();
+        self.host.requests.lock().unwrap().push(request);
+        self.came.notify_one();
+        let _ = self.let_go.acquire().await;
+        RequestOutcome::error("server_busy", "the test let the request go")
+    }
+
+    async fn route_gone(&self, _: RouteHandle) {}
+
+    async fn health(&self) -> HealthReport {
+        HealthReport::ok()
+    }
+
+    async fn shutdown(&self) {}
+}
+
+/// A delete that SIGINT ends while its request is at the daemon has its one line on standard error, which says that
+/// the delete may have begun and where to look, and the status 128 + 2: the daemon has the request by then and goes on
+/// with it, and nothing takes a delete back, so an operator who pressed Ctrl-C must not be left with two empty streams.
+/// The signal is sent once the host holds the one request, so a command that keeps the signal's default end, which
+/// prints nothing and has no status of its own, fails here; so does one that writes a line on standard output.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delete_that_a_signal_ends_behind_its_request_says_that_it_may_have_begun() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let host = Holding {
+        host: Scripted {
+            answer: Arc::new(Mutex::new(Ok(Value::Null))),
+            requests: Arc::default(),
+            routes: Arc::default(),
+        },
+        came: Arc::default(),
+        let_go: Arc::new(tokio::sync::Semaphore::new(0)),
+    };
+    let own = Some(host_runtime::wire_digest().to_owned());
+    let (stop, running) = serve(host.clone(), &root, own).await;
+    let mut command = delete_command(&root, &["--workspace", "ws-signal", "--operator", OPERATOR]);
+    let piped = std::process::Stdio::piped;
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(piped())
+        .stderr(piped());
+    let child = command.spawn().expect("the command starts");
+    let came = tokio::time::timeout(Duration::from_secs(30), host.came.notified()).await;
+    came.expect("the delete's request comes to the host");
+    let pid = rustix::process::Pid::from_raw(i32::try_from(child.id()).unwrap()).unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::INT).expect("the signal is sent");
+    let output = tokio::task::spawn_blocking(move || child.wait_with_output()).await;
+    let output = output.unwrap().expect("the command ends");
+    host.let_go.add_permits(1);
+    let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");
+    let line = "eidnara-host workspace: delete ended by a signal; the delete may have begun, and nothing takes it back, so read the workspace with `workspace show`\n";
+    assert_eq!(
+        (
+            output.status.code(),
+            text(output.stdout).as_str(),
+            without_root(&root, &text(output.stderr)).as_str()
+        ),
+        (Some(130), "", line)
+    );
+    assert_eq!(host.host.requests.lock().unwrap().len(), 1);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

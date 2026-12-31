@@ -504,7 +504,7 @@ async fn an_export_that_fails_leaves_no_file() {
     let unusable = "export refused with store_unsupported";
     assert_eq!(unread, refused(unusable));
     daemon.shutdown();
-    let unreached = refused("export refused with daemon_unreachable");
+    let unreached = refused(&format!("export refused with {NO_DAEMON}"));
     assert_eq!(export_in(&root, &place("unreached")), unreached);
     let left: BTreeSet<_> = names(scratch.path()).into_iter().collect();
     assert_eq!(left, stood.into_iter().collect());

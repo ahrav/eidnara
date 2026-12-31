@@ -217,10 +217,26 @@ pub(crate) fn operator_bind(act: &str, workspace: &str, directory: Option<&str>)
     }
 }
 
-/// The word for a route that did not open: Bind's refusal, but the daemon of another build by its own.
+/// The words for a route that did not open, which stand behind `refused with` in an operator's line: Bind's refusal,
+/// but the daemon of another build by its own word, and behind the first `;` the way on where the open's end names
+/// one. A daemon that gave no connection is at work, and one that was not reached has the cause that the gateway's log
+/// names for a Bind, which says whether a daemon is to be started or looked at. A reader of the line takes the word
+/// up to that `;`.
 pub(crate) fn not_opened((refusal, cause): &NotOpened) -> String {
-    match cause {
-        Some(cause @ Cause::AnotherBuild) => word(cause),
+    match (refusal, cause) {
+        (_, Some(cause @ Cause::AnotherBuild)) => format!(
+            "{}; stop the daemon under this data root and start this build's",
+            word(cause)
+        ),
+        (Refusal::DaemonBusy, _) => format!(
+            "{}; every connection of the daemon is in use, so end a gateway or close a harness session under this data root and run the same command again",
+            word(refusal)
+        ),
+        (Refusal::DaemonUnreachable, Some(cause)) => format!(
+            "{}; the cause is {}, so read `eidnara-host status`",
+            word(refusal),
+            word(cause)
+        ),
         _ => word(refusal),
     }
 }

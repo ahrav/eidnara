@@ -1668,7 +1668,12 @@ that were merged into it. Each is another memory, and this erase left its text a
 Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
-that the command does not take.
+that the command does not take. Behind `refused with daemon_busy` every connection of the daemon is in use: end a
+gateway or close a harness session under the data root, and run the same command again. Behind `refused with
+daemon_unreachable` the line names the cause, which [the pinned build's section](#the-contract-releases-pinned-build)
+lists with its way on, and `eidnara-host status` says more. A command that you end with Ctrl-C while the daemon has its
+request says that the erase may be applied and exits with 130: the daemon goes on with a request that it has, so run
+the same command again to read its answer.
 
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, or a page that
 an earlier build freed in the store's file. A source message that the memory cites, which is stored only where source
@@ -1711,7 +1716,9 @@ is spelled like an option of `erase-record` or `delete-memory` cannot be given h
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
-as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
+as for one memory. A delete that you end with Ctrl-C can have begun, and nothing takes it back: its line says so, and
+`eidnara-host workspace show` then prints what the workspace holds. It exits 0 for `"state":"done"` alone. With
+`"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by hand

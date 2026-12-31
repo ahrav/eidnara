@@ -5,9 +5,9 @@
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
-use crate::delete::DEADLINE_MS;
+use crate::delete::{DEADLINE_MS, not_opened};
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Cause, Failure, Wire};
+use crate::route::{self, Failure, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
@@ -69,12 +69,8 @@ impl RecordErase {
         };
         let identity = identity.map_err(|_| refused(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
-        let (route, _) = route::open(&daemon, config, &identity).await.map_err(
-            |(refusal, cause)| match cause {
-                Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
-                _ => refused(&refusal),
-            },
-        )?;
+        let (route, _) = (route::open(&daemon, config, &identity).await)
+            .map_err(|failed| refused_with(&not_opened(&failed)))?;
         let operation = json!({
             "op": "erase_decision",
             "object_id": self.key,

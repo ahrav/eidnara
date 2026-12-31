@@ -122,7 +122,7 @@ fn a_line_stays_one_line_and_names_a_root_that_its_refusal_does_not() {
         assert_eq!(ended, (1, String::new(), line), "{root:?}");
     };
     let shown = broken.display().to_string().replace('\n', "?");
-    let unreachable = "show refused with daemon_unreachable; nothing was written";
+    let unreachable = format!("show refused with {NO_DAEMON}; nothing was written");
     ends(&broken, format!("{unreachable}; data root: {shown}"));
     let linked = scratch.join("linked");
     std::os::unix::fs::symlink(&plain, &linked).unwrap();
