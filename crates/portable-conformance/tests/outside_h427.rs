@@ -473,3 +473,56 @@ fn run_asking_lays_a_rule_between_two_cases_on_the_run_and_names_both() {
     let alone = run_asking(&mut faulty(), &forward[..1], host);
     assert!(alone.passed && alone.across_cases.is_empty(), "{alone:?}");
 }
+
+/// The property that the two holes taught: under `run_asking`, over each of the five planted faults, a file has one
+/// verdict in the directory's order, in the reverse order and as a run's only case, by its word and by what a case not
+/// served lacked. Rejects a `run_asking` that lays a break inside one case on the run where another case drew the
+/// run's first answer: a handle that a case drew twice, and two bindings of one case that are listed differently.
+#[test]
+fn run_asking_gives_a_file_one_verdict_in_every_company_under_each_planted_fault() {
+    use arrange::cases_of;
+    use planted::{Fault, Planted};
+    use portable_conformance::{Report, run_asking};
+
+    let host = arrange::HOST_REVISION;
+    let kinds = |report: &Report| -> Vec<(String, String)> {
+        let kind = |case: &portable_conformance::CaseReport| {
+            let verdict = serde_json::to_value(&case.result).expect("a verdict encodes");
+            format!("{} {}", verdict["result"], verdict["capability"])
+        };
+        let mut kinds: Vec<_> = (report.cases.iter())
+            .map(|case| (case.name.clone(), kind(case)))
+            .collect();
+        kinds.sort();
+        kinds
+    };
+    for fault in [
+        Fault::HandlesByStore,
+        Fault::ListsWhatBindAllows,
+        Fault::BindsTheLowerVersion,
+        Fault::ListsWriteUnderVersion2Alone,
+        Fault::HandleByPrincipal,
+    ] {
+        let faulty = || {
+            let inner = ScriptedProvider::optional_operations().with_write();
+            Planted::new(inner, fault)
+        };
+        for dir in [fixtures_dir(), fixtures_version_2_dir()] {
+            let forward = cases_of(&filed(&dir));
+            let reversed: Vec<_> = forward.iter().rev().cloned().collect();
+            let whole = kinds(&run_asking(&mut faulty(), &forward, host));
+            assert_eq!(
+                kinds(&run_asking(&mut faulty(), &reversed, host)),
+                whole,
+                "{fault:?}"
+            );
+            let mut alone: Vec<(String, String)> = (forward.iter())
+                .flat_map(|case| {
+                    kinds(&run_asking(&mut faulty(), std::slice::from_ref(case), host))
+                })
+                .collect();
+            alone.sort();
+            assert_eq!(alone, whole, "{fault:?}");
+        }
+    }
+}
