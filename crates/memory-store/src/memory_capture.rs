@@ -8602,7 +8602,10 @@ mod tests {
 
     /// A store keeps a mark for 30 days under its id, so the id's form stands: a mark laid by hand under the digest that
     /// `sha256sum` gives for the word, the queue's key and the session, each on a line of its own, is read, and a deletion
-    /// moves it and adds no row. Fails for another word or another framing, behind which a store's marks are found no more.
+    /// moves it and adds no row. The row's form stands with it: a mark that a deletion lays anew in another queue has the
+    /// harness, the role, the empty text and message id and the error of the one laid by hand. Fails for another word or
+    /// another framing, behind which a store's marks are found no more, and for a mark that bears the name of a harness,
+    /// which a reader's statements ask by, or another role.
     #[test]
     fn a_mark_is_found_under_the_id_that_a_store_holds() {
         const STORED: &str = "ac64e852206be637fdd052e5febefaeb6f024900f07e8f6d1e3443bc0a6a0151";
@@ -8617,6 +8620,20 @@ mod tests {
         assert_eq!(read.unwrap(), Some(5));
         assert_eq!(deletes(&store, &own, false, 9).unwrap().rows, 0);
         assert_eq!(marks_of(&store), [(ACME.to_owned(), 9)]);
+
+        deletes(&store, &[GLOBEX.to_owned()], false, 9).unwrap();
+        let forms =
+            "SELECT DISTINCT harness,role,text,message_id,last_error FROM memory_capture_jobs";
+        let forms = store.with_conn_for_test(|conn| {
+            conn.prepare(forms)?
+                .query_map([], |row| {
+                    Ok([0, 1, 2, 3, 4].map(|column| row.get_unwrap::<_, String>(column)))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        });
+        let by_hand = ["none", "user", "", "", "dropped_by_user"].map(str::to_owned);
+        assert_eq!(forms.unwrap(), [by_hand], "the two marks, of one form");
+        assert_eq!(queues_of(&store), [ACME, GLOBEX]);
     }
 
     /// A mark whose time is no integer is given the time of the next deletion, and stays one row. One with no time at all is
@@ -8686,6 +8703,19 @@ mod tests {
         deletes(&store, &own, false, 7).unwrap();
         let marked = store.session_deleted_at("session", &own);
         assert_eq!(marked.unwrap(), Some(7));
+
+        // Nor is a row with no message id that ended for another reason, whose text went with its end: a deletion takes
+        // and counts it. Laid by hand as well.
+        let expired = format!(
+            "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms)
+             VALUES ('expired','{GLOBEX}','pi','session','','user','','source_expired',8,8);"
+        );
+        let rows = queues_of(&store).len();
+        store.execute_tag_sql_for_test(&expired).unwrap();
+        assert_eq!(deletes(&store, &own, false, 9).unwrap().rows, 1);
+        assert_eq!(queues_of(&store).len(), rows, "the row laid by hand went");
+        let marked = store.session_deleted_at("session", &own);
+        assert_eq!(marked.unwrap(), Some(9));
     }
 
     /// A mark stands for 30 days by the clock at the prune ahead, as each abandoned row does, and then goes.
