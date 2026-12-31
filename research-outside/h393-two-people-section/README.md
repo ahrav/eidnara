@@ -50,13 +50,17 @@ operating-system user: the worker gives no second one.
 - `tip`, `proto`, `proto2`: one walk (`rig/walk-proto.sh`) on the tip's build, on the first build of the prototypes
   (`629471a219`) and on the second (`80d8ac18a3`), a new data home each. `runs/proto-*.txt`: the checks of the
   prototypes (the new tests at the tip's source and with the prototype, the package's and the crate's suites).
+- `n0f`: the fold (one data home, no name, a Pi directory each, id `standup-fold`), on the build at `80d8ac18a3`.
+  `n0g`: the notice at the open, and one control, on the build at `b04bacf556`. `o1`: OpenCode 1.19.6, one data
+  home, a name each, on that build.
 
 ## The prototypes
 
-On this branch, in four commits beside the research files: `/eidnara-forget` lists what the asking reader noted
+On this branch, in five commits beside the research files: `/eidnara-forget` lists what the asking reader noted
 (`packages/pi-plugin`), a named file's use record stands under its reader's scope (`crates/daemon/src/named_files.rs`,
-two commits), and four sentences of the README's section. Request `OUTSIDE-use-result-table-2` holds the pair "tip
-against prototype" and what each check ran on.
+two commits), four sentences of the README's section, and a warning at the open where another Pi session file has the
+session's id. Requests `OUTSIDE-use-result-table-2` and `-3` hold the pairs "tip against prototype" and what each
+check ran on.
 
 ## The made-up words
 
@@ -67,6 +71,6 @@ nettlecombe, oxlip, sedgewick, wrenfield, wyvernreach, alderwick, birchholt.
 ## Limits
 
 One host, each cell once unless a request says otherwise. Two people under one uid and one login, not two accounts. Pi
-alone. The model is a script: the files show what reached a request, what was stored and what each surface said, not
+for all but one walk (`o1`, OpenCode). The model is a script: the files show what reached a request, what was stored and what each surface said, not
 what an agent did with it. The paths in these files are the seat's scratch paths. No clock was changed, no disk filled,
 and no process signalled that the seat did not start.
