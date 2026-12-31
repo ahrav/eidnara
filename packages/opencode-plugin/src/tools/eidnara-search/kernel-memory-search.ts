@@ -58,7 +58,7 @@ export interface MemorySearchResult {
     lanes?: readonly string[];
     /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
     sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
-    policyLabel?: "labeled" | "stale";
+    policyLabel?: "labeled" | "stale" | "disputed";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
     /** Exact SHA-256 digest of the served revision's content bytes. */
@@ -101,7 +101,7 @@ export interface AntiMemorySearchResult {
     matchType: KernelMemoryMatchType | "semantic";
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
-    policyLabel?: "labeled" | "stale";
+    policyLabel?: "labeled" | "stale" | "disputed";
     /** The causal class the daemon's route validated a `fused` result's claim under. */
     provenance?: RouteCausality;
 }
@@ -507,7 +507,7 @@ export async function resolveContests(args: {
         : undefined;
 }
 
-/** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result, and `stale` as the `policyLabel` of a row marked so. */
+/** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result, and `stale` or `disputed` as the `policyLabel` of a row that the daemon holds so. */
 export function memoryResultFromRow(
     row: ReadRow,
     score: number,
@@ -571,6 +571,8 @@ export interface KernelMemorySearchArgs {
     excludeObjectIds?: ReadonlySet<string> | null;
     /** The rows marked stale, which a text query puts last and labels `stale`. A row says that it is labeled and not why, so the caller asks the daemon. */
     stale?: ReadonlySet<string>;
+    /** The rows held as disputed, from the same answer. A text query labels one `disputed` where it is not in `stale`, and leaves it at its rank. */
+    disputed?: ReadonlySet<string>;
     /** Expiry filtering compares timestamps against `nowMs`; defaults to the wall clock. */
     nowMs?: number;
 }
@@ -581,7 +583,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by standing (`standingOf`) and then newest first, with the rows in `stale` behind all others and labeled `stale`. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by standing (`standingOf`) and then newest first, with the rows in `stale` behind all others and labeled `stale`, and the others in `disputed` labeled `disputed`. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -602,13 +604,17 @@ export function searchKernelMemoryRows(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
+    const markOf = (id: string) => {
+        if (args.stale?.has(id)) return "stale";
+        return args.disputed?.has(id) ? "disputed" : undefined;
+    };
     const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) =>
         memoryResultFromRow(
             entry.row,
             entry.score,
             entry.matchType,
             undefined,
-            args.stale?.has(entry.row.object.object_id) ? "stale" : undefined,
+            markOf(entry.row.object.object_id),
         ),
     );
     return scored.length > 0 ? scored : null;

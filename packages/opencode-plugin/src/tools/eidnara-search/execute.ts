@@ -447,14 +447,22 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     }
     // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
     const scanned = ids === null ? memoryRows : [];
-    const stale = await readStaleMarks(client, scanned, toolContext.abort);
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, scanned, toolContext.abort, undefined, disputed);
     if (stale === undefined) {
         notes.push(
-            "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+            "Memory: the daemon did not say which memories are marked stale or disputed, so one that is stale can stand ahead of the others.",
         );
     }
     const hits =
-        searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, ids, limit, stale }) ?? [];
+        searchKernelMemoryRows({
+            rows: memoryRows,
+            query: snapshotQuery,
+            ids,
+            limit,
+            stale,
+            disputed,
+        }) ?? [];
     const contestNote = await resolveContests({
         client,
         results: hits,

@@ -212,7 +212,7 @@ describe("eidnara_search through the fused route", () => {
                 " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
             );
             expect(found.text).toContain(
-                "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+                "Memory: the daemon did not say which memories are marked stale or disputed, so one that is stale can stand ahead of the others.",
             );
         }
     });

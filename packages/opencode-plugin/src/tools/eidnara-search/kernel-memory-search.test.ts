@@ -2154,10 +2154,12 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         const lineOf = (letter: string) =>
             all.text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
         for (const live of ["a", "b"]) expect(lineOf(live)).toEndWith(" match=lexical");
-        for (const labeled of ["c", "d"])
-            expect(lineOf(labeled)).toEndWith(
-                " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
-            );
+        expect(lineOf("c")).toEndWith(
+            " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+        );
+        expect(lineOf("d")).toEndWith(
+            " trust=[disputed] (held as disputed: check it before you rely on it)",
+        );
         for (const stale of ["e", "f"])
             expect(lineOf(stale)).toEndWith(" trust=[stale] (marked stale: it no longer holds)");
     });
@@ -2311,6 +2313,47 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             `${head(3, "e")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. The rejection no longer applies to session caching. (see ${id("e")})`,
             `${head(4, "d")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. The rejection no longer applies to session caching. (see ${id("d")})`,
             `${head(5, "c")} ${ended}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
+        ]);
+    });
+
+    test("says of a disputed rejected approach that it is disputed, and leaves the rejection as it stands", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: OBJECT_A,
+            decision_kind: ANTI_MEMORY_CATEGORY,
+            summary: renderAntiMemoryContent({
+                trigger: "session caching",
+                rejectedStrategy: "Redis",
+                rejectionReason: "it creates split ownership",
+            }),
+            disposition: "disputed",
+        });
+        expect(await blocksOf(kernel, "session caching")).toEqual([
+            `[1] [anti-memory warning] score=1.00 id=${OBJECT_A} match=lexical status=disputed (held as disputed: check it before you rely on it)\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Verify before proceeding: confirm the rejection no longer applies to session caching. (see ${OBJECT_A})`,
+        ]);
+    });
+
+    test("labels a row that is in both sets stale, and one that is disputed alone keeps its place by rank", () => {
+        const id = (letter: string) => `mem_${letter.repeat(32)}`;
+        const rows = ["a", "b", "c"].map((letter, index) =>
+            readRow({
+                objectId: id(letter),
+                decisionKind: "PROJECT_RULES",
+                summary: "The backup runs at night.",
+                seq: index + 1,
+            }),
+        );
+        const hits = searchKernelMemoryRows({
+            rows,
+            query: "backup",
+            limit: 3,
+            stale: new Set([id("b")]),
+            disputed: new Set([id("b"), id("c")]),
+        });
+        expect(hits?.map(({ objectId, policyLabel }) => [objectId, policyLabel])).toEqual([
+            [id("c"), "disputed"],
+            [id("a"), "labeled"],
+            [id("b"), "stale"],
         ]);
     });
 
