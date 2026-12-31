@@ -782,3 +782,52 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
     assert_eq!(sent, expected);
     gateway.close().await;
 }
+
+/// The review round's C7: the time that encoding a call's body takes is taken from the call's limit, so a commit whose
+/// limit is spent by then is not sent. The body here takes three times its limit to encode, by the test's own
+/// measure; the scripted host sees no commit, where it saw one while the limit was handed on whole. The same commit with
+/// a second to spare reaches the host.
+#[tokio::test]
+async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
+    let host = ScriptedHost::start();
+    let wire = Wire::at(&host.connection_file);
+    let root = Path::new(ALPHA_ROOT);
+    let route = wire.open(root, "s-1", None).await.expect("a route");
+    let padded = json!({"op": "retire_decision", "object_id": "k", "padding": vec![7; 400_000]});
+    // The shorter of two measures, so that a pause of the thread inside one of them lengthens no limit.
+    let measured = [(); 2].map(|()| {
+        let began = std::time::Instant::now();
+        (padded.to_string().len(), began.elapsed())
+    });
+    let encoded = measured[0].0;
+    let limit = measured[0].1.min(measured[1].1) / 3;
+    assert!(
+        encoded < 1 << 20 && limit > Duration::ZERO,
+        "{encoded} {limit:?}"
+    );
+    let commit = |operation: Value| Commit {
+        intent: Intent {
+            producer: "plugin",
+            operation_key: "k-1",
+            actor: "p-1",
+            cause: "portable_write",
+        },
+        request_digest: "d-1",
+        source_kind: "assistant",
+        operation,
+        is_look_up: false,
+    };
+    let commits = || {
+        let sent = host.script.requests.lock().unwrap();
+        let of_commit = |body: &&Value| body["method"] == "kernel.commit";
+        sent.iter().filter(of_commit).count()
+    };
+    let spent = wire.commit(&route, commit(padded.clone()), limit).await;
+    assert_eq!(spent, Err(CallFailed::Answered));
+    // A frame that was handed to the client reaches the host within this.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(commits(), 0);
+    let in_time = wire.commit(&route, commit(padded), Duration::from_secs(1));
+    assert!(in_time.await.is_ok());
+    assert_eq!(commits(), 1);
+}

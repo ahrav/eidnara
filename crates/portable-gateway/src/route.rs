@@ -750,15 +750,19 @@ impl Route {
     }
 
     /// Sends one request body with `limit` as the total budget of the call. A failure names the client's code and
-    /// whether the request may have taken effect.
+    /// whether the request may have taken effect. The time that encoding the body takes is taken from `limit`, and a
+    /// call whose limit is spent by then is not sent. That narrows what can begin behind a deadline and does not end
+    /// it: the daemon counts its own bound from its receipt, and a pause can fall behind this check.
     async fn send(&self, body: &Value, limit: Duration) -> Result<Vec<u8>, Failure> {
+        let entered = tokio::time::Instant::now();
+        let bytes = body.to_string().into_bytes();
         let options = RequestOptions {
-            timeout: limit,
+            timeout: limit.saturating_sub(entered.elapsed()),
             ..RequestOptions::default()
         };
         let response = self
             .client
-            .request(self.route, body.to_string().into_bytes(), options)
+            .request(self.route, bytes, options)
             .await
             .map_err(|error| failure_of(error.outcome(), error.code()))?;
         Ok(response.body)
