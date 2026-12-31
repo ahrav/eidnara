@@ -7049,19 +7049,23 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers the prompt /eidnara-aug sends under no user role in a session with no interface", async () => {
+    it("sends, records and offers nothing for /eidnara-aug in a session with no interface", async () => {
         const { offered, call } = captureCalls();
-        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+        const { registrations, ctx, aug, records, runner } = await augExtension(
             { ok: true, assistantText: "Memory context.", durationMs: 1 },
             false,
         );
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
         try {
-            branch.push(userEntry("sent", await aug("tidy the README")));
+            await expect(aug("tidy the README")).rejects.toThrow("/eidnara-aug sent nothing");
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
-            expect(records()).toEqual([{ entry: "sent", at: expect.any(Number) }]);
+            expect(offered).toEqual([]);
+            expect(records()).toEqual([]);
         } finally {
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
             call.mockRestore();
             runner.mockRestore();
         }
