@@ -1,0 +1,6 @@
+- Expected  - 1
++ Received  + 9
+(fail) runMemoryMarkCommand > a mark without evidence that another session sends again records nothing, and a dispute with other evidence does [0.56ms]
+(fail) runMemoryMarkCommand > a mark without evidence that another session sends again records nothing, and a dispute with other evidence does [0.56ms]
+ 106 pass
+ 1 fail
