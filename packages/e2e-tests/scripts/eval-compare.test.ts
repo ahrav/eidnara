@@ -28,6 +28,7 @@ import {
     inventedArguments,
     inventedInputs,
     model,
+    PORT,
     PROJECT,
     turn,
     WORKFLOW,
@@ -301,6 +302,60 @@ describe("eval:compare", () => {
             "a run of record needs a clean checkout; `git status` shows changes",
             ofRecord(),
         );
+    });
+
+    // Rejects a run of record with no thresholds or under thresholds of other bytes than the registered ones, an
+    // opening that is taken unread, and a rule that asks a run of the kind `development` for the held-out files.
+    it("refuses a run of record that its checkout's registration does not hold, ahead of its claim", async () => {
+        const { payload, thresholds, opening, harness } = given.files;
+        const refused = async (lack: string, kind: string, flags: Record<string, string>) => {
+            const words = Object.entries({ "payload-manifest": payload, ...flags });
+            heard.length = 0;
+            expect(
+                await command([
+                    "--kind",
+                    kind,
+                    ...words.flatMap(([name, of]) => [`--${name}`, of]),
+                ]),
+            ).toBe(1);
+            expect(heard).toEqual([
+                `eval:compare: a run of record needs ${lack}. Nothing was started.`,
+            ]);
+            expectUntouched();
+        };
+        const fixed = "`--thresholds`, which its registration fixed ahead of it";
+        await refused(fixed, "development", { opening });
+        const opens = "`--opening`, the opening of its checkout's registration";
+        await refused(opens, "development", { thresholds });
+        // The same bounds in other bytes, and the registered bytes under another salt.
+        const other = join(root, "other-thresholds.json");
+        writeFileSync(other, `${readFileSync(thresholds, "utf8")}\n`);
+        const not = (path: string) =>
+            `the thresholds of its registration; ${path} does not open it`;
+        await refused(not(other), "development", { thresholds: other, opening });
+        const salted = join(root, "other-opening.json");
+        const salt = "0".repeat(64);
+        writeFileSync(salted, JSON.stringify({ schema: "eval-compare-opening/v1", salt }));
+        await refused(not(thresholds), "development", { thresholds, opening: salted });
+        // This checkout's registration holds out other files than the run's.
+        const lack = `the held-out harness of its registration; ${harness} does not open it`;
+        await refused(lack, "held_out", { thresholds, opening });
+        // A checkout that holds out the run's own files takes them under the kind `held_out` alone.
+        mkdirSync(join(root, "held"));
+        given = inventedArguments(join(root, "held"));
+        const held = `a harness that its registration does not hold out; ${given.files.harness} is the held-out one, which runs under \`--kind held_out\` alone`;
+        await refused(held, "development", {
+            thresholds: given.files.thresholds,
+            opening: given.files.opening,
+        });
+        // A checkout that tracks no registration makes no run of record.
+        const tracked = join(given.repo, "packages/e2e-tests/registration.json");
+        given.git("rm", "--quiet", tracked);
+        given.git("commit", "--quiet", "-m", "No registration");
+        await refused(`a registration that its checkout tracks; ${tracked} is none`, "held_out", {
+            thresholds: given.files.thresholds,
+            opening: given.files.opening,
+        });
     });
 
     it.each([
@@ -581,6 +636,24 @@ describe("eval:compare", () => {
 
     it.each([
         ["the checkout", "an edit", () => {}],
+        [
+            "the thresholds",
+            "another bound",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                const { thresholds } = given.files;
+                writeFileSync(thresholds, readFileSync(thresholds, "utf8").replace("1000", "1"));
+            },
+        ],
+        [
+            "the labels",
+            "another answer",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                const { labels } = given.files;
+                writeFileSync(labels, readFileSync(labels, "utf8").replace(PORT, "1"));
+            },
+        ],
         [
             "a binary",
             "another program",
