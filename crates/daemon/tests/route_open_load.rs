@@ -749,8 +749,10 @@ async fn two_spellings_of_a_root_that_does_not_resolve_share_no_load() {
     daemon.handler().shutdown().await.unwrap();
 }
 
-/// A daemon whose first load of the held project tells that it runs, waits for a word, and panics.
-async fn with_a_failing_load() -> (
+/// A daemon whose first load of the held project tells that it runs, waits for a word, and panics. An open waits `open_bound` for its load.
+async fn with_a_failing_load(
+    open_bound: Duration,
+) -> (
     Arc<KernelDaemon>,
     tokio::sync::oneshot::Receiver<()>,
     std::sync::mpsc::Sender<()>,
@@ -767,7 +769,7 @@ async fn with_a_failing_load() -> (
                 panic!("the load fails");
             }
         })),
-        open_load_bound: Some(BOUND),
+        open_load_bound: Some(open_bound),
         ..StartOptions::default()
     })
     .await;
@@ -777,7 +779,7 @@ async fn with_a_failing_load() -> (
 /// A load that panics behind its open's bound ends nothing: the open is refused, also where the runtime polls it behind the panic, and the root's next open binds.
 #[tokio::test]
 async fn a_late_load_that_panics_refuses_its_open_and_no_later_one() {
-    let (daemon, running, fail) = with_a_failing_load().await;
+    let (daemon, running, fail) = with_a_failing_load(BOUND).await;
     let held = project(&daemon, "held");
     let reached = async { running.await.unwrap() };
     let outcome = stalled(&daemon, &held, reached, || {
@@ -794,10 +796,10 @@ async fn a_late_load_that_panics_refuses_its_open_and_no_later_one() {
     daemon.handler().shutdown().await.unwrap();
 }
 
-/// A panic that an open waits for fails the bind callback, which ends the host, and is no refusal.
+/// A panic that an open waits for fails the bind callback, which ends the host, and is no refusal. The open waits `PROMPT` for its load, so a panic whose report takes seconds still ends inside the open's bound.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_load_that_panics_while_its_open_waits_fails_the_open() {
-    let (daemon, running, fail) = with_a_failing_load().await;
+    let (daemon, running, fail) = with_a_failing_load(PROMPT).await;
     let opened = open(&daemon, 21, &project(&daemon, "held"));
     running.await.unwrap();
     fail.send(()).unwrap();

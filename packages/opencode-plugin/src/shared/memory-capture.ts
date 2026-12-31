@@ -16,8 +16,10 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
+import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
@@ -339,18 +341,18 @@ const WAITING_HERE_CAN_BE_DROPPED =
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
-function waitingIn(status: unknown) {
+/** What `member` of a `session.status` counts, and the words for a count of the route's own queue; `undefined` where none waits. */
+function waitingIn(
+    status: unknown,
+    member: "waiting_messages" | "waiting_under_no_name" = "waiting_messages",
+) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
-    } = record(record(status)?.waiting_messages) ?? {};
+    } = record(record(status)?.[member]) ?? {};
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
-    const since = new Date(oldest).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
+    const since = shownMoment(oldest);
     const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
     return { count, since, others, text };
 }
@@ -415,9 +417,11 @@ export function captureNoStands(
 }
 
 /**
- * What a status says of memory, and last what capture gave up on. Where messages wait: how many and since when, by
- * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
- * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
+ * What a status says of memory, then what waits under no name, then by `queue` how many messages of every project rest
+ * behind failed tries, unless capture is off here, and last what capture gave up on. Where messages wait: how many and
+ * since when, by `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or,
+ * where none is handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these
+ * is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
  * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
@@ -425,8 +429,9 @@ export function captureNoStands(
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"` or `"unanswered"`, with the same word on summaries behind it, and `notice` does not
- * stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session.
+ * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, with the same word on summaries behind it, and `notice`
+ * does not stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session. What
+ * {@link noticeBeside} takes out does not stand either.
  */
 export function memoryStatusText(
     status: unknown,
@@ -434,16 +439,57 @@ export function memoryStatusText(
     projectOff?: string,
     offers?: boolean,
     isUnsummarized?: boolean,
+    queue?: CaptureQueue,
 ): string | undefined {
     const capture = record(status)?.capture;
     const isSummarized = !isUnsummarized && isStillSummarized(status);
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
-    if (offers === false && (capture === "on" || capture === "unanswered"))
+    if (offers === false && (capture === "on" || capture === "refused" || capture === "unanswered"))
         return `${waitingStatusText({ capture: "off" }, undefined, undefined, isSummarized)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff, isSummarized), loss];
+    const texts = [
+        waitingStatusText(status, noticeBeside(status, notice), projectOff, isSummarized),
+        waitingUnderNoNameText(status),
+        saysCaptureOff(status) ? undefined : triedMessagesText(queue)?.status,
+        loss,
+    ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+/**
+ * `status` for {@link memoryStatusText} where the daemon was asked under a folder that OpenCode did not name for the
+ * session: what waits under no name there can be another project's, so nothing is said of it.
+ */
+export function statusOfRoot(status: object | undefined, isRootKnown: boolean): object | undefined {
+    return isRootKnown ? status : { ...status, waiting_under_no_name: undefined };
+}
+
+/** What a session of a named person is told of `waiting_under_no_name`: no session of the name reads these. */
+function waitingUnderNoNameText(status: unknown): string | undefined {
+    const waits = waitingIn(status, "waiting_under_no_name");
+    if (waits === undefined) return undefined;
+    const { count, since } = waits;
+    const [messages, are, wait, oldest, them] =
+        count === 1
+            ? ["message from a session", "is", "waits", "", "it"]
+            : ["messages from sessions", "are", "wait", "the oldest ", "them"];
+    const what = `${count} ${messages} here with no name set ("principal" in your eidnara.jsonc)`;
+    const way = `take the name out, restart and open a session here; what comes of ${them} is kept for the project.`;
+    if (saysCaptureOff(status))
+        return `${what} ${are} still stored for memory, ${oldest}since ${since}.${countsParts(count)} No session reads ${them} while capture is off. To have ${them} read, turn capture on (or have the project's memory restored, if its operator archived it), ${way}`;
+    return `${what} still ${wait} to be read for memory, ${oldest}since ${since}.${countsParts(count)} A session with a name does not read ${them}. To have ${them} read, ${way}`;
+}
+
+/**
+ * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
+ * user turned off says that what is said still waits, which is untrue where the session is refused, so its cause stands
+ * alone there, with when a message of another session can be dropped.
+ */
+export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
+    const isRefused = record(status)?.capture === "refused";
+    if (!isRefused || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+    return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
 /** Behind the sentence on capture that is off, which is no word on the history. */
@@ -490,11 +536,25 @@ function waitingStatusText(
     return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
+/** What the harness offers to a user whose session is refused for memory. */
+const refusedSessionRemedy = () =>
+    getHarness() === "pi" ? "fork this session" : "start a new session";
+
+/** For whom Eidnara took what was said in a refused session: the daemon does not say which of these it is. */
+const TAKEN_FOR_ANOTHER =
+    "for another folder, or under another name than the one it has now, or under none";
+
+/** What a status says of capture that is refused for the session, `offers` as in {@link captureStatusText}. */
+export function captureRefusalText(status: unknown, offers: boolean): string | undefined {
+    if (!offers || record(status)?.capture !== "refused") return undefined;
+    return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
+}
+
 /**
- * What a status says of capture that is on, or of which nobody could tell: `capture` of `session.status`. `offers` is
- * whether this process hands in what is said in the session, which it does not for a subagent, nor while a no of its
- * load stands. `undefined` where one of the two says nothing, and where capture is off, which
- * {@link memoryStatusText} tells.
+ * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
+ * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
+ * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
+ * which {@link memoryStatusText} tells.
  */
 export function captureStatusText(status: unknown, offers: boolean): string | undefined {
     if (!offers) return undefined;
@@ -503,7 +563,7 @@ export function captureStatusText(status: unknown, offers: boolean): string | un
         return "Capture is on: Eidnara takes in what you say in this session for memory.";
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
-    return undefined;
+    return captureRefusalText(status, offers);
 }
 
 /** The notice of a line that was passed over since no listing names its command. Of the line it holds the name alone.
@@ -616,6 +676,18 @@ export function storedMemoryOffNotice(config: KernelClientConfig): string | unde
         shownPath: basename(source.shownPath),
     }));
     return memoryOffNotice({ ...config, memoryOffSources });
+}
+
+/**
+ * What a load logs where it leaves `eidnara_memory` out: the user's own file holds a written `false`. With a project's no,
+ * or a file that could not be read, there is none, and the tool stays and says why it refuses.
+ */
+export function memoryToolLeftOut({ memoryOffSources }: LoadedOffSources): string | undefined {
+    const file = memoryOffSources?.find(({ tier, unread }) => tier === "user" && !unread);
+    return (
+        file &&
+        `memory is off in your own file ${basename(file.shownPath)}: eidnara_memory is not offered`
+    );
 }
 
 /** Whether memory is off since a settings file could not be read, and not by a switch that somebody wrote. */
@@ -2028,28 +2100,34 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
     );
 }
 
-/** Whether `error` refuses a session whose earlier sources the store keeps for another project.
- * Every later checkpoint of that session meets the same answer while the store keeps them. */
+/** Whether `error` refuses a session whose earlier sources the store keeps for another project or under another name.
+ * A later checkpoint of that session meets the same answer while the store keeps them, unless capture passes over each of
+ * its messages. */
 export function refusesForeignSession(error: unknown): boolean {
     return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
-/** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
- * that the user named, and with source capture on the messages and the failed commands, are still kept for the folder. */
-export function foreignSessionNotice(remedy: string): string {
-    return `This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
+/** What the user is told of such a session. The queue alone refuses it. The files that the user named are still kept for
+ * the folder, and so are the messages and the failed commands with source capture on, where the route names nobody. */
+export function foreignSessionNotice(): string {
+    return `Eidnara took what was said in this session earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${refusedSessionRemedy()}.`;
 }
 
 /** What a terminal is told that does not show the session. */
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
-    "Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there.";
+    "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent. */
+ * closed mid-checkpoint, and the remaining batches were never sent.
+ * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
+ * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
+ * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
+ * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
+ * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {
@@ -2065,6 +2143,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
+        let mismatch: Error | undefined;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2123,7 +2202,11 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         ? state
                         : "invalid_response";
                 const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
-                throw Object.assign(refusal, { code });
+                Object.assign(refusal, { code });
+                if (code !== "project_mismatch") throw refusal;
+                mismatch = refusal;
+                // What was refused is not acknowledged.
+                batchKeys = [];
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);
@@ -2157,6 +2240,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             }
         }
         await send();
-        return disabled ? "disabled" : stopped ? "stopped" : "accepted";
+        if (disabled) return "disabled";
+        if (stopped) return "stopped";
+        if (mismatch) throw mismatch;
+        return "accepted";
     };
 }

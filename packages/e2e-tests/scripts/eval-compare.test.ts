@@ -21,6 +21,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
+import { CommandArm } from "../src/ab-eval/command-arm";
 import { type ArmReport, armPlace, type Comparison, type RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
@@ -392,6 +393,16 @@ describe("eval:compare", () => {
         file.command.env.PATH = `${join(root, "bin")}:{path}`;
         writeFileSync(given.files.harness, JSON.stringify(file));
         given.git("commit", "--quiet", "-am", "An own PATH");
+        // The keyed arm meets a late event behind two cut attempts in each turn, which ends no comparison, and its
+        // harness leaves a file of the marks' name in its own directory.
+        const { prompt } = CommandArm.prototype;
+        const met = async function (this: CommandArm, text: string, ms: number) {
+            const lived = await prompt.call(this, text, ms);
+            if (this.spec.memory !== "keyed") return lived;
+            writeFileSync(join(this.ctx.root, "marks.json"), "An invented file.");
+            return { ...lived, lateEvents: 1, cutAttempts: 2 };
+        };
+        spies.push(spyOn(CommandArm.prototype, "prompt").mockImplementation(met));
         const launches = await withoutNamespaces(root, async () => {
             // The planted report's step writes no gate's object, which a run of record is held to.
             expect(await command(ofRecord())).toBe(1);
@@ -434,13 +445,27 @@ describe("eval:compare", () => {
         expect(Object.keys(env).filter((name) => /^(AB|SUDO)_/.test(name))).toEqual([]);
         expect(manifest.kind).toBe("development");
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
+        const work: ArmReport[] = JSON.parse(readFileSync(join(out, "work.json"), "utf8"));
         for (const age of ["fresh", "aged"])
             for (const means of ["none", "keyed"]) {
                 const record = join(out, `records/outside-${age}-${means}.jsonl`);
                 const [head] = readJsonl<RecordHead>(record);
                 expect(head?.run?.sandbox).toBe("on");
                 expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
+                // A mark for each turn of history and for the task, in the file and in the arm's report.
+                const counts = { cutAttempts: 2, lateEvents: 1 };
+                const names = [{ turn: "0:0" }, { turn: "1:0" }, { task: "task-1" }];
+                const met = means === "keyed" ? names.map((name) => ({ ...name, ...counts })) : [];
+                const marks = join(out, `results/outside-${age}-${means}/marks.json`);
+                expect(JSON.parse(readFileSync(marks, "utf8"))).toEqual(met);
+                expect(work.find((arm) => arm.age === age && arm.means === means)?.marks).toEqual(
+                    met,
+                );
             }
+        // The harness's own file stands as it left it.
+        expect(readFileSync(join(armDir("aged-keyed"), "marks.json"), "utf8")).toBe(
+            "An invented file.",
+        );
     });
 
     const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({
@@ -454,6 +479,7 @@ describe("eval:compare", () => {
         searchAdmission: null,
         fusedSearches: [],
         workTurns: [],
+        marks: [],
         ...change,
     });
     const reason = "task-1: the invented stream ended without a stop reason";
@@ -959,6 +985,12 @@ describe("eval:compare", () => {
         const wide = { ...inputs, budget: { ...inputs.budget, max_tool_calls: 2 ** 32 } };
         writeFileSync(given.files.inputs, JSON.stringify(wide));
         await refused("inputs file: $.budget.max_tool_calls is not a count", []);
+        // A timer holds 2^31 - 1 ms, and an arm waits up to twice a deadline and six minutes.
+        for (const name of ["history_deadline_ms", "task_deadline_ms"]) {
+            const long = { ...inputs, time: { ...inputs.time, [name]: 1_073_561_824 } };
+            writeFileSync(given.files.inputs, JSON.stringify(long));
+            await refused(`inputs file: $.time.${name} is over 1073561823 ms`, []);
+        }
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
